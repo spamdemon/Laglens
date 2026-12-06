@@ -700,7 +700,13 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         let mut f = fs::File::create(path).unwrap();
         f.write_all(&vec![7u8; bytes]).unwrap();
-        f.set_modified(SystemTime::now() - age).unwrap();
+        // Back-date both timestamps: on Windows age_of() also looks at the
+        // created time, which would otherwise be "just now".
+        let when = SystemTime::now() - age;
+        let times = fs::FileTimes::new().set_modified(when);
+        #[cfg(windows)]
+        let times = std::os::windows::fs::FileTimesExt::set_created(times, when);
+        f.set_times(times).unwrap();
     }
 
     fn root() -> (tempfile::TempDir, PathBuf) {
