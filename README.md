@@ -51,11 +51,11 @@ Test builds of every push to `main` are also available under **Actions → Build
 ## Publishing an update
 
 ```bash
-node scripts/release.mjs 0.2.0     # bumps version everywhere, commits, tags v0.2.0
-git push origin main --tags        # the Release workflow builds, signs and publishes it
+node scripts/release.mjs 0.2.0     # bumps the version everywhere and commits
+git push
 ```
 
-About 10 minutes later the release is live and every installed copy offers the update.
+Then on GitHub: **Actions → Release → Run workflow**. It builds, signs and publishes v0.2.0 (creating the tag), and about 10 minutes later every installed copy offers the update. It refuses to run if that version was already released, so you can't publish the same version twice by accident.
 
 How updates stay safe: each release is signed with a private key stored only as the `TAURI_SIGNING_PRIVATE_KEY` repository secret. The app ships with the matching public key (`plugins.updater.pubkey` in `src-tauri/tauri.conf.json`) and refuses any download whose signature doesn't match. **Keep a backup of the private key.** If it's lost, installed copies can no longer be updated and everyone would have to reinstall manually.
 
