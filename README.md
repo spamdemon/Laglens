@@ -2,6 +2,8 @@
 
 **Find out why your PC lags, in plain English.**
 
+![LagLens scan results (sample data)](docs/screenshot.png)
+
 LagLens scans a Windows PC for the things that actually cause stutter, low FPS and a sluggish desktop, and tells you what's wrong, why it matters and exactly how to fix it. No fake "boost" buttons and no RAM-cleaner snake oil.
 
 > **v0.1 is read-only.** It never changes anything on your PC. It only reads settings and usage, then links you to the right Windows settings page.
