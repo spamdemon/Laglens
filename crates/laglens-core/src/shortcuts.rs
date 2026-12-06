@@ -1,0 +1,100 @@
+//! Places a finding can send the user to fix it.
+//!
+//! The UI only ever passes one of these enum values back, never a raw URI,
+//! so the app cannot be tricked into launching arbitrary commands.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Shortcut {
+    GameModeSettings,
+    CaptureSettings,
+    DisplaySettings,
+    GraphicsSettings,
+    PowerSettings,
+    StartupApps,
+    WindowsUpdate,
+    StorageSettings,
+    CoreIsolation,
+    NvidiaDrivers,
+    AmdDrivers,
+    IntelDrivers,
+}
+
+impl Shortcut {
+    pub fn target(self) -> &'static str {
+        match self {
+            Shortcut::GameModeSettings => "ms-settings:gaming-gamemode",
+            Shortcut::CaptureSettings => "ms-settings:gaming-gamedvr",
+            Shortcut::DisplaySettings => "ms-settings:display-advanced",
+            Shortcut::GraphicsSettings => "ms-settings:display-advancedgraphics",
+            Shortcut::PowerSettings => "ms-settings:powersleep",
+            Shortcut::StartupApps => "ms-settings:startupapps",
+            Shortcut::WindowsUpdate => "ms-settings:windowsupdate",
+            Shortcut::StorageSettings => "ms-settings:storagesense",
+            Shortcut::CoreIsolation => "windowsdefender://coreisolation",
+            Shortcut::NvidiaDrivers => "https://www.nvidia.com/en-us/software/nvidia-app/",
+            Shortcut::AmdDrivers => "https://www.amd.com/en/support/download/drivers.html",
+            Shortcut::IntelDrivers => {
+                "https://www.intel.com/content/www/us/en/support/intel-driver-support-assistant.html"
+            }
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Shortcut::GameModeSettings => "Open Game Mode settings",
+            Shortcut::CaptureSettings => "Open capture settings",
+            Shortcut::DisplaySettings => "Open display settings",
+            Shortcut::GraphicsSettings => "Open graphics settings",
+            Shortcut::PowerSettings => "Open power settings",
+            Shortcut::StartupApps => "Open startup apps",
+            Shortcut::WindowsUpdate => "Open Windows Update",
+            Shortcut::StorageSettings => "Open storage settings",
+            Shortcut::CoreIsolation => "Open Core isolation",
+            Shortcut::NvidiaDrivers => "Get NVIDIA drivers",
+            Shortcut::AmdDrivers => "Get AMD drivers",
+            Shortcut::IntelDrivers => "Get Intel drivers",
+        }
+    }
+
+    /// Opens the settings page or web page. Windows only.
+    pub fn open(self) -> Result<(), String> {
+        #[cfg(windows)]
+        {
+            // explorer.exe hands ms-settings:, windowsdefender: and https:
+            // URIs to their registered handler without a console window.
+            std::process::Command::new("explorer.exe")
+                .arg(self.target())
+                .spawn()
+                .map(|_| ())
+                .map_err(|e| format!("Could not open {}: {e}", self.target()))
+        }
+        #[cfg(not(windows))]
+        {
+            Err(format!(
+                "Opening '{}' only works on Windows.",
+                self.target()
+            ))
+        }
+    }
+}
+
+/// Wire format for a shortcut: the id plus the button text, so the UI does
+/// not need its own copy of the labels.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShortcutRef {
+    pub id: Shortcut,
+    pub label: String,
+}
+
+impl From<Shortcut> for ShortcutRef {
+    fn from(s: Shortcut) -> Self {
+        ShortcutRef {
+            id: s,
+            label: s.label().to_string(),
+        }
+    }
+}

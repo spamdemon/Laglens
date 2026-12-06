@@ -1,0 +1,381 @@
+{
+  "appVersion": "0.1.0",
+  "score": 15,
+  "verdict": "Your PC has serious performance problems",
+  "counts": {
+    "critical": 1,
+    "warning": 7,
+    "info": 4,
+    "good": 2
+  },
+  "findings": [
+    {
+      "id": "display.refresh-rate",
+      "severity": "critical",
+      "category": "display",
+      "title": "Monitor is running at 60 Hz but supports 165 Hz",
+      "detail": "Your display (2560×1440) is set to 60 Hz. You're only seeing 36% of the frames your monitor can show, so games and even the mouse cursor feel choppier than they should. This is one of the most common reasons a new monitor \"feels laggy\".",
+      "fix": "Settings → System → Display → Advanced display → Choose a refresh rate → 165 Hz. If 165 Hz isn't listed, check you're using DisplayPort or a high-speed HDMI cable.",
+      "shortcut": {
+        "id": "displaySettings",
+        "label": "Open display settings"
+      }
+    },
+    {
+      "id": "process.heavy",
+      "severity": "warning",
+      "category": "cpu",
+      "title": "Microsoft Defender is using 18% of your CPU",
+      "detail": "Microsoft Defender (MsMpEng.exe). Windows' antivirus is scanning. Usually temporary — it's often a scheduled scan or a scan of a freshly installed game.",
+      "fix": "Let it finish — don't kill it. Rescan in a few minutes.",
+      "shortcut": null
+    },
+    {
+      "id": "memory.pressure",
+      "severity": "warning",
+      "category": "memory",
+      "title": "RAM is 88% full",
+      "detail": "14.0 GB of 16.0 GB is in use. When RAM runs out, Windows pushes data onto the disk, which is far slower and shows up as stutters, hitching and slow alt-tabbing. Biggest users: Google Chrome (4.2 GB), Discord (890 MB), Steam (web helper) (760 MB).",
+      "fix": "Close the biggest memory users before gaming — browsers with many tabs are the usual cause. \"RAM cleaner\" tools don't fix this; closing the actual programs does.",
+      "shortcut": null
+    },
+    {
+      "id": "process.heavy",
+      "severity": "warning",
+      "category": "memory",
+      "title": "Google Chrome is using 4.2 GB of RAM",
+      "detail": "Google Chrome (chrome.exe) across 38 processes. Browsers run every tab and extension as its own process, and video tabs keep using the GPU too.",
+      "fix": "Close the browser (or at least video tabs) before gaming.",
+      "shortcut": null
+    },
+    {
+      "id": "gpu.driver-age",
+      "severity": "warning",
+      "category": "graphics",
+      "title": "NVIDIA GeForce RTX 3060 driver is 15 months old",
+      "detail": "Driver 31.0.15.3623 from 2025-08-14. GPU drivers regularly ship performance fixes for new games; an old driver can mean lower FPS, stutter or crashes in recent titles.",
+      "fix": "Install the latest driver from your GPU maker. On a laptop, check the laptop maker's site first.",
+      "shortcut": {
+        "id": "nvidiaDrivers",
+        "label": "Get NVIDIA drivers"
+      }
+    },
+    {
+      "id": "storage.system-full",
+      "severity": "warning",
+      "category": "storage",
+      "title": "Windows drive (C:) is almost full",
+      "detail": "Only 31.0 GB free (7%). Windows needs free space for updates, the page file and temporary files; a nearly full drive slows everything down and can make games crash.",
+      "fix": "Turn on Storage Sense, run Disk Cleanup, uninstall games you no longer play and empty Downloads.",
+      "shortcut": {
+        "id": "storageSettings",
+        "label": "Open storage settings"
+      }
+    },
+    {
+      "id": "gaming.background-recording",
+      "severity": "warning",
+      "category": "gaming",
+      "title": "Xbox Game Bar is recording in the background",
+      "detail": "\"Record what happened\" constantly records your screen so you can save clips. That costs GPU time and a few percent of FPS in every game, even if you never save a clip.",
+      "fix": "Turn off \"Record what happened\" unless you actually use it. (Your GPU's own clipping tool, like NVIDIA ShadowPlay, is usually lighter.)",
+      "shortcut": {
+        "id": "captureSettings",
+        "label": "Open capture settings"
+      }
+    },
+    {
+      "id": "startup.count",
+      "severity": "warning",
+      "category": "startup",
+      "title": "14 apps start automatically with Windows",
+      "detail": "Discord, Steam, EpicGamesLauncher, OneDrive, Spotify, iCUE, Razer Synapse, Microsoft Teams and 6 more. Each one slows down boot and many keep running in the background, quietly using RAM and CPU while you game.",
+      "fix": "Disable anything you don't need the moment your PC starts. You can still open those apps yourself when you want them.",
+      "shortcut": {
+        "id": "startupApps",
+        "label": "Open startup apps"
+      }
+    },
+    {
+      "id": "power.plan",
+      "severity": "info",
+      "category": "power",
+      "title": "Power plan: Balanced",
+      "detail": "Balanced is fine for most modern PCs. Switching power mode to \"Best performance\" while gaming can smooth out frame times on some CPUs, at the cost of more heat and power.",
+      "fix": "Optional: Settings → System → Power → Power mode → Best performance. (LagLens v0.2 will do this automatically only while you game.)",
+      "shortcut": {
+        "id": "powerSettings",
+        "label": "Open power settings"
+      }
+    },
+    {
+      "id": "storage.game-hdd",
+      "severity": "info",
+      "category": "storage",
+      "title": "D: is a hard drive",
+      "detail": "Games installed here will load slower and some open-world games stutter while streaming textures. Keep your most-played games on an SSD.",
+      "fix": null,
+      "shortcut": null
+    },
+    {
+      "id": "windows.uptime",
+      "severity": "info",
+      "category": "windows",
+      "title": "Your PC hasn't restarted in 12 days",
+      "detail": "Long uptimes let memory leaks and stuck background tasks pile up. Note: with Fast Startup (on by default), \"Shut down\" doesn't reset this — only \"Restart\" does.",
+      "fix": "Use Restart (not Shut down) every few days.",
+      "shortcut": null
+    },
+    {
+      "id": "windows.memory-integrity",
+      "severity": "info",
+      "category": "windows",
+      "title": "Memory integrity (Core isolation) is on",
+      "detail": "This security feature blocks malicious drivers. It can cost a few percent of FPS in some games. We recommend leaving it on — only turn it off if you understand the security trade-off.",
+      "fix": null,
+      "shortcut": {
+        "id": "coreIsolation",
+        "label": "Open Core isolation"
+      }
+    },
+    {
+      "id": "cpu.busy",
+      "severity": "good",
+      "category": "cpu",
+      "title": "CPU has headroom (41% in use)",
+      "detail": "Nothing in the background is hammering your processor.",
+      "fix": null,
+      "shortcut": null
+    },
+    {
+      "id": "gaming.game-mode",
+      "severity": "good",
+      "category": "gaming",
+      "title": "Game Mode is on",
+      "detail": "Windows will prioritise your game while it runs.",
+      "fix": null,
+      "shortcut": null
+    }
+  ],
+  "snapshot": {
+    "collectedAtUnix": 1796515200,
+    "os": {
+      "name": "Windows 11 Home 24H2",
+      "version": "11 (26100)",
+      "kernel": "26100",
+      "isWindows": true
+    },
+    "uptimeSecs": 1051200,
+    "cpu": {
+      "brand": "AMD Ryzen 5 5600X 6-Core Processor",
+      "physicalCores": 6,
+      "logicalCores": 12,
+      "usagePercent": 41.0,
+      "frequencyMhz": 3701
+    },
+    "memory": {
+      "totalBytes": 17179869184,
+      "usedBytes": 15032385536,
+      "availableBytes": 2147483648,
+      "swapTotalBytes": 8589934592,
+      "swapUsedBytes": 3221225472
+    },
+    "disks": [
+      {
+        "name": "Samsung SSD 970 EVO 500GB",
+        "mountPoint": "C:\\",
+        "kind": "ssd",
+        "totalBytes": 499289948160,
+        "availableBytes": 33285996544,
+        "isSystem": true
+      },
+      {
+        "name": "Games",
+        "mountPoint": "D:\\",
+        "kind": "hdd",
+        "totalBytes": 2000381018112,
+        "availableBytes": 442381631488,
+        "isSystem": false
+      }
+    ],
+    "processes": [
+      {
+        "name": "chrome.exe",
+        "instances": 38,
+        "cpuPercent": 6.5,
+        "memoryBytes": 4508876800
+      },
+      {
+        "name": "Discord.exe",
+        "instances": 7,
+        "cpuPercent": 3.1,
+        "memoryBytes": 933232640
+      },
+      {
+        "name": "MsMpEng.exe",
+        "instances": 1,
+        "cpuPercent": 18.4,
+        "memoryBytes": 325058560
+      },
+      {
+        "name": "iCUE.exe",
+        "instances": 1,
+        "cpuPercent": 4.2,
+        "memoryBytes": 440401920
+      },
+      {
+        "name": "steamwebhelper.exe",
+        "instances": 9,
+        "cpuPercent": 1.2,
+        "memoryBytes": 796917760
+      },
+      {
+        "name": "wallpaper64.exe",
+        "instances": 1,
+        "cpuPercent": 2.8,
+        "memoryBytes": 398458880
+      },
+      {
+        "name": "explorer.exe",
+        "instances": 1,
+        "cpuPercent": 0.6,
+        "memoryBytes": 220200960
+      },
+      {
+        "name": "Spotify.exe",
+        "instances": 6,
+        "cpuPercent": 0.9,
+        "memoryBytes": 566231040
+      }
+    ],
+    "gpus": [
+      {
+        "name": "NVIDIA GeForce RTX 3060",
+        "vendor": "nvidia",
+        "driverVersion": "31.0.15.3623",
+        "driverDate": "2025-08-14",
+        "vramBytes": 12884901888
+      }
+    ],
+    "displays": [
+      {
+        "device": "\\\\.\\DISPLAY1",
+        "adapter": "NVIDIA GeForce RTX 3060",
+        "width": 2560,
+        "height": 1440,
+        "currentHz": 60,
+        "maxHzAtResolution": 165,
+        "isPrimary": true
+      }
+    ],
+    "power": {
+      "planName": "Balanced",
+      "planKind": "balanced",
+      "powerMode": "balanced",
+      "hasBattery": false,
+      "onBattery": null,
+      "batteryPercent": null
+    },
+    "gaming": {
+      "gameModeEnabled": true,
+      "backgroundRecordingEnabled": true,
+      "hagsEnabled": true
+    },
+    "startupItems": [
+      {
+        "name": "Discord",
+        "command": "C:\\Program Files\\Discord\\Discord.exe",
+        "source": "Registry (this user)",
+        "enabled": true
+      },
+      {
+        "name": "Steam",
+        "command": "C:\\Program Files\\Steam\\Steam.exe",
+        "source": "Registry (this user)",
+        "enabled": true
+      },
+      {
+        "name": "EpicGamesLauncher",
+        "command": "C:\\Program Files\\EpicGamesLauncher\\EpicGamesLauncher.exe",
+        "source": "Registry (this user)",
+        "enabled": true
+      },
+      {
+        "name": "OneDrive",
+        "command": "C:\\Program Files\\OneDrive\\OneDrive.exe",
+        "source": "Registry (this user)",
+        "enabled": true
+      },
+      {
+        "name": "Spotify",
+        "command": "C:\\Program Files\\Spotify\\Spotify.exe",
+        "source": "Registry (this user)",
+        "enabled": true
+      },
+      {
+        "name": "iCUE",
+        "command": "C:\\Program Files\\iCUE\\iCUE.exe",
+        "source": "Registry (this user)",
+        "enabled": true
+      },
+      {
+        "name": "Razer Synapse",
+        "command": "C:\\Program Files\\Razer Synapse\\Razer Synapse.exe",
+        "source": "Registry (this user)",
+        "enabled": true
+      },
+      {
+        "name": "Microsoft Teams",
+        "command": "C:\\Program Files\\Microsoft Teams\\Microsoft Teams.exe",
+        "source": "Registry (this user)",
+        "enabled": true
+      },
+      {
+        "name": "Adobe Creative Cloud",
+        "command": "C:\\Program Files\\Adobe Creative Cloud\\Adobe Creative Cloud.exe",
+        "source": "Registry (this user)",
+        "enabled": true
+      },
+      {
+        "name": "EA app",
+        "command": "C:\\Program Files\\EA app\\EA app.exe",
+        "source": "Registry (this user)",
+        "enabled": true
+      },
+      {
+        "name": "Battle.net",
+        "command": "C:\\Program Files\\Battle.net\\Battle.net.exe",
+        "source": "Registry (this user)",
+        "enabled": true
+      },
+      {
+        "name": "Opera GX Browser Assistant",
+        "command": "C:\\Program Files\\Opera GX Browser Assistant\\Opera GX Browser Assistant.exe",
+        "source": "Registry (this user)",
+        "enabled": true
+      },
+      {
+        "name": "Wallpaper Engine",
+        "command": "C:\\Program Files\\Wallpaper Engine\\Wallpaper Engine.exe",
+        "source": "Registry (this user)",
+        "enabled": true
+      },
+      {
+        "name": "Zoom",
+        "command": "C:\\Program Files\\Zoom\\Zoom.exe",
+        "source": "Registry (this user)",
+        "enabled": true
+      },
+      {
+        "name": "Ubisoft Connect",
+        "command": "C:\\Program Files\\Ubisoft Connect\\Ubisoft Connect.exe",
+        "source": "Registry (this user)",
+        "enabled": false
+      }
+    ],
+    "pendingReboot": false,
+    "memoryIntegrity": true,
+    "collectionErrors": []
+  },
+  "scanDurationMs": 0
+}

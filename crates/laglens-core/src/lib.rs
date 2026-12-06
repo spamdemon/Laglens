@@ -1,0 +1,64 @@
+//! LagLens core: a read-only scanner that explains why a PC feels slow.
+//!
+//! `scan()` = `collect()` (gather facts) + `analyze()` (turn facts into
+//! findings). The Tauri app and the CLI are thin wrappers around this crate.
+
+pub mod analyze;
+pub mod collect;
+pub mod sample;
+pub mod shortcuts;
+pub mod snapshot;
+
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+
+pub use analyze::{Category, Finding, Severity};
+pub use shortcuts::Shortcut;
+pub use snapshot::SystemSnapshot;
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanReport {
+    pub app_version: String,
+    pub score: u8,
+    pub verdict: String,
+    pub counts: BTreeMap<Severity, usize>,
+    pub findings: Vec<Finding>,
+    pub snapshot: SystemSnapshot,
+    pub scan_duration_ms: u64,
+}
+
+/// Scan this machine. Blocks for ~2 seconds while CPU load is sampled.
+pub fn scan() -> ScanReport {
+    let started = Instant::now();
+    let snapshot = collect::collect();
+    report_for(snapshot, started.elapsed())
+}
+
+/// Build a report from an existing snapshot (used for demo data and tests).
+pub fn report_for(snapshot: SystemSnapshot, duration: Duration) -> ScanReport {
+    let findings = analyze::analyze(&snapshot);
+    let score = analyze::score(&findings);
+    let mut counts = BTreeMap::new();
+    for sev in [
+        Severity::Critical,
+        Severity::Warning,
+        Severity::Info,
+        Severity::Good,
+    ] {
+        counts.insert(sev, findings.iter().filter(|f| f.severity == sev).count());
+    }
+    ScanReport {
+        app_version: VERSION.to_string(),
+        score,
+        verdict: analyze::verdict(score).to_string(),
+        counts,
+        findings,
+        snapshot,
+        scan_duration_ms: duration.as_millis() as u64,
+    }
+}
