@@ -1,0 +1,244 @@
+{
+  "appVersion": "0.2.1",
+  "scannedAtUnix": 1796600000,
+  "scanDurationMs": 9400,
+  "score": 82,
+  "verdict": "A few things are holding your iPhone back",
+  "counts": {
+    "critical": 0,
+    "warning": 2,
+    "info": 5,
+    "good": 0
+  },
+  "findings": [
+    {
+      "id": "phone.storage",
+      "severity": "warning",
+      "category": "storage",
+      "title": "Storage is getting full",
+      "detail": "118 GB of 128 GB used, 9.8 GB free. iPhones work best with at least 10–15% free.",
+      "fix": "Settings → General → iPhone Storage shows what's using space; turn on Offload Unused Apps there. From this scan: videos use 21.7 GB: copy them to this PC (Windows Photos → Import) and delete them from the phone; Instagram is your biggest app at 4.6 GB.",
+      "shortcut": null,
+      "action": null
+    },
+    {
+      "id": "phone.app-crashes",
+      "severity": "warning",
+      "category": "apps",
+      "title": "Instagram keeps crashing",
+      "detail": "Crashes in the last 30 days: Instagram (4×).",
+      "fix": "Update the app in the App Store. If it still crashes, delete and reinstall it.",
+      "shortcut": null,
+      "action": null
+    },
+    {
+      "id": "phone.battery-health",
+      "severity": "info",
+      "category": "battery",
+      "title": "Battery is aging",
+      "detail": "It holds about 84% of its original charge after 512 charge cycles. That's normal wear; it's worth replacing once it drops below 80%.",
+      "fix": "Turning on Optimized Charging (Settings → Battery → Charging) slows further wear.",
+      "shortcut": null,
+      "action": null
+    },
+    {
+      "id": "phone.low-memory",
+      "severity": "info",
+      "category": "apps",
+      "title": "Memory runs low often",
+      "detail": "iOS closed background apps 22 times in the last 30 days to free memory, so apps reload when you switch back.",
+      "fix": "Restart the iPhone now and then. Heavy games and many open browser tabs use the most memory.",
+      "shortcut": null,
+      "action": null
+    },
+    {
+      "id": "phone.app-data",
+      "severity": "info",
+      "category": "apps",
+      "title": "Instagram keeps 4.1 GB of data",
+      "detail": "That's downloads, offline files and cache, not the app itself. Messaging, video and music apps grow like this over time.",
+      "fix": "Clear downloads or cache inside Instagram. Deleting and reinstalling it also clears it, but you may lose anything not backed up.",
+      "shortcut": null,
+      "action": null
+    },
+    {
+      "id": "phone.videos",
+      "severity": "info",
+      "category": "storage",
+      "title": "Videos use 21.7 GB",
+      "detail": "236 videos. The 5 biggest alone take 7.9 GB.",
+      "fix": "Copy them to this PC with Windows Photos (Import → your iPhone), then delete them on the phone. Or turn on iCloud Photos with Optimize iPhone Storage.",
+      "shortcut": {
+        "id": "photosApp",
+        "label": "Open Photos to import"
+      },
+      "action": null
+    },
+    {
+      "id": "phone.backup-encryption",
+      "severity": "info",
+      "category": "security",
+      "title": "Computer backups aren't encrypted",
+      "detail": "Unencrypted backups to a PC leave out saved passwords, Wi-Fi settings and Health data, so a restore won't bring those back.",
+      "fix": "In the Apple Devices app (or iTunes), tick Encrypt local backup and choose a password you'll remember.",
+      "shortcut": null,
+      "action": null
+    }
+  ],
+  "phone": {
+    "device": {
+      "udid": "00008110-001A2B3C4D5E801E",
+      "name": "Sam's iPhone",
+      "model": "iPhone 13",
+      "productType": "iPhone14,5",
+      "iosVersion": "26.1",
+      "build": "23B85",
+      "serial": "F2LXK0Q1N7",
+      "wifiAddress": "a4:83:e7:12:9c:4f",
+      "bluetoothAddress": "a4:83:e7:12:9c:50",
+      "link": "usb"
+    },
+    "storage": {
+      "totalBytes": 128000000000,
+      "freeBytes": 9800000000
+    },
+    "battery": {
+      "levelPercent": 64,
+      "charging": true,
+      "healthPercent": 84,
+      "cycleCount": 512,
+      "designCapacityMah": 3227,
+      "fullChargeCapacityMah": 2711,
+      "temperatureC": 31.5
+    },
+    "apps": [
+      {
+        "id": "com.burbn.instagram",
+        "name": "Instagram",
+        "version": null,
+        "appBytes": 480000000,
+        "dataBytes": 4100000000
+      },
+      {
+        "id": "com.zhiliaoapp.musically",
+        "name": "TikTok",
+        "version": null,
+        "appBytes": 610000000,
+        "dataBytes": 2900000000
+      },
+      {
+        "id": "net.whatsapp.WhatsApp",
+        "name": "WhatsApp",
+        "version": null,
+        "appBytes": 210000000,
+        "dataBytes": 2300000000
+      },
+      {
+        "id": "com.google.ios.youtube",
+        "name": "YouTube",
+        "version": null,
+        "appBytes": 320000000,
+        "dataBytes": 1400000000
+      },
+      {
+        "id": "com.spotify.client",
+        "name": "Spotify",
+        "version": null,
+        "appBytes": 190000000,
+        "dataBytes": 1250000000
+      },
+      {
+        "id": "com.roblox.robloxmobile",
+        "name": "Roblox",
+        "version": null,
+        "appBytes": 980000000,
+        "dataBytes": 260000000
+      },
+      {
+        "id": "com.toyopagroup.picaboo",
+        "name": "Snapchat",
+        "version": null,
+        "appBytes": 450000000,
+        "dataBytes": 640000000
+      },
+      {
+        "id": "com.supercell.magic",
+        "name": "Clash of Clans",
+        "version": null,
+        "appBytes": 610000000,
+        "dataBytes": 120000000
+      },
+      {
+        "id": "com.netflix.Netflix",
+        "name": "Netflix",
+        "version": null,
+        "appBytes": 170000000,
+        "dataBytes": 520000000
+      },
+      {
+        "id": "com.microsoft.Office.Outlook",
+        "name": "Outlook",
+        "version": null,
+        "appBytes": 320000000,
+        "dataBytes": 180000000
+      }
+    ],
+    "media": {
+      "photos": 4812,
+      "photoBytes": 18400000000,
+      "videos": 236,
+      "videoBytes": 21700000000,
+      "largestVideos": [
+        {
+          "name": "IMG_4410.MOV",
+          "bytes": 2480000000,
+          "modifiedUnix": 1752000000
+        },
+        {
+          "name": "IMG_3907.MOV",
+          "bytes": 1910000000,
+          "modifiedUnix": 1744000000
+        },
+        {
+          "name": "IMG_5021.MOV",
+          "bytes": 1420000000,
+          "modifiedUnix": 1760000000
+        },
+        {
+          "name": "IMG_2210.MOV",
+          "bytes": 1120000000,
+          "modifiedUnix": 1730000000
+        },
+        {
+          "name": "IMG_4688.MOV",
+          "bytes": 980000000,
+          "modifiedUnix": 1755000000
+        }
+      ],
+      "complete": true
+    },
+    "crashes": {
+      "days": 30,
+      "apps": [
+        {
+          "name": "Instagram",
+          "count": 4,
+          "lastDay": "2026-12-04"
+        },
+        {
+          "name": "Roblox",
+          "count": 1,
+          "lastDay": "2026-11-21"
+        }
+      ],
+      "restarts": 0,
+      "lowMemory": 22
+    },
+    "security": {
+      "passcodeSet": true,
+      "wifiSync": false,
+      "backupEncrypted": false
+    },
+    "unavailable": []
+  }
+}

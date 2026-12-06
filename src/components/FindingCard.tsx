@@ -17,6 +17,10 @@ const CATEGORY_LABEL: Record<Finding["category"], string> = {
   gaming: "Gaming",
   startup: "Startup",
   windows: "Windows",
+  battery: "Battery",
+  apps: "Apps",
+  security: "Security",
+  network: "Network",
 };
 
 export function FindingCard(props: {

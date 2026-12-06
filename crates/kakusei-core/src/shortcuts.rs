@@ -20,6 +20,11 @@ pub enum Shortcut {
     NvidiaDrivers,
     AmdDrivers,
     IntelDrivers,
+    NetworkSettings,
+    LocationSettings,
+    /// Microsoft Store page of Apple Devices, which installs Apple's iPhone USB driver.
+    AppleDevices,
+    PhotosApp,
 }
 
 impl Shortcut {
@@ -39,6 +44,10 @@ impl Shortcut {
             Shortcut::IntelDrivers => {
                 "https://www.intel.com/content/www/us/en/support/intel-driver-support-assistant.html"
             }
+            Shortcut::NetworkSettings => "ms-settings:network-status",
+            Shortcut::LocationSettings => "ms-settings:privacy-location",
+            Shortcut::AppleDevices => "https://apps.microsoft.com/detail/9np83lwlpz9k",
+            Shortcut::PhotosApp => "ms-photos:",
         }
     }
 
@@ -56,6 +65,10 @@ impl Shortcut {
             Shortcut::NvidiaDrivers => "Get NVIDIA drivers",
             Shortcut::AmdDrivers => "Get AMD drivers",
             Shortcut::IntelDrivers => "Get Intel drivers",
+            Shortcut::NetworkSettings => "Open network settings",
+            Shortcut::LocationSettings => "Open location settings",
+            Shortcut::AppleDevices => "Get Apple Devices",
+            Shortcut::PhotosApp => "Open Photos to import",
         }
     }
 

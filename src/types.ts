@@ -10,7 +10,11 @@ export type Category =
   | "storage"
   | "gaming"
   | "startup"
-  | "windows";
+  | "windows"
+  | "battery"
+  | "apps"
+  | "security"
+  | "network";
 
 export type ShortcutId =
   | "gameModeSettings"
@@ -24,7 +28,11 @@ export type ShortcutId =
   | "coreIsolation"
   | "nvidiaDrivers"
   | "amdDrivers"
-  | "intelDrivers";
+  | "intelDrivers"
+  | "networkSettings"
+  | "locationSettings"
+  | "appleDevices"
+  | "photosApp";
 
 export type FixRequest =
   | { type: "enableGameMode" }
@@ -237,4 +245,200 @@ export interface DiskProgress {
 export interface AnalysisRoot {
   label: string;
   path: string;
+}
+
+// ---------------------------------------------------------------- iPhone
+
+export type PhoneLink = "usb" | "wifi";
+
+export interface PhoneSummary {
+  udid: string;
+  name: string;
+  model: string;
+  iosVersion: string | null;
+  link: PhoneLink;
+  paired: boolean;
+}
+
+export type PhoneStatus = { status: "driverMissing"; help: string } | { status: "ready"; phones: PhoneSummary[] };
+
+export interface PhoneInfo {
+  udid: string;
+  name: string;
+  model: string;
+  productType: string;
+  iosVersion: string | null;
+  build: string | null;
+  serial: string | null;
+  wifiAddress: string | null;
+  bluetoothAddress: string | null;
+  link: PhoneLink;
+}
+
+export interface PhoneBattery {
+  levelPercent: number | null;
+  charging: boolean | null;
+  healthPercent: number | null;
+  cycleCount: number | null;
+  designCapacityMah: number | null;
+  fullChargeCapacityMah: number | null;
+  temperatureC: number | null;
+}
+
+export interface PhoneApp {
+  id: string;
+  name: string;
+  version: string | null;
+  appBytes: number;
+  dataBytes: number;
+}
+
+export interface MediaSummary {
+  photos: number;
+  photoBytes: number;
+  videos: number;
+  videoBytes: number;
+  largestVideos: { name: string; bytes: number; modifiedUnix: number | null }[];
+  complete: boolean;
+}
+
+export interface CrashSummary {
+  days: number;
+  apps: { name: string; count: number; lastDay: string }[];
+  restarts: number;
+  lowMemory: number;
+}
+
+export interface PhoneSnapshot {
+  device: PhoneInfo;
+  storage: { totalBytes: number; freeBytes: number } | null;
+  battery: PhoneBattery | null;
+  apps: PhoneApp[] | null;
+  media: MediaSummary | null;
+  crashes: CrashSummary | null;
+  security: { passcodeSet: boolean | null; wifiSync: boolean | null; backupEncrypted: boolean | null };
+  unavailable: string[];
+}
+
+export interface PhoneReport {
+  appVersion: string;
+  scannedAtUnix: number;
+  scanDurationMs: number;
+  score: number;
+  verdict: string;
+  counts: Record<Severity, number>;
+  findings: Finding[];
+  phone: PhoneSnapshot;
+}
+
+export interface PhoneProgress {
+  step: string;
+  files: number;
+}
+
+export interface CheckIn {
+  device: string | null;
+  model: string | null;
+  iosVersion: string | null;
+  batteryPercent: number | null;
+  charging: boolean | null;
+  wifi: string | null;
+  atUnix: number | null;
+  file: string;
+}
+
+export interface CheckIns {
+  folder: string | null;
+  checkins: CheckIn[];
+}
+
+// ---------------------------------------------------------------- network
+
+export interface PingStats {
+  label: string;
+  address: string;
+  sent: number;
+  received: number;
+  lossPercent: number;
+  minMs: number;
+  avgMs: number;
+  maxMs: number;
+  jitterMs: number;
+  spikes: number;
+  samples: (number | null)[];
+}
+
+export interface NetworkReport {
+  appVersion: string;
+  scannedAtUnix: number;
+  scanDurationMs: number;
+  score: number;
+  verdict: string;
+  counts: Record<Severity, number>;
+  findings: Finding[];
+  method: "icmp" | "tcp";
+  link: {
+    kind: "wifi" | "ethernet" | "vpn" | "other";
+    adapter: string;
+    speedMbps: number | null;
+    wifi: {
+      ssid: string | null;
+      signalPercent: number | null;
+      rssiDbm: number | null;
+      band: string | null;
+      standard: string | null;
+      rxMbps: number | null;
+      txMbps: number | null;
+    } | null;
+    wifiDetailsHidden: boolean;
+  } | null;
+  router: PingStats | null;
+  internet: PingStats[];
+  dnsMs: number | null;
+}
+
+export type ReportKind = "pc" | "phone" | "network";
+
+// ---------------------------------------------------------------- family
+
+export type YoutubeMode = "off" | "moderate" | "strict";
+
+export interface FamilySettings {
+  blockedSites: string[];
+  blockPrivateBrowsing: boolean;
+  keepHistory: boolean;
+  safeSearch: boolean;
+  youtube: YoutubeMode;
+  blockLocation: boolean;
+  blockNotifications: boolean;
+  blockCameraMic: boolean;
+  blockPopups: boolean;
+  blockExtensions: boolean;
+  blockInAllApps: boolean;
+}
+
+export interface FamilyStatus {
+  supported: boolean;
+  enabled: boolean;
+  settings: FamilySettings | null;
+  updatedAtUnix: number | null;
+  accountIsAdmin: boolean | null;
+  problems: string[];
+  unmanagedBrowsers: string[];
+  firefoxInstalled: boolean;
+  siteGroups: { name: string; sites: string[] }[];
+}
+
+export interface HistoryEntry {
+  browser: string;
+  title: string;
+  url: string;
+  site: string;
+  visitedUnix: number;
+}
+
+export interface HistoryResult {
+  entries: HistoryEntry[];
+  browsers: string[];
+  unreadable: string[];
 }

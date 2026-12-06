@@ -2,6 +2,15 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AnalysisRoot,
   ChangeRecord,
+  CheckIns,
+  FamilySettings,
+  FamilyStatus,
+  HistoryResult,
+  NetworkReport,
+  PhoneProgress,
+  PhoneReport,
+  PhoneStatus,
+  ReportKind,
   CleanupRequest,
   CleanupResult,
   CleanupScan,
@@ -64,3 +73,67 @@ export async function revealPath(path: string): Promise<void> {
   if (!isDesktop) throw new Error("Showing files in Explorer only works in the desktop app.");
   await call("reveal_path", { path });
 }
+
+// ---------------------------------------------------------------- iPhone
+
+export const phoneStatus = (): Promise<PhoneStatus> => (isDesktop ? call("phone_status") : demo().then((d) => d.phoneStatus()));
+
+export const phonePair = (udid: string): Promise<void> =>
+  isDesktop ? call("phone_pair", { udid }) : demo().then((d) => d.phonePair(udid));
+
+export const phoneForget = (udid: string): Promise<void> =>
+  isDesktop ? call("phone_forget", { udid }) : demo().then((d) => d.phoneForget(udid));
+
+export async function phoneScan(
+  udid: string,
+  includeMedia: boolean,
+  onProgress: (p: PhoneProgress) => void,
+): Promise<PhoneReport> {
+  if (!isDesktop) return demo().then((d) => d.phoneScan(udid, includeMedia, onProgress));
+  const channel = new Channel<PhoneProgress>();
+  channel.onmessage = onProgress;
+  return call("phone_scan", { udid, includeMedia, onProgress: channel });
+}
+
+export const phoneCancelScan = (): Promise<void> =>
+  isDesktop ? call("phone_cancel_scan") : demo().then((d) => d.phoneCancelScan());
+
+export const phoneSetWifi = (udid: string, on: boolean): Promise<void> =>
+  isDesktop ? call("phone_set_wifi", { udid, on }) : demo().then((d) => d.phoneSetWifi(udid, on));
+
+export const phoneCheckins = (): Promise<CheckIns> => (isDesktop ? call("phone_checkins") : demo().then((d) => d.phoneCheckins()));
+
+// ---------------------------------------------------------------- network
+
+export const networkCheck = (): Promise<NetworkReport> => (isDesktop ? call("network_check") : demo().then((d) => d.networkCheck()));
+
+// ---------------------------------------------------------------- reports
+
+/** Saves a compact .kakusei report file; resolves to its path. */
+export const saveReport = (kind: ReportKind, label: string, report: unknown): Promise<string> =>
+  isDesktop ? call("save_report", { kind, label, report }) : demo().then((d) => d.saveReport(kind, label));
+
+// ---------------------------------------------------------------- family
+
+export const familyStatus = (): Promise<FamilyStatus> => (isDesktop ? call("family_status") : demo().then((d) => d.familyStatus()));
+
+export const familyUnlock = (password: string): Promise<void> =>
+  isDesktop ? call("family_unlock", { password }) : demo().then((d) => d.familyUnlock(password));
+
+export const familyTurnOn = (password: string, settings: FamilySettings): Promise<FamilyStatus> =>
+  isDesktop ? call("family_turn_on", { password, settings }) : demo().then((d) => d.familyTurnOn(password, settings));
+
+export const familyUpdate = (password: string, settings: FamilySettings): Promise<FamilyStatus> =>
+  isDesktop ? call("family_update", { password, settings }) : demo().then((d) => d.familyUpdate(password, settings));
+
+export const familyChangePassword = (old: string, next: string): Promise<FamilyStatus> =>
+  isDesktop ? call("family_change_password", { old, new: next }) : demo().then((d) => d.familyChangePassword(old, next));
+
+export const familyResetPassword = (next: string): Promise<FamilyStatus> =>
+  isDesktop ? call("family_reset_password", { new: next }) : demo().then((d) => d.familyResetPassword(next));
+
+export const familyTurnOff = (password: string): Promise<FamilyStatus> =>
+  isDesktop ? call("family_turn_off", { password }) : demo().then((d) => d.familyTurnOff(password));
+
+export const familyHistory = (password: string, days: number): Promise<HistoryResult> =>
+  isDesktop ? call("family_history", { password, days }) : demo().then((d) => d.familyHistory(password, days));

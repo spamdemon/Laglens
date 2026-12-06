@@ -2,9 +2,20 @@
 // a real PC; it only lets the UI be developed and demoed without Windows.
 
 import demoReport from "./demo-report.json";
+import demoPhone from "./demo-phone.json";
+import demoNetwork from "./demo-network.json";
 import type {
   AnalysisRoot,
   ChangeRecord,
+  CheckIns,
+  FamilySettings,
+  FamilyStatus,
+  HistoryResult,
+  NetworkReport,
+  PhoneProgress,
+  PhoneReport,
+  PhoneStatus,
+  ReportKind,
   CleanupRequest,
   CleanupResult,
   CleanupScan,
@@ -259,4 +270,227 @@ export async function analyzeDisk(path: string, onProgress: (p: DiskProgress) =>
 
 export async function cancelAnalyze() {
   cancelled = true;
+}
+
+// ---------------------------------------------------------------- iPhone
+
+let paired = false;
+let wifiSync = false;
+let phoneCancelled = false;
+const PHONE = { udid: "00008110-001A2B3C4D5E801E", name: "Sam's iPhone", model: "iPhone 13", iosVersion: "26.1" };
+
+export async function phoneStatus(): Promise<PhoneStatus> {
+  await wait(600);
+  return { status: "ready", phones: [{ ...PHONE, link: "usb", paired }] };
+}
+
+export async function phonePair(_udid: string): Promise<void> {
+  await wait(2200); // "Tap Trust on the iPhone…"
+  paired = true;
+}
+
+export async function phoneForget(_udid: string): Promise<void> {
+  await wait(300);
+  paired = false;
+}
+
+export async function phoneScan(_udid: string, includeMedia: boolean, onProgress: (p: PhoneProgress) => void): Promise<PhoneReport> {
+  phoneCancelled = false;
+  for (const step of ["Reading phone details", "Checking the battery", "Measuring apps", "Reading crash reports"]) {
+    onProgress({ step, files: 0 });
+    await wait(450);
+  }
+  const r = structuredClone(demoPhone) as unknown as PhoneReport;
+  if (includeMedia) {
+    for (let files = 500; files <= 5000 && !phoneCancelled; files += 500) {
+      onProgress({ step: "Counting photos and videos", files });
+      await wait(160);
+    }
+    if (phoneCancelled && r.phone.media) r.phone.media.complete = false;
+  } else {
+    r.phone.media = null;
+    r.findings = r.findings.filter((f) => f.id !== "phone.videos");
+    r.counts.info -= 1;
+  }
+  r.phone.security.wifiSync = wifiSync;
+  r.scannedAtUnix = Math.floor(Date.now() / 1000);
+  return r;
+}
+
+export async function phoneCancelScan() {
+  phoneCancelled = true;
+}
+
+export async function phoneSetWifi(_udid: string, on: boolean): Promise<void> {
+  await wait(500);
+  wifiSync = on;
+}
+
+export async function phoneCheckins(): Promise<CheckIns> {
+  await wait(200);
+  const now = Math.floor(Date.now() / 1000);
+  const levels = [64, 71, 88, 35, 52, 90, 77];
+  return {
+    folder: "C:\\Users\\you\\iCloudDrive\\Kakusei",
+    checkins: levels.map((b, i) => ({
+      device: "Sam's iPhone",
+      model: "iPhone",
+      iosVersion: "26.1",
+      batteryPercent: b,
+      charging: i === 0,
+      wifi: i % 3 === 1 ? null : "Home-WiFi",
+      atUnix: now - i * 86_400 - 3_600 * (i + 1),
+      file: `checkin-${i}.json`,
+    })),
+  };
+}
+
+// ---------------------------------------------------------------- network
+
+export async function networkCheck(): Promise<NetworkReport> {
+  await wait(4500);
+  return { ...(structuredClone(demoNetwork) as unknown as NetworkReport), scannedAtUnix: Math.floor(Date.now() / 1000) };
+}
+
+export async function saveReport(kind: ReportKind, label: string): Promise<string> {
+  await wait(200);
+  const prefix = { pc: "PC", phone: "iPhone", network: "Network" }[kind];
+  const slug = label.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "report";
+  return `C:\\Users\\you\\Documents\\Kakusei Reports\\${prefix}-${slug}-${new Date().toISOString().slice(0, 10)}.kakusei`;
+}
+
+// ---------------------------------------------------------------- family
+// Preview only: the password is kept in memory, nothing is hashed or applied.
+
+let family: { password: string; settings: FamilySettings; updatedAtUnix: number } | null = null;
+let failures = 0;
+
+const SITE_GROUPS = [
+  { name: "Social media", sites: ["tiktok.com", "instagram.com", "snapchat.com", "facebook.com", "x.com", "twitter.com", "threads.net", "reddit.com", "tumblr.com"] },
+  { name: "Video & streaming", sites: ["youtube.com", "twitch.tv", "kick.com", "netflix.com"] },
+  { name: "Chat with strangers", sites: ["omegle.com", "ome.tv", "chatroulette.com", "discord.com"] },
+];
+
+function famStatus(): FamilyStatus {
+  return {
+    supported: true,
+    enabled: family !== null,
+    settings: family?.settings ?? null,
+    updatedAtUnix: family?.updatedAtUnix ?? null,
+    accountIsAdmin: false,
+    problems: [],
+    unmanagedBrowsers: ["Opera GX"],
+    firefoxInstalled: true,
+    siteGroups: SITE_GROUPS,
+  };
+}
+
+function checkPassword(pw: string) {
+  if (!family) throw new Error("Family controls aren't on.");
+  if (failures >= 5) throw new Error("Too many wrong passwords. Try again in 30 seconds.");
+  if (pw !== family.password) {
+    failures++;
+    throw new Error("That's not the admin password.");
+  }
+  failures = 0;
+}
+
+function cleanSites(sites: string[]): string[] {
+  const out: string[] = [];
+  for (const raw of sites) {
+    let s = raw.trim().toLowerCase().replace(/^https?:\/\//, "").split(/[/?#:]/)[0];
+    for (const p of ["*.", "www.", "m."]) if (s.startsWith(p) && s.slice(p.length).includes(".")) s = s.slice(p.length);
+    if (!s) continue;
+    if (!/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$/.test(s)) throw new Error(`"${raw.trim()}" isn't a website address. Type it like tiktok.com.`);
+    if (!out.includes(s)) out.push(s);
+  }
+  return out;
+}
+
+function checkNewPassword(pw: string) {
+  if (pw.length < 6) throw new Error("Use at least 6 characters for the admin password.");
+  if (pw.trim() !== pw) throw new Error("The admin password can't start or end with a space.");
+}
+
+const adminApproval = () => wait(1200); // stands in for the Windows approval prompt
+
+export async function familyStatus(): Promise<FamilyStatus> {
+  await wait(150);
+  return famStatus();
+}
+
+export async function familyUnlock(password: string): Promise<void> {
+  await wait(250);
+  checkPassword(password);
+}
+
+export async function familyTurnOn(password: string, settings: FamilySettings): Promise<FamilyStatus> {
+  checkNewPassword(password);
+  const s = { ...settings, blockedSites: cleanSites(settings.blockedSites) };
+  await adminApproval();
+  family = { password, settings: s, updatedAtUnix: Math.floor(Date.now() / 1000) };
+  return famStatus();
+}
+
+export async function familyUpdate(password: string, settings: FamilySettings): Promise<FamilyStatus> {
+  checkPassword(password);
+  const s = { ...settings, blockedSites: cleanSites(settings.blockedSites) };
+  await adminApproval();
+  family = { password, settings: s, updatedAtUnix: Math.floor(Date.now() / 1000) };
+  return famStatus();
+}
+
+export async function familyChangePassword(old: string, next: string): Promise<FamilyStatus> {
+  checkPassword(old);
+  checkNewPassword(next);
+  await adminApproval();
+  family!.password = next;
+  return famStatus();
+}
+
+export async function familyResetPassword(next: string): Promise<FamilyStatus> {
+  if (!family) throw new Error("Family controls aren't on.");
+  checkNewPassword(next);
+  await adminApproval();
+  family.password = next;
+  failures = 0;
+  return famStatus();
+}
+
+export async function familyTurnOff(password: string): Promise<FamilyStatus> {
+  checkPassword(password);
+  await adminApproval();
+  family = null;
+  return famStatus();
+}
+
+export async function familyHistory(password: string, days: number): Promise<HistoryResult> {
+  checkPassword(password);
+  await wait(500);
+  const now = Math.floor(Date.now() / 1000);
+  const rows: [string, string, string, number][] = [
+    ["Chrome", "Minecraft Wiki", "https://minecraft.wiki/w/Redstone_circuits", 12],
+    ["Chrome", "YouTube", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", 25],
+    ["Chrome", "Khan Academy: Fractions", "https://www.khanacademy.org/math/arithmetic/fraction-arithmetic", 61],
+    ["Edge", "Roblox", "https://www.roblox.com/games/920587237/Adopt-Me", 140],
+    ["Chrome", "Google Search: how to draw anime eyes", "https://www.google.com/search?q=how+to+draw+anime+eyes", 190],
+    ["Chrome", "Discord", "https://discord.com/channels/@me", 260],
+    ["Firefox", "BBC Bitesize: Science", "https://www.bbc.co.uk/bitesize/subjects/z6svr82", 1_500],
+    ["Chrome", "Scratch: Imagine, Program, Share", "https://scratch.mit.edu/projects/editor", 1_720],
+    ["Edge", "Coolmath Games", "https://www.coolmathgames.com/0-run-3", 2_900],
+    ["Chrome", "Wikipedia: Volcano", "https://en.wikipedia.org/wiki/Volcano", 5_000],
+  ];
+  return {
+    entries: rows
+      .filter(([, , , minAgo]) => minAgo * 60 < days * 86_400)
+      .map(([browser, title, url, minAgo]) => ({
+        browser,
+        title,
+        url,
+        site: new URL(url).hostname.replace(/^www\./, ""),
+        visitedUnix: now - minAgo * 60,
+      })),
+    browsers: ["Chrome", "Edge", "Firefox"],
+    unreadable: [],
+  };
 }

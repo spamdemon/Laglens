@@ -37,6 +37,10 @@ pub enum Category {
     Gaming,
     Startup,
     Windows,
+    Battery,
+    Apps,
+    Security,
+    Network,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,7 +62,7 @@ pub struct Finding {
 }
 
 impl Finding {
-    fn new(id: &str, severity: Severity, category: Category, title: impl Into<String>) -> Self {
+    pub(crate) fn new(id: &str, severity: Severity, category: Category, title: impl Into<String>) -> Self {
         Finding {
             id: id.into(),
             severity,
@@ -70,11 +74,11 @@ impl Finding {
             action: None,
         }
     }
-    fn detail(mut self, d: impl Into<String>) -> Self {
+    pub(crate) fn detail(mut self, d: impl Into<String>) -> Self {
         self.detail = d.into();
         self
     }
-    fn fix(mut self, f: impl Into<String>) -> Self {
+    pub(crate) fn fix(mut self, f: impl Into<String>) -> Self {
         self.fix = Some(f.into());
         self
     }
@@ -85,7 +89,7 @@ impl Finding {
         }
         self
     }
-    fn shortcut(mut self, s: Shortcut) -> Self {
+    pub(crate) fn shortcut(mut self, s: Shortcut) -> Self {
         self.shortcut = Some(s.into());
         self
     }
