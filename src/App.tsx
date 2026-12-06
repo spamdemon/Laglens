@@ -1,11 +1,16 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { isDesktop, openShortcut, runScan } from "./api";
-import type { Finding, ScanReport, Severity } from "./types";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { applyFix, isDesktop, openShortcut, runScan, undoChange } from "./api";
+import type { Action, ChangeRecord, Finding, FixRequest, ScanReport, Severity } from "./types";
 import { ScoreRing } from "./components/ScoreRing";
 import { FindingCard } from "./components/FindingCard";
 import { SystemPanel } from "./components/SystemPanel";
 import { Logo } from "./components/Logo";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { Modal } from "./components/Modal";
+import { KeepChangesDialog } from "./components/KeepChangesDialog";
+import { StartupPicker } from "./components/StartupPicker";
+import { CleanupPage } from "./pages/CleanupPage";
+import { ChangesPage } from "./pages/ChangesPage";
 import { getVersion } from "@tauri-apps/api/app";
 
 type State =
@@ -14,7 +19,15 @@ type State =
   | { kind: "done"; report: ScanReport }
   | { kind: "error"; message: string };
 
+type Page = "scan" | "clean" | "changes";
 type Filter = "problems" | "tips" | "good";
+type FixAction = Extract<Action, { kind: "fix" }>;
+
+/** What the fix flow is showing right now. */
+type Dialog =
+  | { kind: "confirm"; action: FixAction }
+  | { kind: "startup" }
+  | { kind: "keep"; record: ChangeRecord };
 
 const SCAN_STEPS = [
   "Measuring CPU load…",
@@ -24,46 +37,131 @@ const SCAN_STEPS = [
   "Looking at startup apps…",
 ];
 
+const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error: /, "");
+
 export default function App() {
+  const [page, setPage] = useState<Page>("scan");
+  const [visited, setVisited] = useState<Set<Page>>(new Set(["scan"]));
   const [state, setState] = useState<State>({ kind: "idle" });
+  /** Score of the first scan this session, for the before/after badge. */
+  const [firstScore, setFirstScore] = useState<number | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [changesKey, setChangesKey] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [version, setVersion] = useState<string>(__APP_VERSION__);
+  const toastTimer = useRef<number | undefined>(undefined);
+  const lastReport = useRef<ScanReport | null>(null);
 
   useEffect(() => {
     if (isDesktop) getVersion().then(setVersion).catch(() => {});
   }, []);
 
+  const notify = useCallback((msg: string) => {
+    window.clearTimeout(toastTimer.current);
+    setToast(msg);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3600);
+  }, []);
+
+  function go(p: Page) {
+    setPage(p);
+    setVisited((v) => (v.has(p) ? v : new Set(v).add(p)));
+  }
+
+  function finishScan(report: ScanReport) {
+    if (!lastReport.current) setFirstScore(report.score);
+    lastReport.current = report;
+    setState({ kind: "done", report });
+  }
+
   async function scan() {
     setState({ kind: "scanning" });
     try {
-      setState({ kind: "done", report: await runScan() });
+      finishScan(await runScan());
     } catch (e) {
-      setState({ kind: "error", message: String(e) });
+      setState({ kind: "error", message: errMsg(e) });
     }
   }
 
-  function notify(msg: string) {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 3200);
-  }
+  /** Rescan in the background, keeping the current results on screen. */
+  const refresh = useCallback(async () => {
+    if (!lastReport.current) return;
+    setRefreshing(true);
+    try {
+      finishScan(await runScan());
+    } catch (e) {
+      notify(`Couldn't rescan: ${errMsg(e)}`);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [notify]);
+
+  /** Something changed the PC (fix, undo, cleanup): update everything. */
+  const changed = useCallback(() => {
+    setChangesKey((k) => k + 1);
+    refresh();
+  }, [refresh]);
 
   async function onShortcut(f: Finding) {
     if (!f.shortcut) return;
     try {
       await openShortcut(f.shortcut.id);
     } catch (e) {
-      notify(String(e).replace(/^Error: /, ""));
+      notify(errMsg(e));
     }
+  }
+
+  function onAction(f: Finding) {
+    const a = f.action;
+    if (!a) return;
+    if (a.kind === "openCleanup") go("clean");
+    else if (a.kind === "chooseStartupApps") setDialog({ kind: "startup" });
+    else setDialog({ kind: "confirm", action: a });
+  }
+
+  async function apply(request: FixRequest) {
+    setApplying(true);
+    try {
+      const records = await applyFix(request);
+      if (request.type === "setRefreshRate" && records[0]) {
+        // The screen may have gone black: ask, and switch back on its own.
+        setDialog({ kind: "keep", record: records[0] });
+        setChangesKey((k) => k + 1);
+        return;
+      }
+      setDialog(null);
+      notify(records.length === 1 ? `Done: ${records[0].title}.` : `Done: ${records.length} changes made.`);
+      changed();
+    } catch (e) {
+      setDialog(null);
+      notify(errMsg(e));
+    } finally {
+      setApplying(false);
+    }
+  }
+
+  async function revertDisplay(record: ChangeRecord) {
+    setDialog(null);
+    try {
+      await undoChange(record.id);
+      notify("Switched back to your previous refresh rate.");
+    } catch (e) {
+      notify(`Couldn't switch back: ${errMsg(e)}`);
+    }
+    changed();
   }
 
   async function copyReport(report: ScanReport) {
     try {
       await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
-      notify("Report copied — paste it when asking for help.");
+      notify("Report copied. Paste it when asking for help.");
     } catch {
       notify("Couldn't access the clipboard.");
     }
   }
+
+  const report = state.kind === "done" ? state.report : null;
 
   return (
     <div className="app">
@@ -73,43 +171,132 @@ export default function App() {
           <span className="brand-name">LagLens</span>
           <span className="version">v{version}</span>
         </div>
-        {state.kind === "done" && (
-          <div className="topbar-actions">
-            <button className="btn ghost" onClick={() => copyReport(state.report)}>
-              Copy report
-            </button>
-            <button className="btn primary" onClick={scan}>
-              Scan again
-            </button>
-          </div>
-        )}
+        <nav className="nav" aria-label="Sections">
+          <NavItem active={page === "scan"} onClick={() => go("scan")}>
+            Scan
+          </NavItem>
+          <NavItem active={page === "clean"} onClick={() => go("clean")}>
+            Clean up
+          </NavItem>
+          <NavItem active={page === "changes"} onClick={() => go("changes")}>
+            Changes
+          </NavItem>
+        </nav>
+        <div className="topbar-actions">
+          {page === "scan" && report && (
+            <>
+              <button className="btn ghost" onClick={() => copyReport(report)}>
+                Copy report
+              </button>
+              <button className="btn primary" onClick={scan} disabled={refreshing}>
+                Scan again
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       <UpdateBanner />
 
       {!isDesktop && (
         <div className="preview-banner">
-          Browser preview: this shows <strong>sample data</strong>, not your PC. Run the desktop app to scan for real.
+          Browser preview: this shows <strong>sample data</strong>, not your PC, and nothing is changed. Run the desktop
+          app to scan for real.
         </div>
       )}
 
       <main>
-        {state.kind === "idle" && <Hero onScan={scan} />}
-        {state.kind === "scanning" && <Scanning />}
-        {state.kind === "error" && (
-          <div className="hero">
-            <h1>Scan failed</h1>
-            <p className="muted">{state.message}</p>
-            <button className="btn primary big" onClick={scan}>
-              Try again
-            </button>
+        <div hidden={page !== "scan"}>
+          {state.kind === "idle" && <Hero onScan={scan} />}
+          {state.kind === "scanning" && <Scanning />}
+          {state.kind === "error" && (
+            <div className="hero">
+              <h1>Scan failed</h1>
+              <p className="muted">{state.message}</p>
+              <button className="btn primary big" onClick={scan}>
+                Try again
+              </button>
+            </div>
+          )}
+          {report && (
+            <Results
+              report={report}
+              firstScore={firstScore}
+              refreshing={refreshing}
+              busy={applying || dialog !== null}
+              onShortcut={onShortcut}
+              onAction={onAction}
+            />
+          )}
+        </div>
+        {visited.has("clean") && (
+          <div hidden={page !== "clean"}>
+            <CleanupPage notify={notify} onChanged={changed} />
           </div>
         )}
-        {state.kind === "done" && <Results report={state.report} onShortcut={onShortcut} />}
+        {visited.has("changes") && (
+          <div hidden={page !== "changes"}>
+            <ChangesPage notify={notify} onChanged={changed} refreshKey={changesKey} />
+          </div>
+        )}
       </main>
 
-      {toast && <div className="toast">{toast}</div>}
+      {dialog?.kind === "confirm" && (
+        <Modal
+          title={`${dialog.action.label}?`}
+          busy={applying}
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button className="btn" onClick={() => setDialog(null)} disabled={applying}>
+                Cancel
+              </button>
+              <button className="btn primary" onClick={() => apply(dialog.action.request)} disabled={applying}>
+                {applying ? "Applying…" : dialog.action.label}
+              </button>
+            </>
+          }
+        >
+          <p>{dialog.action.explain}</p>
+          <p className="muted">You can undo this any time from Changes.</p>
+        </Modal>
+      )}
+
+      {dialog?.kind === "startup" && report && (
+        <StartupPicker
+          items={report.snapshot.startupItems ?? []}
+          busy={applying}
+          onCancel={() => setDialog(null)}
+          onApply={(ids) => apply({ type: "disableStartupApps", ids })}
+        />
+      )}
+
+      {dialog?.kind === "keep" && (
+        <KeepChangesDialog
+          title={dialog.record.title}
+          onKeep={() => {
+            setDialog(null);
+            notify(`Done: ${dialog.record.title}.`);
+            changed();
+          }}
+          onRevert={() => revertDisplay(dialog.record)}
+        />
+      )}
+
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
     </div>
+  );
+}
+
+function NavItem(props: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button className={`nav-item ${props.active ? "active" : ""}`} aria-current={props.active ? "page" : undefined} onClick={props.onClick}>
+      {props.children}
+    </button>
   );
 }
 
@@ -122,12 +309,15 @@ function Hero({ onScan }: { onScan: () => void }) {
       <h1>Find out why your PC lags</h1>
       <p className="muted hero-sub">
         LagLens checks the things that actually cause stutter and low FPS (refresh rate, RAM pressure, background
-        hogs, drivers, power settings, startup apps) and explains each one in plain English.
+        hogs, drivers, power settings, startup apps), explains each one in plain English, and fixes the ones it safely
+        can.
       </p>
       <button className="btn primary big" onClick={onScan}>
         Scan my PC
       </button>
-      <p className="fineprint">Read-only. This version never changes anything on your PC. Takes about 2 seconds.</p>
+      <p className="fineprint">
+        The scan only reads. Nothing changes until you click a fix, and every fix can be undone. Takes about 2 seconds.
+      </p>
     </div>
   );
 }
@@ -149,23 +339,42 @@ function Scanning() {
   );
 }
 
-function Results({ report, onShortcut }: { report: ScanReport; onShortcut: (f: Finding) => void }) {
+function Results(props: {
+  report: ScanReport;
+  firstScore: number | null;
+  refreshing: boolean;
+  busy: boolean;
+  onShortcut: (f: Finding) => void;
+  onAction: (f: Finding) => void;
+}) {
+  const { report } = props;
   const problems = report.findings.filter((f) => f.severity === "critical" || f.severity === "warning");
   const tips = report.findings.filter((f) => f.severity === "info");
   const good = report.findings.filter((f) => f.severity === "good");
   const [filter, setFilter] = useState<Filter>(problems.length ? "problems" : tips.length ? "tips" : "good");
 
   const shown = { problems, tips, good }[filter];
+  const fixable = problems.filter((f) => f.action).length;
 
   const s = report.snapshot;
   const gpu = s.gpus.find((g) => g.vendor !== "virtual") ?? s.gpus[0];
+  const delta = props.firstScore === null ? 0 : report.score - props.firstScore;
 
   return (
     <div className="results">
       <section className="summary card">
         <ScoreRing score={report.score} />
         <div className="summary-text">
-          <h1>{report.verdict}</h1>
+          <div className="verdict-row">
+            <h1>{report.verdict}</h1>
+            {delta !== 0 && (
+              <span className={`delta ${delta > 0 ? "up" : "down"}`} title={`Your first scan scored ${props.firstScore}`}>
+                {delta > 0 ? "▲" : "▼"} {delta > 0 ? "+" : "−"}
+                {Math.abs(delta)} since your first scan ({props.firstScore} → {report.score})
+              </span>
+            )}
+            {props.refreshing && <span className="sub refreshing">Updating…</span>}
+          </div>
           <p className="machine">
             {[s.cpu.brand, gpu?.name, `${Math.round(s.memory.totalBytes / 1024 ** 3)} GB RAM`, s.os.name]
               .filter(Boolean)
@@ -177,6 +386,11 @@ function Results({ report, onShortcut }: { report: ScanReport; onShortcut: (f: F
             <Count sev="info" n={report.counts.info} label="tips" />
             <Count sev="good" n={report.counts.good} label="look good" />
           </div>
+          {fixable > 0 && (
+            <p className="fixable-note">
+              {fixable === 1 ? "1 problem" : `${fixable} problems`} can be fixed right here, and every fix can be undone.
+            </p>
+          )}
         </div>
       </section>
 
@@ -194,11 +408,17 @@ function Results({ report, onShortcut }: { report: ScanReport; onShortcut: (f: F
             </Tab>
           </div>
           {shown.length === 0 ? (
-            <div className="empty card">
-              {filter === "problems" ? "No problems found. Nice." : "Nothing here."}
-            </div>
+            <div className="empty card">{filter === "problems" ? "No problems found. Nice." : "Nothing here."}</div>
           ) : (
-            shown.map((f, i) => <FindingCard key={`${f.id}-${i}`} finding={f} onShortcut={onShortcut} />)
+            shown.map((f, i) => (
+              <FindingCard
+                key={`${f.id}-${i}`}
+                finding={f}
+                busy={props.busy}
+                onShortcut={props.onShortcut}
+                onAction={props.onAction}
+              />
+            ))
           )}
           {s.collectionErrors.length > 0 && (
             <div className="card collect-errors">

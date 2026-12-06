@@ -1,0 +1,262 @@
+// Browser-preview stand-ins for the desktop commands. Nothing here touches
+// a real PC; it only lets the UI be developed and demoed without Windows.
+
+import demoReport from "./demo-report.json";
+import type {
+  AnalysisRoot,
+  ChangeRecord,
+  CleanupRequest,
+  CleanupResult,
+  CleanupScan,
+  DiskNode,
+  DiskProgress,
+  DiskReport,
+  FixRequest,
+  ScanReport,
+  Severity,
+} from "./types";
+
+const GB = 1024 ** 3;
+const MB = 1024 ** 2;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// ---------------------------------------------------------------- scan + fixes
+
+const fixed = new Set<string>(); // finding ids "fixed" in this session
+const changes: (ChangeRecord & { findingId: string })[] = [];
+let nextId = 1;
+
+function verdict(score: number) {
+  if (score >= 90) return "Your PC is in great shape";
+  if (score >= 70) return "A few things are holding your PC back";
+  if (score >= 45) return "Several problems are slowing your PC down";
+  return "Your PC has serious performance problems";
+}
+
+export async function scan(): Promise<ScanReport> {
+  await wait(1500);
+  const r = structuredClone(demoReport) as unknown as ScanReport;
+  r.findings = r.findings.filter((f) => !fixed.has(f.id) || f.severity === "good");
+  const counts = { critical: 0, warning: 0, info: 0, good: 0 } as Record<Severity, number>;
+  r.findings.forEach((f) => counts[f.severity]++);
+  r.counts = counts;
+  r.score = Math.max(0, 100 - 22 * counts.critical - 9 * counts.warning);
+  r.verdict = verdict(r.score);
+  return r;
+}
+
+const FIX_INFO: Record<FixRequest["type"], [string, string]> = {
+  enableGameMode: ["gaming.game-mode", "Turned on Game Mode"],
+  disableBackgroundRecording: ["gaming.background-recording", "Turned off Xbox Game Bar background recording"],
+  switchToBalancedPlan: ["power.plan", "Switched the power plan to Balanced"],
+  setBestPerformanceMode: ["power.plan", "Set power mode to Best performance"],
+  setRefreshRate: ["display.refresh-rate", "Changed refresh rate from 60 Hz to 165 Hz"],
+  disableStartupApps: ["startup.count", "Stopped apps from starting with Windows"],
+};
+
+export async function applyFix(req: FixRequest): Promise<ChangeRecord[]> {
+  await wait(400);
+  const [findingId, title] = FIX_INFO[req.type];
+  const titles =
+    req.type === "disableStartupApps"
+      ? req.ids.map((id) => `Stopped ${id.split(":")[1]} from starting with Windows`)
+      : [title];
+  fixed.add(findingId);
+  return titles.map((t) => {
+    const rec = {
+      id: `c${nextId++}`,
+      title: t,
+      detail: null,
+      appliedAtUnix: Math.floor(Date.now() / 1000),
+      undo: { type: "demo" },
+      undoneAtUnix: null,
+      findingId,
+    };
+    changes.push(rec);
+    return rec;
+  });
+}
+
+export async function listChanges(): Promise<ChangeRecord[]> {
+  return [...changes].reverse();
+}
+
+export async function undoChange(id: string): Promise<ChangeRecord> {
+  await wait(300);
+  const rec = changes.find((c) => c.id === id);
+  if (!rec) throw new Error("That change isn't in the history any more.");
+  if (!rec.undo) throw new Error("Cleanups can't be undone.");
+  rec.undoneAtUnix = Math.floor(Date.now() / 1000);
+  if (!changes.some((c) => c.findingId === rec.findingId && c.undo && !c.undoneAtUnix)) {
+    fixed.delete(rec.findingId);
+  }
+  return rec;
+}
+
+// ---------------------------------------------------------------- cleanup
+
+const cleaned = new Set<string>();
+const trashedDownloads = new Set<string>();
+
+const DEMO_CLEANUP: CleanupScan = {
+  totalBytes: 0,
+  categories: [
+    cat("temp", "Temporary files", "Files apps left behind in your Temp folder. Only files older than a day are removed, so anything in use right now is left alone.", 3.4 * GB, 12840, "delete", true, null, ["C:\\Users\\you\\AppData\\Local\\Temp"]),
+    cat("browser-chrome", "Google Chrome cache", "Saved copies of websites. Pages may load a little slower the first time afterwards. You stay logged in; history, passwords and bookmarks aren't touched.", 1.9 * GB, 20311, "delete", false, "Close Google Chrome first.", ["C:\\Users\\you\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Cache", "C:\\Users\\you\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Code Cache"]),
+    cat("browser-edge", "Microsoft Edge cache", "Saved copies of websites. Pages may load a little slower the first time afterwards. You stay logged in; history, passwords and bookmarks aren't touched.", 640 * MB, 5120, "delete", true, null, ["C:\\Users\\you\\AppData\\Local\\Microsoft\\Edge\\User Data\\Default\\Cache"]),
+    cat("crash-dumps", "App crash dumps", "Memory dumps saved when apps crashed. Only useful to developers.", 820 * MB, 6, "delete", true, null, ["C:\\Users\\you\\AppData\\Local\\CrashDumps"]),
+    cat("error-reports", "Windows error reports", "Crash and problem reports Windows has already sent or no longer needs.", 96 * MB, 212, "delete", true, null, ["C:\\Users\\you\\AppData\\Local\\Microsoft\\Windows\\WER\\ReportArchive"]),
+    cat("steam", "Steam download leftovers", "Unfinished or paused game downloads and Steam's temporary files. A paused download starts again from the beginning. Installed games are not touched.", 4.2 * GB, 310, "delete", false, null, ["D:\\SteamLibrary\\steamapps\\downloading"]),
+    cat("recycle-bin", "Recycle Bin", "Permanently deletes everything currently in the Recycle Bin.", 2.3 * GB, 148, "emptyRecycleBin", false, null, []),
+    {
+      ...cat("old-downloads", "Old installers and archives in Downloads", "Setup files and archives you downloaded more than 30 days ago. Pick the ones you don't need; they go to the Recycle Bin, so you can still get them back.", 0, 0, "recycleBin", false, null, ["C:\\Users\\you\\Downloads"]),
+      items: [
+        { id: "d1", name: "Win11_23H2_English_x64.iso", bytes: 6.6 * GB, ageDays: 402 },
+        { id: "d2", name: "cyberpunk-mods-backup.zip", bytes: 2.1 * GB, ageDays: 95 },
+        { id: "d3", name: "obs-studio-30.1-installer.exe", bytes: 140 * MB, ageDays: 300 },
+        { id: "d4", name: "Battle.net-Setup.exe", bytes: 5 * MB, ageDays: 210 },
+        { id: "d5", name: "DiscordSetup.exe", bytes: 98 * MB, ageDays: 64 },
+      ],
+    },
+    {
+      ...cat("windows-cleanup", "Windows Update leftovers and system files", "Old update files, Delivery Optimization cache and previous Windows versions can take many GB, but removing them needs admin rights. Windows' own cleanup does it safely.", 0, 0, "windowsTool", false, null, []),
+      shortcut: { id: "storageSettings", label: "Open storage settings" },
+    },
+  ],
+};
+
+function cat(
+  id: string,
+  title: string,
+  description: string,
+  bytes: number,
+  files: number,
+  method: CleanupScan["categories"][number]["method"],
+  defaultSelected: boolean,
+  blocked: string | null,
+  locations: string[],
+): CleanupScan["categories"][number] {
+  return { id, title, description, bytes: Math.round(bytes), files, method, defaultSelected, blocked, locations, items: [], shortcut: null };
+}
+
+export async function cleanupScan(): Promise<CleanupScan> {
+  await wait(1200);
+  const s = structuredClone(DEMO_CLEANUP);
+  s.categories = s.categories
+    .map((c) => {
+      if (c.method === "recycleBin") {
+        c.items = c.items.filter((i) => !trashedDownloads.has(i.id));
+        c.bytes = c.items.reduce((a, i) => a + i.bytes, 0);
+        c.files = c.items.length;
+      }
+      return c;
+    })
+    .filter((c) => c.method === "windowsTool" || (!cleaned.has(c.id) && c.bytes > 0));
+  s.totalBytes = s.categories.filter((c) => !c.blocked).reduce((a, c) => a + c.bytes, 0);
+  return s;
+}
+
+export async function runCleanup(req: CleanupRequest): Promise<CleanupResult> {
+  await wait(1600);
+  const result: CleanupResult = { freedBytes: 0, deletedFiles: 0, skippedFiles: 0, categories: [] };
+  for (const id of req.categories) {
+    const c = DEMO_CLEANUP.categories.find((x) => x.id === id);
+    if (!c || c.blocked) continue;
+    let freed = c.bytes;
+    let files = c.files;
+    let skipped = id === "temp" ? 37 : 0;
+    if (c.method === "recycleBin") {
+      const picked = c.items.filter((i) => req.downloadIds.includes(i.id));
+      picked.forEach((i) => trashedDownloads.add(i.id));
+      freed = picked.reduce((a, i) => a + i.bytes, 0);
+      files = picked.length;
+    } else {
+      cleaned.add(id);
+      if (skipped) freed -= 52 * MB;
+      files -= skipped;
+    }
+    result.categories.push({ id, title: c.title, freedBytes: freed, deletedFiles: files, skippedFiles: skipped, error: null });
+    result.freedBytes += freed;
+    result.deletedFiles += files;
+    result.skippedFiles += skipped;
+  }
+  changes.push({
+    id: `c${nextId++}`,
+    title: `Cleaned up ${(result.freedBytes / GB).toFixed(1)} GB`,
+    detail: result.categories.map((c) => c.title).join(" · "),
+    appliedAtUnix: Math.floor(Date.now() / 1000),
+    undo: null,
+    undoneAtUnix: null,
+    findingId: "",
+  });
+  return result;
+}
+
+// ---------------------------------------------------------------- disk map
+
+type Spec = [name: string, sizeGb: number, children?: Spec[]];
+
+function build(spec: Spec, parent: string): DiskNode {
+  const [name, sizeGb, kids = []] = spec;
+  const path = parent ? `${parent}\\${name}` : name;
+  const children = kids.map((k) => build(k, path)).sort((a, b) => b.bytes - a.bytes);
+  const childBytes = children.reduce((a, c) => a + c.bytes, 0);
+  const bytes = Math.max(Math.round(sizeGb * GB), childBytes);
+  const own = Math.round((bytes - childBytes) * 0.3);
+  return { name, path, bytes, files: Math.round(bytes / (2 * MB)), ownFilesBytes: own, otherBytes: bytes - childBytes - own, children };
+}
+
+const DEMO_TREE: Spec = [
+  "C:",
+  431,
+  [
+    ["Program Files (x86)", 152, [["Steam", 148, [["steamapps", 146, [["common", 141, [["Call of Duty HQ", 78], ["Cyberpunk 2077", 41], ["Counter-Strike 2", 33]]], ["shadercache", 3.1], ["downloading", 1.1]]]]], ["Microsoft", 2.4]]],
+    ["Users", 168, [["you", 166, [["AppData", 58, [["Local", 49, [["Temp", 3.6], ["Google", 4.1], ["NVIDIA", 6.2], ["Packages", 12]]], ["Roaming", 8.6]]], ["Videos", 44, [["Captures", 39]]], ["Downloads", 23], ["Documents", 14], ["OneDrive", 9]]]]],
+    ["Program Files", 46, [["NVIDIA Corporation", 2.2], ["Epic Games", 31, [["Fortnite", 30]]], ["Microsoft Office", 4.8]]],
+    ["Windows", 29, [["WinSxS", 9.8], ["System32", 6.9], ["SoftwareDistribution", 3.9]]],
+    ["pagefile.sys", 0],
+  ],
+];
+
+export async function analysisRoots(): Promise<AnalysisRoot[]> {
+  return [
+    { label: "Drive C:", path: "C:\\" },
+    { label: "Your user folder", path: "C:\\Users\\you" },
+    { label: "Drive D:", path: "D:\\" },
+  ];
+}
+
+let cancelled = false;
+
+export async function analyzeDisk(path: string, onProgress: (p: DiskProgress) => void): Promise<DiskReport> {
+  cancelled = false;
+  const tree = build(DEMO_TREE, "");
+  const paths = ["C:\\Program Files (x86)\\Steam\\steamapps\\common", "C:\\Users\\you\\AppData\\Local\\Packages", "C:\\Users\\you\\Videos\\Captures", "C:\\Windows\\WinSxS"];
+  for (let i = 1; i <= 12 && !cancelled; i++) {
+    await wait(180);
+    onProgress({ files: i * 31_000, bytes: (i / 12) * tree.bytes, current: paths[i % paths.length] });
+  }
+  let root = tree;
+  if (path !== "C:\\") {
+    const find = (n: DiskNode): DiskNode | null => (n.path === path ? n : n.children.map(find).find(Boolean) ?? null);
+    root = find(tree) ?? tree;
+  }
+  return {
+    root,
+    largestFiles: [
+      { name: "pakchunk0-WindowsClient.pak", path: "C:\\Program Files\\Epic Games\\Fortnite\\FortniteGame\\Content\\Paks\\pakchunk0-WindowsClient.pak", bytes: 18.2 * GB },
+      { name: "Win11_23H2_English_x64.iso", path: "C:\\Users\\you\\Downloads\\Win11_23H2_English_x64.iso", bytes: 6.6 * GB },
+      { name: "Valorant 2024-03-02 21-14-55.mp4", path: "C:\\Users\\you\\Videos\\Captures\\Valorant 2024-03-02 21-14-55.mp4", bytes: 4.9 * GB },
+      { name: "hiberfil.sys", path: "C:\\hiberfil.sys", bytes: 6.4 * GB },
+      { name: "basegame_1.archive", path: "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Cyberpunk 2077\\archive\\pc\\content\\basegame_1.archive", bytes: 4.2 * GB },
+    ].sort((a, b) => b.bytes - a.bytes),
+    scannedFiles: 372_118,
+    skippedFolders: 41,
+    durationMs: 2200,
+    cancelled,
+  };
+}
+
+export async function cancelAnalyze() {
+  cancelled = true;
+}

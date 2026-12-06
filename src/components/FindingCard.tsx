@@ -19,7 +19,13 @@ const CATEGORY_LABEL: Record<Finding["category"], string> = {
   windows: "Windows",
 };
 
-export function FindingCard({ finding: f, onShortcut }: { finding: Finding; onShortcut: (f: Finding) => void }) {
+export function FindingCard(props: {
+  finding: Finding;
+  busy: boolean;
+  onShortcut: (f: Finding) => void;
+  onAction: (f: Finding) => void;
+}) {
+  const { finding: f, onShortcut, onAction, busy } = props;
   const compact = f.severity === "good";
   return (
     <article className={`finding card sev-${f.severity} ${compact ? "compact" : ""}`}>
@@ -29,7 +35,7 @@ export function FindingCard({ finding: f, onShortcut }: { finding: Finding; onSh
       </div>
       <h3>{f.title}</h3>
       {f.detail && <p className="detail">{f.detail}</p>}
-      {(f.fix || f.shortcut) && (
+      {(f.fix || f.shortcut || f.action) && (
         <div className="fix">
           {f.fix && (
             <p>
@@ -37,11 +43,18 @@ export function FindingCard({ finding: f, onShortcut }: { finding: Finding; onSh
               {f.fix}
             </p>
           )}
-          {f.shortcut && (
-            <button className="btn small" onClick={() => onShortcut(f)}>
-              {f.shortcut.label} →
-            </button>
-          )}
+          <div className="fix-buttons">
+            {f.shortcut && (
+              <button className={`btn small ${f.action ? "ghost" : ""}`} onClick={() => onShortcut(f)}>
+                {f.shortcut.label} →
+              </button>
+            )}
+            {f.action && (
+              <button className="btn small primary" onClick={() => onAction(f)} disabled={busy}>
+                {f.action.label}
+              </button>
+            )}
+          </div>
         </div>
       )}
     </article>

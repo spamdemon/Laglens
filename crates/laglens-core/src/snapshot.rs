@@ -238,8 +238,26 @@ pub struct GamingSettings {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StartupItem {
+    /// Stable id, e.g. "hkcu-run:Discord" or "user-folder:Spotify.lnk".
+    pub id: String,
     pub name: String,
     pub command: String,
     pub source: String,
     pub enabled: bool,
+    /// LagLens can switch this off without admin rights (per-user entries).
+    pub can_toggle: bool,
+    pub advice: StartupAdvice,
+    pub advice_reason: String,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StartupAdvice {
+    /// Safe to turn off: you can open it yourself when you need it.
+    Disable,
+    /// Depends on whether you rely on it starting automatically.
+    #[default]
+    Optional,
+    /// Drivers, security and system components: leave on.
+    Keep,
 }

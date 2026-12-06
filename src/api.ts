@@ -1,23 +1,66 @@
-import { invoke } from "@tauri-apps/api/core";
-import type { ScanReport, ShortcutId } from "./types";
+import { Channel, invoke } from "@tauri-apps/api/core";
+import type {
+  AnalysisRoot,
+  ChangeRecord,
+  CleanupRequest,
+  CleanupResult,
+  CleanupScan,
+  DiskProgress,
+  DiskReport,
+  FixRequest,
+  ScanReport,
+  ShortcutId,
+} from "./types";
 
 /** True inside the desktop app; false in a plain browser (`npm run dev`). */
 export const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-export async function runScan(): Promise<ScanReport> {
-  if (isDesktop) {
-    return invoke<ScanReport>("run_scan");
+/** Tauri rejects with the Rust error string; turn it into a readable message. */
+async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(cmd, args);
+  } catch (e) {
+    throw new Error(typeof e === "string" ? e : String(e));
   }
-  // Browser preview: show the built-in sample PC so the UI can be worked on
-  // without Windows. Regenerate with `npm run demo-data`.
-  await new Promise((r) => setTimeout(r, 1800));
-  const demo = await import("./demo-report.json");
-  return demo.default as unknown as ScanReport;
 }
 
+// In a browser, everything below uses ./demo.ts sample data instead (loaded
+// lazily, so the desktop app never ships it in its main bundle).
+const demo = () => import("./demo");
+
+export const runScan = (): Promise<ScanReport> => (isDesktop ? call("run_scan") : demo().then((d) => d.scan()));
+
 export async function openShortcut(id: ShortcutId): Promise<void> {
-  if (!isDesktop) {
-    throw new Error("Settings shortcuts only work in the desktop app.");
-  }
-  await invoke("open_shortcut", { id });
+  if (!isDesktop) throw new Error("Settings shortcuts only work in the desktop app.");
+  await call("open_shortcut", { id });
+}
+
+export const applyFix = (request: FixRequest): Promise<ChangeRecord[]> =>
+  isDesktop ? call("apply_fix", { request }) : demo().then((d) => d.applyFix(request));
+
+export const listChanges = (): Promise<ChangeRecord[]> => (isDesktop ? call("list_changes") : demo().then((d) => d.listChanges()));
+
+export const undoChange = (id: string): Promise<ChangeRecord> =>
+  isDesktop ? call("undo_change", { id }) : demo().then((d) => d.undoChange(id));
+
+export const cleanupScan = (): Promise<CleanupScan> => (isDesktop ? call("cleanup_scan") : demo().then((d) => d.cleanupScan()));
+
+export const runCleanup = (request: CleanupRequest): Promise<CleanupResult> =>
+  isDesktop ? call("run_cleanup", { request }) : demo().then((d) => d.runCleanup(request));
+
+export const analysisRoots = (): Promise<AnalysisRoot[]> =>
+  isDesktop ? call("analysis_roots") : demo().then((d) => d.analysisRoots());
+
+export async function analyzeDisk(path: string, onProgress: (p: DiskProgress) => void): Promise<DiskReport> {
+  if (!isDesktop) return demo().then((d) => d.analyzeDisk(path, onProgress));
+  const channel = new Channel<DiskProgress>();
+  channel.onmessage = onProgress;
+  return call("analyze_disk", { path, onProgress: channel });
+}
+
+export const cancelAnalyze = (): Promise<void> => (isDesktop ? call("cancel_analyze") : demo().then((d) => d.cancelAnalyze()));
+
+export async function revealPath(path: string): Promise<void> {
+  if (!isDesktop) throw new Error("Showing files in Explorer only works in the desktop app.");
+  await call("reveal_path", { path });
 }

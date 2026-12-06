@@ -23,6 +23,7 @@ pub fn sample_snapshot() -> SystemSnapshot {
         ("Wallpaper Engine", true),
         ("Zoom", true),
         ("Ubisoft Connect", false),
+        ("RtkAudUService", true),
     ];
 
     SystemSnapshot {
@@ -108,11 +109,19 @@ pub fn sample_snapshot() -> SystemSnapshot {
         startup_items: Some(
             startup
                 .iter()
-                .map(|(n, e)| StartupItem {
-                    name: n.to_string(),
-                    command: format!("C:\\Program Files\\{n}\\{n}.exe"),
-                    source: "Registry (this user)".into(),
-                    enabled: *e,
+                .map(|(n, e)| {
+                    let command = format!("C:\\Program Files\\{n}\\{n}.exe");
+                    let (advice, why) = crate::fixes::startup_advice(n, &command);
+                    StartupItem {
+                        id: format!("hkcu-run:{n}"),
+                        name: n.to_string(),
+                        command,
+                        source: "Registry (this user)".into(),
+                        enabled: *e,
+                        can_toggle: true,
+                        advice,
+                        advice_reason: why.into(),
+                    }
                 })
                 .collect(),
         ),

@@ -4,11 +4,41 @@
 
 ![LagLens scan results (sample data)](docs/screenshot.png)
 
-LagLens scans a Windows PC for the things that actually cause stutter, low FPS and a sluggish desktop, and tells you what's wrong, why it matters and exactly how to fix it. No fake "boost" buttons and no RAM-cleaner snake oil.
+LagLens scans a Windows PC for the things that actually cause stutter, low FPS and a sluggish desktop, tells you what's wrong and why it matters, and fixes what it safely can with one click. Every fix can be undone. No fake "boost" buttons and no RAM-cleaner snake oil.
 
-> **v0.1 is read-only.** It never changes anything on your PC. It only reads settings and usage, then links you to the right Windows settings page.
+## What it does
 
-## What v0.1 checks
+**Scan** (read-only). Finds the problems below and gives each one a plain-English explanation and a 0–100 score.
+
+**Fix** (one click, always undoable). Where a problem has a safe fix, its card gets a button. LagLens explains exactly what will change and asks first:
+
+| Fix | What it changes |
+|---|---|
+| Switch to max refresh rate | Sets the monitor to its highest refresh rate. Shows a 15-second "Keep this?" prompt and switches back on its own if you don't answer, in case the screen goes black |
+| Turn on Game Mode | Windows Game Mode setting (current user) |
+| Turn off background recording | Xbox Game Bar "Record what happened" |
+| Switch to Balanced | Power plan, when it's on Power saver |
+| Set Best performance | Windows power mode slider |
+| Choose startup apps to turn off | Same switch as Task Manager → Startup apps, with advice per app ("Safe to turn off", "Your call", "Keep on") |
+
+Every change is logged on the **Changes** tab with the previous value, and **Undo** puts it back exactly. After a fix, LagLens rescans and shows the score change (e.g. "▲ +31 since your first scan (15 → 46)"). All fixes are per-user settings: nothing needs admin, nothing touches the registry outside your own user hive, and there is no "registry cleaning".
+
+**Clean up.** Shows how much each category takes and lets you tick what to remove before anything is deleted:
+
+- Temp files (older than a day), app crash dumps, Windows error reports
+- Browser caches for Chrome, Edge, Brave, Vivaldi, Opera, Opera GX and Firefox (only while that browser is closed; logins, history and passwords aren't touched)
+- Steam's unfinished downloads and temp files (unticked by default)
+- Recycle Bin (unticked by default)
+- Old installers and archives in Downloads: only suggested, you pick files one by one, and they go to the Recycle Bin, not deleted
+- Windows Update leftovers: links to Windows' own Storage settings, which can do it safely with admin rights
+
+It never touches shader caches (deleting them causes stutter while they rebuild), Prefetch or the registry. Files in use are skipped. Cleanups are logged on the Changes tab too.
+
+![Clean up screen (sample data)](docs/cleanup.png)
+
+**What's using space.** A read-only folder-size breakdown of any drive or your user folder: drill into folders, see the largest files, and open them in Explorer to decide yourself.
+
+## What the scan checks
 
 | Area | Check |
 |---|---|
@@ -32,10 +62,15 @@ crates/laglens-core/     Rust scanner (no UI). Fully unit-tested.
   src/collect/           Reads facts from the machine (mod.rs = any OS, windows.rs = registry/display APIs)
   src/analyze.rs         Rules engine: facts -> findings. Pure functions, easy to test.
   src/shortcuts.rs       Whitelisted settings pages / driver sites the UI may open
+  src/fixes.rs           One-click fixes; each returns a change record with undo data
+  src/changes.rs         Change log (%LOCALAPPDATA%\LagLens\changes.json) and undo
+  src/cleanup.rs         Cleanup categories, measuring and safe deletion
+  src/diskmap.rs         "What's using space" folder sizes
+  src/platform/          The only code that writes to Windows (registry, power, display, Recycle Bin)
   src/sample.rs          Fake "laggy gaming PC" used for tests and UI preview
   src/bin/laglens-cli.rs Command-line version
-src-tauri/               Desktop app shell (Tauri 2): run_scan + open_shortcut commands, self-updater
-scripts/release.mjs      Version bump + tag for a new release
+src-tauri/               Desktop app shell (Tauri 2): commands for the UI, self-updater
+scripts/release.mjs      Version bump commit for a new release
 src/                     React + TypeScript UI
 .github/workflows/       build.yml: tests + test installer on every push; release.yml: signed release on v* tags
 ```
@@ -71,21 +106,23 @@ cargo test -p laglens-core
 cargo run -p laglens-core --bin laglens-cli
 ```
 
-Working on the UI only (any OS): `npm run dev` and open http://localhost:1420. In a browser the app shows sample data instead of scanning. After changing rules, refresh it with `npm run demo-data`.
+Working on the UI only (any OS): `npm run dev` and open http://localhost:1420. In a browser the app shows sample data instead of scanning, and fixes and cleanups are simulated (see `src/demo.ts`). After changing rules, refresh it with `npm run demo-data`.
 
 ## Design rules
 
 1. **Diagnose before fixing.** Every recommendation comes with the evidence that triggered it.
 2. **Never guess.** If something couldn't be read, the rule stays silent rather than inventing a problem.
 3. **Honest advice.** No placebo tweaks. Trade-offs (like Memory Integrity) are explained, not hidden.
-4. **Everything reversible** (from v0.2). Every change LagLens makes will be logged and can be undone.
-5. **Light.** The scanner itself should never be a background hog.
+4. **Everything reversible.** Every setting LagLens changes is logged with its previous value and can be undone. Deleting files is the one thing that can't be undone, so it only touches caches and leftovers that apps recreate, always shows the size first, and sends anything you might want back (old downloads) to the Recycle Bin.
+5. **Ask first.** Nothing changes without a click on a button that says what it does.
+6. **Light.** The scanner itself should never be a background hog.
 
 ## Roadmap
 
 - **v0.1** Read-only scanner, plain-English report, self-updater ✅
-- **v0.2** Game profiles: when a game starts, apply fixes (power mode, pause updates/OneDrive, priority) and revert them when it exits, all logged and undoable
-- **v0.3** FPS / frame-time capture (PresentMon), before/after benchmark comparison, temperatures and throttling detection
+- **v0.2** Fix & Clean: one-click fixes with undo, storage cleanup, disk space breakdown, before/after score ✅
+- **v0.3** Game profiles: when a game starts, apply fixes (power mode, pause updates/OneDrive, priority) and revert them when it exits, all logged and undoable
+- **v0.4** FPS / frame-time capture (PresentMon), before/after benchmark comparison, temperatures and throttling detection
 - **Later** Network/ping diagnostics, per-game recommendations, community-shared results
 
 ## License

@@ -3,8 +3,6 @@
 //! Registry reads are used where possible because they need no admin rights,
 //! no COM/WMI setup and no child processes.
 
-use std::path::PathBuf;
-
 use windows::core::PCWSTR;
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayDevicesW, EnumDisplaySettingsW, DEVMODEW, DISPLAY_DEVICEW,
@@ -20,10 +18,6 @@ use crate::snapshot::*;
 const GPU_CLASS_KEY: &str =
     r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 const POWER_SCHEMES_KEY: &str = r"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes";
-const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_KEY_WOW64: &str = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
-const STARTUP_APPROVED: &str =
-    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
 
 pub fn collect(snap: &mut SystemSnapshot) {
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
@@ -39,7 +33,12 @@ pub fn collect(snap: &mut SystemSnapshot) {
 
     snap.power = Some(power(&hklm));
     snap.gaming = Some(gaming(&hkcu, &hklm));
-    snap.startup_items = Some(startup_items(&hkcu, &hklm));
+    snap.startup_items = Some(
+        crate::platform::startup_entries()
+            .into_iter()
+            .map(|(item, _)| item)
+            .collect(),
+    );
     snap.pending_reboot = Some(pending_reboot(&hklm));
     snap.memory_integrity = memory_integrity(&hklm);
 }
@@ -276,83 +275,6 @@ fn gaming(hkcu: &RegKey, hklm: &RegKey) -> GamingSettings {
         background_recording_enabled: background_recording,
         hags_enabled: hags,
     }
-}
-
-// ---------------------------------------------------------------- startup
-
-/// Task Manager stores enable/disable state in StartupApproved: an odd first
-/// byte means the user disabled the entry.
-fn is_approved(root: &RegKey, approved_subkey: &str, name: &str) -> bool {
-    root.open_subkey(format!(r"{STARTUP_APPROVED}\{approved_subkey}"))
-        .ok()
-        .and_then(|k| k.get_raw_value(name).ok())
-        .and_then(|v| v.bytes.first().copied())
-        .map(|b| b & 1 == 0)
-        .unwrap_or(true)
-}
-
-fn startup_items(hkcu: &RegKey, hklm: &RegKey) -> Vec<StartupItem> {
-    let mut items = Vec::new();
-
-    let sources: [(&RegKey, &str, &str, &str); 3] = [
-        (hkcu, RUN_KEY, "Run", "Registry (this user)"),
-        (hklm, RUN_KEY, "Run", "Registry (all users)"),
-        (hklm, RUN_KEY_WOW64, "Run32", "Registry (all users, 32-bit)"),
-    ];
-    for (root, path, approved, label) in sources {
-        let Ok(key) = root.open_subkey(path) else {
-            continue;
-        };
-        for (name, value) in key.enum_values().flatten() {
-            if name.is_empty() {
-                continue;
-            }
-            items.push(StartupItem {
-                enabled: is_approved(root, approved, &name),
-                command: value.to_string().trim_matches('"').to_string(),
-                source: label.to_string(),
-                name,
-            });
-        }
-    }
-
-    let folders: [(Option<PathBuf>, &RegKey, &str); 2] = [
-        (
-            std::env::var_os("APPDATA")
-                .map(|p| PathBuf::from(p).join(r"Microsoft\Windows\Start Menu\Programs\Startup")),
-            hkcu,
-            "Startup folder (this user)",
-        ),
-        (
-            std::env::var_os("ProgramData")
-                .map(|p| PathBuf::from(p).join(r"Microsoft\Windows\Start Menu\Programs\StartUp")),
-            hklm,
-            "Startup folder (all users)",
-        ),
-    ];
-    for (dir, root, label) in folders {
-        let Some(dir) = dir else { continue };
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let file_name = entry.file_name().to_string_lossy().to_string();
-            if file_name.eq_ignore_ascii_case("desktop.ini") {
-                continue;
-            }
-            let path = entry.path();
-            items.push(StartupItem {
-                name: path
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_else(|| file_name.clone()),
-                command: path.to_string_lossy().to_string(),
-                enabled: is_approved(root, "StartupFolder", &file_name),
-                source: label.to_string(),
-            });
-        }
-    }
-    items
 }
 
 // ---------------------------------------------------------------- misc

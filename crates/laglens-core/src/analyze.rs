@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::fixes::{Action, FixRequest};
 use crate::shortcuts::{Shortcut, ShortcutRef};
 use crate::snapshot::*;
 
@@ -52,6 +53,8 @@ pub struct Finding {
     /// What to do about it.
     pub fix: Option<String>,
     pub shortcut: Option<ShortcutRef>,
+    /// A one-click fix or next step, when LagLens can do more than explain.
+    pub action: Option<Action>,
 }
 
 impl Finding {
@@ -64,6 +67,7 @@ impl Finding {
             detail: String::new(),
             fix: None,
             shortcut: None,
+            action: None,
         }
     }
     fn detail(mut self, d: impl Into<String>) -> Self {
@@ -72,6 +76,13 @@ impl Finding {
     }
     fn fix(mut self, f: impl Into<String>) -> Self {
         self.fix = Some(f.into());
+        self
+    }
+    /// Fixes only work on Windows; elsewhere the finding just explains.
+    fn action_if(mut self, windows: bool, a: Action) -> Self {
+        if windows {
+            self.action = Some(a);
+        }
         self
     }
     fn shortcut(mut self, s: Shortcut) -> Self {
@@ -163,7 +174,22 @@ fn display(s: &SystemSnapshot, out: &mut Vec<Finding>) {
                      If {} Hz isn't listed, check you're using DisplayPort or a high-speed HDMI cable.",
                     d.max_hz_at_resolution, d.max_hz_at_resolution
                 ))
-                .shortcut(Shortcut::DisplaySettings),
+                .shortcut(Shortcut::DisplaySettings)
+                .action_if(
+                    s.os.is_windows,
+                    Action::Fix {
+                        request: FixRequest::SetRefreshRate {
+                            device: d.device.clone(),
+                            hz: d.max_hz_at_resolution,
+                        },
+                        label: format!("Switch to {} Hz", d.max_hz_at_resolution),
+                        explain: format!(
+                            "Changes {} from {} Hz to {} Hz. You'll get 15 seconds to confirm it looks right; \
+                             if you don't confirm (for example, if the screen goes black), it switches back by itself.",
+                            label.to_lowercase(), d.current_hz, d.max_hz_at_resolution
+                        ),
+                    },
+                ),
             );
         } else if d.current_hz >= 100 {
             out.push(
@@ -480,7 +506,15 @@ fn power(s: &SystemSnapshot, out: &mut Vec<Finding>) {
             )
             .detail("Power saver caps CPU speed to save energy. On a gaming PC this directly lowers FPS.")
             .fix("Switch to Balanced or High performance in Power settings.")
-            .shortcut(Shortcut::PowerSettings),
+            .shortcut(Shortcut::PowerSettings)
+            .action_if(
+                s.os.is_windows,
+                Action::Fix {
+                    request: FixRequest::SwitchToBalancedPlan,
+                    label: "Switch to Balanced".into(),
+                    explain: "Switches your power plan from Power saver to Balanced, which lets the CPU boost when it's busy and still saves power when idle.".into(),
+                },
+            ),
         ),
         _ if p.power_mode == Some(PowerMode::BestPowerEfficiency) => out.push(
             Finding::new(
@@ -494,7 +528,15 @@ fn power(s: &SystemSnapshot, out: &mut Vec<Finding>) {
                  holds back CPU boost clocks."
             ))
             .fix("Settings → System → Power → Power mode → Best performance (at least while gaming).")
-            .shortcut(Shortcut::PowerSettings),
+            .shortcut(Shortcut::PowerSettings)
+            .action_if(
+                s.os.is_windows,
+                Action::Fix {
+                    request: FixRequest::SetBestPerformanceMode,
+                    label: "Set Best performance".into(),
+                    explain: "Moves the Windows power mode slider to Best performance (Settings → System → Power → Power mode). Uses a little more power and heat.".into(),
+                },
+            ),
         ),
         PowerPlanKind::HighPerformance | PowerPlanKind::UltimatePerformance => out.push(
             Finding::new(
@@ -525,8 +567,16 @@ fn power(s: &SystemSnapshot, out: &mut Vec<Finding>) {
                 "Balanced is fine for most modern PCs. Switching power mode to \"Best performance\" while \
                  gaming can smooth out frame times on some CPUs, at the cost of more heat and power.",
             )
-            .fix("Optional: Settings → System → Power → Power mode → Best performance. (LagLens v0.2 will do this automatically only while you game.)")
-            .shortcut(Shortcut::PowerSettings),
+            .fix("Optional: Settings → System → Power → Power mode → Best performance. (A future version will switch this on only while you game.)")
+            .shortcut(Shortcut::PowerSettings)
+            .action_if(
+                s.os.is_windows,
+                Action::Fix {
+                    request: FixRequest::SetBestPerformanceMode,
+                    label: "Set Best performance".into(),
+                    explain: "Moves the Windows power mode slider to Best performance (Settings → System → Power → Power mode). Uses a little more power and heat.".into(),
+                },
+            ),
         ),
         _ => {}
     }
@@ -538,9 +588,9 @@ fn storage(s: &SystemSnapshot, out: &mut Vec<Finding>) {
         let free = sys.available_bytes;
         let drive = sys.mount_point.trim_end_matches('\\');
         if free_pct < 5.0 || free < 5 * GIB {
-            out.push(storage_full(drive, sys, Severity::Critical));
+            out.push(storage_full(drive, sys, Severity::Critical, s.os.is_windows));
         } else if free_pct < 10.0 || free < 15 * GIB {
-            out.push(storage_full(drive, sys, Severity::Warning));
+            out.push(storage_full(drive, sys, Severity::Warning, s.os.is_windows));
         }
 
         // sysinfo reports many Linux/VM virtual disks as rotational, so only trust it on Windows.
@@ -592,7 +642,7 @@ fn storage(s: &SystemSnapshot, out: &mut Vec<Finding>) {
     }
 }
 
-fn storage_full(drive: &str, d: &DiskInfo, severity: Severity) -> Finding {
+fn storage_full(drive: &str, d: &DiskInfo, severity: Severity, windows: bool) -> Finding {
     Finding::new(
         "storage.system-full",
         severity,
@@ -605,8 +655,9 @@ fn storage_full(drive: &str, d: &DiskInfo, severity: Severity) -> Finding {
         fmt_bytes(d.available_bytes),
         d.free_percent()
     ))
-    .fix("Turn on Storage Sense, run Disk Cleanup, uninstall games you no longer play and empty Downloads.")
+    .fix("Clean up temporary files and leftovers, then use \"What's using space\" to find big folders you don't need, like games you no longer play.")
     .shortcut(Shortcut::StorageSettings)
+    .action_if(windows, Action::OpenCleanup { label: "Free up space".into() })
 }
 
 fn gaming(s: &SystemSnapshot, out: &mut Vec<Finding>) {
@@ -620,7 +671,15 @@ fn gaming(s: &SystemSnapshot, out: &mut Vec<Finding>) {
                      installs and restart prompts while you play.",
                 )
                 .fix("Settings → Gaming → Game Mode → On.")
-                .shortcut(Shortcut::GameModeSettings),
+                .shortcut(Shortcut::GameModeSettings)
+                .action_if(
+                    s.os.is_windows,
+                    Action::Fix {
+                        request: FixRequest::EnableGameMode,
+                        label: "Turn on Game Mode".into(),
+                        explain: "Turns on Game Mode, the same switch as Settings → Gaming → Game Mode.".into(),
+                    },
+                ),
         ),
         Some(true) => out.push(
             Finding::new("gaming.game-mode", Severity::Good, Category::Gaming, "Game Mode is on")
@@ -642,7 +701,15 @@ fn gaming(s: &SystemSnapshot, out: &mut Vec<Finding>) {
                  GPU time and a few percent of FPS in every game, even if you never save a clip.",
             )
             .fix("Turn off \"Record what happened\" unless you actually use it. (Your GPU's own clipping tool, like NVIDIA ShadowPlay, is usually lighter.)")
-            .shortcut(Shortcut::CaptureSettings),
+            .shortcut(Shortcut::CaptureSettings)
+            .action_if(
+                s.os.is_windows,
+                Action::Fix {
+                    request: FixRequest::DisableBackgroundRecording,
+                    label: "Turn off background recording".into(),
+                    explain: "Turns off \"Record what happened\". You can still record clips manually with Win + Alt + R. Takes effect the next time you start a game.".into(),
+                },
+            ),
         );
     }
 }
@@ -684,7 +751,11 @@ fn startup(s: &SystemSnapshot, out: &mut Vec<Finding>) {
     if severity != Severity::Good {
         f = f
             .fix("Disable anything you don't need the moment your PC starts. You can still open those apps yourself when you want them.")
-            .shortcut(Shortcut::StartupApps);
+            .shortcut(Shortcut::StartupApps)
+            .action_if(
+                s.os.is_windows,
+                Action::ChooseStartupApps { label: "Choose apps to turn off".into() },
+            );
     }
     out.push(f);
 }

@@ -26,6 +26,19 @@ export type ShortcutId =
   | "amdDrivers"
   | "intelDrivers";
 
+export type FixRequest =
+  | { type: "enableGameMode" }
+  | { type: "disableBackgroundRecording" }
+  | { type: "switchToBalancedPlan" }
+  | { type: "setBestPerformanceMode" }
+  | { type: "setRefreshRate"; device: string; hz: number }
+  | { type: "disableStartupApps"; ids: string[] };
+
+export type Action =
+  | { kind: "fix"; request: FixRequest; label: string; explain: string }
+  | { kind: "chooseStartupApps"; label: string }
+  | { kind: "openCleanup"; label: string };
+
 export interface Finding {
   id: string;
   severity: Severity;
@@ -34,6 +47,7 @@ export interface Finding {
   detail: string;
   fix: string | null;
   shortcut: { id: ShortcutId; label: string } | null;
+  action: Action | null;
 }
 
 export interface ProcessGroup {
@@ -70,11 +84,17 @@ export interface DisplayInfo {
   isPrimary: boolean;
 }
 
+export type StartupAdvice = "disable" | "optional" | "keep";
+
 export interface StartupItem {
+  id: string;
   name: string;
   command: string;
   source: string;
   enabled: boolean;
+  canToggle: boolean;
+  advice: StartupAdvice;
+  adviceReason: string;
 }
 
 export interface SystemSnapshot {
@@ -126,4 +146,95 @@ export interface ScanReport {
   findings: Finding[];
   snapshot: SystemSnapshot;
   scanDurationMs: number;
+}
+
+// ---------------------------------------------------------------- v0.2
+
+export interface ChangeRecord {
+  id: string;
+  title: string;
+  detail: string | null;
+  appliedAtUnix: number;
+  /** How to undo it; null for cleanups. Informational only: undo is by id. */
+  undo: { type: string } | null;
+  undoneAtUnix: number | null;
+}
+
+export type CleanupMethod = "delete" | "recycleBin" | "emptyRecycleBin" | "windowsTool";
+
+export interface CleanupItem {
+  id: string;
+  name: string;
+  bytes: number;
+  ageDays: number;
+}
+
+export interface CleanupCategory {
+  id: string;
+  title: string;
+  description: string;
+  bytes: number;
+  files: number;
+  method: CleanupMethod;
+  defaultSelected: boolean;
+  blocked: string | null;
+  locations: string[];
+  items: CleanupItem[];
+  shortcut: { id: ShortcutId; label: string } | null;
+}
+
+export interface CleanupScan {
+  categories: CleanupCategory[];
+  totalBytes: number;
+}
+
+export interface CleanupRequest {
+  categories: string[];
+  downloadIds: string[];
+}
+
+export interface CategoryResult {
+  id: string;
+  title: string;
+  freedBytes: number;
+  deletedFiles: number;
+  skippedFiles: number;
+  error: string | null;
+}
+
+export interface CleanupResult {
+  freedBytes: number;
+  deletedFiles: number;
+  skippedFiles: number;
+  categories: CategoryResult[];
+}
+
+export interface DiskNode {
+  name: string;
+  path: string;
+  bytes: number;
+  files: number;
+  ownFilesBytes: number;
+  children: DiskNode[];
+  otherBytes: number;
+}
+
+export interface DiskReport {
+  root: DiskNode;
+  largestFiles: { name: string; path: string; bytes: number }[];
+  scannedFiles: number;
+  skippedFolders: number;
+  durationMs: number;
+  cancelled: boolean;
+}
+
+export interface DiskProgress {
+  files: number;
+  bytes: number;
+  current: string;
+}
+
+export interface AnalysisRoot {
+  label: string;
+  path: string;
 }

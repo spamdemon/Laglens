@@ -4,7 +4,12 @@
 //! findings). The Tauri app and the CLI are thin wrappers around this crate.
 
 pub mod analyze;
+pub mod changes;
+pub mod cleanup;
 pub mod collect;
+pub mod diskmap;
+pub mod fixes;
+pub(crate) mod platform;
 pub mod sample;
 pub mod shortcuts;
 pub mod snapshot;

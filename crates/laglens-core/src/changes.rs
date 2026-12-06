@@ -1,0 +1,218 @@
+//! The change log: every change LagLens makes is recorded here with enough
+//! information to put it back exactly as it was.
+//!
+//! Stored as JSON in the user's local app data folder
+//! (%LOCALAPPDATA%\LagLens\changes.json on Windows). The UI only ever refers
+//! to records by id; what to restore always comes from this file.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+use crate::platform::{self, DisplayMode, RawRegValue};
+
+/// Serialises every read-modify-write of the log file.
+static LOG_LOCK: Mutex<()> = Mutex::new(());
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeRecord {
+    pub id: String,
+    /// Past tense, e.g. "Turned on Game Mode".
+    pub title: String,
+    pub detail: Option<String>,
+    pub applied_at_unix: u64,
+    /// How to undo it. `None` for cleanups (deleted cache files can't come back).
+    pub undo: Option<UndoData>,
+    pub undone_at_unix: Option<u64>,
+}
+
+impl ChangeRecord {
+    pub fn new(title: impl Into<String>, detail: Option<String>, undo: Option<UndoData>) -> Self {
+        ChangeRecord {
+            id: String::new(), // assigned when logged
+            title: title.into(),
+            detail,
+            applied_at_unix: now_unix(),
+            undo,
+            undone_at_unix: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum UndoData {
+    /// A value under HKEY_CURRENT_USER. `previous: None` = it didn't exist.
+    #[serde(rename_all = "camelCase")]
+    HkcuValue { path: String, name: String, previous: Option<RawRegValue> },
+    #[serde(rename_all = "camelCase")]
+    PowerScheme { guid: String },
+    #[serde(rename_all = "camelCase")]
+    PowerMode { guid: String },
+    #[serde(rename_all = "camelCase")]
+    DisplayMode { device: String, width: u32, height: u32, hz: u32 },
+}
+
+impl UndoData {
+    /// Puts the machine back the way it was before the change.
+    fn restore(&self) -> Result<(), String> {
+        match self {
+            UndoData::HkcuValue { path, name, previous: Some(v) } => platform::hkcu_write(path, name, v),
+            UndoData::HkcuValue { path, name, previous: None } => platform::hkcu_delete(path, name),
+            UndoData::PowerScheme { guid } => platform::set_power_scheme(guid),
+            UndoData::PowerMode { guid } => platform::set_power_mode(guid),
+            UndoData::DisplayMode { device, width, height, hz } => platform::set_display_mode(
+                device,
+                DisplayMode { width: *width, height: *height, hz: *hz },
+            ),
+        }
+    }
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct LogFile {
+    version: u32,
+    next_id: u64,
+    records: Vec<ChangeRecord>,
+}
+
+pub fn now_unix() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Where LagLens keeps its data. `LAGLENS_DATA_DIR` overrides it (tests).
+pub fn data_dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("LAGLENS_DATA_DIR") {
+        return PathBuf::from(d);
+    }
+    dirs::data_local_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("LagLens")
+}
+
+fn log_path() -> PathBuf {
+    data_dir().join("changes.json")
+}
+
+fn load() -> Result<LogFile, String> {
+    match std::fs::read_to_string(log_path()) {
+        Ok(text) => serde_json::from_str(&text)
+            .map_err(|e| format!("The change history file is damaged ({e}).")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(LogFile { version: 1, ..Default::default() }),
+        Err(e) => Err(format!("Couldn't read the change history: {e}")),
+    }
+}
+
+fn save(log: &LogFile) -> Result<(), String> {
+    let path = log_path();
+    let dir = path.parent().expect("log path has a parent");
+    std::fs::create_dir_all(dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
+    // Write-then-rename so a crash never leaves a half-written history.
+    let tmp = path.with_extension("json.tmp");
+    let text = serde_json::to_string_pretty(log).expect("log serialises");
+    std::fs::write(&tmp, text).map_err(|e| format!("Couldn't save the change history: {e}"))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("Couldn't save the change history: {e}"))
+}
+
+/// Newest first.
+pub fn list() -> Result<Vec<ChangeRecord>, String> {
+    let _g = LOG_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let mut records = load()?.records;
+    records.reverse();
+    Ok(records)
+}
+
+/// Adds already-applied changes to the log. If the log can't be saved, the
+/// changes are rolled back so nothing is left that can't be undone.
+pub fn record(mut new: Vec<ChangeRecord>) -> Result<Vec<ChangeRecord>, String> {
+    let _g = LOG_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let saved = load().and_then(|mut log| {
+        for r in &mut new {
+            log.next_id += 1;
+            r.id = format!("c{}", log.next_id);
+            log.records.push(r.clone());
+        }
+        save(&log)
+    });
+    if let Err(e) = saved {
+        for r in new.iter().rev() {
+            if let Some(u) = &r.undo {
+                let _ = u.restore();
+            }
+        }
+        return Err(format!("{e} The change was reverted."));
+    }
+    Ok(new)
+}
+
+pub fn undo(id: &str) -> Result<ChangeRecord, String> {
+    let _g = LOG_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let mut log = load()?;
+    let rec = log
+        .records
+        .iter_mut()
+        .find(|r| r.id == id)
+        .ok_or("That change isn't in the history any more.")?;
+    if rec.undone_at_unix.is_some() {
+        return Err("That change was already undone.".into());
+    }
+    let undo = rec.undo.clone().ok_or("Cleanups can't be undone.")?;
+    undo.restore()?;
+    rec.undone_at_unix = Some(now_unix());
+    let out = rec.clone();
+    save(&log)?;
+    Ok(out)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// Tests share the process env; serialise the ones that set LAGLENS_DATA_DIR.
+    pub(crate) static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    pub(crate) fn with_temp_data_dir<T>(f: impl FnOnce() -> T) -> T {
+        let _g = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        std::env::set_var("LAGLENS_DATA_DIR", dir.path());
+        let out = f();
+        std::env::remove_var("LAGLENS_DATA_DIR");
+        out
+    }
+
+    #[test]
+    fn records_get_ids_and_list_newest_first() {
+        with_temp_data_dir(|| {
+            let a = record(vec![ChangeRecord::new("First", None, None)]).unwrap();
+            let b = record(vec![ChangeRecord::new("Second", None, None)]).unwrap();
+            assert_eq!(a[0].id, "c1");
+            assert_eq!(b[0].id, "c2");
+            let all = list().unwrap();
+            assert_eq!(all.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["Second", "First"]);
+        });
+    }
+
+    #[test]
+    fn cleanups_cannot_be_undone() {
+        with_temp_data_dir(|| {
+            let r = record(vec![ChangeRecord::new("Cleaned up", None, None)]).unwrap();
+            assert_eq!(undo(&r[0].id).unwrap_err(), "Cleanups can't be undone.");
+            assert!(undo("nope").is_err());
+        });
+    }
+
+    #[test]
+    fn undo_data_round_trips_through_json() {
+        let u = UndoData::HkcuValue {
+            path: r"Software\Microsoft\GameBar".into(),
+            name: "AutoGameModeEnabled".into(),
+            previous: Some(RawRegValue::dword(0)),
+        };
+        let json = serde_json::to_string(&u).unwrap();
+        assert!(json.contains("\"type\":\"hkcuValue\""), "{json}");
+        assert_eq!(serde_json::from_str::<UndoData>(&json).unwrap(), u);
+    }
+}

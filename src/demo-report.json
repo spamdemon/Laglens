@@ -19,6 +19,16 @@
       "shortcut": {
         "id": "displaySettings",
         "label": "Open display settings"
+      },
+      "action": {
+        "kind": "fix",
+        "request": {
+          "type": "setRefreshRate",
+          "device": "\\\\.\\DISPLAY1",
+          "hz": 165
+        },
+        "label": "Switch to 165 Hz",
+        "explain": "Changes your display (2560×1440) from 60 Hz to 165 Hz. You'll get 15 seconds to confirm it looks right; if you don't confirm (for example, if the screen goes black), it switches back by itself."
       }
     },
     {
@@ -28,7 +38,8 @@
       "title": "Microsoft Defender is using 18% of your CPU",
       "detail": "Microsoft Defender (MsMpEng.exe). Windows' antivirus is scanning. Usually temporary — it's often a scheduled scan or a scan of a freshly installed game.",
       "fix": "Let it finish — don't kill it. Rescan in a few minutes.",
-      "shortcut": null
+      "shortcut": null,
+      "action": null
     },
     {
       "id": "memory.pressure",
@@ -37,7 +48,8 @@
       "title": "RAM is 88% full",
       "detail": "14.0 GB of 16.0 GB is in use. When RAM runs out, Windows pushes data onto the disk, which is far slower and shows up as stutters, hitching and slow alt-tabbing. Biggest users: Google Chrome (4.2 GB), Discord (890 MB), Steam (web helper) (760 MB).",
       "fix": "Close the biggest memory users before gaming — browsers with many tabs are the usual cause. \"RAM cleaner\" tools don't fix this; closing the actual programs does.",
-      "shortcut": null
+      "shortcut": null,
+      "action": null
     },
     {
       "id": "process.heavy",
@@ -46,7 +58,8 @@
       "title": "Google Chrome is using 4.2 GB of RAM",
       "detail": "Google Chrome (chrome.exe) across 38 processes. Browsers run every tab and extension as its own process, and video tabs keep using the GPU too.",
       "fix": "Close the browser (or at least video tabs) before gaming.",
-      "shortcut": null
+      "shortcut": null,
+      "action": null
     },
     {
       "id": "gpu.driver-age",
@@ -58,7 +71,8 @@
       "shortcut": {
         "id": "nvidiaDrivers",
         "label": "Get NVIDIA drivers"
-      }
+      },
+      "action": null
     },
     {
       "id": "storage.system-full",
@@ -66,10 +80,14 @@
       "category": "storage",
       "title": "Windows drive (C:) is almost full",
       "detail": "Only 31.0 GB free (7%). Windows needs free space for updates, the page file and temporary files; a nearly full drive slows everything down and can make games crash.",
-      "fix": "Turn on Storage Sense, run Disk Cleanup, uninstall games you no longer play and empty Downloads.",
+      "fix": "Clean up temporary files and leftovers, then use \"What's using space\" to find big folders you don't need, like games you no longer play.",
       "shortcut": {
         "id": "storageSettings",
         "label": "Open storage settings"
+      },
+      "action": {
+        "kind": "openCleanup",
+        "label": "Free up space"
       }
     },
     {
@@ -82,18 +100,30 @@
       "shortcut": {
         "id": "captureSettings",
         "label": "Open capture settings"
+      },
+      "action": {
+        "kind": "fix",
+        "request": {
+          "type": "disableBackgroundRecording"
+        },
+        "label": "Turn off background recording",
+        "explain": "Turns off \"Record what happened\". You can still record clips manually with Win + Alt + R. Takes effect the next time you start a game."
       }
     },
     {
       "id": "startup.count",
       "severity": "warning",
       "category": "startup",
-      "title": "14 apps start automatically with Windows",
-      "detail": "Discord, Steam, EpicGamesLauncher, OneDrive, Spotify, iCUE, Razer Synapse, Microsoft Teams and 6 more. Each one slows down boot and many keep running in the background, quietly using RAM and CPU while you game.",
+      "title": "15 apps start automatically with Windows",
+      "detail": "Discord, Steam, EpicGamesLauncher, OneDrive, Spotify, iCUE, Razer Synapse, Microsoft Teams and 7 more. Each one slows down boot and many keep running in the background, quietly using RAM and CPU while you game.",
       "fix": "Disable anything you don't need the moment your PC starts. You can still open those apps yourself when you want them.",
       "shortcut": {
         "id": "startupApps",
         "label": "Open startup apps"
+      },
+      "action": {
+        "kind": "chooseStartupApps",
+        "label": "Choose apps to turn off"
       }
     },
     {
@@ -102,10 +132,18 @@
       "category": "power",
       "title": "Power plan: Balanced",
       "detail": "Balanced is fine for most modern PCs. Switching power mode to \"Best performance\" while gaming can smooth out frame times on some CPUs, at the cost of more heat and power.",
-      "fix": "Optional: Settings → System → Power → Power mode → Best performance. (LagLens v0.2 will do this automatically only while you game.)",
+      "fix": "Optional: Settings → System → Power → Power mode → Best performance. (A future version will switch this on only while you game.)",
       "shortcut": {
         "id": "powerSettings",
         "label": "Open power settings"
+      },
+      "action": {
+        "kind": "fix",
+        "request": {
+          "type": "setBestPerformanceMode"
+        },
+        "label": "Set Best performance",
+        "explain": "Moves the Windows power mode slider to Best performance (Settings → System → Power → Power mode). Uses a little more power and heat."
       }
     },
     {
@@ -115,7 +153,8 @@
       "title": "D: is a hard drive",
       "detail": "Games installed here will load slower and some open-world games stutter while streaming textures. Keep your most-played games on an SSD.",
       "fix": null,
-      "shortcut": null
+      "shortcut": null,
+      "action": null
     },
     {
       "id": "windows.uptime",
@@ -124,7 +163,8 @@
       "title": "Your PC hasn't restarted in 12 days",
       "detail": "Long uptimes let memory leaks and stuck background tasks pile up. Note: with Fast Startup (on by default), \"Shut down\" doesn't reset this — only \"Restart\" does.",
       "fix": "Use Restart (not Shut down) every few days.",
-      "shortcut": null
+      "shortcut": null,
+      "action": null
     },
     {
       "id": "windows.memory-integrity",
@@ -136,7 +176,8 @@
       "shortcut": {
         "id": "coreIsolation",
         "label": "Open Core isolation"
-      }
+      },
+      "action": null
     },
     {
       "id": "cpu.busy",
@@ -145,7 +186,8 @@
       "title": "CPU has headroom (41% in use)",
       "detail": "Nothing in the background is hammering your processor.",
       "fix": null,
-      "shortcut": null
+      "shortcut": null,
+      "action": null
     },
     {
       "id": "gaming.game-mode",
@@ -154,7 +196,8 @@
       "title": "Game Mode is on",
       "detail": "Windows will prioritise your game while it runs.",
       "fix": null,
-      "shortcut": null
+      "shortcut": null,
+      "action": null
     }
   ],
   "snapshot": {
@@ -283,94 +326,164 @@
     },
     "startupItems": [
       {
+        "id": "hkcu-run:Discord",
         "name": "Discord",
         "command": "C:\\Program Files\\Discord\\Discord.exe",
         "source": "Registry (this user)",
-        "enabled": true
+        "enabled": true,
+        "canToggle": true,
+        "advice": "disable",
+        "adviceReason": "Chat app. Open it when you want to chat."
       },
       {
+        "id": "hkcu-run:Steam",
         "name": "Steam",
         "command": "C:\\Program Files\\Steam\\Steam.exe",
         "source": "Registry (this user)",
-        "enabled": true
+        "enabled": true,
+        "canToggle": true,
+        "advice": "disable",
+        "adviceReason": "Game launcher. It opens by itself when you start one of its games."
       },
       {
+        "id": "hkcu-run:EpicGamesLauncher",
         "name": "EpicGamesLauncher",
         "command": "C:\\Program Files\\EpicGamesLauncher\\EpicGamesLauncher.exe",
         "source": "Registry (this user)",
-        "enabled": true
+        "enabled": true,
+        "canToggle": true,
+        "advice": "disable",
+        "adviceReason": "Game launcher. It opens by itself when you start one of its games."
       },
       {
+        "id": "hkcu-run:OneDrive",
         "name": "OneDrive",
         "command": "C:\\Program Files\\OneDrive\\OneDrive.exe",
         "source": "Registry (this user)",
-        "enabled": true
+        "enabled": true,
+        "canToggle": true,
+        "advice": "optional",
+        "adviceReason": "Cloud sync: files won't sync until you open it."
       },
       {
+        "id": "hkcu-run:Spotify",
         "name": "Spotify",
         "command": "C:\\Program Files\\Spotify\\Spotify.exe",
         "source": "Registry (this user)",
-        "enabled": true
+        "enabled": true,
+        "canToggle": true,
+        "advice": "disable",
+        "adviceReason": "Music app. Open it when you want music."
       },
       {
+        "id": "hkcu-run:iCUE",
         "name": "iCUE",
         "command": "C:\\Program Files\\iCUE\\iCUE.exe",
         "source": "Registry (this user)",
-        "enabled": true
+        "enabled": true,
+        "canToggle": true,
+        "advice": "optional",
+        "adviceReason": "RGB/peripheral software: lighting and macros won't load until you open it. Many devices can save a profile to onboard memory."
       },
       {
+        "id": "hkcu-run:Razer Synapse",
         "name": "Razer Synapse",
         "command": "C:\\Program Files\\Razer Synapse\\Razer Synapse.exe",
         "source": "Registry (this user)",
-        "enabled": true
+        "enabled": true,
+        "canToggle": true,
+        "advice": "optional",
+        "adviceReason": "RGB/peripheral software: lighting and macros won't load until you open it. Many devices can save a profile to onboard memory."
       },
       {
+        "id": "hkcu-run:Microsoft Teams",
         "name": "Microsoft Teams",
         "command": "C:\\Program Files\\Microsoft Teams\\Microsoft Teams.exe",
         "source": "Registry (this user)",
-        "enabled": true
+        "enabled": true,
+        "canToggle": true,
+        "advice": "disable",
+        "adviceReason": "Chat or meeting app. Open it when you need it."
       },
       {
+        "id": "hkcu-run:Adobe Creative Cloud",
         "name": "Adobe Creative Cloud",
         "command": "C:\\Program Files\\Adobe Creative Cloud\\Adobe Creative Cloud.exe",
         "source": "Registry (this user)",
-        "enabled": true
+        "enabled": true,
+        "canToggle": true,
+        "advice": "disable",
+        "adviceReason": "Adobe background helper. Adobe apps work fine without it."
       },
       {
+        "id": "hkcu-run:EA app",
         "name": "EA app",
         "command": "C:\\Program Files\\EA app\\EA app.exe",
         "source": "Registry (this user)",
-        "enabled": true
+        "enabled": true,
+        "canToggle": true,
+        "advice": "disable",
+        "adviceReason": "Game launcher. It opens by itself when you start one of its games."
       },
       {
+        "id": "hkcu-run:Battle.net",
         "name": "Battle.net",
         "command": "C:\\Program Files\\Battle.net\\Battle.net.exe",
         "source": "Registry (this user)",
-        "enabled": true
+        "enabled": true,
+        "canToggle": true,
+        "advice": "disable",
+        "adviceReason": "Game launcher. It opens by itself when you start one of its games."
       },
       {
+        "id": "hkcu-run:Opera GX Browser Assistant",
         "name": "Opera GX Browser Assistant",
         "command": "C:\\Program Files\\Opera GX Browser Assistant\\Opera GX Browser Assistant.exe",
         "source": "Registry (this user)",
-        "enabled": true
+        "enabled": true,
+        "canToggle": true,
+        "advice": "disable",
+        "adviceReason": "Browser pre-loader. Only makes the browser open a second faster."
       },
       {
+        "id": "hkcu-run:Wallpaper Engine",
         "name": "Wallpaper Engine",
         "command": "C:\\Program Files\\Wallpaper Engine\\Wallpaper Engine.exe",
         "source": "Registry (this user)",
-        "enabled": true
+        "enabled": true,
+        "canToggle": true,
+        "advice": "optional",
+        "adviceReason": "Animated wallpaper won't show until you open it, but saves GPU power."
       },
       {
+        "id": "hkcu-run:Zoom",
         "name": "Zoom",
         "command": "C:\\Program Files\\Zoom\\Zoom.exe",
         "source": "Registry (this user)",
-        "enabled": true
+        "enabled": true,
+        "canToggle": true,
+        "advice": "disable",
+        "adviceReason": "Chat or meeting app. Open it when you need it."
       },
       {
+        "id": "hkcu-run:Ubisoft Connect",
         "name": "Ubisoft Connect",
         "command": "C:\\Program Files\\Ubisoft Connect\\Ubisoft Connect.exe",
         "source": "Registry (this user)",
-        "enabled": false
+        "enabled": false,
+        "canToggle": true,
+        "advice": "disable",
+        "adviceReason": "Game launcher. It opens by itself when you start one of its games."
+      },
+      {
+        "id": "hkcu-run:RtkAudUService",
+        "name": "RtkAudUService",
+        "command": "C:\\Program Files\\RtkAudUService\\RtkAudUService.exe",
+        "source": "Registry (this user)",
+        "enabled": true,
+        "canToggle": true,
+        "advice": "keep",
+        "adviceReason": "Audio driver helper: without it, sound features or volume keys can stop working."
       }
     ],
     "pendingReboot": false,
