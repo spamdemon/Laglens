@@ -18,6 +18,16 @@ pub const FIREFOX: &str = r"SOFTWARE\Policies\Mozilla\Firefox";
 pub const HOSTS_BEGIN: &str = "# >>> Kakusei Family: sites blocked by a parent (managed by Kakusei, edit in the app) >>>";
 pub const HOSTS_END: &str = "# <<< Kakusei Family <<<";
 
+/// Whether a registry key is one of the browser policy keys Kakusei manages
+/// (or below one). Nothing else is ever written with administrator rights.
+pub fn is_managed_key(key: &str) -> bool {
+    let k = key.to_ascii_lowercase();
+    [CHROME, EDGE, BRAVE, FIREFOX].iter().any(|root| {
+        let root = root.to_ascii_lowercase();
+        k == root || k.strip_prefix(&root).is_some_and(|rest| rest.starts_with('\\') && !rest.contains("\\\\"))
+    })
+}
+
 /// A registry value under HKLM. `name: None` means a list policy: a subkey
 /// whose values "1", "2", ... are the list items.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -225,7 +235,8 @@ pub fn hosts_with_block(hosts: &str, sites: &[String]) -> String {
     }
     s.push_str(HOSTS_BEGIN);
     s.push_str("\r\n");
-    for d in sites {
+    // Only plain domains go in: nothing that could add other lines or addresses.
+    for d in sites.iter().filter(|d| normalize_site(d).ok().as_deref() == Some(d.as_str())) {
         for name in [d.clone(), format!("www.{d}"), format!("m.{d}")] {
             s.push_str(&format!("0.0.0.0 {name}\r\n"));
         }

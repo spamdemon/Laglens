@@ -18,3 +18,23 @@ export function duration(secs: number): string {
 export function pct(n: number): string {
   return `${n < 10 ? n.toFixed(1) : Math.round(n)}%`;
 }
+
+/** Decimal gigabytes, the way Apple labels iPhone storage (128 GB). */
+export function gb(b: number): string {
+  if (b >= 1e9) return `${(b / 1e9).toFixed(b >= 1e11 ? 0 : 1)} GB`;
+  return `${Math.round(b / 1e6)} MB`;
+}
+
+export function errMsg(e: unknown): string {
+  return (e instanceof Error ? e.message : String(e)).replace(/^Error: /, "");
+}
+
+/** "just now", "5 min ago", "3 h ago", else the date. */
+export function ago(unix: number): string {
+  const s = Math.floor(Date.now() / 1000) - unix;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`;
+  return new Date(unix * 1000).toLocaleDateString();
+}

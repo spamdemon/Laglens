@@ -121,6 +121,10 @@ pub(crate) fn apply_elevated(plan: &Plan) -> Result<(), String> {
     let script_path = dir.join(format!("kakusei-family-{id}.ps1"));
     let result_path = dir.join(format!("kakusei-family-{id}.txt"));
     let json = serde_json::to_string(plan).map_err(|e| e.to_string())?;
+    // Compact JSON has no raw line breaks, so it can't end the script's here-string early.
+    if json.contains(['\n', '\r']) {
+        return Err("Couldn't prepare the change. Nothing was changed.".into());
+    }
     let script = helper_script(&json, &result_path.display().to_string());
     std::fs::write(&script_path, script.as_bytes()).map_err(|e| format!("Couldn't prepare the change: {e}"))?;
     let hash = hex(&Sha256::digest(script.as_bytes()));

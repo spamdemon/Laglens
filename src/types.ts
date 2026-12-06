@@ -32,7 +32,9 @@ export type ShortcutId =
   | "networkSettings"
   | "locationSettings"
   | "appleDevices"
-  | "photosApp";
+  | "photosApp"
+  | "otherUsers"
+  | "familySafety";
 
 export type FixRequest =
   | { type: "enableGameMode" }

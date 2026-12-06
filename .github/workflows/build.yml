@@ -25,6 +25,13 @@ jobs:
       - run: cargo test -p kakusei-core
       # Real scan of the CI machine: proves the Windows collectors run without crashing.
       - run: cargo run -q -p kakusei-core --bin kakusei-cli
+      # Real network check (Wi-Fi APIs, routing table, pings): must not crash.
+      - run: cargo run -q -p kakusei-core --bin kakusei-cli -- network
+      # Family controls for real on Windows: registry policies, hosts file and the
+      # administrator-approved PowerShell helper (the runner is an administrator
+      # with no approval prompt), then turning off must restore everything exactly.
+      - if: runner.os == 'Windows'
+        run: cargo test -p kakusei-core -- --ignored family_end_to_end --nocapture
 
   windows-app:
     name: Build Windows installer

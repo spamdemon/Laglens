@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { applyFix, isDesktop, openShortcut, runScan, undoChange } from "./api";
-import type { Action, ChangeRecord, Finding, FixRequest, ScanReport, Severity } from "./types";
+import { applyFix, familyStatus, isDesktop, openShortcut, runScan, saveReport, undoChange } from "./api";
+import type { Action, ChangeRecord, FamilyStatus, Finding, FixRequest, ScanReport, Severity } from "./types";
 import { ScoreRing } from "./components/ScoreRing";
 import { FindingCard } from "./components/FindingCard";
 import { SystemPanel } from "./components/SystemPanel";
@@ -11,6 +11,9 @@ import { KeepChangesDialog } from "./components/KeepChangesDialog";
 import { StartupPicker } from "./components/StartupPicker";
 import { CleanupPage } from "./pages/CleanupPage";
 import { ChangesPage } from "./pages/ChangesPage";
+import { NetworkPage } from "./pages/NetworkPage";
+import { PhonePage } from "./pages/PhonePage";
+import { FamilyPage } from "./pages/FamilyPage";
 import { getVersion } from "@tauri-apps/api/app";
 
 type State =
@@ -19,7 +22,7 @@ type State =
   | { kind: "done"; report: ScanReport }
   | { kind: "error"; message: string };
 
-type Page = "scan" | "clean" | "changes";
+type Page = "scan" | "clean" | "network" | "phone" | "family" | "changes";
 type Filter = "problems" | "tips" | "good";
 type FixAction = Extract<Action, { kind: "fix" }>;
 
@@ -37,7 +40,7 @@ const SCAN_STEPS = [
   "Looking at startup apps…",
 ];
 
-const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error: /, "");
+import { errMsg } from "./format";
 
 export default function App() {
   const [page, setPage] = useState<Page>("scan");
@@ -51,11 +54,14 @@ export default function App() {
   const [changesKey, setChangesKey] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [version, setVersion] = useState<string>(__APP_VERSION__);
+  const [family, setFamily] = useState<FamilyStatus | null>(null);
+  const [saving, setSaving] = useState(false);
   const toastTimer = useRef<number | undefined>(undefined);
   const lastReport = useRef<ScanReport | null>(null);
 
   useEffect(() => {
     if (isDesktop) getVersion().then(setVersion).catch(() => {});
+    familyStatus().then(setFamily).catch(() => {});
   }, []);
 
   const notify = useCallback((msg: string) => {
@@ -152,6 +158,17 @@ export default function App() {
     changed();
   }
 
+  async function saveScan(report: ScanReport) {
+    setSaving(true);
+    try {
+      notify(`Saved to ${await saveReport("pc", "scan", report)}`);
+    } catch (e) {
+      notify(errMsg(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function copyReport(report: ScanReport) {
     try {
       await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
@@ -181,6 +198,15 @@ export default function App() {
           <NavItem active={page === "clean"} onClick={() => go("clean")}>
             Clean up
           </NavItem>
+          <NavItem active={page === "network"} onClick={() => go("network")}>
+            Network
+          </NavItem>
+          <NavItem active={page === "phone"} onClick={() => go("phone")}>
+            iPhone
+          </NavItem>
+          <NavItem active={page === "family"} onClick={() => go("family")}>
+            Family
+          </NavItem>
           <NavItem active={page === "changes"} onClick={() => go("changes")}>
             Changes
           </NavItem>
@@ -191,6 +217,9 @@ export default function App() {
               <button className="btn ghost" onClick={() => copyReport(report)}>
                 Copy report
               </button>
+              <button className="btn ghost" onClick={() => saveScan(report)} disabled={saving}>
+                {saving ? "Saving…" : "Save report"}
+              </button>
               <button className="btn primary" onClick={scan} disabled={refreshing}>
                 Scan again
               </button>
@@ -200,6 +229,16 @@ export default function App() {
       </header>
 
       <UpdateBanner />
+
+      {family?.enabled && page !== "family" && (
+        <div className="family-banner" role="status">
+          <span className="status-dot" aria-hidden />
+          Family controls are on for this PC. Browsers show "managed by your organization".
+          <button className="linkish" onClick={() => go("family")}>
+            See the rules
+          </button>
+        </div>
+      )}
 
       {!isDesktop && (
         <div className="preview-banner">
@@ -235,6 +274,21 @@ export default function App() {
         {visited.has("clean") && (
           <div hidden={page !== "clean"}>
             <CleanupPage notify={notify} onChanged={changed} />
+          </div>
+        )}
+        {visited.has("network") && (
+          <div hidden={page !== "network"}>
+            <NetworkPage notify={notify} />
+          </div>
+        )}
+        {visited.has("phone") && (
+          <div hidden={page !== "phone"}>
+            <PhonePage notify={notify} active={page === "phone"} />
+          </div>
+        )}
+        {visited.has("family") && (
+          <div hidden={page !== "family"}>
+            <FamilyPage notify={notify} active={page === "family"} onStatus={setFamily} />
           </div>
         )}
         {visited.has("changes") && (

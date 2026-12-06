@@ -25,6 +25,10 @@ pub enum Shortcut {
     /// Microsoft Store page of Apple Devices, which installs Apple's iPhone USB driver.
     AppleDevices,
     PhotosApp,
+    /// Windows "Other users": where a parent adds a standard account for a child.
+    OtherUsers,
+    /// Microsoft Family Safety: screen time and app limits across devices.
+    FamilySafety,
 }
 
 impl Shortcut {
@@ -48,6 +52,8 @@ impl Shortcut {
             Shortcut::LocationSettings => "ms-settings:privacy-location",
             Shortcut::AppleDevices => "https://apps.microsoft.com/detail/9np83lwlpz9k",
             Shortcut::PhotosApp => "ms-photos:",
+            Shortcut::OtherUsers => "ms-settings:otherusers",
+            Shortcut::FamilySafety => "https://family.microsoft.com",
         }
     }
 
@@ -69,6 +75,8 @@ impl Shortcut {
             Shortcut::LocationSettings => "Open location settings",
             Shortcut::AppleDevices => "Get Apple Devices",
             Shortcut::PhotosApp => "Open Photos to import",
+            Shortcut::OtherUsers => "Open account settings",
+            Shortcut::FamilySafety => "Open Microsoft Family Safety",
         }
     }
 

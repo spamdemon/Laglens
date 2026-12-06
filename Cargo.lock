@@ -2063,7 +2063,7 @@ dependencies = [
 
 [[package]]
 name = "kakusei"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "kakusei-core",
  "serde",
@@ -2076,7 +2076,7 @@ dependencies = [
 
 [[package]]
 name = "kakusei-core"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "argon2",
  "dirs 6.0.0",

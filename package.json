@@ -1,13 +1,13 @@
 {
   "name": "kakusei",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "demo-data": "cargo run -q -p kakusei-core --bin kakusei-cli -- --demo --json > src/demo-report.json",
+    "demo-data": "cargo run -q -p kakusei-core --bin kakusei-cli -- --demo --json > src/demo-report.json && cargo run -q -p kakusei-core --bin kakusei-cli -- phone --demo --json > src/demo-phone.json && cargo run -q -p kakusei-core --bin kakusei-cli -- network --demo --json > src/demo-network.json",
     "tauri": "tauri"
   },
   "dependencies": {

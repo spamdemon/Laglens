@@ -82,7 +82,8 @@ pub struct Owned {
     pub previous: Option<RegData>,
 }
 
-/// Saved in ProgramData\Kakusei\family.json, which only administrators can change.
+/// Saved in Program Files\Kakusei Family\family.json: only administrators can
+/// create or change anything there, so a standard account can't plant a fake one.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FamilyConfig {
@@ -143,14 +144,21 @@ pub struct SiteGroup {
 
 // ------------------------------------------------------------------ config
 
+/// Must match the folder the administrator helper writes to (see `helper_script`).
+/// Not overridable on Windows: the location is what makes the file trustworthy.
 pub fn config_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("KAKUSEI_FAMILY_DIR") {
-        return PathBuf::from(dir);
+    #[cfg(windows)]
+    {
+        let base = std::env::var("ProgramW6432")
+            .or_else(|_| std::env::var("ProgramFiles"))
+            .unwrap_or_else(|_| r"C:\Program Files".into());
+        PathBuf::from(base).join("Kakusei Family")
     }
-    if cfg!(windows) {
-        let base = std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into());
-        PathBuf::from(base).join("Kakusei")
-    } else {
+    #[cfg(not(windows))]
+    {
+        if let Ok(dir) = std::env::var("KAKUSEI_FAMILY_DIR") {
+            return PathBuf::from(dir);
+        }
         dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("Kakusei")
     }
 }
@@ -161,11 +169,32 @@ pub fn config_path() -> PathBuf {
 
 pub fn load() -> Result<Option<FamilyConfig>, String> {
     match std::fs::read_to_string(config_path()) {
-        Ok(text) => serde_json::from_str(&text)
-            .map(Some)
-            .map_err(|_| "The Family controls file is damaged. A Windows administrator can reset it.".into()),
+        Ok(text) => parse_config(&text).map(Some),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("Couldn't read the Family controls file: {e}")),
+    }
+}
+
+/// Reads family.json, refusing anything Kakusei itself wouldn't have written:
+/// every remembered value must be a browser policy, and every site a plain domain.
+fn parse_config(text: &str) -> Result<FamilyConfig, String> {
+    const DAMAGED: &str = "The Family controls file is damaged. A Windows administrator can reset it.";
+    let cfg: FamilyConfig = serde_json::from_str(text).map_err(|_| DAMAGED.to_string())?;
+    let sites_ok = policy::normalize_sites(&cfg.settings.blocked_sites).map(|n| n == cfg.settings.blocked_sites).unwrap_or(false);
+    if !sites_ok || !cfg.applied.iter().all(|o| policy::is_managed_key(&o.target.key)) {
+        return Err(DAMAGED.into());
+    }
+    Ok(cfg)
+}
+
+/// The administrator helper only ever touches browser policies.
+fn check_plan(plan: &Plan) -> Result<(), String> {
+    let key = |op: &Op| match op {
+        Op::Set { key, .. } | Op::Delete { key, .. } | Op::SetList { key, .. } | Op::DeleteList { key } => key.clone(),
+    };
+    match plan.ops.iter().map(key).find(|k| !policy::is_managed_key(k)) {
+        Some(k) => Err(format!("Refused a change outside browser policies ({k}). Nothing was changed.")),
+        None => Ok(()),
     }
 }
 
@@ -346,6 +375,7 @@ fn hosts_now() -> Option<String> {
 }
 
 fn apply(plan: &Plan) -> Result<(), String> {
+    check_plan(plan)?;
     #[cfg(windows)]
     {
         windows::apply_elevated(plan)
@@ -473,11 +503,19 @@ try {{
   $plan = @'
 {plan}
 '@ | ConvertFrom-Json
+  # Only browser policies, checked before anything changes.
+  $allowed = '^SOFTWARE\\Policies\\(Google\\Chrome|Microsoft\\Edge|BraveSoftware\\Brave|Mozilla\\Firefox)(\\|$)'
+  foreach ($o in @($plan.ops)) {{
+    if ([string]$o.key -notmatch $allowed) {{ throw "Refused a change outside browser policies: $($o.key)" }}
+  }}
   $hklm = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
   foreach ($o in @($plan.ops)) {{
     if ($o.op -eq 'set') {{
       $k = $hklm.CreateSubKey($o.key)
-      if ($o.data.type -eq 'dword') {{ $k.SetValue($o.name, [int]$o.data.value, 'DWord') }}
+      if ($o.data.type -eq 'dword') {{
+        $v = [BitConverter]::ToInt32([BitConverter]::GetBytes([uint32]$o.data.value), 0)
+        $k.SetValue($o.name, $v, 'DWord')
+      }}
       else {{ $k.SetValue($o.name, [string]$o.data.value, 'String') }}
       $k.Close()
     }} elseif ($o.op -eq 'delete') {{
@@ -499,15 +537,16 @@ try {{
     [IO.File]::WriteAllText($hosts, [string]$plan.hosts, $utf8)
     try {{ Clear-DnsClientCache }} catch {{ }}
   }}
-  $dir = Join-Path $env:ProgramData 'Kakusei'
+  # Program Files: only administrators can write there (everyone can read the rules).
+  $pf = if ($env:ProgramW6432) {{ $env:ProgramW6432 }} else {{ $env:ProgramFiles }}
+  $dir = Join-Path $pf 'Kakusei Family'
   $file = Join-Path $dir 'family.json'
   if ($null -ne $plan.config) {{
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    # Administrators and SYSTEM can change it; everyone else can only read it.
-    & icacls $dir /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
     [IO.File]::WriteAllText($file, [string]$plan.config, $utf8)
   }} elseif (Test-Path $file) {{
     Remove-Item $file -Force
+    Remove-Item $dir -Force -ErrorAction SilentlyContinue
   }}
   [IO.File]::WriteAllText($result, 'ok')
 }} catch {{
@@ -677,6 +716,42 @@ mod tests {
         assert!(cmd.contains("'C:\\Temp\\it''s.ps1'") && cmd.contains("-ne 'ABC123'"));
         assert!(!cmd.contains('"'), "no double quotes: they'd be eaten by command-line parsing");
         assert!(cmd.len() < 600, "short enough for any ShellExecute limit");
+    }
+
+    /// A family.json planted by someone else must not steer the administrator helper.
+    #[test]
+    fn refuses_configs_and_plans_outside_browser_policies() {
+        let mut m = school_laptop();
+        m.apply(&m.plan(Some(&FamilySettings { blocked_sites: vec!["tiktok.com".into()], ..Default::default() })));
+        let good = m.config.clone().unwrap();
+        assert!(parse_config(&good).is_ok());
+
+        // Remembered "previous value" pointing at an autostart key.
+        let mut cfg: FamilyConfig = serde_json::from_str(&good).unwrap();
+        cfg.applied.push(Owned {
+            target: Target { key: r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run".into(), name: Some("x".into()) },
+            previous: Some(RegData::Sz(r"C:\evil.exe".into())),
+        });
+        let forged = serde_json::to_string(&cfg).unwrap();
+        assert!(parse_config(&forged).is_err());
+        // Even if one got through, turning it off would be refused before anything runs.
+        let plan = build_plan(None, "", Some(&cfg), &|_| None, None, 1);
+        assert!(check_plan(&plan).unwrap_err().contains("outside browser policies"));
+
+        // A "site" that would add its own hosts line.
+        let mut cfg: FamilyConfig = serde_json::from_str(&good).unwrap();
+        cfg.settings.blocked_sites = vec!["ok.com\r\n1.2.3.4 bank.example".into()];
+        assert!(parse_config(&serde_json::to_string(&cfg).unwrap()).is_err());
+        let hosts = policy::hosts_with_block("", &cfg.settings.blocked_sites);
+        assert!(!hosts.contains("bank.example"), "{hosts}");
+
+        assert!(policy::is_managed_key(r"software\policies\google\chrome\URLBlocklist"));
+        assert!(policy::is_managed_key(policy::FIREFOX));
+        assert!(!policy::is_managed_key(r"SOFTWARE\Policies\Google\ChromeX"));
+        assert!(!policy::is_managed_key(r"SOFTWARE\Policies\Google\Chrome\\..\Run"));
+        assert!(!policy::is_managed_key(r"SYSTEM\CurrentControlSet\Services"));
+        let script = helper_script("{}", r"C:\t\r.txt");
+        assert!(script.contains("-notmatch $allowed") && script.contains("Kakusei Family"));
     }
 
     #[test]
