@@ -7,19 +7,27 @@
 ; change history in %LOCALAPPDATA%\LagLens\changes.json) is NOT deleted: the
 ; uninstaller only removes empty folders, and Kakusei moves the file over when
 ; it next starts.
+
+; A named variable, not $0-$9: Tauri's SetLnkAppUserModelId overwrites those.
+Var LagLensHadDesktopShortcut
+
 !macro NSIS_HOOK_POSTINSTALL
+  ; Saved and restored because SetLnkAppUserModelId uses $0-$5.
   Push $0
   Push $1
   Push $2
+  Push $3
+  Push $4
+  Push $5
   ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LagLens" "InstallLocation"
   ${If} $0 != ""
     ; Stored with quotes around it.
     ${WordReplace} $0 '"' "" "+" $0
     ${If} $0 != $INSTDIR
     ${AndIf} ${FileExists} "$0\uninstall.exe"
-      StrCpy $2 0
+      StrCpy $LagLensHadDesktopShortcut 0
       ${If} ${FileExists} "$DESKTOP\LagLens.lnk"
-        StrCpy $2 1
+        StrCpy $LagLensHadDesktopShortcut 1
       ${EndIf}
 
       ; /S = silent. _?= runs it in place and waits for it to finish.
@@ -34,18 +42,22 @@
       ; name, and LagLens's were just removed, so create Kakusei's here.
       ${If} $NoShortcutMode <> 1
         CreateShortcut "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+        ${If} $LagLensHadDesktopShortcut = 1
+          CreateShortcut "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+        ${EndIf}
+        ; Taskbar identity, as Tauri sets on its own shortcuts.
         !ifmacrodef SetLnkAppUserModelId
           !insertmacro SetLnkAppUserModelId "$SMPROGRAMS\${PRODUCTNAME}.lnk"
-        !endif
-        ${If} $2 = 1
-          CreateShortcut "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
-          !ifmacrodef SetLnkAppUserModelId
+          ${If} $LagLensHadDesktopShortcut = 1
             !insertmacro SetLnkAppUserModelId "$DESKTOP\${PRODUCTNAME}.lnk"
-          !endif
-        ${EndIf}
+          ${EndIf}
+        !endif
       ${EndIf}
     ${EndIf}
   ${EndIf}
+  Pop $5
+  Pop $4
+  Pop $3
   Pop $2
   Pop $1
   Pop $0
