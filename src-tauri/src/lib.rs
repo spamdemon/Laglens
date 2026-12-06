@@ -2,11 +2,11 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use laglens_core::changes::{self, ChangeRecord};
-use laglens_core::cleanup::{self, CleanupRequest, CleanupResult, CleanupScan};
-use laglens_core::diskmap::{self, AnalysisRoot, DiskProgress, DiskReport};
-use laglens_core::fixes::{self, FixRequest};
-use laglens_core::{ScanReport, Shortcut};
+use hayai_core::changes::{self, ChangeRecord};
+use hayai_core::cleanup::{self, CleanupRequest, CleanupResult, CleanupScan};
+use hayai_core::diskmap::{self, AnalysisRoot, DiskProgress, DiskReport};
+use hayai_core::fixes::{self, FixRequest};
+use hayai_core::{ScanReport, Shortcut};
 use tauri::ipc::Channel;
 use tauri::State;
 
@@ -28,7 +28,7 @@ async fn blocking<T: Send + 'static>(
 /// Full read-only scan (samples CPU for ~1.5 s).
 #[tauri::command]
 async fn run_scan() -> Result<ScanReport, String> {
-    blocking(|| Ok(laglens_core::scan())).await
+    blocking(|| Ok(hayai_core::scan())).await
 }
 
 /// Opens a Windows settings page or driver site from a fixed list.
@@ -129,5 +129,5 @@ pub fn run() {
             reveal_path
         ])
         .run(tauri::generate_context!())
-        .expect("error while running LagLens");
+        .expect("error while running Hayai");
 }

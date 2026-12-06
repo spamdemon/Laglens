@@ -1,5 +1,5 @@
 {
-  "name": "laglens",
+  "name": "hayai",
   "private": true,
   "version": "0.2.0",
   "type": "module",
@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "demo-data": "cargo run -q -p laglens-core --bin laglens-cli -- --demo --json > src/demo-report.json",
+    "demo-data": "cargo run -q -p hayai-core --bin hayai-cli -- --demo --json > src/demo-report.json",
     "tauri": "tauri"
   },
   "dependencies": {

@@ -43,7 +43,7 @@ export function ChangesPage(props: { notify: (m: string) => void; onChanged: () 
         <div>
           <h1>Changes</h1>
           <p className="muted">
-            Everything LagLens has changed on this PC. Settings can be put back exactly as they were. Cleanups can't be
+            Everything Hayai has changed on this PC. Settings can be put back exactly as they were. Cleanups can't be
             undone, but downloads you removed are in the Recycle Bin.
           </p>
         </div>

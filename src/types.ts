@@ -1,4 +1,4 @@
-// Mirrors the serde types in crates/laglens-core. Keep in sync when the Rust side changes.
+// Mirrors the serde types in crates/hayai-core. Keep in sync when the Rust side changes.
 
 export type Severity = "critical" | "warning" | "info" | "good";
 export type Category =

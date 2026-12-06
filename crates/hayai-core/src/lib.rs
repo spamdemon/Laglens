@@ -1,4 +1,4 @@
-//! LagLens core: a read-only scanner that explains why a PC feels slow.
+//! Hayai core: a read-only scanner that explains why a PC feels slow.
 //!
 //! `scan()` = `collect()` (gather facts) + `analyze()` (turn facts into
 //! findings). The Tauri app and the CLI are thin wrappers around this crate.

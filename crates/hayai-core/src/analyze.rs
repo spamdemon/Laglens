@@ -53,7 +53,7 @@ pub struct Finding {
     /// What to do about it.
     pub fix: Option<String>,
     pub shortcut: Option<ShortcutRef>,
-    /// A one-click fix or next step, when LagLens can do more than explain.
+    /// A one-click fix or next step, when Hayai can do more than explain.
     pub action: Option<Action>,
 }
 
@@ -332,6 +332,13 @@ fn memory(s: &SystemSnapshot, out: &mut Vec<Finding>) {
     }
 }
 
+/// This app's own process (current name, or LagLens before v0.2.1), which
+/// is busy while it scans and must never be reported as a background hog.
+fn is_self(process_name: &str) -> bool {
+    let lower = process_name.to_ascii_lowercase();
+    lower.starts_with("hayai") || lower.starts_with("laglens")
+}
+
 fn processes(s: &SystemSnapshot, out: &mut Vec<Finding>) {
     let total_mem = s.memory.total_bytes.max(1);
     let mut shown = 0;
@@ -339,10 +346,10 @@ fn processes(s: &SystemSnapshot, out: &mut Vec<Finding>) {
         if shown >= 4 {
             break;
         }
-        let lower = p.name.to_ascii_lowercase();
-        if lower.starts_with("laglens") {
+        if is_self(&p.name) {
             continue;
         }
+        let lower = p.name.to_ascii_lowercase();
         let mem_share = p.memory_bytes as f64 / total_mem as f64;
         let cpu_hog = p.cpu_percent >= 15.0;
         let mem_hog = mem_share >= 0.20 && p.memory_bytes >= 2 * GIB;
@@ -819,7 +826,7 @@ fn top_by_cpu(s: &SystemSnapshot, n: usize) -> String {
     let mut v: Vec<&ProcessGroup> = s
         .processes
         .iter()
-        .filter(|p| p.cpu_percent >= 2.0 && !p.name.to_ascii_lowercase().starts_with("laglens"))
+        .filter(|p| p.cpu_percent >= 2.0 && !is_self(&p.name))
         .collect();
     v.sort_by(|a, b| b.cpu_percent.total_cmp(&a.cpu_percent));
     v.iter()

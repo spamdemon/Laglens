@@ -168,7 +168,10 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <Logo />
-          <span className="brand-name">LagLens</span>
+          <span className="brand-name">Hayai</span>
+          <span className="brand-jp" lang="ja" title="hayai: fast">
+            速い
+          </span>
           <span className="version">v{version}</span>
         </div>
         <nav className="nav" aria-label="Sections">
@@ -306,9 +309,12 @@ function Hero({ onScan }: { onScan: () => void }) {
       <div className="hero-mark">
         <Logo size={72} />
       </div>
+      <p className="eyebrow">
+        <span lang="ja">速い</span> hayai · fast
+      </p>
       <h1>Find out why your PC lags</h1>
       <p className="muted hero-sub">
-        LagLens checks the things that actually cause stutter and low FPS (refresh rate, RAM pressure, background
+        Hayai checks the things that actually cause stutter and low FPS (refresh rate, RAM pressure, background
         hogs, drivers, power settings, startup apps), explains each one in plain English, and fixes the ones it safely
         can.
       </p>

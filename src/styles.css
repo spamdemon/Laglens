@@ -39,6 +39,10 @@ main { flex: 1; padding: 24px 28px 40px; max-width: 1280px; width: 100%; margin:
 }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand-name { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; }
+[lang="ja"] { font-family: "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans JP", "Noto Sans CJK JP", sans-serif; }
+.brand-jp { font-size: 13px; font-weight: 700; color: var(--accent); letter-spacing: 0.06em; margin-left: -3px; opacity: 0.9; }
+.eyebrow { margin: 0; font-size: 13px; letter-spacing: 0.08em; color: var(--accent); text-transform: uppercase; font-weight: 600; }
+.eyebrow [lang="ja"] { font-size: 15px; letter-spacing: 0.1em; margin-right: 6px; text-transform: none; }
 .version { font-size: 12px; color: var(--faint); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
 .topbar-actions { display: flex; gap: 8px; }
 

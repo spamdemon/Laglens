@@ -1,22 +1,22 @@
+/** Hayai (速い, "fast"): a lightning bolt with speed lines. */
 export function Logo({ size = 26 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>
       <defs>
-        <linearGradient id="ll-g" x1="0" y1="0" x2="1" y2="1">
+        {/* userSpaceOnUse: the speed lines have zero height, so a per-shape gradient wouldn't render. */}
+        <linearGradient id="hy-g" gradientUnits="userSpaceOnUse" x1="8" y1="4" x2="56" y2="60">
           <stop offset="0" stopColor="#5ef0c4" />
           <stop offset="1" stopColor="#38a8ff" />
         </linearGradient>
       </defs>
-      <circle cx="27" cy="27" r="19" fill="none" stroke="url(#ll-g)" strokeWidth="6" />
-      <path d="M41 41 L56 56" stroke="url(#ll-g)" strokeWidth="8" strokeLinecap="round" />
       <path
-        d="M14 28 h6 l3 -8 l5 15 l4 -11 l2 4 h7"
-        fill="none"
-        stroke="#e8f6ff"
-        strokeWidth="3.2"
+        d="M5 23 H17 M2 33 H14 M7 43 H15"
+        stroke="url(#hy-g)"
+        strokeWidth="4.5"
         strokeLinecap="round"
-        strokeLinejoin="round"
+        opacity="0.7"
       />
+      <path d="M41 3 L19 35 H32 L25 61 L53 25 H39 L47 3 Z" fill="url(#hy-g)" stroke="url(#hy-g)" strokeWidth="2" strokeLinejoin="round" />
     </svg>
   );
 }

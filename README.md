@@ -1,16 +1,18 @@
-# LagLens
+# Hayai 速い
 
-**Find out why your PC lags, in plain English.**
+**Find out why your PC lags, in plain English, and fix it.**
 
-![LagLens scan results (sample data)](docs/screenshot.png)
+*Hayai (速い) is Japanese for "fast". Until v0.2.1 the app was called LagLens.*
 
-LagLens scans a Windows PC for the things that actually cause stutter, low FPS and a sluggish desktop, tells you what's wrong and why it matters, and fixes what it safely can with one click. Every fix can be undone. No fake "boost" buttons and no RAM-cleaner snake oil.
+![Hayai scan results (sample data)](docs/screenshot.png)
+
+Hayai scans a Windows PC for the things that actually cause stutter, low FPS and a sluggish desktop, tells you what's wrong and why it matters, and fixes what it safely can with one click. Every fix can be undone. No fake "boost" buttons and no RAM-cleaner snake oil.
 
 ## What it does
 
 **Scan** (read-only). Finds the problems below and gives each one a plain-English explanation and a 0–100 score.
 
-**Fix** (one click, always undoable). Where a problem has a safe fix, its card gets a button. LagLens explains exactly what will change and asks first:
+**Fix** (one click, always undoable). Where a problem has a safe fix, its card gets a button. Hayai explains exactly what will change and asks first:
 
 | Fix | What it changes |
 |---|---|
@@ -21,7 +23,7 @@ LagLens scans a Windows PC for the things that actually cause stutter, low FPS a
 | Set Best performance | Windows power mode slider |
 | Choose startup apps to turn off | Same switch as Task Manager → Startup apps, with advice per app ("Safe to turn off", "Your call", "Keep on") |
 
-Every change is logged on the **Changes** tab with the previous value, and **Undo** puts it back exactly. After a fix, LagLens rescans and shows the score change (e.g. "▲ +31 since your first scan (15 → 46)"). All fixes are per-user settings: nothing needs admin, nothing touches the registry outside your own user hive, and there is no "registry cleaning".
+Every change is logged on the **Changes** tab with the previous value, and **Undo** puts it back exactly. After a fix, Hayai rescans and shows the score change (e.g. "▲ +31 since your first scan (15 → 46)"). All fixes are per-user settings: nothing needs admin, nothing touches the registry outside your own user hive, and there is no "registry cleaning".
 
 **Clean up.** Shows how much each category takes and lets you tick what to remove before anything is deleted:
 
@@ -58,17 +60,17 @@ Each finding has a severity (**Fix now / Warning / Tip / OK**) and a 0–100 sco
 ## Project layout
 
 ```
-crates/laglens-core/     Rust scanner (no UI). Fully unit-tested.
+crates/hayai-core/     Rust scanner (no UI). Fully unit-tested.
   src/collect/           Reads facts from the machine (mod.rs = any OS, windows.rs = registry/display APIs)
   src/analyze.rs         Rules engine: facts -> findings. Pure functions, easy to test.
   src/shortcuts.rs       Whitelisted settings pages / driver sites the UI may open
   src/fixes.rs           One-click fixes; each returns a change record with undo data
-  src/changes.rs         Change log (%LOCALAPPDATA%\LagLens\changes.json) and undo
+  src/changes.rs         Change log (%LOCALAPPDATA%\Hayai\changes.json) and undo
   src/cleanup.rs         Cleanup categories, measuring and safe deletion
   src/diskmap.rs         "What's using space" folder sizes
   src/platform/          The only code that writes to Windows (registry, power, display, Recycle Bin)
   src/sample.rs          Fake "laggy gaming PC" used for tests and UI preview
-  src/bin/laglens-cli.rs Command-line version
+  src/bin/hayai-cli.rs Command-line version
 src-tauri/               Desktop app shell (Tauri 2): commands for the UI, self-updater
 scripts/release.mjs      Version bump commit for a new release
 src/                     React + TypeScript UI
@@ -77,11 +79,13 @@ src/                     React + TypeScript UI
 
 ## Getting the app
 
-Download the latest **LagLens_x.y.z_x64-setup.exe** from the [Releases page](https://github.com/spamdemon/laglens/releases/latest) and run it (no admin needed). After that, LagLens updates itself: when a new version is out it shows an **Update now** banner, and one click downloads, verifies and installs it.
+Download the latest **Hayai_x.y.z_x64-setup.exe** from the [Releases page](https://github.com/spamdemon/laglens/releases/latest) and run it (no admin needed). After that, Hayai updates itself: when a new version is out it shows an **Update now** banner, and one click downloads, verifies and installs it.
+
+**Coming from LagLens?** It updates to Hayai like any other update. The Hayai installer removes the old LagLens app, its shortcuts and its Apps list entry, and Hayai moves your change history over on first start, so earlier fixes can still be undone. (The app's internal identifier, `app.laglens.desktop`, and this repository's name were kept on purpose so updates keep working. The upgrade itself is tested on every push by `build.yml`.)
 
 Windows SmartScreen will warn because the app isn't code-signed yet. Click "More info", then "Run anyway".
 
-Test builds of every push to `main` are also available under **Actions → Build → LagLens-windows** (needs a GitHub login; they expire after 90 days and don't self-update).
+Test builds of every push to `main` are also available under **Actions → Build → Hayai-windows** (needs a GitHub login; they expire after 90 days and don't self-update).
 
 ## Publishing an update
 
@@ -102,8 +106,8 @@ Prerequisites: [Rust](https://rustup.rs), [Node.js 22+](https://nodejs.org), and
 npm install
 npm run tauri dev       # run the app with hot reload
 npm run tauri build     # build the installer -> target\release\bundle\nsis\
-cargo test -p laglens-core
-cargo run -p laglens-core --bin laglens-cli
+cargo test -p hayai-core
+cargo run -p hayai-core --bin hayai-cli
 ```
 
 Working on the UI only (any OS): `npm run dev` and open http://localhost:1420. In a browser the app shows sample data instead of scanning, and fixes and cleanups are simulated (see `src/demo.ts`). After changing rules, refresh it with `npm run demo-data`.
@@ -113,7 +117,7 @@ Working on the UI only (any OS): `npm run dev` and open http://localhost:1420. I
 1. **Diagnose before fixing.** Every recommendation comes with the evidence that triggered it.
 2. **Never guess.** If something couldn't be read, the rule stays silent rather than inventing a problem.
 3. **Honest advice.** No placebo tweaks. Trade-offs (like Memory Integrity) are explained, not hidden.
-4. **Everything reversible.** Every setting LagLens changes is logged with its previous value and can be undone. Deleting files is the one thing that can't be undone, so it only touches caches and leftovers that apps recreate, always shows the size first, and sends anything you might want back (old downloads) to the Recycle Bin.
+4. **Everything reversible.** Every setting Hayai changes is logged with its previous value and can be undone. Deleting files is the one thing that can't be undone, so it only touches caches and leftovers that apps recreate, always shows the size first, and sends anything you might want back (old downloads) to the Recycle Bin.
 5. **Ask first.** Nothing changes without a click on a button that says what it does.
 6. **Light.** The scanner itself should never be a background hog.
 

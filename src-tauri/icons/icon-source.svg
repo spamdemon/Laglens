@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Source for the app icons. Regenerate with: npx tauri icon src-tauri/icons/icon-source.svg -->
+  <defs>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="8" y1="4" x2="56" y2="60">
+      <stop offset="0" stop-color="#5ef0c4"/>
+      <stop offset="1" stop-color="#38a8ff"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#1a2a3a"/>
+      <stop offset="1" stop-color="#0a0d13"/>
+    </radialGradient>
+  </defs>
+  <rect x="40" y="40" width="944" height="944" rx="212" fill="url(#glow)"/>
+  <rect x="40" y="40" width="944" height="944" rx="212" fill="none" stroke="#212a3a" stroke-width="6"/>
+  <g transform="translate(200 200) scale(9.75)">
+    <path d="M5 23 H17 M2 33 H14 M7 43 H15" stroke="url(#g)" stroke-width="4.5" stroke-linecap="round" fill="none" opacity="0.7"/>
+    <path d="M41 3 L19 35 H32 L25 61 L53 25 H39 L47 3 Z" fill="url(#g)" stroke="url(#g)" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -244,7 +244,7 @@ pub struct StartupItem {
     pub command: String,
     pub source: String,
     pub enabled: bool,
-    /// LagLens can switch this off without admin rights (per-user entries).
+    /// Hayai can switch this off without admin rights (per-user entries).
     pub can_toggle: bool,
     pub advice: StartupAdvice,
     pub advice_reason: String,

@@ -2,7 +2,7 @@
 //!
 //! Every function that *changes* the machine lives in this module, so it can
 //! be audited in one place. Registry writes are limited to HKEY_CURRENT_USER:
-//! LagLens never needs admin rights and never touches machine-wide keys.
+//! Hayai never needs admin rights and never touches machine-wide keys.
 //! Non-Windows builds get stubs that refuse to act.
 
 use serde::{Deserialize, Serialize};

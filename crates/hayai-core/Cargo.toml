@@ -1,13 +1,13 @@
 [package]
-name = "laglens-core"
+name = "hayai-core"
 description = "Read-only PC performance scanner: collects a system snapshot and explains what is slowing it down."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "laglens-cli"
-path = "src/bin/laglens-cli.rs"
+name = "hayai-cli"
+path = "src/bin/hayai-cli.rs"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

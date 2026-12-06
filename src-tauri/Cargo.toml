@@ -1,12 +1,12 @@
 [package]
-name = "laglens"
-description = "LagLens desktop app"
+name = "hayai"
+description = "Hayai desktop app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [lib]
-name = "laglens_lib"
+name = "hayai_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -16,7 +16,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-laglens-core = { path = "../crates/laglens-core" }
+hayai-core = { path = "../crates/hayai-core" }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-process = "2"

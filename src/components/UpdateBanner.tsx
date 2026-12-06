@@ -56,7 +56,7 @@ export function UpdateBanner() {
       {phase.kind === "available" && (
         <>
           <span>
-            <strong>LagLens {phase.update.version}</strong> is available.
+            <strong>Hayai {phase.update.version}</strong> is available.
           </span>
           <span className="update-actions">
             <button className="btn small ghost" onClick={() => setPhase({ kind: "none" })}>
@@ -70,7 +70,7 @@ export function UpdateBanner() {
       )}
       {phase.kind === "downloading" && (
         <span>
-          Downloading LagLens {phase.update.version}
+          Downloading Hayai {phase.update.version}
           {phase.percent !== null ? `… ${phase.percent}%` : "…"} The app will restart when it's done.
         </span>
       )}

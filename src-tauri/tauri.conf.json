@@ -1,6 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "LagLens",
+  "productName": "Hayai",
+  "mainBinaryName": "Hayai",
   "identifier": "app.laglens.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -12,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "LagLens",
+        "title": "Hayai",
         "width": 1180,
         "height": 800,
         "minWidth": 900,
@@ -29,8 +30,8 @@
     "targets": [
       "nsis"
     ],
-    "shortDescription": "Find out why your PC lags",
-    "longDescription": "LagLens scans your PC and explains, in plain English, what is slowing it down and how to fix it.",
+    "shortDescription": "Find out why your PC lags, and fix it",
+    "longDescription": "Hayai scans your PC, explains in plain English what is slowing it down, and fixes what it safely can. Every fix can be undone.",
     "category": "Utility",
     "icon": [
       "icons/32x32.png",
@@ -41,7 +42,8 @@
     ],
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerHooks": "./windows/hooks.nsh"
       }
     },
     "createUpdaterArtifacts": true

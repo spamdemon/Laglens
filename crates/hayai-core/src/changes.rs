@@ -1,11 +1,14 @@
-//! The change log: every change LagLens makes is recorded here with enough
+//! The change log: every change Hayai makes is recorded here with enough
 //! information to put it back exactly as it was.
 //!
 //! Stored as JSON in the user's local app data folder
-//! (%LOCALAPPDATA%\LagLens\changes.json on Windows). The UI only ever refers
+//! (%LOCALAPPDATA%\Hayai\changes.json on Windows). The UI only ever refers
 //! to records by id; what to restore always comes from this file.
+//!
+//! Before v0.2.1 the app was called LagLens and kept this file in
+//! %LOCALAPPDATA%\LagLens; it is moved over the first time it's needed.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -83,21 +86,51 @@ pub fn now_unix() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-/// Where LagLens keeps its data. `LAGLENS_DATA_DIR` overrides it (tests).
+/// Where Hayai keeps its data. `HAYAI_DATA_DIR` overrides it (tests).
 pub fn data_dir() -> PathBuf {
-    if let Some(d) = std::env::var_os("LAGLENS_DATA_DIR") {
+    if let Some(d) = std::env::var_os("HAYAI_DATA_DIR") {
         return PathBuf::from(d);
     }
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("LagLens")
+        .join("Hayai")
 }
 
 fn log_path() -> PathBuf {
     data_dir().join("changes.json")
 }
 
+/// Moves a LagLens-era change log to the new location, so changes made
+/// before the rename can still be undone. Does nothing once moved.
+fn adopt_legacy_log() {
+    if std::env::var_os("HAYAI_DATA_DIR").is_some() {
+        return; // tests use their own folder
+    }
+    if let Some(local) = dirs::data_local_dir() {
+        // Best effort: if it fails, the old file stays where it was.
+        let _ = move_log(&local.join("LagLens").join("changes.json"), &log_path());
+    }
+}
+
+/// Copies `old` to `new` (only if `new` doesn't exist yet), then removes
+/// `old` and its folder if that's now empty. Returns whether it moved.
+fn move_log(old: &Path, new: &Path) -> std::io::Result<bool> {
+    if new.exists() || !old.is_file() {
+        return Ok(false);
+    }
+    std::fs::create_dir_all(new.parent().expect("log path has a parent"))?;
+    let tmp = new.with_extension("json.tmp");
+    std::fs::copy(old, &tmp)?;
+    std::fs::rename(&tmp, new)?;
+    std::fs::remove_file(old)?;
+    if let Some(dir) = old.parent() {
+        let _ = std::fs::remove_dir(dir); // only succeeds when empty
+    }
+    Ok(true)
+}
+
 fn load() -> Result<LogFile, String> {
+    adopt_legacy_log();
     match std::fs::read_to_string(log_path()) {
         Ok(text) => serde_json::from_str(&text)
             .map_err(|e| format!("The change history file is damaged ({e}).")),
@@ -171,16 +204,39 @@ pub fn undo(id: &str) -> Result<ChangeRecord, String> {
 pub(crate) mod tests {
     use super::*;
 
-    /// Tests share the process env; serialise the ones that set LAGLENS_DATA_DIR.
+    /// Tests share the process env; serialise the ones that set HAYAI_DATA_DIR.
     pub(crate) static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     pub(crate) fn with_temp_data_dir<T>(f: impl FnOnce() -> T) -> T {
         let _g = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("LAGLENS_DATA_DIR", dir.path());
+        std::env::set_var("HAYAI_DATA_DIR", dir.path());
         let out = f();
-        std::env::remove_var("LAGLENS_DATA_DIR");
+        std::env::remove_var("HAYAI_DATA_DIR");
         out
+    }
+
+    #[test]
+    fn moves_the_laglens_log_once_and_never_overwrites() {
+        let tmp = tempfile::tempdir().unwrap();
+        let old_dir = tmp.path().join("LagLens");
+        let old = old_dir.join("changes.json");
+        let new = tmp.path().join("Hayai").join("changes.json");
+        std::fs::create_dir_all(&old_dir).unwrap();
+        std::fs::write(&old, "old history").unwrap();
+
+        assert!(move_log(&old, &new).unwrap());
+        assert_eq!(std::fs::read_to_string(&new).unwrap(), "old history");
+        assert!(!old_dir.exists(), "the emptied LagLens folder is removed");
+        assert!(!move_log(&old, &new).unwrap(), "nothing left to move");
+
+        // An existing new log always wins.
+        std::fs::create_dir_all(&old_dir).unwrap();
+        std::fs::write(&old, "stale").unwrap();
+        std::fs::write(old_dir.join("other.txt"), "x").unwrap();
+        assert!(!move_log(&old, &new).unwrap());
+        assert_eq!(std::fs::read_to_string(&new).unwrap(), "old history");
+        assert!(old.exists(), "not touched when it wasn't moved");
     }
 
     #[test]
