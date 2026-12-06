@@ -2,11 +2,11 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use hayai_core::changes::{self, ChangeRecord};
-use hayai_core::cleanup::{self, CleanupRequest, CleanupResult, CleanupScan};
-use hayai_core::diskmap::{self, AnalysisRoot, DiskProgress, DiskReport};
-use hayai_core::fixes::{self, FixRequest};
-use hayai_core::{ScanReport, Shortcut};
+use kakusei_core::changes::{self, ChangeRecord};
+use kakusei_core::cleanup::{self, CleanupRequest, CleanupResult, CleanupScan};
+use kakusei_core::diskmap::{self, AnalysisRoot, DiskProgress, DiskReport};
+use kakusei_core::fixes::{self, FixRequest};
+use kakusei_core::{ScanReport, Shortcut};
 use tauri::ipc::Channel;
 use tauri::State;
 
@@ -28,7 +28,7 @@ async fn blocking<T: Send + 'static>(
 /// Full read-only scan (samples CPU for ~1.5 s).
 #[tauri::command]
 async fn run_scan() -> Result<ScanReport, String> {
-    blocking(|| Ok(hayai_core::scan())).await
+    blocking(|| Ok(kakusei_core::scan())).await
 }
 
 /// Opens a Windows settings page or driver site from a fixed list.
@@ -129,5 +129,5 @@ pub fn run() {
             reveal_path
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Hayai");
+        .expect("error while running Kakusei");
 }

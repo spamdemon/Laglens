@@ -53,7 +53,7 @@ pub struct Finding {
     /// What to do about it.
     pub fix: Option<String>,
     pub shortcut: Option<ShortcutRef>,
-    /// A one-click fix or next step, when Hayai can do more than explain.
+    /// A one-click fix or next step, when Kakusei can do more than explain.
     pub action: Option<Action>,
 }
 
@@ -336,7 +336,7 @@ fn memory(s: &SystemSnapshot, out: &mut Vec<Finding>) {
 /// is busy while it scans and must never be reported as a background hog.
 fn is_self(process_name: &str) -> bool {
     let lower = process_name.to_ascii_lowercase();
-    lower.starts_with("hayai") || lower.starts_with("laglens")
+    lower.starts_with("kakusei") || lower.starts_with("laglens")
 }
 
 fn processes(s: &SystemSnapshot, out: &mut Vec<Finding>) {

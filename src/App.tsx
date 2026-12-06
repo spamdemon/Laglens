@@ -168,9 +168,9 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <Logo />
-          <span className="brand-name">Hayai</span>
-          <span className="brand-jp" lang="ja" title="hayai: fast">
-            速い
+          <span className="brand-name">Kakusei</span>
+          <span className="brand-jp" lang="ja" title="kakusei: awakening">
+            覚醒
           </span>
           <span className="version">v{version}</span>
         </div>
@@ -310,13 +310,13 @@ function Hero({ onScan }: { onScan: () => void }) {
         <Logo size={72} />
       </div>
       <p className="eyebrow">
-        <span lang="ja">速い</span> hayai · fast
+        <span lang="ja">覚醒</span> kakusei · awakening
       </p>
-      <h1>Find out why your PC lags</h1>
+      <h1>Awaken your PC's true power</h1>
       <p className="muted hero-sub">
-        Hayai checks the things that actually cause stutter and low FPS (refresh rate, RAM pressure, background
-        hogs, drivers, power settings, startup apps), explains each one in plain English, and fixes the ones it safely
-        can.
+        Most laggy PCs aren't slow, they're held back. Kakusei finds what's actually causing stutter and low FPS
+        (refresh rate, RAM pressure, background hogs, drivers, power settings, startup apps), explains each one in
+        plain English, and fixes the ones it safely can.
       </p>
       <button className="btn primary big" onClick={onScan}>
         Scan my PC

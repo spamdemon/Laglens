@@ -1241,33 +1241,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
-name = "hayai"
-version = "0.2.1"
-dependencies = [
- "hayai-core",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-process",
- "tauri-plugin-updater",
-]
-
-[[package]]
-name = "hayai-core"
-version = "0.2.1"
-dependencies = [
- "dirs 6.0.0",
- "serde",
- "serde_json",
- "sysinfo",
- "tempfile",
- "trash",
- "windows 0.61.3",
- "winreg 0.55.0",
-]
-
-[[package]]
 name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1818,6 +1791,33 @@ checksum = "72c22d99362c7aac7d77efab6b49c2181674b165d7e6e7c755b3432ded64bf51"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "kakusei"
+version = "0.2.1"
+dependencies = [
+ "kakusei-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-process",
+ "tauri-plugin-updater",
+]
+
+[[package]]
+name = "kakusei-core"
+version = "0.2.1"
+dependencies = [
+ "dirs 6.0.0",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tempfile",
+ "trash",
+ "windows 0.61.3",
+ "winreg 0.55.0",
 ]
 
 [[package]]

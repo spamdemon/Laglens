@@ -1,12 +1,12 @@
 [package]
-name = "hayai"
-description = "Hayai desktop app"
+name = "kakusei"
+description = "Kakusei desktop app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [lib]
-name = "hayai_lib"
+name = "kakusei_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -16,7 +16,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-hayai-core = { path = "../crates/hayai-core" }
+kakusei-core = { path = "../crates/kakusei-core" }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-process = "2"

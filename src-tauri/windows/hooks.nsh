@@ -1,11 +1,11 @@
 ; Installer hooks, wired up in tauri.conf.json (bundle > windows > nsis > installerHooks).
 
-; Hayai was called LagLens before v0.2.1. A different name means a different
+; Kakusei was called LagLens before v0.2.1. A different name means a different
 ; install folder, so without this an update would leave the old LagLens
-; installed next to Hayai, with its own Start menu entry and Apps list entry.
+; installed next to Kakusei, with its own Start menu entry and Apps list entry.
 ; Remove it quietly. Its data (the change history in
 ; %LOCALAPPDATA%\LagLens\changes.json) is NOT deleted: the uninstaller only
-; removes empty folders, and Hayai moves the file over when it next starts.
+; removes empty folders, and Kakusei moves the file over when it next starts.
 !macro NSIS_HOOK_POSTINSTALL
   Push $0
   Push $1

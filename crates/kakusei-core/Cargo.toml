@@ -1,13 +1,13 @@
 [package]
-name = "hayai-core"
+name = "kakusei-core"
 description = "Read-only PC performance scanner: collects a system snapshot and explains what is slowing it down."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "hayai-cli"
-path = "src/bin/hayai-cli.rs"
+name = "kakusei-cli"
+path = "src/bin/kakusei-cli.rs"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

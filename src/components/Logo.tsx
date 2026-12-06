@@ -1,4 +1,4 @@
-/** Hayai (速い, "fast"): a lightning bolt with speed lines. */
+/** Kakusei (覚醒, "awakening"): a lightning bolt, the power-up moment. */
 export function Logo({ size = 26 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>

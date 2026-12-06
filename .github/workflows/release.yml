@@ -1,7 +1,7 @@
 name: Release
 
 # Publishes a GitHub Release (installer + latest.json, which installed copies
-# of Hayai read to find and verify updates) for the version in Cargo.toml.
+# of Kakusei read to find and verify updates) for the version in Cargo.toml.
 #
 # Start it from GitHub: Actions → Release → Run workflow. Pushing a v* tag
 # also works. The tag is created by this workflow if it doesn't exist yet.
@@ -54,7 +54,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
-      - run: cargo test -p hayai-core
+      - run: cargo test -p kakusei-core
 
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -64,9 +64,9 @@ jobs:
         with:
           tagName: ${{ steps.version.outputs.tag }}
           commitish: ${{ github.sha }}
-          releaseName: Hayai ${{ steps.version.outputs.tag }}
+          releaseName: Kakusei ${{ steps.version.outputs.tag }}
           releaseBody: |
-            Download **Hayai_*_x64-setup.exe** below and run it. If you already have Hayai (or LagLens, its old name), it will offer this update automatically.
+            Download **Kakusei_*_x64-setup.exe** below and run it. If you already have Kakusei (or LagLens, its old name), it will offer this update automatically.
             Windows SmartScreen may warn because the app isn't code-signed yet: click "More info" → "Run anyway".
           releaseDraft: false
           prerelease: false
@@ -76,5 +76,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cargo build --release -p hayai-core --bin hayai-cli
-          gh release upload "${{ steps.version.outputs.tag }}" target/release/hayai-cli.exe --clobber
+          cargo build --release -p kakusei-core --bin kakusei-cli
+          gh release upload "${{ steps.version.outputs.tag }}" target/release/kakusei-cli.exe --clobber

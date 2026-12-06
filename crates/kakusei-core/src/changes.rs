@@ -1,8 +1,8 @@
-//! The change log: every change Hayai makes is recorded here with enough
+//! The change log: every change Kakusei makes is recorded here with enough
 //! information to put it back exactly as it was.
 //!
 //! Stored as JSON in the user's local app data folder
-//! (%LOCALAPPDATA%\Hayai\changes.json on Windows). The UI only ever refers
+//! (%LOCALAPPDATA%\Kakusei\changes.json on Windows). The UI only ever refers
 //! to records by id; what to restore always comes from this file.
 //!
 //! Before v0.2.1 the app was called LagLens and kept this file in
@@ -86,14 +86,14 @@ pub fn now_unix() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-/// Where Hayai keeps its data. `HAYAI_DATA_DIR` overrides it (tests).
+/// Where Kakusei keeps its data. `KAKUSEI_DATA_DIR` overrides it (tests).
 pub fn data_dir() -> PathBuf {
-    if let Some(d) = std::env::var_os("HAYAI_DATA_DIR") {
+    if let Some(d) = std::env::var_os("KAKUSEI_DATA_DIR") {
         return PathBuf::from(d);
     }
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("Hayai")
+        .join("Kakusei")
 }
 
 fn log_path() -> PathBuf {
@@ -103,7 +103,7 @@ fn log_path() -> PathBuf {
 /// Moves a LagLens-era change log to the new location, so changes made
 /// before the rename can still be undone. Does nothing once moved.
 fn adopt_legacy_log() {
-    if std::env::var_os("HAYAI_DATA_DIR").is_some() {
+    if std::env::var_os("KAKUSEI_DATA_DIR").is_some() {
         return; // tests use their own folder
     }
     if let Some(local) = dirs::data_local_dir() {
@@ -204,15 +204,15 @@ pub fn undo(id: &str) -> Result<ChangeRecord, String> {
 pub(crate) mod tests {
     use super::*;
 
-    /// Tests share the process env; serialise the ones that set HAYAI_DATA_DIR.
+    /// Tests share the process env; serialise the ones that set KAKUSEI_DATA_DIR.
     pub(crate) static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     pub(crate) fn with_temp_data_dir<T>(f: impl FnOnce() -> T) -> T {
         let _g = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("HAYAI_DATA_DIR", dir.path());
+        std::env::set_var("KAKUSEI_DATA_DIR", dir.path());
         let out = f();
-        std::env::remove_var("HAYAI_DATA_DIR");
+        std::env::remove_var("KAKUSEI_DATA_DIR");
         out
     }
 
@@ -221,7 +221,7 @@ pub(crate) mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let old_dir = tmp.path().join("LagLens");
         let old = old_dir.join("changes.json");
-        let new = tmp.path().join("Hayai").join("changes.json");
+        let new = tmp.path().join("Kakusei").join("changes.json");
         std::fs::create_dir_all(&old_dir).unwrap();
         std::fs::write(&old, "old history").unwrap();
 

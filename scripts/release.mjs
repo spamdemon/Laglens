@@ -1,7 +1,7 @@
 // Usage: node scripts/release.mjs 0.2.0
 // Sets the version in Cargo.toml (app + scanner) and package.json and commits.
 // Push to main, then publish with GitHub → Actions → Release → Run workflow;
-// every installed copy of Hayai then offers the update.
+// every installed copy of Kakusei then offers the update.
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 

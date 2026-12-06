@@ -1,4 +1,4 @@
-//! A realistic "laggy gaming PC" used by tests, `hayai-cli --demo` and the
+//! A realistic "laggy gaming PC" used by tests, `kakusei-cli --demo` and the
 //! UI's browser preview. Not real data from any machine.
 
 use crate::snapshot::*;

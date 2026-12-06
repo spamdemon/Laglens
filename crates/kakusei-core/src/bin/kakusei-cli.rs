@@ -1,17 +1,17 @@
-//! `hayai-cli` — run the scanner from a terminal.
+//! `kakusei-cli` — run the scanner from a terminal.
 //!
-//!   hayai-cli            scan this PC, print a readable report
-//!   hayai-cli --json     scan this PC, print the full report as JSON
-//!   hayai-cli --demo     use built-in sample data instead of scanning
+//!   kakusei-cli            scan this PC, print a readable report
+//!   kakusei-cli --json     scan this PC, print the full report as JSON
+//!   kakusei-cli --demo     use built-in sample data instead of scanning
 
 use std::time::Duration;
 
-use hayai_core::{analyze::fmt_bytes, report_for, sample, scan, ScanReport, Severity};
+use kakusei_core::{analyze::fmt_bytes, report_for, sample, scan, ScanReport, Severity};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("Usage: hayai-cli [--json] [--demo]");
+        println!("Usage: kakusei-cli [--json] [--demo]");
         return;
     }
     let json = args.iter().any(|a| a == "--json");
@@ -19,8 +19,8 @@ fn main() {
 
     if !json {
         eprintln!(
-            "Hayai {} — scanning (read-only, nothing is changed)…",
-            hayai_core::VERSION
+            "Kakusei {} — scanning (read-only, nothing is changed)…",
+            kakusei_core::VERSION
         );
     }
     let report = if demo {
