@@ -53,26 +53,45 @@ jobs:
           Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v0.2.0/LagLens_0.2.0_x64-setup.exe" -OutFile $old
           Start-Process $old -ArgumentList '/S' -Wait
           $oldDir = "$env:LOCALAPPDATA\LagLens"
+          $newExe = "$env:LOCALAPPDATA\Kakusei\Kakusei.exe"
           $uninst = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
-          $programs = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
-          if (!(Test-Path "$oldDir\laglens.exe") -or !(Test-Path "$uninst\LagLens")) { throw 'LagLens v0.2.0 did not install' }
+          $programs = [Environment]::GetFolderPath('Programs')
+          $desktop = [Environment]::GetFolderPath('Desktop')
+          $shell = New-Object -ComObject WScript.Shell
+          function Target($lnk) { if (Test-Path $lnk) { $shell.CreateShortcut($lnk).TargetPath } }
+
+          $before = [ordered]@{
+            'LagLens installed'                = Test-Path "$oldDir\laglens.exe"
+            'LagLens in the Apps list'         = Test-Path "$uninst\LagLens"
+            'LagLens Start menu shortcut'      = Test-Path "$programs\LagLens.lnk"
+            'LagLens desktop shortcut'         = Test-Path "$desktop\LagLens.lnk"
+          }
           Set-Content "$oldDir\changes.json" 'history'
 
           $new = (Get-ChildItem target\release\bundle\nsis\Kakusei_*_x64-setup.exe)[0].FullName
           Start-Process $new -ArgumentList '/S', '/UPDATE' -Wait
 
-          $checks = [ordered]@{
-            'Kakusei is installed'               = Test-Path "$env:LOCALAPPDATA\Kakusei\Kakusei.exe"
-            'Kakusei is in the Apps list'        = Test-Path "$uninst\Kakusei"
-            'Kakusei has a Start menu shortcut'  = [bool](Get-ChildItem $programs -Recurse -Filter 'Kakusei.lnk')
+          $after = [ordered]@{
+            'Kakusei installed'                = Test-Path $newExe
+            'Kakusei in the Apps list'         = Test-Path "$uninst\Kakusei"
+            'Start menu shortcut opens Kakusei' = (Target "$programs\Kakusei.lnk") -eq $newExe
+            'Desktop shortcut opens Kakusei'   = (Target "$desktop\Kakusei.lnk") -eq $newExe
             'LagLens app removed'              = !(Test-Path "$oldDir\laglens.exe")
             'LagLens uninstaller removed'      = !(Test-Path "$oldDir\uninstall.exe")
             'LagLens gone from the Apps list'  = !(Test-Path "$uninst\LagLens")
-            'LagLens Start menu shortcut gone' = !(Get-ChildItem $programs -Recurse -Filter 'LagLens.lnk')
+            'LagLens Start menu shortcut gone' = !(Test-Path "$programs\LagLens.lnk")
+            'LagLens desktop shortcut gone'    = !(Test-Path "$desktop\LagLens.lnk")
             'Change history kept'              = (Get-Content "$oldDir\changes.json") -eq 'history'
           }
-          $checks.GetEnumerator() | ForEach-Object { "{0,-34} {1}" -f $_.Key, $(if ($_.Value) { 'ok' } else { 'FAILED' }) }
-          if ($checks.Values -contains $false) { throw 'Upgrade from LagLens failed' }
+          $failed = $false
+          foreach ($stage in @(@('Before', $before), @('After', $after))) {
+            "-- $($stage[0])"
+            foreach ($c in $stage[1].GetEnumerator()) {
+              "{0,-36} {1}" -f $c.Key, $(if ($c.Value) { 'ok' } else { $failed = $true; 'FAILED' })
+            }
+          }
+          Get-ChildItem $programs -Filter *.lnk | ForEach-Object { "start menu: $($_.Name) -> $(Target $_.FullName)" }
+          if ($failed) { throw 'Upgrade from LagLens failed' }
       - run: cargo build --release -p kakusei-core --bin kakusei-cli
       - uses: actions/upload-artifact@v4
         with:
