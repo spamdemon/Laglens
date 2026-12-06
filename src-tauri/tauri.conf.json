@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "LagLens",
-  "version": "0.1.0",
   "identifier": "app.laglens.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -27,7 +26,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "shortDescription": "Find out why your PC lags",
     "longDescription": "LagLens scans your PC and explains, in plain English, what is slowing it down and how to fix it.",
     "category": "Utility",
@@ -41,6 +42,18 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser"
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ5NDFENTI3QUEyNTgwQzUKUldURmdDV3FKOVZCU2NuTkFoQmZQN080eXgyTVR3V2pFNmhSSlc1SXd6OWJ6Z0tOeHR4WFRNeFcK",
+      "endpoints": [
+        "https://github.com/spamdemon/laglens/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

@@ -34,19 +34,30 @@ crates/laglens-core/     Rust scanner (no UI). Fully unit-tested.
   src/shortcuts.rs       Whitelisted settings pages / driver sites the UI may open
   src/sample.rs          Fake "laggy gaming PC" used for tests and UI preview
   src/bin/laglens-cli.rs Command-line version
-src-tauri/               Desktop app shell (Tauri 2), exposes run_scan + open_shortcut
+src-tauri/               Desktop app shell (Tauri 2): run_scan + open_shortcut commands, self-updater
+scripts/release.mjs      Version bump + tag for a new release
 src/                     React + TypeScript UI
-.github/workflows/       CI: tests on Windows + Linux, builds the Windows installer
+.github/workflows/       build.yml: tests + test installer on every push; release.yml: signed release on v* tags
 ```
 
-## Getting the app (no setup needed)
+## Getting the app
 
-Push this repo to GitHub. Every push to `main` runs the **Build** workflow. Open the run under the **Actions** tab and download the **LagLens-windows** artifact. It contains:
+Download the latest **LagLens_x.y.z_x64-setup.exe** from the [Releases page](https://github.com/spamdemon/laglens/releases/latest) and run it (no admin needed). After that, LagLens updates itself: when a new version is out it shows an **Update now** banner, and one click downloads, verifies and installs it.
 
-- `LagLens_0.1.0_x64-setup.exe`: the installer (no admin needed)
-- `laglens-cli.exe`: command-line scanner (run it in a terminal; `--json` for full output)
+Windows SmartScreen will warn because the app isn't code-signed yet. Click "More info", then "Run anyway".
 
-Windows SmartScreen will warn because the app isn't code-signed yet. Click "More info → Run anyway".
+Test builds of every push to `main` are also available under **Actions → Build → LagLens-windows** (needs a GitHub login; they expire after 90 days and don't self-update).
+
+## Publishing an update
+
+```bash
+node scripts/release.mjs 0.2.0     # bumps version everywhere, commits, tags v0.2.0
+git push origin main --tags        # the Release workflow builds, signs and publishes it
+```
+
+About 10 minutes later the release is live and every installed copy offers the update.
+
+How updates stay safe: each release is signed with a private key stored only as the `TAURI_SIGNING_PRIVATE_KEY` repository secret. The app ships with the matching public key (`plugins.updater.pubkey` in `src-tauri/tauri.conf.json`) and refuses any download whose signature doesn't match. **Keep a backup of the private key.** If it's lost, installed copies can no longer be updated and everyone would have to reinstall manually.
 
 ## Building locally on Windows
 
@@ -72,7 +83,7 @@ Working on the UI only (any OS): `npm run dev` and open http://localhost:1420. I
 
 ## Roadmap
 
-- **v0.1** Read-only scanner and plain-English report ✅
+- **v0.1** Read-only scanner, plain-English report, self-updater ✅
 - **v0.2** Game profiles: when a game starts, apply fixes (power mode, pause updates/OneDrive, priority) and revert them when it exits, all logged and undoable
 - **v0.3** FPS / frame-time capture (PresentMon), before/after benchmark comparison, temperatures and throttling detection
 - **Later** Network/ping diagnostics, per-game recommendations, community-shared results

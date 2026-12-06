@@ -39,7 +39,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
-      - run: npx tauri build
+      # Test builds skip updater signing; only the Release workflow signs.
+      - run: npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        shell: bash
       - run: cargo build --release -p laglens-core --bin laglens-cli
       - uses: actions/upload-artifact@v4
         with:

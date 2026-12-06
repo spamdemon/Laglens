@@ -4,3 +4,8 @@ target/
 src-tauri/gen/
 *.log
 .DS_Store
+
+# Updater signing key: never commit
+.secrets/
+*.key
+tsconfig.tsbuildinfo

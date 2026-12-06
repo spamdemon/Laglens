@@ -1,0 +1,67 @@
+name: Release
+
+# Runs when a version tag (v0.2.0, ...) is pushed. Publishes a GitHub Release
+# with the installer plus latest.json, which installed copies of LagLens read
+# to find and verify updates.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches app version
+        shell: bash
+        run: |
+          v=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match Cargo.toml version $v. Use scripts/release.mjs."
+            exit 1
+          fi
+
+      - name: Check signing key is configured
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY secret (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - run: cargo test -p laglens-core
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: LagLens ${{ github.ref_name }}
+          releaseBody: |
+            Download **LagLens_*_x64-setup.exe** below and run it. If you already have LagLens, it will offer this update automatically.
+            Windows SmartScreen may warn because the app isn't code-signed yet: click "More info" → "Run anyway".
+          releaseDraft: false
+          prerelease: false
+
+      - name: Attach command-line scanner
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cargo build --release -p laglens-core --bin laglens-cli
+          gh release upload "$GITHUB_REF_NAME" target/release/laglens-cli.exe --clobber

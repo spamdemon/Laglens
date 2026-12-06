@@ -5,6 +5,8 @@ import { ScoreRing } from "./components/ScoreRing";
 import { FindingCard } from "./components/FindingCard";
 import { SystemPanel } from "./components/SystemPanel";
 import { Logo } from "./components/Logo";
+import { UpdateBanner } from "./components/UpdateBanner";
+import { getVersion } from "@tauri-apps/api/app";
 
 type State =
   | { kind: "idle" }
@@ -25,6 +27,11 @@ const SCAN_STEPS = [
 export default function App() {
   const [state, setState] = useState<State>({ kind: "idle" });
   const [toast, setToast] = useState<string | null>(null);
+  const [version, setVersion] = useState<string>(__APP_VERSION__);
+
+  useEffect(() => {
+    if (isDesktop) getVersion().then(setVersion).catch(() => {});
+  }, []);
 
   async function scan() {
     setState({ kind: "scanning" });
@@ -64,7 +71,7 @@ export default function App() {
         <div className="brand">
           <Logo />
           <span className="brand-name">LagLens</span>
-          <span className="version">v0.1</span>
+          <span className="version">v{version}</span>
         </div>
         {state.kind === "done" && (
           <div className="topbar-actions">
@@ -77,6 +84,8 @@ export default function App() {
           </div>
         )}
       </header>
+
+      <UpdateBanner />
 
       {!isDesktop && (
         <div className="preview-banner">

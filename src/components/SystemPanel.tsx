@@ -30,7 +30,7 @@ export function SystemPanel({ snapshot: s }: { snapshot: SystemSnapshot }) {
               </span>
             </FragmentKV>
           ))}
-          <dt>Windows</dt>
+          <dt>{s.os.isWindows ? "Windows" : "OS"}</dt>
           <dd>{s.os.name}</dd>
           <dt>Uptime</dt>
           <dd>{duration(s.uptimeSecs)}</dd>

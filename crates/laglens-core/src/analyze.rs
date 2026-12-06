@@ -764,7 +764,7 @@ fn top_by_memory(s: &SystemSnapshot, n: usize) -> String {
         .iter()
         .filter(|p| p.memory_bytes >= 300 * 1024 * 1024)
         .collect();
-    v.sort_by(|a, b| b.memory_bytes.cmp(&a.memory_bytes));
+    v.sort_by_key(|p| std::cmp::Reverse(p.memory_bytes));
     v.iter()
         .take(n)
         .map(|p| format!("{} ({})", display_name(p), fmt_bytes(p.memory_bytes)))
@@ -987,11 +987,13 @@ mod tests {
 
     #[test]
     fn power_saver_on_desktop_is_critical() {
-        let mut s = SystemSnapshot::default();
-        s.power = Some(PowerInfo {
-            plan_kind: PowerPlanKind::PowerSaver,
+        let s = SystemSnapshot {
+            power: Some(PowerInfo {
+                plan_kind: PowerPlanKind::PowerSaver,
+                ..Default::default()
+            }),
             ..Default::default()
-        });
+        };
         assert!(analyze(&s)
             .iter()
             .any(|x| x.id == "power.plan" && x.severity == Severity::Critical));
