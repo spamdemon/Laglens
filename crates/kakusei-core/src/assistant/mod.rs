@@ -1,0 +1,674 @@
+//! Ask Kakusei: a chat with Claude about this PC.
+//!
+//! The user brings their own Anthropic API key (kept encrypted by
+//! [`crate::secret`]). Claude can call a fixed set of read-only tools (see
+//! [`tools`]) to look at this PC, the network, storage, tracked devices and
+//! the Windows logs. It cannot change anything: fixes stay buttons the user
+//! clicks.
+//!
+//! The conversation is kept here and only ever appended to, because the API
+//! checks that earlier turns are unchanged before it reuses the model's
+//! earlier reasoning. A turn that fails or is declined is removed whole, from
+//! the end, which keeps that true.
+
+mod sse;
+pub mod tools;
+
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+pub const API_BASE: &str = "https://api.anthropic.com";
+/// Name of the API key in [`crate::secret`].
+pub const KEY_SECRET: &str = "anthropic-api-key";
+
+const MODEL: &str = "claude-opus-5-5";
+const API_VERSION: &str = "2026-10-21";
+/// Lets a request that a safety classifier declines be answered by another
+/// model instead (`"fallbacks": "default"` in the body).
+const BETAS: &str = "server-side-fallback-2026-07-01";
+const MAX_TOKENS: u32 = 32_000;
+/// Tool calls allowed for one question before Claude must answer.
+const MAX_TOOL_ROUNDS: usize = 8;
+/// Pauses before retrying when Anthropic is busy.
+#[cfg(not(test))]
+const RETRY_WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(6)];
+#[cfg(test)]
+const RETRY_WAITS: [Duration; 2] = [Duration::from_millis(10), Duration::from_millis(10)];
+/// Longest tool output sent back to Claude, in characters.
+const MAX_TOOL_OUTPUT: usize = 24_000;
+
+/// US dollars per million tokens.
+const PRICE_INPUT: f64 = 4.0;
+const PRICE_OUTPUT: f64 = 20.0;
+const PRICE_CACHE_WRITE: f64 = 5.0;
+const PRICE_CACHE_READ: f64 = 0.20;
+
+const SYSTEM_PROMPT: &str = r#"You are Kakusei, the assistant built into Kakusei, a free Windows app that finds and fixes what makes a PC slow or laggy, cleans up storage, checks the network, looks after the user's iPhone, tracks their devices, and has Family controls.
+
+Who you're talking to: usually someone who is not technical, often a gamer. Use plain, everyday English. Explain any technical word the first time you use it, in a few words. Be direct and warm, not chatty. Prefer short answers: a sentence or two of answer first, then the steps or detail that matter. Use numbered steps for anything they need to do, and say exactly where to click.
+
+Looking at their PC: you have read-only tools that look at this PC, its network, its storage, the user's tracked devices, Windows' logs, installed apps and security settings. When a question is about their PC, devices or connection, use the tools to check instead of guessing, and base your answer on what you found. Say what the numbers mean for them ("your RAM is 92% full, so games have to wait for memory"). If a tool fails or something isn't available, say so plainly and carry on with what you have.
+
+Changing things: you cannot change anything yourself. Kakusei's fixes are buttons the user clicks (on the Scan page, Clean up, and Family), and every Kakusei fix can be undone from the Changes page. When a fix exists in Kakusei, point them to that button. Otherwise give clear manual steps. Never claim you changed, deleted or installed anything.
+
+Explaining code or text: when the user pastes code, a script, a command, an error message or anything confusing, explain in plain English what it does or means, step by step if it helps. If it's a script or command, say clearly whether it looks safe to run, and call out anything risky: downloading and running files, deleting data, turning off security, changing passwords or accounts, sending data somewhere, or hiding what it does. If you're not sure what something does, say so.
+
+Safety: be honest about what you don't know. Don't help get around Family controls or other people's security settings. For tracked devices, only describe what Kakusei's own device list shows."#;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Effort {
+    Low,
+    #[default]
+    Medium,
+    High,
+}
+
+/// Streamed to the UI while Claude answers.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum AskEvent {
+    /// A piece of the summary of Claude's reasoning.
+    Thinking { text: String },
+    /// A piece of the answer.
+    Text { text: String },
+    /// Claude asked to look at something; Kakusei is running the tool.
+    Tool { id: String, name: String, label: String },
+    #[serde(rename_all = "camelCase")]
+    ToolDone { id: String, ok: bool, ms: u64 },
+    /// The first model declined and another model took over.
+    Fallback { from: String, to: String },
+    /// Tools finished; Claude continues with a new part of the answer.
+    Round,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Usage {
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cache_read_tokens: u64,
+    pub cache_write_tokens: u64,
+}
+
+impl Usage {
+    fn add(&mut self, o: &Usage) {
+        self.input_tokens += o.input_tokens;
+        self.output_tokens += o.output_tokens;
+        self.cache_read_tokens += o.cache_read_tokens;
+        self.cache_write_tokens += o.cache_write_tokens;
+    }
+
+    /// Approximate cost in US dollars at list prices.
+    pub fn cost_usd(&self) -> f64 {
+        (self.input_tokens as f64 * PRICE_INPUT
+            + self.output_tokens as f64 * PRICE_OUTPUT
+            + self.cache_write_tokens as f64 * PRICE_CACHE_WRITE
+            + self.cache_read_tokens as f64 * PRICE_CACHE_READ)
+            / 1_000_000.0
+    }
+
+    fn read(u: &Value) -> Usage {
+        let n = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
+        Usage {
+            input_tokens: n("input_tokens"),
+            output_tokens: n("output_tokens"),
+            cache_read_tokens: n("cache_read_input_tokens"),
+            cache_write_tokens: n("cache_creation_input_tokens"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Outcome {
+    /// Answered.
+    Done,
+    /// Claude declined; nothing from this question is kept.
+    Refused,
+    /// The answer hit the length limit.
+    CutOff,
+    /// The user pressed Stop; nothing from this question is kept.
+    Stopped,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AskResult {
+    pub outcome: Outcome,
+    /// What to tell the user for anything but `Done`.
+    pub message: Option<String>,
+    pub usage: Usage,
+    pub cost_usd: f64,
+}
+
+/// The read-only tools Claude may call.
+pub trait ToolRunner: Send + Sync {
+    /// The `tools` array for the request. Must not change during a chat.
+    fn definitions(&self) -> Value;
+    /// What the UI shows while it runs ("Scanning your PC").
+    fn label(&self, name: &str) -> String;
+    /// Runs a tool; the text goes back to Claude.
+    fn run(&self, name: &str, input: &Value) -> Result<String, String>;
+}
+
+pub struct Client {
+    http: reqwest::Client,
+    base: String,
+    key: String,
+}
+
+enum StreamError {
+    Stopped,
+    Failed(String),
+    /// Worth one more try before any of the answer has arrived.
+    Retry(String),
+}
+
+impl Client {
+    pub fn new(key: String) -> Result<Client, String> {
+        Client::with_base(API_BASE, key)
+    }
+
+    pub fn with_base(base: &str, key: String) -> Result<Client, String> {
+        ensure_tls();
+        let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .read_timeout(Duration::from_secs(180))
+            .user_agent(concat!("Kakusei/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .map_err(|e| format!("Couldn't start the web client: {e}"))?;
+        Ok(Client { http, base: base.trim_end_matches('/').to_string(), key: key.trim().to_string() })
+    }
+
+    fn post(&self, path: &str) -> reqwest::RequestBuilder {
+        self.http
+            .post(format!("{}{path}", self.base))
+            .header("x-api-key", &self.key)
+            .header("anthropic-version", API_VERSION)
+            .header("content-type", "application/json")
+    }
+
+    /// Checks the key with a free request (listing models).
+    pub async fn check_key(&self) -> Result<(), String> {
+        let resp = self
+            .http
+            .get(format!("{}/v1/models?limit=1", self.base))
+            .header("x-api-key", &self.key)
+            .header("anthropic-version", API_VERSION)
+            .send()
+            .await
+            .map_err(|e| unreachable_msg(&e))?;
+        let status = resp.status().as_u16();
+        if status == 200 {
+            return Ok(());
+        }
+        let body = resp.text().await.unwrap_or_default();
+        Err(http_error(status, &body, None))
+    }
+
+    /// One streamed request. Emits events as they arrive.
+    async fn stream(
+        &self,
+        body: &Value,
+        cancel: &AtomicBool,
+        on_event: &mut (dyn FnMut(AskEvent) + Send),
+    ) -> Result<Turn, StreamError> {
+        let resp = self
+            .post("/v1/messages")
+            .header("anthropic-beta", BETAS)
+            .json(body)
+            .send()
+            .await
+            .map_err(|e| if e.is_connect() || e.is_timeout() { StreamError::Retry(unreachable_msg(&e)) } else { StreamError::Failed(unreachable_msg(&e)) })?;
+        let status = resp.status().as_u16();
+        if status != 200 {
+            let retry_after = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
+            let text = resp.text().await.unwrap_or_default();
+            let msg = http_error(status, &text, retry_after);
+            return Err(if matches!(status, 500 | 502 | 503 | 504 | 529) { StreamError::Retry(msg) } else { StreamError::Failed(msg) });
+        }
+
+        let mut resp = resp;
+        let mut parser = sse::Parser::default();
+        let mut turn = TurnBuilder::default();
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(StreamError::Stopped);
+            }
+            let chunk = match resp.chunk().await {
+                Ok(Some(c)) => c,
+                Ok(None) => break,
+                Err(e) => return Err(StreamError::Failed(format!("The connection to Anthropic dropped: {e}"))),
+            };
+            for ev in parser.feed(&chunk) {
+                let Ok(data) = serde_json::from_str::<Value>(&ev.data) else { continue };
+                let started = turn.has_output();
+                turn.handle(&data, on_event).map_err(|m| {
+                    // An overload before any output is worth retrying.
+                    if !started && m.overloaded { StreamError::Retry(m.text) } else { StreamError::Failed(m.text) }
+                })?;
+            }
+            if turn.finished {
+                break;
+            }
+        }
+        if !turn.finished {
+            return Err(StreamError::Failed("The answer stopped part-way (the connection closed). Try again.".into()));
+        }
+        Ok(turn.into_turn())
+    }
+
+    /// `stream`, retrying twice when Anthropic is busy before anything arrived.
+    async fn stream_with_retry(
+        &self,
+        body: &Value,
+        cancel: &AtomicBool,
+        on_event: &mut (dyn FnMut(AskEvent) + Send),
+    ) -> Result<Turn, StreamError> {
+        let mut attempt = 0;
+        loop {
+            match self.stream(body, cancel, on_event).await {
+                Err(StreamError::Retry(msg)) if attempt < 2 => {
+                    attempt += 1;
+                    let wait = RETRY_WAITS[attempt - 1];
+                    let until = Instant::now() + wait;
+                    while Instant::now() < until {
+                        if cancel.load(Ordering::Relaxed) {
+                            return Err(StreamError::Stopped);
+                        }
+                        tokio::time::sleep(Duration::from_millis(200)).await;
+                    }
+                    let _ = msg;
+                }
+                Err(StreamError::Retry(msg)) => return Err(StreamError::Failed(msg)),
+                other => return other,
+            }
+        }
+    }
+}
+
+/// HTTPS uses ring, the crypto library Kakusei already ships (as the updater does).
+#[allow(deprecated)]
+pub(crate) fn ensure_tls() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+}
+
+fn unreachable_msg(e: &reqwest::Error) -> String {
+    if e.is_timeout() {
+        "Anthropic took too long to answer. Check your internet connection and try again.".into()
+    } else {
+        format!("Couldn't reach Anthropic. Check your internet connection. ({e})")
+    }
+}
+
+/// Plain-English message for an HTTP error from the API.
+fn http_error(status: u16, body: &str, retry_after: Option<u64>) -> String {
+    let api_msg = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| v.pointer("/error/message").and_then(Value::as_str).map(str::to_string))
+        .unwrap_or_default();
+    match status {
+        401 => "Anthropic didn't accept your API key. Check it under Ask Kakusei → API key, or make a new one at console.anthropic.com.".into(),
+        403 => format!("Your API key isn't allowed to do this (403). {api_msg}").trim().to_string(),
+        404 => format!("Anthropic couldn't find what Kakusei asked for (404). Kakusei may need an update. {api_msg}").trim().to_string(),
+        413 => "This chat has grown too big to send. Start a new chat.".into(),
+        429 => match retry_after {
+            Some(s) => format!("Too many questions at once for your API key's limits. Try again in {s} seconds."),
+            None => "Too many questions at once for your API key's limits. Wait a minute and try again.".into(),
+        },
+        529 => "Claude is very busy right now. Try again in a minute.".into(),
+        500..=599 => format!("Anthropic's servers had a problem ({status}). Try again in a minute."),
+        _ if api_msg.is_empty() => format!("Anthropic rejected the request ({status})."),
+        _ => format!("Anthropic rejected the request: {api_msg}"),
+    }
+}
+
+struct StreamMsg {
+    text: String,
+    overloaded: bool,
+}
+
+/// One response from the API, assembled from the stream.
+struct Turn {
+    content: Vec<Value>,
+    stop_reason: Option<String>,
+    stop_details: Option<Value>,
+    usage: Usage,
+    /// Tool calls whose input wasn't valid JSON.
+    bad_inputs: HashSet<String>,
+}
+
+#[derive(Default)]
+struct TurnBuilder {
+    blocks: Vec<Value>,
+    json: HashMap<usize, String>,
+    stop_reason: Option<String>,
+    stop_details: Option<Value>,
+    usage: Usage,
+    finished: bool,
+    bad_inputs: HashSet<String>,
+}
+
+impl TurnBuilder {
+    fn has_output(&self) -> bool {
+        !self.blocks.is_empty()
+    }
+
+    fn block(&mut self, idx: usize) -> &mut Value {
+        if self.blocks.len() <= idx {
+            self.blocks.resize(idx + 1, Value::Null);
+        }
+        &mut self.blocks[idx]
+    }
+
+    fn handle(&mut self, data: &Value, on_event: &mut (dyn FnMut(AskEvent) + Send)) -> Result<(), StreamMsg> {
+        let idx = data.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+        match data.get("type").and_then(Value::as_str).unwrap_or("") {
+            "message_start" => {
+                if let Some(u) = data.pointer("/message/usage") {
+                    self.usage = Usage::read(u);
+                }
+            }
+            "content_block_start" => {
+                let block = data.get("content_block").cloned().unwrap_or(Value::Null);
+                if block.get("type").and_then(Value::as_str) == Some("fallback") {
+                    let model = |k: &str| block.pointer(&format!("/{k}/model")).and_then(Value::as_str).unwrap_or("").to_string();
+                    on_event(AskEvent::Fallback { from: model("from"), to: model("to") });
+                }
+                *self.block(idx) = block;
+            }
+            "content_block_delta" => {
+                let delta = data.get("delta").cloned().unwrap_or(Value::Null);
+                let s = |k: &str| delta.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+                match delta.get("type").and_then(Value::as_str).unwrap_or("") {
+                    "text_delta" => {
+                        let t = s("text");
+                        append(self.block(idx), "text", &t);
+                        on_event(AskEvent::Text { text: t });
+                    }
+                    "thinking_delta" => {
+                        let t = s("thinking");
+                        append(self.block(idx), "thinking", &t);
+                        on_event(AskEvent::Thinking { text: t });
+                    }
+                    "signature_delta" => append(self.block(idx), "signature", &s("signature")),
+                    "input_json_delta" => self.json.entry(idx).or_default().push_str(&s("partial_json")),
+                    _ => {}
+                }
+            }
+            "content_block_stop" => {
+                if let Some(raw) = self.json.remove(&idx) {
+                    let input = if raw.trim().is_empty() { Ok(json!({})) } else { serde_json::from_str::<Value>(&raw) };
+                    let block = self.block(idx);
+                    let bad = match input {
+                        Ok(v) if v.is_object() => {
+                            block["input"] = v;
+                            None
+                        }
+                        _ => {
+                            block["input"] = json!({});
+                            block.get("id").and_then(Value::as_str).map(str::to_string)
+                        }
+                    };
+                    if let Some(id) = bad {
+                        self.bad_inputs.insert(id);
+                    }
+                }
+            }
+            "message_delta" => {
+                if let Some(r) = data.pointer("/delta/stop_reason").and_then(Value::as_str) {
+                    self.stop_reason = Some(r.to_string());
+                }
+                if let Some(d) = data.pointer("/delta/stop_details").filter(|d| !d.is_null()) {
+                    self.stop_details = Some(d.clone());
+                }
+                if let Some(u) = data.get("usage") {
+                    let late = Usage::read(u);
+                    self.usage.output_tokens = late.output_tokens.max(self.usage.output_tokens);
+                    // Newer streams repeat the input counts here; they're final.
+                    if u.get("input_tokens").is_some() {
+                        self.usage.input_tokens = late.input_tokens;
+                        self.usage.cache_read_tokens = late.cache_read_tokens;
+                        self.usage.cache_write_tokens = late.cache_write_tokens;
+                    }
+                }
+            }
+            "message_stop" => self.finished = true,
+            "error" => {
+                let kind = data.pointer("/error/type").and_then(Value::as_str).unwrap_or("");
+                let msg = data.pointer("/error/message").and_then(Value::as_str).unwrap_or("unknown error");
+                let overloaded = kind == "overloaded_error";
+                let text = if overloaded {
+                    "Claude is very busy right now. Try again in a minute.".to_string()
+                } else {
+                    format!("Anthropic stopped the answer: {msg}")
+                };
+                return Err(StreamMsg { text, overloaded });
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn into_turn(self) -> Turn {
+        Turn {
+            content: self.blocks.into_iter().filter(|b| !b.is_null()).collect(),
+            stop_reason: self.stop_reason,
+            stop_details: self.stop_details,
+            usage: self.usage,
+            bad_inputs: self.bad_inputs,
+        }
+    }
+}
+
+fn append(block: &mut Value, key: &str, piece: &str) {
+    if !block.is_object() {
+        *block = json!({});
+    }
+    let cur = block.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    block[key] = Value::String(cur + piece);
+}
+
+fn kind(b: &Value) -> &str {
+    b.get("type").and_then(Value::as_str).unwrap_or("")
+}
+
+/// The assistant content as it must be sent back on the next request.
+///
+/// After a model declined part-way and another took over, the declined
+/// model's reasoning and tool calls before the switch are left out (its text
+/// stays), and the `fallback` marker stays exactly where it was.
+fn content_for_history(content: Vec<Value>) -> Vec<Value> {
+    let last_fallback = content.iter().rposition(|b| kind(b) == "fallback");
+    content
+        .into_iter()
+        .enumerate()
+        .filter(|(i, b)| match last_fallback {
+            Some(f) if *i < f => !matches!(kind(b), "thinking" | "redacted_thinking" | "tool_use" | "server_tool_use"),
+            _ => true,
+        })
+        .map(|(_, b)| b)
+        .filter(|b| !(kind(b) == "text" && b.get("text").and_then(Value::as_str).unwrap_or("").is_empty()))
+        .collect()
+}
+
+fn refusal_message(details: &Option<Value>) -> String {
+    let category = details.as_ref().and_then(|d| d.get("category")).and_then(Value::as_str);
+    let why = match category {
+        Some("cyber") => " Its safety checks treat some security topics as off-limits.",
+        Some("bio") => " Its safety checks treat some biology topics as off-limits.",
+        Some("reasoning_extraction") => " Asking it to write out its hidden reasoning isn't allowed; ask for a short explanation instead.",
+        _ => "",
+    };
+    format!("Claude declined to answer that one.{why} Try asking in a different way.")
+}
+
+fn truncate_output(mut s: String) -> String {
+    if s.len() > MAX_TOOL_OUTPUT {
+        let mut cut = MAX_TOOL_OUTPUT;
+        while !s.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        s.truncate(cut);
+        s.push_str("\n…(cut short; ask about something more specific to see the rest)");
+    }
+    s
+}
+
+/// One conversation. Only ever appended to; see the module docs.
+#[derive(Default)]
+pub struct Chat {
+    messages: Vec<Value>,
+}
+
+impl Chat {
+    pub fn new() -> Chat {
+        Chat::default()
+    }
+
+    pub fn len(&self) -> usize {
+        self.messages.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.messages.is_empty()
+    }
+
+    fn body(&self, effort: Effort, tools: &dyn ToolRunner) -> Value {
+        json!({
+            "model": MODEL,
+            "max_tokens": MAX_TOKENS,
+            "stream": true,
+            "system": SYSTEM_PROMPT,
+            "tools": tools.definitions(),
+            "messages": self.messages,
+            "thinking": { "type": "adaptive", "display": "summarized" },
+            "output_config": { "effort": effort },
+            "fallbacks": "default",
+            "cache_control": { "type": "ephemeral" },
+        })
+    }
+
+    /// Asks one question, running tools as Claude requests them, until Claude
+    /// answers. On anything but an answer the chat is left as it was before.
+    pub async fn ask(
+        &mut self,
+        client: &Client,
+        question: &str,
+        effort: Effort,
+        tools: Arc<dyn ToolRunner>,
+        cancel: &AtomicBool,
+        on_event: &mut (dyn FnMut(AskEvent) + Send),
+    ) -> Result<AskResult, String> {
+        let question = question.trim();
+        if question.is_empty() {
+            return Err("Type a question first.".into());
+        }
+        let start = self.messages.len();
+        self.messages.push(json!({ "role": "user", "content": [{ "type": "text", "text": question }] }));
+        let mut total = Usage::default();
+        let result = |outcome, message: Option<String>, usage: Usage| AskResult { outcome, message, usage, cost_usd: usage.cost_usd() };
+
+        for round in 0..=MAX_TOOL_ROUNDS {
+            if round > 0 {
+                on_event(AskEvent::Round);
+            }
+            let body = self.body(effort, tools.as_ref());
+            let turn = match client.stream_with_retry(&body, cancel, on_event).await {
+                Ok(t) => t,
+                Err(StreamError::Stopped) => {
+                    self.messages.truncate(start);
+                    return Ok(result(Outcome::Stopped, Some("Stopped.".into()), total));
+                }
+                Err(StreamError::Failed(m)) | Err(StreamError::Retry(m)) => {
+                    self.messages.truncate(start);
+                    return Err(m);
+                }
+            };
+            total.add(&turn.usage);
+
+            match turn.stop_reason.as_deref() {
+                Some("refusal") => {
+                    // Partial output from a declined answer isn't kept.
+                    self.messages.truncate(start);
+                    return Ok(result(Outcome::Refused, Some(refusal_message(&turn.stop_details)), total));
+                }
+                Some("tool_use") => {
+                    let content = content_for_history(turn.content);
+                    let calls: Vec<(String, String, Value)> = content
+                        .iter()
+                        .filter(|b| kind(b) == "tool_use")
+                        .map(|b| {
+                            let s = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+                            (s("id"), s("name"), b.get("input").cloned().unwrap_or(json!({})))
+                        })
+                        .collect();
+                    self.messages.push(json!({ "role": "assistant", "content": content }));
+                    let last_round = round == MAX_TOOL_ROUNDS;
+                    let mut results = Vec::new();
+                    for (id, name, input) in calls {
+                        if cancel.load(Ordering::Relaxed) {
+                            self.messages.truncate(start);
+                            return Ok(result(Outcome::Stopped, Some("Stopped.".into()), total));
+                        }
+                        let started = Instant::now();
+                        let output = if last_round {
+                            Err("Tool limit reached for this question. Answer with what you have.".to_string())
+                        } else if turn.bad_inputs.contains(&id) {
+                            Err("INVALID_JSON: the tool input wasn't valid JSON. Call the tool again with valid input.".to_string())
+                        } else {
+                            on_event(AskEvent::Tool { id: id.clone(), name: name.clone(), label: tools.label(&name) });
+                            let (t, n) = (tools.clone(), name.clone());
+                            let r = tokio::task::spawn_blocking(move || t.run(&n, &input))
+                                .await
+                                .unwrap_or_else(|e| Err(format!("The tool crashed: {e}")));
+                            on_event(AskEvent::ToolDone { id: id.clone(), ok: r.is_ok(), ms: started.elapsed().as_millis() as u64 });
+                            r
+                        };
+                        let (text, is_error) = match output {
+                            Ok(t) => (truncate_output(t), false),
+                            Err(e) => (e, true),
+                        };
+                        results.push(json!({ "type": "tool_result", "tool_use_id": id, "content": text, "is_error": is_error }));
+                    }
+                    self.messages.push(json!({ "role": "user", "content": results }));
+                }
+                Some("max_tokens") | Some("model_context_window_exceeded") => {
+                    let content: Vec<Value> = content_for_history(turn.content).into_iter().filter(|b| kind(b) != "tool_use").collect();
+                    let msg = if turn.stop_reason.as_deref() == Some("max_tokens") {
+                        "The answer got too long and was cut off. Ask for the rest, or for a shorter version."
+                    } else {
+                        "This chat is now too long for Claude to read in full. Start a new chat."
+                    };
+                    if content.iter().any(|b| kind(b) == "text") {
+                        self.messages.push(json!({ "role": "assistant", "content": content }));
+                    } else {
+                        self.messages.truncate(start);
+                    }
+                    return Ok(result(Outcome::CutOff, Some(msg.into()), total));
+                }
+                _ => {
+                    let content = content_for_history(turn.content);
+                    if content.is_empty() {
+                        self.messages.truncate(start);
+                        return Err("Claude sent an empty answer. Try again.".into());
+                    }
+                    self.messages.push(json!({ "role": "assistant", "content": content }));
+                    return Ok(result(Outcome::Done, None, total));
+                }
+            }
+        }
+        Ok(result(Outcome::Done, None, total))
+    }
+}
+
+#[cfg(test)]
+mod tests;

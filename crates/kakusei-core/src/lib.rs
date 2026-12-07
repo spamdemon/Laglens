@@ -3,10 +3,13 @@
 //! `scan()` = `collect()` (gather facts) + `analyze()` (turn facts into
 //! findings). The Tauri app and the CLI are thin wrappers around this crate.
 
+pub mod admin;
 pub mod analyze;
+pub mod assistant;
 pub mod changes;
 pub mod cleanup;
 pub mod collect;
+pub mod devices;
 pub mod diskmap;
 pub mod family;
 pub mod fixes;
@@ -15,6 +18,7 @@ pub mod phone;
 pub mod reports;
 pub(crate) mod platform;
 pub mod sample;
+pub mod secret;
 pub mod shortcuts;
 pub mod snapshot;
 

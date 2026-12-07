@@ -10,7 +10,7 @@ type State = { kind: "idle" } | { kind: "running" } | { kind: "done"; report: Ne
 
 const ms = (v: number) => `${v < 10 ? v.toFixed(1) : Math.round(v)} ms`;
 
-export function NetworkPage({ notify }: { notify: (m: string) => void }) {
+export function NetworkPage({ notify, onAsk }: { notify: (m: string) => void; onAsk?: (f: Finding) => void }) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const [saving, setSaving] = useState(false);
   const report = state.kind === "done" ? state.report : null;
@@ -119,7 +119,7 @@ export function NetworkPage({ notify }: { notify: (m: string) => void }) {
 
           <div className="findings">
             {report.findings.map((f, i) => (
-              <FindingCard key={`${f.id}-${i}`} finding={f} busy={false} onShortcut={onShortcut} onAction={() => {}} />
+              <FindingCard key={`${f.id}-${i}`} finding={f} busy={false} onShortcut={onShortcut} onAction={() => {}} onAsk={onAsk} />
             ))}
           </div>
         </>

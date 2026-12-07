@@ -1,5 +1,18 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
+  AdminOverview,
+  AskEvent,
+  AskResult,
+  AskStatus,
+  Dashboard,
+  DeviceReport,
+  DevicesStatus,
+  Effort,
+  EnrollRequest,
+  InstalledApp,
+  ProblemsReport,
+  SecurityReport,
+  SettingsUpdate,
   AnalysisRoot,
   ChangeRecord,
   CheckIns,
@@ -140,3 +153,70 @@ export const familyTurnOff = (password: string): Promise<FamilyStatus> =>
 
 export const familyHistory = (password: string, days: number): Promise<HistoryResult> =>
   isDesktop ? call("family_history", { password, days }) : demo().then((d) => d.familyHistory(password, days));
+
+// ---------------------------------------------------------------- Ask Kakusei
+
+export const askStatus = (): Promise<AskStatus> => (isDesktop ? call("ask_status") : demo().then((d) => d.askStatus()));
+
+/** Checks the key with Anthropic, then saves it encrypted on this PC. */
+export const askSetKey = (key: string): Promise<void> =>
+  isDesktop ? call("ask_set_key", { key }) : demo().then((d) => d.askSetKey(key));
+
+export const askRemoveKey = (): Promise<void> => (isDesktop ? call("ask_remove_key") : demo().then((d) => d.askRemoveKey()));
+
+export async function askSend(question: string, effort: Effort, onEvent: (e: AskEvent) => void): Promise<AskResult> {
+  if (!isDesktop) return demo().then((d) => d.askSend(question, effort, onEvent));
+  const channel = new Channel<AskEvent>();
+  channel.onmessage = onEvent;
+  return call("ask_send", { question, effort, onEvent: channel });
+}
+
+export const askStop = (): Promise<void> => (isDesktop ? call("ask_stop") : demo().then((d) => d.askStop()));
+
+export const askNewChat = (): Promise<void> => (isDesktop ? call("ask_new_chat") : demo().then((d) => d.askNewChat()));
+
+// ---------------------------------------------------------------- devices
+
+export const devicesStatus = (): Promise<DevicesStatus> =>
+  isDesktop ? call("devices_status") : demo().then((d) => d.devicesStatus());
+
+export const devicesNewKey = (): Promise<string> => (isDesktop ? call("devices_new_key") : demo().then((d) => d.devicesNewKey()));
+
+export const devicesEnroll = (request: EnrollRequest): Promise<DevicesStatus> =>
+  isDesktop ? call("devices_enroll", { request }) : demo().then((d) => d.devicesEnroll(request));
+
+export const devicesUpdate = (update: SettingsUpdate): Promise<DevicesStatus> =>
+  isDesktop ? call("devices_update", { update }) : demo().then((d) => d.devicesUpdate(update));
+
+export const devicesRepairTask = (): Promise<DevicesStatus> =>
+  isDesktop ? call("devices_repair_task") : demo().then((d) => d.devicesStatus());
+
+export const devicesCheckin = (): Promise<DeviceReport> =>
+  isDesktop ? call("devices_checkin") : demo().then((d) => d.devicesCheckin());
+
+export const devicesDashboard = (): Promise<Dashboard> =>
+  isDesktop ? call("devices_dashboard") : demo().then((d) => d.devicesDashboard());
+
+export const devicesRemove = (id: string): Promise<Dashboard> =>
+  isDesktop ? call("devices_remove", { id }) : demo().then((d) => d.devicesRemove(id));
+
+export const devicesChangeKey = (): Promise<string> =>
+  isDesktop ? call("devices_change_key") : demo().then((d) => d.devicesNewKey());
+
+export const devicesRevealKey = (): Promise<string> =>
+  isDesktop ? call("devices_reveal_key") : demo().then((d) => d.devicesRevealKey());
+
+export const devicesLeave = (): Promise<DevicesStatus> => (isDesktop ? call("devices_leave") : demo().then((d) => d.devicesLeave()));
+
+// ---------------------------------------------------------------- admin
+
+export const adminOverview = (): Promise<AdminOverview> =>
+  isDesktop ? call("admin_overview") : demo().then((d) => d.adminOverview());
+
+export const adminProblems = (days: number): Promise<ProblemsReport> =>
+  isDesktop ? call("admin_problems", { days }) : demo().then((d) => d.adminProblems());
+
+export const adminApps = (): Promise<InstalledApp[]> => (isDesktop ? call("admin_apps") : demo().then((d) => d.adminApps()));
+
+export const adminSecurity = (): Promise<SecurityReport> =>
+  isDesktop ? call("admin_security") : demo().then((d) => d.adminSecurity());

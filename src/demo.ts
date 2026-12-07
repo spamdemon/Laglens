@@ -4,7 +4,22 @@
 import demoReport from "./demo-report.json";
 import demoPhone from "./demo-phone.json";
 import demoNetwork from "./demo-network.json";
+import demoDevices from "./demo-devices.json";
+import demoAdmin from "./demo-admin.json";
 import type {
+  AdminOverview,
+  AskEvent,
+  AskResult,
+  AskStatus,
+  Dashboard,
+  DeviceReport,
+  DevicesStatus,
+  Effort,
+  EnrollRequest,
+  InstalledApp,
+  ProblemsReport,
+  SecurityReport,
+  SettingsUpdate,
   AnalysisRoot,
   ChangeRecord,
   CheckIns,
@@ -493,4 +508,215 @@ export async function familyHistory(password: string, days: number): Promise<His
     browsers: ["Chrome", "Edge", "Firefox"],
     unreadable: [],
   };
+}
+
+// ---------------------------------------------------------------- Ask Kakusei
+
+let demoKey: string | null = null;
+let askCancel = false;
+
+export async function askStatus(): Promise<AskStatus> {
+  return { hasKey: demoKey !== null, keySource: demoKey ? "saved" : null, keyHint: demoKey ? `…${demoKey.slice(-4)}` : null };
+}
+
+export async function askSetKey(key: string): Promise<void> {
+  await wait(700);
+  if (!key.trim().startsWith("sk-")) throw new Error("Anthropic didn't accept your API key. Check it, or make a new one at console.anthropic.com.");
+  demoKey = key.trim();
+}
+
+export async function askRemoveKey(): Promise<void> {
+  demoKey = null;
+}
+
+export async function askStop(): Promise<void> {
+  askCancel = true;
+}
+
+export async function askNewChat(): Promise<void> {
+  askCancel = true;
+}
+
+const DEMO_ANSWERS: { match: RegExp; tool?: [string, string]; thinking: string; answer: string }[] = [
+  {
+    match: /```|explain|what does|script|code|command/i,
+    thinking:
+      "The user pasted a PowerShell command. It downloads a file from a web address and runs it straight away, which is the risky part. I'll explain each piece and say whether it's safe.",
+    answer: `**In short: this downloads a program from the internet and runs it immediately. Only run it if you completely trust where it came from.**
+
+What each part does:
+
+1. \`Invoke-WebRequest\` downloads whatever is at that web address and saves it as \`setup.exe\` in your Temp folder.
+2. \`Start-Process\` then runs that file straight away. You won't get a chance to check it first.
+3. \`-Verb RunAs\` asks for administrator rights, so the program can change anything on your PC.
+
+**Is it safe?** It depends entirely on the website. If someone sent you this in a Discord message or a YouTube comment, don't run it: this is a common way to spread malware. If it came from the official site of an app you use, it's probably fine, but downloading the installer from that site yourself is safer.`,
+  },
+  {
+    match: /device|laptop|track/i,
+    tool: ["list_devices", "Checking your devices"],
+    thinking: "I'll look at the device list: the school laptop is low on battery and disk, and the living room PC hasn't checked in for days.",
+    answer: `You have **3 devices** on your list. Two need attention:
+
+- **School laptop**: battery is at **12%** and not charging, and only **7%** of its disk is free. Plug it in, then open Kakusei on it → **Clean up** to free some space.
+- **Living room PC**: hasn't checked in for **3 days**. It's probably switched off. If it's on, check its internet connection, and open Kakusei once so it updates (it's on an older version).
+
+Your **Gaming PC** (this one) is healthy, with a score of 86.`,
+  },
+  {
+    match: /.*/,
+    tool: ["scan_pc", "Scanning your PC"],
+    thinking:
+      "The scan shows the main display running at 60 Hz on a 144 Hz monitor, RAM almost full, and Game Mode off. The refresh rate is the biggest visible difference.",
+    answer: `I scanned your PC. Three things are holding it back, biggest first:
+
+1. **Your monitor is running at 60 Hz, but it can do 144 Hz.** Games can't show more than 60 frames a second, however powerful your PC is. Fix: **Scan** page → *Switch to 144 Hz*.
+2. **Your memory (RAM) is 88% full.** When it's that full, Windows has to keep swapping things to the disk, which causes stutter. Close Chrome tabs and Discord while gaming, or turn off apps you don't need at startup (Scan → *Choose startup apps*).
+3. **Game Mode is off.** Turning it on tells Windows to put the game first. Fix: Scan → *Turn on Game Mode*.
+
+Every fix in Kakusei can be undone from the **Changes** page.`,
+  },
+];
+
+export async function askSend(question: string, _effort: Effort, onEvent: (e: AskEvent) => void): Promise<AskResult> {
+  if (!demoKey) throw new Error("Add your Anthropic API key first.");
+  askCancel = false;
+  const script = DEMO_ANSWERS.find((a) => a.match.test(question))!;
+  const usage = { inputTokens: 5200, outputTokens: 640, cacheReadTokens: 4100, cacheWriteTokens: 0 };
+  const stopped = (): AskResult => ({ outcome: "stopped", message: "Stopped.", usage, costUsd: 0.004 });
+  const stream = async (type: "thinking" | "text", text: string) => {
+    for (let i = 0; i < text.length; i += 6) {
+      if (askCancel) return false;
+      onEvent({ type, text: text.slice(i, i + 6) });
+      await wait(type === "thinking" ? 6 : 10);
+    }
+    return true;
+  };
+  await wait(500);
+  if (!(await stream("thinking", script.thinking))) return stopped();
+  if (script.tool) {
+    onEvent({ type: "tool", id: "toolu_demo", name: script.tool[0], label: script.tool[1] });
+    await wait(1400);
+    onEvent({ type: "toolDone", id: "toolu_demo", ok: true, ms: 1400 });
+    onEvent({ type: "round" });
+  }
+  if (!(await stream("text", script.answer))) return stopped();
+  return { outcome: "done", message: null, usage, costUsd: 0.034 };
+}
+
+// ---------------------------------------------------------------- devices
+
+let enrolled = true;
+
+function freshDashboard(): Dashboard {
+  const d = structuredClone(demoDevices) as unknown as Dashboard;
+  const now = Math.floor(Date.now() / 1000);
+  d.enrolled = enrolled;
+  if (!enrolled) d.devices = [];
+  d.devices.forEach((v) => (v.report.atUnix = now - v.seenAgoSecs));
+  d.phones.forEach((p) => (p.atUnix = now - 50 * 60));
+  return d;
+}
+
+export async function devicesStatus(): Promise<DevicesStatus> {
+  const me = (demoDevices as unknown as Dashboard).devices[0].report;
+  return {
+    enrolled,
+    deviceId: enrolled ? me.id : null,
+    keyFingerprint: enrolled ? "4FA2-9C17" : null,
+    computerName: "GAMING-PC",
+    settings: enrolled
+      ? {
+          deviceId: me.id,
+          folder: "C:\\Users\\alex\\OneDrive",
+          nickname: "Gaming PC",
+          sharePublicIp: false,
+          intervalMinutes: 30,
+          lastCheckinUnix: Math.floor(Date.now() / 1000) - 240,
+          lastError: null,
+        }
+      : null,
+    folderChoices: [
+      { path: "C:\\Users\\alex\\OneDrive", label: "OneDrive" },
+      { path: "C:\\Users\\alex\\iCloudDrive", label: "iCloud Drive" },
+    ],
+    task: { supported: true, registered: enrolled, pointsElsewhere: false },
+  };
+}
+
+export async function devicesNewKey(): Promise<string> {
+  const a = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  const groups = Array.from({ length: 8 }, () => Array.from({ length: 4 }, () => a[Math.floor(Math.random() * 32)]).join(""));
+  return `KKS-${groups.join("-")}`;
+}
+
+export async function devicesRevealKey(): Promise<string> {
+  return "KKS-7Q2M-XK4B-9HTW-RE3N-5PDA-JC8V-YF6G-01SZ";
+}
+
+export async function devicesEnroll(req: EnrollRequest): Promise<DevicesStatus> {
+  await wait(1800);
+  if (req.key.replace(/[^0-9a-z]/gi, "").length !== 35) throw new Error("That isn't a complete device key.");
+  enrolled = true;
+  return devicesStatus();
+}
+
+export async function devicesUpdate(_u: SettingsUpdate): Promise<DevicesStatus> {
+  await wait(600);
+  return devicesStatus();
+}
+
+export async function devicesCheckin(): Promise<DeviceReport> {
+  await wait(1800);
+  return freshDashboard().devices[0].report;
+}
+
+export async function devicesDashboard(): Promise<Dashboard> {
+  await wait(300);
+  return freshDashboard();
+}
+
+export async function devicesRemove(id: string): Promise<Dashboard> {
+  await wait(300);
+  const d = freshDashboard();
+  d.devices = d.devices.filter((v) => v.report.id !== id);
+  return d;
+}
+
+export async function devicesLeave(): Promise<DevicesStatus> {
+  await wait(500);
+  enrolled = false;
+  return devicesStatus();
+}
+
+// ---------------------------------------------------------------- admin
+
+const admin = demoAdmin as unknown as {
+  overview: AdminOverview;
+  problems: ProblemsReport;
+  security: SecurityReport;
+  apps: InstalledApp[];
+};
+
+export async function adminOverview(): Promise<AdminOverview> {
+  return admin.overview;
+}
+
+export async function adminProblems(): Promise<ProblemsReport> {
+  await wait(900);
+  const now = Math.floor(Date.now() / 1000);
+  const p = structuredClone(admin.problems);
+  const newest = Math.max(...p.groups.map((g) => g.lastUnix));
+  p.groups.forEach((g) => (g.lastUnix = now - (newest - g.lastUnix) - 600));
+  return p;
+}
+
+export async function adminApps(): Promise<InstalledApp[]> {
+  await wait(300);
+  return admin.apps;
+}
+
+export async function adminSecurity(): Promise<SecurityReport> {
+  await wait(1100);
+  return admin.security;
 }

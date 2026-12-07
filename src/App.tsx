@@ -14,6 +14,9 @@ import { ChangesPage } from "./pages/ChangesPage";
 import { NetworkPage } from "./pages/NetworkPage";
 import { PhonePage } from "./pages/PhonePage";
 import { FamilyPage } from "./pages/FamilyPage";
+import { AskPage, type AskRequest } from "./pages/AskPage";
+import { DevicesPage } from "./pages/DevicesPage";
+import { AdminPage } from "./pages/AdminPage";
 import { getVersion } from "@tauri-apps/api/app";
 
 type State =
@@ -22,7 +25,39 @@ type State =
   | { kind: "done"; report: ScanReport }
   | { kind: "error"; message: string };
 
-type Page = "scan" | "clean" | "network" | "phone" | "family" | "changes";
+type Page = "ask" | "scan" | "clean" | "network" | "admin" | "devices" | "phone" | "family" | "changes";
+
+const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
+  { group: null, items: [{ id: "ask", label: "Ask Kakusei" }] },
+  {
+    group: "This PC",
+    items: [
+      { id: "scan", label: "Scan" },
+      { id: "clean", label: "Clean up" },
+      { id: "network", label: "Network" },
+      { id: "admin", label: "Admin" },
+    ],
+  },
+  {
+    group: "Devices",
+    items: [
+      { id: "devices", label: "My devices" },
+      { id: "phone", label: "iPhone" },
+    ],
+  },
+  {
+    group: "Safety",
+    items: [
+      { id: "family", label: "Family" },
+      { id: "changes", label: "Changes" },
+    ],
+  },
+];
+
+/** The question "Ask about this" sends for a finding. */
+function findingQuestion(f: Finding): string {
+  return `My Kakusei check found this: "${f.title}". ${f.detail} What does it mean for me, and what should I do?`;
+}
 type Filter = "problems" | "tips" | "good";
 type FixAction = Extract<Action, { kind: "fix" }>;
 
@@ -56,6 +91,7 @@ export default function App() {
   const [version, setVersion] = useState<string>(__APP_VERSION__);
   const [family, setFamily] = useState<FamilyStatus | null>(null);
   const [saving, setSaving] = useState(false);
+  const [askRequest, setAskRequest] = useState<AskRequest | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const lastReport = useRef<ScanReport | null>(null);
 
@@ -74,6 +110,13 @@ export default function App() {
     setPage(p);
     setVisited((v) => (v.has(p) ? v : new Set(v).add(p)));
   }
+
+  /** Opens Ask Kakusei and asks `question`. */
+  const ask = useCallback((question: string) => {
+    setAskRequest({ question, nonce: Date.now() });
+    setPage("ask");
+    setVisited((v) => (v.has("ask") ? v : new Set(v).add("ask")));
+  }, []);
 
   function finishScan(report: ScanReport) {
     if (!lastReport.current) setFirstScore(report.score);
@@ -182,51 +225,45 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
+      <aside className="sidebar">
         <div className="brand">
           <Logo />
           <span className="brand-name">Kakusei</span>
           <span className="brand-jp" lang="ja" title="kakusei: awakening">
             覚醒
           </span>
-          <span className="version">v{version}</span>
         </div>
-        <nav className="nav" aria-label="Sections">
-          <NavItem active={page === "scan"} onClick={() => go("scan")}>
-            Scan
-          </NavItem>
-          <NavItem active={page === "clean"} onClick={() => go("clean")}>
-            Clean up
-          </NavItem>
-          <NavItem active={page === "network"} onClick={() => go("network")}>
-            Network
-          </NavItem>
-          <NavItem active={page === "phone"} onClick={() => go("phone")}>
-            iPhone
-          </NavItem>
-          <NavItem active={page === "family"} onClick={() => go("family")}>
-            Family
-          </NavItem>
-          <NavItem active={page === "changes"} onClick={() => go("changes")}>
-            Changes
-          </NavItem>
+        <nav className="side-nav" aria-label="Sections">
+          {NAV.map((g) => (
+            <div key={g.group ?? "top"} className="nav-group">
+              {g.group && <span className="nav-group-label">{g.group}</span>}
+              {g.items.map((it) => (
+                <NavItem key={it.id} active={page === it.id} onClick={() => go(it.id)} accent={it.id === "ask"}>
+                  {it.label}
+                </NavItem>
+              ))}
+            </div>
+          ))}
         </nav>
-        <div className="topbar-actions">
-          {page === "scan" && report && (
-            <>
-              <button className="btn ghost" onClick={() => copyReport(report)}>
-                Copy report
-              </button>
-              <button className="btn ghost" onClick={() => saveScan(report)} disabled={saving}>
-                {saving ? "Saving…" : "Save report"}
-              </button>
-              <button className="btn primary" onClick={scan} disabled={refreshing}>
-                Scan again
-              </button>
-            </>
-          )}
-        </div>
-      </header>
+        <span className="version">v{version}</span>
+      </aside>
+
+      <div className="main-col">
+      {page === "scan" && report && (
+        <header className="topbar">
+          <div className="topbar-actions">
+            <button className="btn ghost" onClick={() => copyReport(report)}>
+              Copy report
+            </button>
+            <button className="btn ghost" onClick={() => saveScan(report)} disabled={saving}>
+              {saving ? "Saving…" : "Save report"}
+            </button>
+            <button className="btn primary" onClick={scan} disabled={refreshing}>
+              Scan again
+            </button>
+          </div>
+        </header>
+      )}
 
       <UpdateBanner />
 
@@ -248,6 +285,11 @@ export default function App() {
       )}
 
       <main>
+        {visited.has("ask") && (
+          <div hidden={page !== "ask"}>
+            <AskPage notify={notify} request={askRequest} />
+          </div>
+        )}
         <div hidden={page !== "scan"}>
           {state.kind === "idle" && <Hero onScan={scan} />}
           {state.kind === "scanning" && <Scanning />}
@@ -268,6 +310,7 @@ export default function App() {
               busy={applying || dialog !== null}
               onShortcut={onShortcut}
               onAction={onAction}
+              onAsk={(f) => ask(findingQuestion(f))}
             />
           )}
         </div>
@@ -278,7 +321,17 @@ export default function App() {
         )}
         {visited.has("network") && (
           <div hidden={page !== "network"}>
-            <NetworkPage notify={notify} />
+            <NetworkPage notify={notify} onAsk={(f) => ask(findingQuestion(f))} />
+          </div>
+        )}
+        {visited.has("admin") && (
+          <div hidden={page !== "admin"}>
+            <AdminPage notify={notify} active={page === "admin"} onAsk={ask} />
+          </div>
+        )}
+        {visited.has("devices") && (
+          <div hidden={page !== "devices"}>
+            <DevicesPage notify={notify} active={page === "devices"} onAsk={ask} />
           </div>
         )}
         {visited.has("phone") && (
@@ -297,6 +350,7 @@ export default function App() {
           </div>
         )}
       </main>
+      </div>
 
       {dialog?.kind === "confirm" && (
         <Modal
@@ -349,9 +403,13 @@ export default function App() {
   );
 }
 
-function NavItem(props: { active: boolean; onClick: () => void; children: ReactNode }) {
+function NavItem(props: { active: boolean; onClick: () => void; children: ReactNode; accent?: boolean }) {
   return (
-    <button className={`nav-item ${props.active ? "active" : ""}`} aria-current={props.active ? "page" : undefined} onClick={props.onClick}>
+    <button
+      className={`nav-item ${props.active ? "active" : ""} ${props.accent ? "accent" : ""}`}
+      aria-current={props.active ? "page" : undefined}
+      onClick={props.onClick}
+    >
       {props.children}
     </button>
   );
@@ -406,6 +464,7 @@ function Results(props: {
   busy: boolean;
   onShortcut: (f: Finding) => void;
   onAction: (f: Finding) => void;
+  onAsk: (f: Finding) => void;
 }) {
   const { report } = props;
   const problems = report.findings.filter((f) => f.severity === "critical" || f.severity === "warning");
@@ -477,6 +536,7 @@ function Results(props: {
                 busy={props.busy}
                 onShortcut={props.onShortcut}
                 onAction={props.onAction}
+                onAsk={props.onAsk}
               />
             ))
           )}

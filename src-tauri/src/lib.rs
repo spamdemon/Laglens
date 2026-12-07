@@ -2,7 +2,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use kakusei_core::admin::{self, InstalledApp, Overview, ProblemsReport, SecurityReport};
+use kakusei_core::assistant::{self, tools::KakuseiTools, AskEvent, AskResult, Chat, Effort};
 use kakusei_core::changes::{self, ChangeRecord};
+use kakusei_core::devices::{self, Dashboard, DeviceReport, DevicesStatus, EnrollRequest, SettingsUpdate};
 use kakusei_core::cleanup::{self, CleanupRequest, CleanupResult, CleanupScan};
 use kakusei_core::diskmap::{self, AnalysisRoot, DiskProgress, DiskReport};
 use kakusei_core::family::{self, history::HistoryResult, FamilySettings, FamilyStatus};
@@ -11,6 +14,7 @@ use kakusei_core::network::{self, NetworkReport};
 use kakusei_core::phone::checkin::{self, CheckIns};
 use kakusei_core::phone::{device, PhoneProgress, PhoneReport, PhoneStatus};
 use kakusei_core::reports::{self, ReportKind};
+use kakusei_core::secret;
 use kakusei_core::{ScanReport, Shortcut};
 use tauri::ipc::Channel;
 use tauri::State;
@@ -24,6 +28,13 @@ struct AnalyzeState {
 /// Lets the UI stop counting an iPhone's photos and videos.
 #[derive(Default)]
 struct PhoneScanState {
+    cancel: Arc<AtomicBool>,
+}
+
+/// The Ask Kakusei conversation (one at a time) and its Stop button.
+#[derive(Default)]
+struct AskState {
+    chat: tauri::async_runtime::Mutex<Chat>,
     cancel: Arc<AtomicBool>,
 }
 
@@ -239,11 +250,182 @@ async fn family_history(password: String, days: u32) -> Result<HistoryResult, St
     blocking(move || family::history(&password, days)).await
 }
 
+// ---------------------------------------------------------------- Ask Kakusei
+
+/// The saved API key, else ANTHROPIC_API_KEY from the environment.
+fn api_key() -> Option<(String, &'static str)> {
+    if let Some(k) = secret::load(assistant::KEY_SECRET).filter(|k| !k.trim().is_empty()) {
+        return Some((k, "saved"));
+    }
+    std::env::var("ANTHROPIC_API_KEY").ok().filter(|k| !k.trim().is_empty()).map(|k| (k, "environment"))
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AskStatus {
+    has_key: bool,
+    key_source: Option<&'static str>,
+    /// The end of the key, so the user can tell which one it is.
+    key_hint: Option<String>,
+}
+
+#[tauri::command]
+async fn ask_status() -> Result<AskStatus, String> {
+    blocking(|| {
+        let key = api_key();
+        Ok(AskStatus {
+            has_key: key.is_some(),
+            key_source: key.as_ref().map(|(_, s)| *s),
+            key_hint: key.map(|(k, _)| {
+                let k = k.trim();
+                format!("…{}", &k[k.len().saturating_sub(4)..])
+            }),
+        })
+    })
+    .await
+}
+
+/// Checks the key with Anthropic, then saves it encrypted.
+#[tauri::command]
+async fn ask_set_key(key: String) -> Result<(), String> {
+    let key = key.trim().to_string();
+    if key.len() < 20 || key.chars().any(char::is_whitespace) {
+        return Err("That doesn't look like an API key. Copy the whole key from console.anthropic.com.".into());
+    }
+    assistant::Client::new(key.clone())?.check_key().await?;
+    blocking(move || secret::save(assistant::KEY_SECRET, &key)).await
+}
+
+#[tauri::command]
+async fn ask_remove_key() -> Result<(), String> {
+    blocking(|| secret::delete(assistant::KEY_SECRET)).await
+}
+
+/// Asks one question, streaming the answer. Claude may run read-only checks.
+#[tauri::command]
+async fn ask_send(
+    question: String,
+    effort: Effort,
+    on_event: Channel<AskEvent>,
+    state: State<'_, AskState>,
+) -> Result<AskResult, String> {
+    let (key, _) = blocking(|| Ok(api_key())).await?.ok_or("Add your Anthropic API key first.")?;
+    let client = assistant::Client::new(key)?;
+    let mut chat = state.chat.try_lock().map_err(|_| "Still answering your last question.".to_string())?;
+    state.cancel.store(false, Ordering::Relaxed);
+    let cancel = state.cancel.clone();
+    chat.ask(&client, &question, effort, Arc::new(KakuseiTools), &cancel, &mut |e| {
+        let _ = on_event.send(e);
+    })
+    .await
+}
+
+#[tauri::command]
+fn ask_stop(state: State<'_, AskState>) {
+    state.cancel.store(true, Ordering::Relaxed);
+}
+
+#[tauri::command]
+async fn ask_new_chat(state: State<'_, AskState>) -> Result<(), String> {
+    state.cancel.store(true, Ordering::Relaxed);
+    *state.chat.lock().await = Chat::new();
+    Ok(())
+}
+
+// ---------------------------------------------------------------- devices
+
+fn this_exe() -> Option<String> {
+    std::env::current_exe().ok().map(|p| p.display().to_string())
+}
+
+#[tauri::command]
+async fn devices_status() -> Result<DevicesStatus, String> {
+    blocking(|| Ok(devices::status(this_exe().as_deref()))).await
+}
+
+#[tauri::command]
+fn devices_new_key() -> Result<String, String> {
+    devices::new_key()
+}
+
+#[tauri::command]
+async fn devices_enroll(request: EnrollRequest) -> Result<DevicesStatus, String> {
+    blocking(move || devices::enroll(request, this_exe().as_deref())).await
+}
+
+#[tauri::command]
+async fn devices_update(update: SettingsUpdate) -> Result<DevicesStatus, String> {
+    blocking(move || devices::update_settings(update, this_exe().as_deref())).await
+}
+
+#[tauri::command]
+async fn devices_repair_task() -> Result<DevicesStatus, String> {
+    blocking(|| devices::repair_task(&this_exe().ok_or("Couldn't find Kakusei.exe.")?)).await
+}
+
+#[tauri::command]
+async fn devices_checkin() -> Result<DeviceReport, String> {
+    blocking(devices::checkin_now).await
+}
+
+#[tauri::command]
+async fn devices_dashboard() -> Result<Dashboard, String> {
+    blocking(|| Ok(devices::dashboard())).await
+}
+
+#[tauri::command]
+async fn devices_remove(id: String) -> Result<Dashboard, String> {
+    blocking(move || devices::remove_device(&id)).await
+}
+
+#[tauri::command]
+async fn devices_change_key() -> Result<String, String> {
+    blocking(devices::change_key).await
+}
+
+#[tauri::command]
+async fn devices_reveal_key() -> Result<String, String> {
+    blocking(devices::reveal_key).await
+}
+
+#[tauri::command]
+async fn devices_leave() -> Result<DevicesStatus, String> {
+    blocking(devices::leave).await
+}
+
+// ---------------------------------------------------------------- admin
+
+#[tauri::command]
+async fn admin_overview() -> Result<Overview, String> {
+    blocking(|| Ok(admin::overview())).await
+}
+
+#[tauri::command]
+async fn admin_problems(days: u32) -> Result<ProblemsReport, String> {
+    blocking(move || admin::recent_problems(days)).await
+}
+
+#[tauri::command]
+async fn admin_apps() -> Result<Vec<InstalledApp>, String> {
+    blocking(admin::installed_apps).await
+}
+
+#[tauri::command]
+async fn admin_security() -> Result<SecurityReport, String> {
+    blocking(admin::security).await
+}
+
+/// `Kakusei.exe --checkin` (the background task): check in, no window.
+pub fn background_checkin() -> i32 {
+    devices::background_checkin()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(AnalyzeState::default())
         .manage(PhoneScanState::default())
+        .manage(AskState::default())
         .setup(|app| {
             // Self-updates: the UI calls check() on launch; updates are verified
             // against the public key in tauri.conf.json before installing.
@@ -286,7 +468,28 @@ pub fn run() {
             family_change_password,
             family_reset_password,
             family_turn_off,
-            family_history
+            family_history,
+            ask_status,
+            ask_set_key,
+            ask_remove_key,
+            ask_send,
+            ask_stop,
+            ask_new_chat,
+            devices_status,
+            devices_new_key,
+            devices_enroll,
+            devices_update,
+            devices_repair_task,
+            devices_checkin,
+            devices_dashboard,
+            devices_remove,
+            devices_change_key,
+            devices_reveal_key,
+            devices_leave,
+            admin_overview,
+            admin_problems,
+            admin_apps,
+            admin_security
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kakusei");

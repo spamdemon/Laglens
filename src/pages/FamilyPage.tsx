@@ -13,6 +13,7 @@ import {
 } from "../api";
 import type { FamilySettings, FamilyStatus, HistoryEntry, HistoryResult, ShortcutId, YoutubeMode } from "../types";
 import { Modal } from "../components/Modal";
+import { Toggle } from "../components/Toggle";
 import { ago, errMsg } from "../format";
 
 export const DEFAULT_SETTINGS: FamilySettings = {
@@ -713,18 +714,6 @@ function RulesForm(props: { value: FamilySettings; onChange: (s: FamilySettings)
       </fieldset>
       {!props.status.firefoxInstalled && <p className="fineprint">Firefox isn't installed. If it's added later, Save again so it gets the rules too.</p>}
     </div>
-  );
-}
-
-function Toggle(props: { checked: boolean; onChange: (c: boolean) => void; label: string; help: string }) {
-  return (
-    <label className="toggle-row">
-      <span>
-        <strong>{props.label}</strong>
-        <span className="sub">{props.help}</span>
-      </span>
-      <input type="checkbox" role="switch" className="switch" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
-    </label>
   );
 }
 

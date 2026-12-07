@@ -185,6 +185,11 @@ pub fn verdict(score: u8) -> &'static str {
     }
 }
 
+/// The connection this PC uses to reach the internet right now (no pings).
+pub(crate) fn current_link() -> Option<LinkInfo> {
+    route().link
+}
+
 fn route() -> Route {
     #[cfg(windows)]
     {

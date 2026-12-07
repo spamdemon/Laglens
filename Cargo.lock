@@ -2063,7 +2063,7 @@ dependencies = [
 
 [[package]]
 name = "kakusei"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "kakusei-core",
  "serde",
@@ -2076,13 +2076,16 @@ dependencies = [
 
 [[package]]
 name = "kakusei-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "argon2",
  "dirs 6.0.0",
  "idevice",
  "plist",
+ "reqwest",
+ "ring",
  "rusqlite",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",

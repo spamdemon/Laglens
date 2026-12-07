@@ -8,6 +8,8 @@
 
 Kakusei scans a Windows PC for the things that actually cause stutter, low FPS and a sluggish desktop, tells you what's wrong and why it matters, and fixes what it safely can with one click. Every fix can be undone. No fake "boost" buttons and no RAM-cleaner snake oil.
 
+Since v0.4 you can also just ask: **Ask Kakusei** answers questions about your PC in plain English and explains code or error messages. There's an **Admin** page with a security check, crashes and errors and installed apps, and **My devices** keeps an eye on all your PCs with your own device key.
+
 ## What it does
 
 **Scan** (read-only). Finds the problems below and gives each one a plain-English explanation and a 0–100 score.
@@ -62,6 +64,36 @@ How it stays safe: the password is stored only as an Argon2id hash. The rules fi
 
 ![Family controls history (sample data)](docs/family.png)
 
+**Ask Kakusei.** A built-in assistant powered by Claude, an AI made by Anthropic. Ask in your own words ("Why is my PC lagging in games?", "Has my PC crashed this week?", "Is my PC secure?", "How are my devices doing?") and it runs Kakusei's own checks to answer: a scan, the network check, storage, crashes and errors, installed apps, the security check, your devices and the change history. Every finding has an **Ask about this** link, and the Admin and Devices pages have Ask buttons too.
+
+**Explain something in plain English**: paste code, a script, a command someone sent you or an error message, and it says what it does, step by step, and whether it's safe to run.
+
+It can only read. It can't change settings, delete files or run commands, so the one-click fixes stay on their buttons. **Quick / Balanced / Thorough** sets how hard it thinks, and "How Kakusei worked it out" shows its reasoning.
+
+What it needs and costs: your own Anthropic API key (create one at console.anthropic.com → API keys). You pay Anthropic directly, usually a few cents a question, and each answer shows roughly what it cost. Kakusei checks the key with Anthropic, then saves it encrypted with Windows DPAPI so only your Windows account can read it (setting `ANTHROPIC_API_KEY` works too). Nothing is sent until you ask. When you do, your question and the results of the checks it runs go to Anthropic. If the first model declines to answer, another Claude model can finish it, and the answer says so.
+
+![Ask Kakusei explaining a PowerShell command (sample data)](docs/ask.png)
+
+**Admin.** What an IT person checks first, on one page, all read-only:
+
+- **Security check**: Microsoft Defender (real-time protection, tamper protection, how old its virus definitions are) or your other antivirus, the firewall for each network type, UAC, how long since Windows last updated, the accounts on the PC and which are administrators, and the programs other devices can connect to (open ports, named in plain English, e.g. "Remote Desktop" or "Windows file and printer sharing", and whether any network or only this one can reach them)
+- **Crashes & errors**: blue screens, unexpected shutdowns, app crashes and freezes, graphics driver resets and disk errors from the Windows event logs, grouped, counted and explained, for the last day, week or month. Harmless noise Windows logs all the time is labelled as such
+- **Installed apps**: everything in Apps & features, searchable and sortable by size or install date
+- **PC facts**: Windows version and build, maker and model, BIOS, uptime, when Windows was installed, and whether you're signed in as an administrator
+
+Each part links to the Windows settings page that fixes it.
+
+![Admin security check (sample data)](docs/admin.png)
+
+**My devices.** Keep an eye on all your PCs from any of them: online or not, battery, storage, memory, network, health score and top problem, with alerts like "Battery at 12% and not charging", "Low on disk space" or "Hasn't checked in for 3 days".
+
+- There's no Kakusei account or server. Each PC writes a small check-in file to a folder you already sync between them (OneDrive, iCloud Drive, Dropbox or Google Drive) every 15 minutes to 3 hours, through a scheduled task, so it works while Kakusei is closed.
+- Your **device key** (`KKS-XXXX-…`) protects it. Check-ins are encrypted with it (ChaCha20-Poly1305), and only devices with the key can read them or join. Kakusei makes the key on the first PC, and you type it on the others. Files from anyone without the key are ignored, and changing the key locks old devices out.
+- Tracking is visible on purpose. Each tracked PC says so on its Devices page, the task shows in Task Scheduler as "Kakusei device check-in", and **Stop tracking this PC** removes it. Devices only report: nothing can be done to a device remotely. The public IP address (for finding a lost laptop) is only sent if you turn it on for that PC.
+- iPhones show up through the iPhone page's Shortcut check-ins.
+
+![My devices (sample data)](docs/devices.png)
+
 **Report files.** Save any scan (PC, iPhone or network) as a small `.kakusei` file in Documents\Kakusei Reports, to keep, compare later or send to someone helping you.
 
 ## What the scan checks
@@ -95,6 +127,10 @@ crates/kakusei-core/     Rust scanner (no UI). Fully unit-tested.
   src/network/           Network lag check (pings, route, adapter and Wi-Fi details)
   src/phone/             iPhone: pairing and read-only scan over usbmuxd (device.rs), findings (mod.rs), iCloud check-ins
   src/family/            Family controls: browser policies (policy.rs), admin-approved apply (windows.rs), history viewer
+  src/assistant/         Ask Kakusei: Claude API client (streaming, tool use), read-only tools (tools.rs)
+  src/admin/             Security check, crashes and errors (event logs), installed apps
+  src/devices/           My devices: device key and encryption (key.rs), check-ins, scheduled task (task.rs)
+  src/secret.rs          Secrets saved with Windows DPAPI (API key, device key)
   src/reports.rs         .kakusei report files
   src/platform/          The only code that writes to Windows (registry, power, display, Recycle Bin)
   src/sample.rs          Fake "laggy gaming PC" used for tests and UI preview
@@ -140,6 +176,8 @@ cargo test -p kakusei-core
 cargo run -p kakusei-core --bin kakusei-cli            # scan this PC
 cargo run -p kakusei-core --bin kakusei-cli -- network # network lag check
 cargo run -p kakusei-core --bin kakusei-cli -- phone   # iPhone (add "pair" the first time, "--media" to count photos)
+cargo run -p kakusei-core --bin kakusei-cli -- admin   # security check, crashes and errors, installed apps
+cargo run -p kakusei-core --bin kakusei-cli -- devices # your devices (after setting them up in the app)
 ```
 
 The Family controls test changes the real registry and hosts file and needs an administrator, so it only runs when asked (CI runs it on every push): `cargo test -p kakusei-core -- --ignored family_end_to_end`.
@@ -152,7 +190,7 @@ Working on the UI only (any OS): `npm run dev` and open http://localhost:1420. I
 2. **Never guess.** If something couldn't be read, the rule stays silent rather than inventing a problem.
 3. **Honest advice.** No placebo tweaks. Trade-offs (like Memory Integrity) are explained, not hidden.
 4. **Everything reversible.** Every setting Kakusei changes is logged with its previous value and can be undone. Deleting files is the one thing that can't be undone, so it only touches caches and leftovers that apps recreate, always shows the size first, and sends anything you might want back (old downloads) to the Recycle Bin.
-5. **Ask first.** Nothing changes without a click on a button that says what it does.
+5. **Ask first.** Nothing changes without a click on a button that says what it does. Ask Kakusei can read but never change anything.
 6. **Light.** The scanner itself should never be a background hog.
 
 ## Roadmap
@@ -160,8 +198,9 @@ Working on the UI only (any OS): `npm run dev` and open http://localhost:1420. I
 - **v0.1** Read-only scanner, plain-English report, self-updater ✅
 - **v0.2** Fix & Clean: one-click fixes with undo, storage cleanup, disk space breakdown, before/after score ✅
 - **v0.3** iPhone check-up over USB and Wi-Fi, network lag check, Family controls with an admin password, report files ✅
-- **v0.4** Game profiles: when a game starts, apply fixes (power mode, pause updates/OneDrive, priority) and revert them when it exits, all logged and undoable
-- **v0.5** FPS / frame-time capture (PresentMon), before/after benchmark comparison, temperatures and throttling detection
+- **v0.4** Ask Kakusei (AI assistant that explains your PC and code in plain English), Admin page (security check, crashes and errors, installed apps), My devices with a device key
+- **v0.5** Game profiles: when a game starts, apply fixes (power mode, pause updates/OneDrive, priority) and revert them when it exits, all logged and undoable
+- **v0.6** FPS / frame-time capture (PresentMon), before/after benchmark comparison, temperatures and throttling detection
 - **Later** Per-game recommendations, comparing saved reports, community-shared results
 
 ## License

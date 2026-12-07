@@ -28,8 +28,10 @@ export function FindingCard(props: {
   busy: boolean;
   onShortcut: (f: Finding) => void;
   onAction: (f: Finding) => void;
+  /** "Ask about this" in Ask Kakusei; hidden when not given. */
+  onAsk?: (f: Finding) => void;
 }) {
-  const { finding: f, onShortcut, onAction, busy } = props;
+  const { finding: f, onShortcut, onAction, onAsk, busy } = props;
   const compact = f.severity === "good";
   return (
     <article className={`finding card sev-${f.severity} ${compact ? "compact" : ""}`}>
@@ -39,6 +41,11 @@ export function FindingCard(props: {
       </div>
       <h3>{f.title}</h3>
       {f.detail && <p className="detail">{f.detail}</p>}
+      {onAsk && !compact && (
+        <button className="ask-link" onClick={() => onAsk(f)}>
+          Ask about this
+        </button>
+      )}
       {(f.fix || f.shortcut || f.action) && (
         <div className="fix">
           {f.fix && (

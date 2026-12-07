@@ -31,6 +31,12 @@ pub enum Shortcut {
     FamilySafety,
     /// Kakusei's latest release, for the portable version (which can't update itself).
     KakuseiDownload,
+    /// Where Ask Kakusei users make and manage their API key.
+    AnthropicConsole,
+    WindowsSecurity,
+    Firewall,
+    InstalledApps,
+    RemoteDesktop,
 }
 
 impl Shortcut {
@@ -57,6 +63,11 @@ impl Shortcut {
             Shortcut::OtherUsers => "ms-settings:otherusers",
             Shortcut::FamilySafety => "https://family.microsoft.com",
             Shortcut::KakuseiDownload => "https://github.com/spamdemon/Laglens/releases/latest",
+            Shortcut::AnthropicConsole => "https://console.anthropic.com/settings/keys",
+            Shortcut::WindowsSecurity => "windowsdefender:",
+            Shortcut::Firewall => "windowsdefender://network",
+            Shortcut::InstalledApps => "ms-settings:appsfeatures",
+            Shortcut::RemoteDesktop => "ms-settings:remotedesktop",
         }
     }
 
@@ -81,6 +92,11 @@ impl Shortcut {
             Shortcut::OtherUsers => "Open account settings",
             Shortcut::FamilySafety => "Open Microsoft Family Safety",
             Shortcut::KakuseiDownload => "Download the new version",
+            Shortcut::AnthropicConsole => "Open the Anthropic console",
+            Shortcut::WindowsSecurity => "Open Windows Security",
+            Shortcut::Firewall => "Open firewall settings",
+            Shortcut::InstalledApps => "Open installed apps",
+            Shortcut::RemoteDesktop => "Open Remote Desktop settings",
         }
     }
 

@@ -1,0 +1,220 @@
+{
+  "apps": [
+    {
+      "allUsers": true,
+      "installed": "2026-11-02",
+      "name": "Discord",
+      "publisher": "Discord Inc.",
+      "sizeBytes": 432013312,
+      "version": "1.0.9175"
+    },
+    {
+      "allUsers": true,
+      "installed": "2026-08-19",
+      "name": "Google Chrome",
+      "publisher": "Google LLC",
+      "sizeBytes": 618659840,
+      "version": "131.0.6778.86"
+    },
+    {
+      "allUsers": true,
+      "installed": "2026-10-11",
+      "name": "NVIDIA App",
+      "publisher": "NVIDIA Corporation",
+      "sizeBytes": 1268776960,
+      "version": "11.0.1.163"
+    },
+    {
+      "allUsers": true,
+      "installed": "2026-09-30",
+      "name": "Spotify",
+      "publisher": "Spotify AB",
+      "sizeBytes": 398458880,
+      "version": "1.2.52"
+    },
+    {
+      "allUsers": true,
+      "installed": "2026-05-04",
+      "name": "Steam",
+      "publisher": "Valve Corporation",
+      "sizeBytes": 859832320,
+      "version": "2.10.91.91"
+    },
+    {
+      "allUsers": true,
+      "installed": "2026-11-20",
+      "name": "Visual Studio Code",
+      "publisher": "Microsoft Corporation",
+      "sizeBytes": 414187520,
+      "version": "1.95.3"
+    }
+  ],
+  "overview": {
+    "bios": "1.F0 (06/12/2025)",
+    "build": "26100.2605",
+    "computerName": "GAMING-PC",
+    "installedUnix": 1700000000,
+    "isAdmin": true,
+    "maker": "Micro-Star International Co., Ltd.",
+    "model": "MS-7D25",
+    "uptimeSecs": 273600,
+    "user": "alex",
+    "windows": "Windows 11 Home 24H2"
+  },
+  "problems": {
+    "appCrashes": 3,
+    "blueScreens": 0,
+    "days": 7,
+    "groups": [
+      {
+        "count": 1,
+        "eventId": 41,
+        "example": "The system has rebooted without cleanly shutting down first.",
+        "explain": "Windows lost power or froze and had to restart: a crash, a power cut, or holding the power button. Several of these point to overheating, a weak power supply or a driver problem.",
+        "lastUnix": 1796444334,
+        "severity": "critical",
+        "source": "Microsoft-Windows-Kernel-Power",
+        "title": "Shut down without warning"
+      },
+      {
+        "count": 3,
+        "eventId": 1000,
+        "example": "Faulting application name: FortniteClient-Win64-Shipping.exe, version: 4.5.0.0",
+        "explain": "This app closed unexpectedly.",
+        "lastUnix": 1796609934,
+        "severity": "warning",
+        "source": "Application Error",
+        "title": "App crashed: FortniteClient-Win64-Shipping.exe"
+      },
+      {
+        "count": 2,
+        "eventId": 4101,
+        "example": "Display driver nvlddmkm stopped responding and has successfully recovered.",
+        "explain": "The graphics driver stopped responding and Windows restarted it (the screen may have flickered or gone black). Update or reinstall the graphics driver; check GPU temperatures.",
+        "lastUnix": 1796606334,
+        "severity": "warning",
+        "source": "Display",
+        "title": "Graphics driver crashed"
+      },
+      {
+        "count": 1,
+        "eventId": 1014,
+        "example": "Name resolution for the name example.com timed out after none of the configured DNS servers responded.",
+        "explain": "Looking up a website's address took too long: a brief internet or router hiccup.",
+        "lastUnix": 1796599134,
+        "severity": "info",
+        "source": "Microsoft-Windows-DNS-Client",
+        "title": "Internet name lookups timed out"
+      },
+      {
+        "count": 1,
+        "eventId": 10016,
+        "example": "The application-specific permission settings do not grant Local Activation permission",
+        "explain": "A routine message Windows logs constantly. Safe to ignore.",
+        "lastUnix": 1796616534,
+        "severity": "good",
+        "source": "Microsoft-Windows-DistributedCOM",
+        "title": "Windows permission notice (harmless)"
+      }
+    ],
+    "unexpectedShutdowns": 1
+  },
+  "security": {
+    "accounts": [
+      {
+        "admin": true,
+        "enabled": true,
+        "lastLogonDaysAgo": 0,
+        "name": "alex"
+      },
+      {
+        "admin": false,
+        "enabled": true,
+        "lastLogonDaysAgo": 3,
+        "name": "sam"
+      },
+      {
+        "admin": false,
+        "enabled": false,
+        "lastLogonDaysAgo": null,
+        "name": "Guest"
+      }
+    ],
+    "antivirusProducts": [
+      "Windows Defender"
+    ],
+    "defender": {
+      "antivirus": true,
+      "realtime": true,
+      "signatureAgeDays": 0,
+      "tamper": true
+    },
+    "firewall": [
+      {
+        "enabled": true,
+        "profile": "Domain"
+      },
+      {
+        "enabled": true,
+        "profile": "Private"
+      },
+      {
+        "enabled": false,
+        "profile": "Public"
+      }
+    ],
+    "lastUpdateDaysAgo": 9,
+    "lastUpdateId": "KB5048667",
+    "notes": [
+      {
+        "severity": "critical",
+        "text": "The firewall is off for Public networks."
+      },
+      {
+        "severity": "warning",
+        "text": "Remote Desktop accepts connections from the network. Turn it off if you don't use it."
+      },
+      {
+        "severity": "info",
+        "text": "Administrator accounts: alex."
+      },
+      {
+        "severity": "good",
+        "text": "Windows was last updated 9 days ago."
+      }
+    ],
+    "openPorts": [
+      {
+        "port": 135,
+        "process": "svchost",
+        "reach": "anyNetwork",
+        "what": "Windows remote procedure calls (built in)"
+      },
+      {
+        "port": 445,
+        "process": "System",
+        "reach": "anyNetwork",
+        "what": "Windows file and printer sharing"
+      },
+      {
+        "port": 3389,
+        "process": "svchost",
+        "reach": "anyNetwork",
+        "what": "Remote Desktop"
+      },
+      {
+        "port": 27036,
+        "process": "steam",
+        "reach": "anyNetwork",
+        "what": "Steam (in-home streaming / game servers)"
+      },
+      {
+        "port": 6463,
+        "process": "Discord",
+        "reach": "thisPcOnly",
+        "what": null
+      }
+    ],
+    "uacEnabled": true
+  }
+}

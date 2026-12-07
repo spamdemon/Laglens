@@ -35,7 +35,12 @@ export type ShortcutId =
   | "photosApp"
   | "otherUsers"
   | "familySafety"
-  | "kakuseiDownload";
+  | "kakuseiDownload"
+  | "anthropicConsole"
+  | "windowsSecurity"
+  | "firewall"
+  | "installedApps"
+  | "remoteDesktop";
 
 export type FixRequest =
   | { type: "enableGameMode" }
@@ -444,4 +449,175 @@ export interface HistoryResult {
   entries: HistoryEntry[];
   browsers: string[];
   unreadable: string[];
+}
+
+// ---------------------------------------------------------------- Ask Kakusei
+
+export type Effort = "low" | "medium" | "high";
+
+export interface AskStatus {
+  hasKey: boolean;
+  keySource: "saved" | "environment" | null;
+  keyHint: string | null;
+}
+
+export type AskEvent =
+  | { type: "thinking"; text: string }
+  | { type: "text"; text: string }
+  | { type: "tool"; id: string; name: string; label: string }
+  | { type: "toolDone"; id: string; ok: boolean; ms: number }
+  | { type: "fallback"; from: string; to: string }
+  | { type: "round" };
+
+export interface AskUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+}
+
+export interface AskResult {
+  outcome: "done" | "refused" | "cutOff" | "stopped";
+  message: string | null;
+  usage: AskUsage;
+  costUsd: number;
+}
+
+// ---------------------------------------------------------------- devices
+
+export interface DeviceReport {
+  id: string;
+  name: string;
+  computerName: string;
+  user: string;
+  kind: "desktop" | "laptop";
+  os: string;
+  appVersion: string;
+  atUnix: number;
+  intervalMinutes: number;
+  uptimeSecs: number;
+  cpu: string;
+  ramTotalBytes: number;
+  ramUsedPercent: number;
+  diskTotalBytes: number;
+  diskFreeBytes: number;
+  batteryPercent: number | null;
+  charging: boolean | null;
+  network: string | null;
+  localIp: string | null;
+  publicIp: string | null;
+  healthScore: number | null;
+  problems: number;
+  topProblem: string | null;
+}
+
+export interface DeviceAlert {
+  level: "critical" | "warning" | "info";
+  text: string;
+}
+
+export interface DeviceView {
+  report: DeviceReport;
+  thisDevice: boolean;
+  presence: "online" | "late" | "offline";
+  seenAgoSecs: number;
+  alerts: DeviceAlert[];
+}
+
+export interface Dashboard {
+  enrolled: boolean;
+  folder: string | null;
+  devices: DeviceView[];
+  unreadable: number;
+  phones: CheckIn[];
+  phoneFolder: string | null;
+}
+
+export interface DeviceSettings {
+  deviceId: string;
+  folder: string;
+  nickname: string | null;
+  sharePublicIp: boolean;
+  intervalMinutes: number;
+  lastCheckinUnix: number | null;
+  lastError: string | null;
+}
+
+export interface DevicesStatus {
+  enrolled: boolean;
+  deviceId: string | null;
+  keyFingerprint: string | null;
+  computerName: string;
+  settings: DeviceSettings | null;
+  folderChoices: { path: string; label: string }[];
+  task: { supported: boolean; registered: boolean; pointsElsewhere: boolean };
+}
+
+export interface EnrollRequest {
+  key: string;
+  folder: string;
+  nickname: string | null;
+  sharePublicIp: boolean;
+  intervalMinutes: number;
+}
+
+export interface SettingsUpdate {
+  nickname: string | null;
+  sharePublicIp: boolean;
+  intervalMinutes: number;
+}
+
+// ---------------------------------------------------------------- admin
+
+export interface AdminOverview {
+  computerName: string;
+  user: string;
+  windows: string | null;
+  build: string | null;
+  installedUnix: number | null;
+  maker: string | null;
+  model: string | null;
+  bios: string | null;
+  uptimeSecs: number;
+  isAdmin: boolean | null;
+}
+
+export interface ProblemGroup {
+  title: string;
+  explain: string;
+  severity: Severity;
+  count: number;
+  lastUnix: number;
+  source: string;
+  eventId: number;
+  example: string | null;
+}
+
+export interface ProblemsReport {
+  days: number;
+  blueScreens: number;
+  unexpectedShutdowns: number;
+  appCrashes: number;
+  groups: ProblemGroup[];
+}
+
+export interface InstalledApp {
+  name: string;
+  publisher: string | null;
+  version: string | null;
+  installed: string | null;
+  sizeBytes: number | null;
+  allUsers: boolean;
+}
+
+export interface SecurityReport {
+  defender: { antivirus: boolean | null; realtime: boolean | null; signatureAgeDays: number | null; tamper: boolean | null } | null;
+  antivirusProducts: string[];
+  firewall: { profile: string; enabled: boolean }[];
+  lastUpdateDaysAgo: number | null;
+  lastUpdateId: string | null;
+  uacEnabled: boolean | null;
+  accounts: { name: string; enabled: boolean; admin: boolean; lastLogonDaysAgo: number | null }[];
+  openPorts: { port: number; process: string; reach: "anyNetwork" | "thisNetwork" | "thisPcOnly"; what: string | null }[];
+  notes: { severity: Severity; text: string }[];
 }

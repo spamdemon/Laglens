@@ -16,7 +16,7 @@
 pub mod history;
 pub mod policy;
 #[cfg(windows)]
-mod windows;
+pub(crate) mod windows;
 
 use std::path::PathBuf;
 use std::sync::Mutex;

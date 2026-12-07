@@ -6,6 +6,8 @@
 //!   kakusei-cli network    check ping, jitter and packet loss (about 5 s)
 //!   kakusei-cli phone      check a connected iPhone (read-only)
 //!   kakusei-cli phone pair show "Trust This Computer?" on the iPhone
+//!   kakusei-cli devices    list the devices tracked with your device key
+//!   kakusei-cli admin      recent crashes, security check and installed apps
 //!   Add --json to any of them for the full report, --demo for sample data,
 //!   and --media to `phone` to also count photos and videos.
 
@@ -20,13 +22,15 @@ use kakusei_core::{analyze::fmt_bytes, network, phone, report_for, sample, scan,
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("Usage: kakusei-cli [network | phone [pair]] [--json] [--demo] [--media]");
+        println!("Usage: kakusei-cli [network | phone [pair] | devices | admin] [--json] [--demo] [--media]");
         return;
     }
     let json = args.iter().any(|a| a == "--json");
     let demo = args.iter().any(|a| a == "--demo");
     match args.first().map(String::as_str) {
         Some("network") => return network_cmd(json, demo),
+        Some("devices") => return devices_cmd(json, demo),
+        Some("admin") => std::process::exit(admin_cmd(json, demo)),
         Some("phone") => {
             let code = phone_cmd(&args, json, demo);
             std::process::exit(code);
@@ -75,6 +79,94 @@ fn print_findings(findings: &[Finding]) {
             println!();
         }
     }
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+fn devices_cmd(json: bool, demo: bool) {
+    use kakusei_core::devices;
+    let d = if demo { devices::sample_dashboard(now()) } else { devices::dashboard() };
+    if json {
+        println!("{}", serde_json::to_string_pretty(&d).expect("dashboard serialises"));
+        return;
+    }
+    if !d.enrolled {
+        println!("Devices isn't set up on this PC. Open Kakusei → Devices to start.");
+    }
+    for v in &d.devices {
+        let r = &v.report;
+        println!(
+            "{}{}  ·  {:?}  ·  last check-in {} min ago  ·  health {}",
+            r.name,
+            if v.this_device { " (this PC)" } else { "" },
+            v.presence,
+            v.seen_ago_secs / 60,
+            r.health_score.map(|s| s.to_string()).unwrap_or_else(|| "?".into())
+        );
+        for a in &v.alerts {
+            println!("    {:?}: {}", a.level, a.text);
+        }
+    }
+    if d.unreadable > 0 {
+        println!("{} check-in file(s) in the folder aren't from your key.", d.unreadable);
+    }
+}
+
+fn admin_cmd(json: bool, demo: bool) -> i32 {
+    use kakusei_core::admin;
+    let problems = if demo { Ok(admin::sample_problems(now())) } else { admin::recent_problems(7) };
+    let security = if demo { Ok(admin::sample_security()) } else { admin::security() };
+    let apps = if demo { Ok(admin::sample_apps()) } else { admin::installed_apps() };
+    if json {
+        let mut overview = admin::overview();
+        if demo {
+            overview = admin::Overview {
+                computer_name: "GAMING-PC".into(),
+                user: "alex".into(),
+                windows: Some("Windows 11 Home 24H2".into()),
+                build: Some("26100.2605".into()),
+                installed_unix: Some(1_700_000_000),
+                maker: Some("Micro-Star International Co., Ltd.".into()),
+                model: Some("MS-7D25".into()),
+                bios: Some("1.F0 (06/12/2025)".into()),
+                uptime_secs: 3 * 86_400 + 4 * 3600,
+                is_admin: Some(true),
+            };
+        }
+        let v = serde_json::json!({
+            "overview": overview,
+            "problems": problems.as_ref().ok(),
+            "security": security.as_ref().ok(),
+            "apps": apps.as_ref().ok(),
+        });
+        println!("{}", serde_json::to_string_pretty(&v).expect("admin serialises"));
+        return 0;
+    }
+    match problems {
+        Ok(p) => {
+            println!("Last {} days: {} blue screens, {} unexpected shutdowns, {} app crashes", p.days, p.blue_screens, p.unexpected_shutdowns, p.app_crashes);
+            for g in p.groups.iter().take(15) {
+                println!("  {:>4}×  {}", g.count, g.title);
+            }
+        }
+        Err(e) => println!("Problems: {e}"),
+    }
+    match security {
+        Ok(s) => {
+            println!("Security:");
+            for n in &s.notes {
+                println!("  {:?}: {}", n.severity, n.text);
+            }
+        }
+        Err(e) => println!("Security: {e}"),
+    }
+    match apps {
+        Ok(a) => println!("{} apps installed", a.len()),
+        Err(e) => println!("Apps: {e}"),
+    }
+    0
 }
 
 fn network_cmd(json: bool, demo: bool) {
