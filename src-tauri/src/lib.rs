@@ -388,6 +388,12 @@ async fn devices_reveal_key() -> Result<String, String> {
     blocking(devices::reveal_key).await
 }
 
+/// Opens a map at a device's last shared location (by device id, never a URL).
+#[tauri::command]
+async fn devices_open_map(id: String) -> Result<(), String> {
+    blocking(move || devices::open_map(&id)).await
+}
+
 #[tauri::command]
 async fn devices_leave() -> Result<DevicesStatus, String> {
     blocking(devices::leave).await
@@ -485,6 +491,7 @@ pub fn run() {
             devices_remove,
             devices_change_key,
             devices_reveal_key,
+            devices_open_map,
             devices_leave,
             admin_overview,
             admin_problems,

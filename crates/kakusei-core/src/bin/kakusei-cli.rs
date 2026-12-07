@@ -105,6 +105,19 @@ fn devices_cmd(json: bool, demo: bool) {
             v.seen_ago_secs / 60,
             r.health_score.map(|s| s.to_string()).unwrap_or_else(|| "?".into())
         );
+        match (&r.location, r.sharing.location) {
+            (Some(l), _) => println!(
+                "    Location: {:.5}, {:.5} (within {:.0} m, {} min ago)  {}",
+                l.lat,
+                l.lon,
+                l.accuracy_m,
+                (now() - l.at_unix).max(0) / 60,
+                l.map_url().unwrap_or_default()
+            ),
+            (None, devices::LocationSharing::Off) => println!("    Location: not shared"),
+            (None, devices::LocationSharing::Blocked) => println!("    Location: shared, but Windows location is off"),
+            (None, _) => println!("    Location: shared, not known yet"),
+        }
         for a in &v.alerts {
             println!("    {:?}: {}", a.level, a.text);
         }

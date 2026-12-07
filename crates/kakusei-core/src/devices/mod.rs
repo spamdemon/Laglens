@@ -8,8 +8,12 @@
 //! Tracking is visible on purpose: each tracked PC says so on its Devices
 //! page, and the background check-in is a named task in Task Scheduler. It
 //! only reports; nothing can be done to a device remotely.
+//!
+//! Location and public IP are off unless the person at that PC turns them on
+//! there; every device shows what the others share.
 
 pub mod key;
+pub mod location;
 pub mod task;
 
 use std::collections::BTreeMap;
@@ -20,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use key::DeviceKey;
+pub use location::{Location, LocationSharing, LocationSource};
 pub use task::TaskState;
 
 use crate::changes::{data_dir, now_unix};
@@ -42,9 +47,15 @@ pub struct Settings {
     /// Name this device reports, if not the computer name.
     pub nickname: Option<String>,
     pub share_public_ip: bool,
+    /// Off unless turned on at this PC.
+    #[serde(default)]
+    pub share_location: bool,
     pub interval_minutes: u32,
     pub last_checkin_unix: Option<i64>,
     pub last_error: Option<String>,
+    /// Where this PC last was, reported again when Windows can't tell right now.
+    #[serde(default)]
+    pub last_location: Option<Location>,
     /// Devices this PC has seen, and when it first saw them.
     #[serde(default)]
     pub known: BTreeMap<String, i64>,
@@ -87,6 +98,20 @@ pub struct DeviceReport {
     pub health_score: Option<u8>,
     pub problems: u32,
     pub top_problem: Option<String>,
+    /// Only when the device shares its location (`sharing.location`).
+    #[serde(default)]
+    pub location: Option<Location>,
+    /// What this device chose to share.
+    #[serde(default)]
+    pub sharing: Sharing,
+}
+
+/// The permissions a device gave, shown to every device on the list.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Sharing {
+    pub location: LocationSharing,
+    pub public_ip: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -164,6 +189,8 @@ pub struct EnrollRequest {
     pub folder: String,
     pub nickname: Option<String>,
     pub share_public_ip: bool,
+    #[serde(default)]
+    pub share_location: bool,
     pub interval_minutes: u32,
 }
 
@@ -172,6 +199,8 @@ pub struct EnrollRequest {
 pub struct SettingsUpdate {
     pub nickname: Option<String>,
     pub share_public_ip: bool,
+    #[serde(default)]
+    pub share_location: bool,
     pub interval_minutes: u32,
 }
 
@@ -254,14 +283,20 @@ fn read_one(path: &Path, key: &DeviceKey) -> Option<DeviceReport> {
         return None;
     }
     let plain = key.open(id, s("nonce")?, s("data")?)?;
-    let report: DeviceReport = serde_json::from_slice(&plain).ok()?;
+    let mut report: DeviceReport = serde_json::from_slice(&plain).ok()?;
+    if report.location.as_ref().is_some_and(|l| !l.is_valid()) {
+        report.location = None;
+    }
     (report.id == id).then_some(report)
 }
 
 // ---------------------------------------------------------------- collecting
 
-/// Gathers this device's report (runs the 2-second PC scan).
-pub fn collect(settings: &Settings) -> DeviceReport {
+/// Gathers this device's report (runs the 2-second PC scan, and asks Windows
+/// where it is if location is shared). Also returns the location to
+/// remember as "last known".
+pub fn collect(settings: &Settings) -> (DeviceReport, Option<Location>) {
+    let (location, location_state, keep) = location::resolve(settings.share_location, location::current, settings.last_location.as_ref());
     let scan = crate::scan();
     let s = &scan.snapshot;
     let computer_name = computer_name();
@@ -280,7 +315,7 @@ pub fn collect(settings: &Settings) -> DeviceReport {
         .iter()
         .filter(|f| matches!(f.severity, crate::Severity::Critical | crate::Severity::Warning))
         .collect::<Vec<_>>();
-    DeviceReport {
+    let report = DeviceReport {
         id: settings.device_id.clone(),
         name: settings.nickname.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| computer_name.clone()),
         computer_name,
@@ -308,7 +343,10 @@ pub fn collect(settings: &Settings) -> DeviceReport {
         health_score: Some(scan.score),
         problems: problems.len() as u32,
         top_problem: problems.first().map(|f| f.title.clone()),
-    }
+        location,
+        sharing: Sharing { location: location_state, public_ip: settings.share_public_ip },
+    };
+    (report, keep)
 }
 
 fn computer_name() -> String {
@@ -399,6 +437,9 @@ fn alerts_for(r: &DeviceReport, presence: Presence, age: i64, first_seen: Option
         if score < 50 {
             add(AlertLevel::Warning, format!("Health score {score}. Run a scan on it to see why."));
         }
+    }
+    if r.sharing.location == LocationSharing::Blocked {
+        add(AlertLevel::Info, "Shares its location, but Windows location is turned off on it.".into());
     }
     if version_tuple(&r.app_version) < version_tuple(crate::VERSION) {
         add(AlertLevel::Info, format!("Has an older Kakusei ({}). Open Kakusei on it to update.", r.app_version));
@@ -537,9 +578,11 @@ pub fn enroll(req: EnrollRequest, exe: Option<&str>) -> Result<DevicesStatus, St
         folder,
         nickname: clean_nickname(req.nickname)?,
         share_public_ip: req.share_public_ip,
+        share_location: req.share_location,
         interval_minutes: check_interval(req.interval_minutes)?,
         last_checkin_unix: None,
         last_error: None,
+        last_location: None,
         known: BTreeMap::new(),
         removed: BTreeMap::new(),
     };
@@ -567,6 +610,10 @@ pub fn update_settings(update: SettingsUpdate, exe: Option<&str>) -> Result<Devi
     let interval_changed = s.interval_minutes != update.interval_minutes;
     s.nickname = clean_nickname(update.nickname)?;
     s.share_public_ip = update.share_public_ip;
+    s.share_location = update.share_location;
+    if !s.share_location {
+        s.last_location = None;
+    }
     s.interval_minutes = check_interval(update.interval_minutes)?;
     save_settings(&s)?;
     checkin_now()?;
@@ -587,10 +634,17 @@ pub fn repair_task(exe: &str) -> Result<DevicesStatus, String> {
 
 /// Writes this device's check-in now.
 pub fn checkin_now() -> Result<DeviceReport, String> {
-    let mut s = load_settings().ok_or("Devices isn't set up on this PC.")?;
+    let before = load_settings().ok_or("Devices isn't set up on this PC.")?;
     let key = load_key().ok_or("The device key is missing on this PC. Set up Devices again.")?;
-    let report = collect(&s);
-    let result = write_checkin(&share_dir(&s.folder), &key, &report);
+    let (report, keep) = collect(&before);
+    let result = write_checkin(&share_dir(&before.folder), &key, &report);
+    // Collecting takes a few seconds: the settings may have changed meanwhile.
+    let Some(mut s) = load_settings() else {
+        // Tracking was stopped while this check-in was being made: take it back.
+        let _ = fs::remove_file(share_dir(&before.folder).join(format!("{}.{EXT}", report.id)));
+        return Err("Tracking was turned off on this PC.".into());
+    };
+    s.last_location = if s.share_location { keep } else { None };
     match &result {
         Ok(_) => {
             s.last_checkin_unix = Some(report.at_unix);
@@ -676,6 +730,15 @@ pub fn change_key() -> Result<String, String> {
     Ok(key.to_text())
 }
 
+/// Opens a map at a device's last shared location. Takes the device id, not
+/// coordinates, so the UI can't open any other address.
+pub fn open_map(id: &str) -> Result<(), String> {
+    let d = dashboard();
+    let dev = d.devices.iter().find(|v| v.report.id == id).ok_or("That device isn't on your list.")?;
+    let url = dev.report.location.as_ref().and_then(Location::map_url).ok_or("That device isn't sharing its location.")?;
+    crate::shortcuts::open_uri(&url)
+}
+
 /// Shows this device's key so it can be entered on another device.
 pub fn reveal_key() -> Result<String, String> {
     Ok(load_key().ok_or("There's no device key on this PC.")?.to_text())
@@ -724,6 +787,8 @@ pub fn sample_dashboard(now: i64) -> Dashboard {
         health_score: Some(86),
         problems: 0,
         top_problem: None,
+        location: None,
+        sharing: Sharing::default(),
     };
     let mut desk = base("a1", "Gaming PC", DeviceKind::Desktop, now - 240);
     desk.cpu = "Intel Core i7-12700K".into();
@@ -738,6 +803,9 @@ pub fn sample_dashboard(now: i64) -> Dashboard {
     laptop.health_score = Some(64);
     laptop.problems = 2;
     laptop.top_problem = Some("Windows is set to a power-saving plan".into());
+    laptop.sharing = Sharing { location: LocationSharing::On, public_ip: true };
+    laptop.public_ip = Some("203.0.113.42".into());
+    laptop.location = Some(Location { lat: 47.60672, lon: -122.33256, accuracy_m: 28.0, at_unix: now - 19 * 60 - 40, source: LocationSource::Wifi });
     let mut old = base("c3", "Living room PC", DeviceKind::Desktop, now - 3 * 86_400 - 7200);
     old.app_version = "0.3.0".into();
     old.health_score = Some(71);
@@ -753,9 +821,11 @@ pub fn sample_dashboard(now: i64) -> Dashboard {
         folder: String::new(),
         nickname: None,
         share_public_ip: false,
+        share_location: false,
         interval_minutes: 30,
         last_checkin_unix: Some(desk.at_unix),
         last_error: None,
+        last_location: None,
         known: BTreeMap::new(),
         removed: BTreeMap::new(),
     };

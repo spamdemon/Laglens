@@ -102,23 +102,26 @@ impl Shortcut {
 
     /// Opens the settings page or web page. Windows only.
     pub fn open(self) -> Result<(), String> {
-        #[cfg(windows)]
-        {
-            // explorer.exe hands ms-settings:, windowsdefender: and https:
-            // URIs to their registered handler without a console window.
-            std::process::Command::new("explorer.exe")
-                .arg(self.target())
-                .spawn()
-                .map(|_| ())
-                .map_err(|e| format!("Could not open {}: {e}", self.target()))
-        }
-        #[cfg(not(windows))]
-        {
-            Err(format!(
-                "Opening '{}' only works on Windows.",
-                self.target()
-            ))
-        }
+        open_uri(self.target())
+    }
+}
+
+/// Opens a URI with its registered handler. Only for URIs this crate builds
+/// itself (shortcut targets, map links), never one from the UI.
+pub(crate) fn open_uri(uri: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        // explorer.exe hands ms-settings:, windowsdefender: and https:
+        // URIs to their registered handler without a console window.
+        std::process::Command::new("explorer.exe")
+            .arg(uri)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open {uri}: {e}"))
+    }
+    #[cfg(not(windows))]
+    {
+        Err(format!("Opening '{uri}' only works on Windows."))
     }
 }
 

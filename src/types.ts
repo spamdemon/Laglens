@@ -509,6 +509,27 @@ export interface DeviceReport {
   healthScore: number | null;
   problems: number;
   topProblem: string | null;
+  /** Only when the device shares its location. */
+  location: DeviceLocation | null;
+  /** What the device chose to share. */
+  sharing: DeviceSharing;
+}
+
+export interface DeviceLocation {
+  lat: number;
+  lon: number;
+  /** Probably within this many meters. */
+  accuracyM: number;
+  atUnix: number;
+  source: "wifi" | "gps" | "cellular" | "ipAddress" | "other";
+}
+
+/** off: not shared. on: shared. blocked: Windows location is off. unavailable: Windows couldn't tell. */
+export type LocationSharing = "off" | "on" | "blocked" | "unavailable";
+
+export interface DeviceSharing {
+  location: LocationSharing;
+  publicIp: boolean;
 }
 
 export interface DeviceAlert {
@@ -538,9 +559,11 @@ export interface DeviceSettings {
   folder: string;
   nickname: string | null;
   sharePublicIp: boolean;
+  shareLocation: boolean;
   intervalMinutes: number;
   lastCheckinUnix: number | null;
   lastError: string | null;
+  lastLocation: DeviceLocation | null;
 }
 
 export interface DevicesStatus {
@@ -558,12 +581,14 @@ export interface EnrollRequest {
   folder: string;
   nickname: string | null;
   sharePublicIp: boolean;
+  shareLocation: boolean;
   intervalMinutes: number;
 }
 
 export interface SettingsUpdate {
   nickname: string | null;
   sharePublicIp: boolean;
+  shareLocation: boolean;
   intervalMinutes: number;
 }
 

@@ -206,6 +206,9 @@ export const devicesChangeKey = (): Promise<string> =>
 export const devicesRevealKey = (): Promise<string> =>
   isDesktop ? call("devices_reveal_key") : demo().then((d) => d.devicesRevealKey());
 
+export const devicesOpenMap = (id: string): Promise<void> =>
+  isDesktop ? call("devices_open_map", { id }) : demo().then((d) => d.devicesOpenMap(id));
+
 export const devicesLeave = (): Promise<DevicesStatus> => (isDesktop ? call("devices_leave") : demo().then((d) => d.devicesLeave()));
 
 // ---------------------------------------------------------------- admin

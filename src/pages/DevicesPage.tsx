@@ -6,13 +6,15 @@ import {
   devicesEnroll,
   devicesLeave,
   devicesNewKey,
+  devicesOpenMap,
   devicesRemove,
   devicesRepairTask,
   devicesRevealKey,
   devicesStatus,
   devicesUpdate,
+  openShortcut,
 } from "../api";
-import type { Dashboard, DevicesStatus, DeviceView } from "../types";
+import type { Dashboard, DeviceLocation, DeviceReport, DevicesStatus, DeviceView } from "../types";
 import { Modal } from "../components/Modal";
 import { Toggle } from "../components/Toggle";
 import { ago, errMsg, gb } from "../format";
@@ -23,6 +25,9 @@ const INTERVALS = [
   { m: 60, label: "Every hour" },
   { m: 180, label: "Every 3 hours" },
 ];
+
+const LOCATION_HELP =
+  "Devices with your key can see where this PC was at its last check-in and open it on a map. Uses Windows location (usually from nearby Wi-Fi), which Windows may ask you to allow; Windows shows a location icon when it's used.";
 
 const PRESENCE = { online: "Online", late: "Late", offline: "Offline" } as const;
 
@@ -106,6 +111,7 @@ export function DevicesPage(props: { notify: (m: string) => void; active: boolea
           <span className="muted">
             It reports {INTERVALS.find((i) => i.m === s.intervalMinutes)?.label.toLowerCase() ?? `every ${s.intervalMinutes} minutes`}
             {s.lastCheckinUnix ? ` · last check-in ${ago(s.lastCheckinUnix)}` : ""} · key {status.keyFingerprint}
+            {s.shareLocation ? " · sharing its location" : ""}
           </span>
         </div>
         <button className="btn small ghost" onClick={() => setDialog("settings")}>
@@ -149,6 +155,8 @@ export function DevicesPage(props: { notify: (m: string) => void; active: boolea
               onAsk(`How is my device "${d.report.name}" doing? Does anything on it need fixing?`)
             }
             onRemove={() => setRemoving(d)}
+            onMap={() => devicesOpenMap(d.report.id).catch((e) => notify(errMsg(e)))}
+            onLocationSettings={() => openShortcut("locationSettings").catch((e) => notify(errMsg(e)))}
           />
         ))}
       </div>
@@ -314,7 +322,14 @@ export function DevicesPage(props: { notify: (m: string) => void; active: boolea
   );
 }
 
-function DeviceCard({ d, onAsk, onRemove }: { d: DeviceView; onAsk: () => void; onRemove: () => void }) {
+function DeviceCard(props: {
+  d: DeviceView;
+  onAsk: () => void;
+  onRemove: () => void;
+  onMap: () => void;
+  onLocationSettings: () => void;
+}) {
+  const { d, onAsk, onRemove, onMap } = props;
   const r = d.report;
   const freePct = r.diskTotalBytes ? (r.diskFreeBytes / r.diskTotalBytes) * 100 : null;
   return (
@@ -381,11 +396,27 @@ function DeviceCard({ d, onAsk, onRemove }: { d: DeviceView; onAsk: () => void; 
         <dd>
           {r.os} · Kakusei {r.appVersion}
         </dd>
+        <dt>Location</dt>
+        <dd>
+          <LocationText r={r} thisDevice={d.thisDevice} onLocationSettings={props.onLocationSettings} />
+        </dd>
+        <dt>Shares</dt>
+        <dd className="perms">
+          <Perm on>Health &amp; storage</Perm>
+          <Perm on>Network</Perm>
+          <Perm on={r.sharing.location !== "off"}>Location</Perm>
+          <Perm on={r.sharing.publicIp}>Public IP</Perm>
+        </dd>
       </dl>
       <div className="row-actions">
         <button className="btn small ghost" onClick={onAsk}>
           Ask about it
         </button>
+        {r.location && (
+          <button className="btn small ghost" onClick={onMap}>
+            Open map
+          </button>
+        )}
         {!d.thisDevice && (
           <button className="btn small ghost push-right" onClick={onRemove}>
             Remove
@@ -394,6 +425,59 @@ function DeviceCard({ d, onAsk, onRemove }: { d: DeviceView; onAsk: () => void; 
       </div>
     </article>
   );
+}
+
+function Perm({ on, children }: { on: boolean; children: string }) {
+  return (
+    <span className={`perm ${on ? "on" : "off"}`} title={on ? "Shared by this device" : "Not shared by this device"}>
+      <span aria-hidden>{on ? "✓" : "✕"}</span> {children}
+      {!on && <span className="sr-only"> (not shared)</span>}
+    </span>
+  );
+}
+
+const SOURCE: Record<DeviceLocation["source"], string> = {
+  wifi: "from Wi-Fi",
+  gps: "from GPS",
+  cellular: "from mobile data",
+  ipAddress: "rough, from its internet address",
+  other: "",
+};
+
+function LocationText(props: { r: DeviceReport; thisDevice: boolean; onLocationSettings: () => void }) {
+  const { r } = props;
+  const l = r.location;
+  if (l) {
+    const stale = r.atUnix - l.atUnix > 15 * 60;
+    return (
+      <>
+        {l.lat.toFixed(4)}, {l.lon.toFixed(4)}
+        <span className="sub">
+          {" "}
+          within {l.accuracyM < 1000 ? `${Math.round(l.accuracyM)} m` : `${(l.accuracyM / 1000).toFixed(1)} km`}
+          {SOURCE[l.source] ? `, ${SOURCE[l.source]}` : ""} · {stale ? "last known " : ""}
+          {ago(l.atUnix)}
+        </span>
+      </>
+    );
+  }
+  switch (r.sharing.location) {
+    case "off":
+      return <span className="muted">Not shared</span>;
+    case "blocked":
+      return (
+        <>
+          <span className="muted">Shared, but Windows location is off{props.thisDevice ? " on this PC" : ""}. </span>
+          {props.thisDevice && (
+            <button className="linkish" onClick={props.onLocationSettings}>
+              Turn it on
+            </button>
+          )}
+        </>
+      );
+    default:
+      return <span className="muted">Shared, but Windows couldn't tell where it is yet</span>;
+  }
 }
 
 function DeviceIcon({ kind }: { kind: "desktop" | "laptop" }) {
@@ -435,6 +519,7 @@ function Setup({ status, dash, notify, onDone }: { status: DevicesStatus; dash: 
   const [name, setName] = useState(status.computerName);
   const [every, setEvery] = useState(30);
   const [publicIp, setPublicIp] = useState(false);
+  const [shareLoc, setShareLoc] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -448,7 +533,7 @@ function Setup({ status, dash, notify, onDone }: { status: DevicesStatus; dash: 
     setSaving(true);
     setError(null);
     try {
-      await devicesEnroll({ key, folder, nickname: name.trim() || null, sharePublicIp: publicIp, intervalMinutes: every });
+      await devicesEnroll({ key, folder, nickname: name.trim() || null, sharePublicIp: publicIp, shareLocation: shareLoc, intervalMinutes: every });
       notify("This PC is now on your device list.");
       onDone();
     } catch (e) {
@@ -464,8 +549,9 @@ function Setup({ status, dash, notify, onDone }: { status: DevicesStatus; dash: 
         <div>
           <h1>Devices</h1>
           <p className="muted">
-            Keep an eye on all your PCs from any of them: which are online, battery, storage, health and network. Each one
-            reports through a folder you already sync between them, like OneDrive, encrypted with your own device key.
+            Keep an eye on all your PCs from any of them: which are online, battery, storage, health and network, and where
+            they are if they allow it. Each one reports through a folder you already sync between them, like OneDrive,
+            encrypted with your own device key.
           </p>
         </div>
       </div>
@@ -557,12 +643,20 @@ function Setup({ status, dash, notify, onDone }: { status: DevicesStatus; dash: 
             <span className="sub">A small background task does it, even when Kakusei is closed. You can see it in Task Scheduler.</span>
           </label>
 
-          <Toggle
-            checked={publicIp}
-            onChange={setPublicIp}
-            label="Include this PC's public internet address"
-            help="Helps you find a lost or stolen laptop. Kakusei asks api.ipify.org for it at each check-in."
-          />
+          <div className="field">
+            <span className="field-label">What this PC shares</span>
+            <span className="sub">
+              Health, storage, battery and network are always shared with devices that have your key. These two are up to
+              you, and every device shows what this one allows.
+            </span>
+            <Toggle checked={shareLoc} onChange={setShareLoc} label="Share this PC's location" help={LOCATION_HELP} />
+            <Toggle
+              checked={publicIp}
+              onChange={setPublicIp}
+              label="Share this PC's public internet address"
+              help="Also helps find a lost or stolen laptop. Kakusei asks api.ipify.org for it at each check-in."
+            />
+          </div>
 
           {error && <p className="form-error">{error}</p>}
           <div className="save-row">
@@ -600,6 +694,7 @@ function SettingsDialog(props: {
   const [name, setName] = useState(s.nickname ?? props.status.computerName);
   const [every, setEvery] = useState(s.intervalMinutes);
   const [publicIp, setPublicIp] = useState(s.sharePublicIp);
+  const [shareLoc, setShareLoc] = useState(s.shareLocation);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -607,7 +702,9 @@ function SettingsDialog(props: {
     setSaving(true);
     setError(null);
     try {
-      props.onSaved(await devicesUpdate({ nickname: name.trim() || null, sharePublicIp: publicIp, intervalMinutes: every }));
+      props.onSaved(
+        await devicesUpdate({ nickname: name.trim() || null, sharePublicIp: publicIp, shareLocation: shareLoc, intervalMinutes: every }),
+      );
     } catch (e) {
       setError(errMsg(e));
       setSaving(false);
@@ -644,7 +741,8 @@ function SettingsDialog(props: {
           ))}
         </select>
       </label>
-      <Toggle checked={publicIp} onChange={setPublicIp} label="Include public internet address" help="Asks api.ipify.org at each check-in." />
+      <Toggle checked={shareLoc} onChange={setShareLoc} label="Share this PC's location" help={LOCATION_HELP} />
+      <Toggle checked={publicIp} onChange={setPublicIp} label="Share public internet address" help="Asks api.ipify.org at each check-in." />
       {error && <p className="form-error">{error}</p>}
       <p className="fineprint">Synced folder: {s.folder}</p>
       <div className="danger-zone">

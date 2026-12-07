@@ -607,13 +607,23 @@ export async function askSend(question: string, _effort: Effort, onEvent: (e: As
 // ---------------------------------------------------------------- devices
 
 let enrolled = true;
+let shareLocation = false;
+let sharePublicIp = false;
 
 function freshDashboard(): Dashboard {
   const d = structuredClone(demoDevices) as unknown as Dashboard;
   const now = Math.floor(Date.now() / 1000);
   d.enrolled = enrolled;
   if (!enrolled) d.devices = [];
-  d.devices.forEach((v) => (v.report.atUnix = now - v.seenAgoSecs));
+  d.devices.forEach((v) => {
+    v.report.atUnix = now - v.seenAgoSecs;
+    if (v.report.location) v.report.location.atUnix = now - v.seenAgoSecs - 40;
+    if (v.thisDevice) {
+      v.report.sharing = { location: shareLocation ? "on" : "off", publicIp: sharePublicIp };
+      v.report.location = shareLocation ? { lat: 47.62051, lon: -122.34928, accuracyM: 40, atUnix: now - v.seenAgoSecs, source: "wifi" } : null;
+      v.report.publicIp = sharePublicIp ? "198.51.100.7" : null;
+    }
+  });
   d.phones.forEach((p) => (p.atUnix = now - 50 * 60));
   return d;
 }
@@ -630,10 +640,12 @@ export async function devicesStatus(): Promise<DevicesStatus> {
           deviceId: me.id,
           folder: "C:\\Users\\alex\\OneDrive",
           nickname: "Gaming PC",
-          sharePublicIp: false,
+          sharePublicIp,
+          shareLocation,
           intervalMinutes: 30,
           lastCheckinUnix: Math.floor(Date.now() / 1000) - 240,
           lastError: null,
+          lastLocation: null,
         }
       : null,
     folderChoices: [
@@ -658,12 +670,22 @@ export async function devicesEnroll(req: EnrollRequest): Promise<DevicesStatus> 
   await wait(1800);
   if (req.key.replace(/[^0-9a-z]/gi, "").length !== 35) throw new Error("That isn't a complete device key.");
   enrolled = true;
+  shareLocation = req.shareLocation;
+  sharePublicIp = req.sharePublicIp;
   return devicesStatus();
 }
 
-export async function devicesUpdate(_u: SettingsUpdate): Promise<DevicesStatus> {
+export async function devicesUpdate(u: SettingsUpdate): Promise<DevicesStatus> {
   await wait(600);
+  shareLocation = u.shareLocation;
+  sharePublicIp = u.sharePublicIp;
   return devicesStatus();
+}
+
+export async function devicesOpenMap(id: string): Promise<void> {
+  const l = freshDashboard().devices.find((v) => v.report.id === id)?.report.location;
+  if (!l) throw new Error("That device isn't sharing its location.");
+  window.open(`https://www.openstreetmap.org/?mlat=${l.lat.toFixed(5)}&mlon=${l.lon.toFixed(5)}&zoom=16`, "_blank", "noopener");
 }
 
 export async function devicesCheckin(): Promise<DeviceReport> {

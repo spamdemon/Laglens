@@ -14,9 +14,11 @@ fn settings(folder: &Path, me: &str) -> Settings {
         folder: folder.display().to_string(),
         nickname: None,
         share_public_ip: false,
+        share_location: false,
         interval_minutes: 30,
         last_checkin_unix: None,
         last_error: None,
+        last_location: None,
         known: BTreeMap::new(),
         removed: BTreeMap::new(),
     }
@@ -153,4 +155,53 @@ fn settings_are_validated() {
     assert!(valid_id(A));
     assert!(!valid_id("../../../../etc/passwd"));
     assert!(!valid_id(&A.to_uppercase()));
+}
+
+#[test]
+fn location_is_only_what_the_device_shared_and_must_be_real() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = share_dir(&tmp.path().display().to_string());
+    let key = DeviceKey::generate().unwrap();
+    let spot = Location { lat: 51.5, lon: -0.12, accuracy_m: 30.0, at_unix: 1000, source: LocationSource::Wifi };
+    let mut good = report(A, "Laptop", 1000);
+    good.location = Some(spot.clone());
+    good.sharing.location = LocationSharing::On;
+    let mut bad = report(B, "Desk", 1000);
+    bad.location = Some(Location { lat: 123.0, ..spot.clone() });
+    bad.sharing.location = LocationSharing::On;
+    write_checkin(&dir, &key, &good).unwrap();
+    write_checkin(&dir, &key, &bad).unwrap();
+    let (list, _) = read_checkins(&dir, &key);
+    let by = |id: &str| list.iter().find(|r| r.id == id).unwrap().clone();
+    assert_eq!(by(A).location, Some(spot));
+    assert_eq!(by(B).location, None, "impossible coordinates are dropped");
+}
+
+#[test]
+fn check_ins_from_before_location_sharing_still_read() {
+    let mut v = serde_json::to_value(report(A, "Old", 1000)).unwrap();
+    let o = v.as_object_mut().unwrap();
+    o.remove("location");
+    o.remove("sharing");
+    let r: DeviceReport = serde_json::from_value(v).unwrap();
+    assert_eq!(r.sharing, Sharing::default());
+    assert_eq!(r.sharing.location, LocationSharing::Off);
+    assert_eq!(r.location, None);
+
+    let mut s = serde_json::to_value(settings(Path::new("C:/x"), A)).unwrap();
+    s.as_object_mut().unwrap().remove("shareLocation");
+    s.as_object_mut().unwrap().remove("lastLocation");
+    let s: Settings = serde_json::from_value(s).unwrap();
+    assert!(!s.share_location, "location stays off for devices set up earlier");
+}
+
+#[test]
+fn blocked_location_is_flagged() {
+    let mut r = report(A, "Laptop", 1000);
+    r.sharing.location = LocationSharing::Blocked;
+    let alerts = alerts_for(&r, Presence::Online, 60, None, 1060, false);
+    assert!(alerts.iter().any(|a| a.text.contains("Windows location is turned off")), "{alerts:?}");
+    r.sharing.location = LocationSharing::Off;
+    let alerts = alerts_for(&r, Presence::Online, 60, None, 1060, false);
+    assert!(!alerts.iter().any(|a| a.text.contains("location")), "not sharing is not a problem: {alerts:?}");
 }

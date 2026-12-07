@@ -85,11 +85,14 @@ Each part links to the Windows settings page that fixes it.
 
 ![Admin security check (sample data)](docs/admin.png)
 
-**My devices.** Keep an eye on all your PCs from any of them: online or not, battery, storage, memory, network, health score and top problem, with alerts like "Battery at 12% and not charging", "Low on disk space" or "Hasn't checked in for 3 days".
+**My devices.** Keep an eye on all your PCs from any of them: online or not, battery, storage, memory, network, health score, top problem and, if that PC allows it, its location, with alerts like "Battery at 12% and not charging", "Low on disk space" or "Hasn't checked in for 3 days".
 
 - There's no Kakusei account or server. Each PC writes a small check-in file to a folder you already sync between them (OneDrive, iCloud Drive, Dropbox or Google Drive) every 15 minutes to 3 hours, through a scheduled task, so it works while Kakusei is closed.
 - Your **device key** (`KKS-XXXX-…`) protects it. Check-ins are encrypted with it (ChaCha20-Poly1305), and only devices with the key can read them or join. Kakusei makes the key on the first PC, and you type it on the others. Files from anyone without the key are ignored, and changing the key locks old devices out.
-- Tracking is visible on purpose. Each tracked PC says so on its Devices page, the task shows in Task Scheduler as "Kakusei device check-in", and **Stop tracking this PC** removes it. Devices only report: nothing can be done to a device remotely. The public IP address (for finding a lost laptop) is only sent if you turn it on for that PC.
+- **Location, with permission.** Each PC decides for itself whether to share where it is (**Share this PC's location**, off by default, set on that PC). When it does, every device with the key sees its last location with how accurate it is (usually within tens of meters, from nearby Wi-Fi) and an **Open map** button (OpenStreetMap). It uses Windows' own location service, so Windows must allow desktop apps to use location; it may ask the first time, and shows its location icon in the taskbar when it's used. If Windows can't tell right now, the last known spot is shown with its time. If Windows location is turned off, nothing is shared and the old spot is forgotten.
+- **Every device shows what the others allow**: a "Shares" row on each device (health and storage, network, location, public IP), so you can see which permissions each one gave. The public IP address (also for finding a lost laptop) is only sent if you turn it on for that PC.
+- Tracking is visible on purpose. Each tracked PC says so on its Devices page (including "sharing its location"), the task shows in Task Scheduler as "Kakusei device check-in", and **Stop tracking this PC** removes it. Devices only report: nothing can be done to a device remotely.
+- Ask Kakusei can tell you how your devices are doing, but exact locations and public IPs are never sent to it: they stay on the Devices page.
 - iPhones show up through the iPhone page's Shortcut check-ins.
 
 ![My devices (sample data)](docs/devices.png)
@@ -129,7 +132,7 @@ crates/kakusei-core/     Rust scanner (no UI). Fully unit-tested.
   src/family/            Family controls: browser policies (policy.rs), admin-approved apply (windows.rs), history viewer
   src/assistant/         Ask Kakusei: Claude API client (streaming, tool use), read-only tools (tools.rs)
   src/admin/             Security check, crashes and errors (event logs), installed apps
-  src/devices/           My devices: device key and encryption (key.rs), check-ins, scheduled task (task.rs)
+  src/devices/           My devices: device key and encryption (key.rs), check-ins, location (location.rs), scheduled task (task.rs)
   src/secret.rs          Secrets saved with Windows DPAPI (API key, device key)
   src/reports.rs         .kakusei report files
   src/platform/          The only code that writes to Windows (registry, power, display, Recycle Bin)
@@ -198,7 +201,7 @@ Working on the UI only (any OS): `npm run dev` and open http://localhost:1420. I
 - **v0.1** Read-only scanner, plain-English report, self-updater ✅
 - **v0.2** Fix & Clean: one-click fixes with undo, storage cleanup, disk space breakdown, before/after score ✅
 - **v0.3** iPhone check-up over USB and Wi-Fi, network lag check, Family controls with an admin password, report files ✅
-- **v0.4** Ask Kakusei (AI assistant that explains your PC and code in plain English), Admin page (security check, crashes and errors, installed apps), My devices with a device key
+- **v0.4** Ask Kakusei (AI assistant that explains your PC and code in plain English), Admin page (security check, crashes and errors, installed apps), My devices with a device key and opt-in location sharing
 - **v0.5** Game profiles: when a game starts, apply fixes (power mode, pause updates/OneDrive, priority) and revert them when it exits, all logged and undoable
 - **v0.6** FPS / frame-time capture (PresentMon), before/after benchmark comparison, temperatures and throttling detection
 - **Later** Per-game recommendations, comparing saved reports, community-shared results

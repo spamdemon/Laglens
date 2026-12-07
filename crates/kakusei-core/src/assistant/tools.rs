@@ -120,7 +120,7 @@ impl ToolRunner for KakuseiTools {
             "scan_pc" => compact_scan(&crate::scan()),
             "check_network" => compact_network(&crate::network::check()),
             "storage_overview" => storage(),
-            "list_devices" => to_json(&crate::devices::dashboard()),
+            "list_devices" => devices_for_claude(crate::devices::dashboard()),
             "recent_problems" => to_json(&crate::admin::recent_problems(days(&input)?)?),
             "installed_apps" => {
                 let search = match input.get("search") {
@@ -221,6 +221,22 @@ pub(crate) fn compact_network(r: &crate::network::NetworkReport) -> Value {
     v
 }
 
+/// The device list without exact locations: those stay on the Devices page
+/// and aren't sent to Anthropic. Claude only learns whether one is shared.
+fn devices_for_claude(d: crate::devices::Dashboard) -> Value {
+    let mut v = to_json(&d);
+    if let Some(list) = v.get_mut("devices").and_then(Value::as_array_mut) {
+        for dev in list {
+            if let Some(r) = dev.get_mut("report").and_then(Value::as_object_mut) {
+                let has = r.remove("location").is_some_and(|l| !l.is_null());
+                r.insert("locationOnDevicesPage".into(), Value::Bool(has));
+                r.remove("publicIp");
+            }
+        }
+    }
+    v
+}
+
 fn storage() -> Value {
     let disks = sysinfo::Disks::new_with_refreshed_list();
     let gb = |b: u64| (b as f64 / 1e9 * 10.0).round() / 10.0;
@@ -297,5 +313,16 @@ mod tests {
         assert!(f.get("oneClickFixInKakusei").is_some());
         assert!(v["snapshot"]["processes"].as_array().unwrap().len() <= 12);
         assert!(serde_json::to_string(&v).unwrap().len() < 24_000);
+    }
+
+    #[test]
+    fn device_locations_are_not_sent_to_claude() {
+        let d = crate::devices::sample_dashboard(1_800_000_000);
+        assert!(d.devices.iter().any(|v| v.report.location.is_some()), "sample has a location to strip");
+        let v = devices_for_claude(d);
+        let text = v.to_string();
+        assert!(!text.contains("\"lat\"") && !text.contains("47.6"), "{text}");
+        assert!(!text.contains("203.0.113.42"), "the public IP address itself stays out");
+        assert!(text.contains("\"locationOnDevicesPage\":true"));
     }
 }

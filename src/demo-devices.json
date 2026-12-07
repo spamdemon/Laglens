@@ -11,7 +11,7 @@
         "kind": "desktop",
         "os": "Windows 11 Home 24H2",
         "appVersion": "0.4.0",
-        "atUnix": 1796616893,
+        "atUnix": 1796617593,
         "intervalMinutes": 30,
         "uptimeSecs": 12000,
         "cpu": "Intel Core i7-12700K",
@@ -26,7 +26,12 @@
         "publicIp": null,
         "healthScore": 86,
         "problems": 0,
-        "topProblem": null
+        "topProblem": null,
+        "location": null,
+        "sharing": {
+          "location": "off",
+          "publicIp": false
+        }
       },
       "thisDevice": true,
       "presence": "online",
@@ -42,7 +47,7 @@
         "kind": "laptop",
         "os": "Windows 11 Home 24H2",
         "appVersion": "0.4.0",
-        "atUnix": 1796615993,
+        "atUnix": 1796616693,
         "intervalMinutes": 30,
         "uptimeSecs": 12000,
         "cpu": "AMD Ryzen 7 5800H",
@@ -54,10 +59,21 @@
         "charging": false,
         "network": "Wi-Fi \"Library\"",
         "localIp": "10.0.4.77",
-        "publicIp": null,
+        "publicIp": "203.0.113.42",
         "healthScore": 64,
         "problems": 2,
-        "topProblem": "Windows is set to a power-saving plan"
+        "topProblem": "Windows is set to a power-saving plan",
+        "location": {
+          "lat": 47.60672,
+          "lon": -122.33256,
+          "accuracyM": 28.0,
+          "atUnix": 1796616653,
+          "source": "wifi"
+        },
+        "sharing": {
+          "location": "on",
+          "publicIp": true
+        }
       },
       "thisDevice": false,
       "presence": "online",
@@ -82,7 +98,7 @@
         "kind": "desktop",
         "os": "Windows 11 Home 24H2",
         "appVersion": "0.3.0",
-        "atUnix": 1796350733,
+        "atUnix": 1796351433,
         "intervalMinutes": 30,
         "uptimeSecs": 12000,
         "cpu": "Intel Core i5-10400",
@@ -97,7 +113,12 @@
         "publicIp": null,
         "healthScore": 71,
         "problems": 0,
-        "topProblem": null
+        "topProblem": null,
+        "location": null,
+        "sharing": {
+          "location": "off",
+          "publicIp": false
+        }
       },
       "thisDevice": false,
       "presence": "offline",
@@ -123,7 +144,7 @@
       "batteryPercent": 81,
       "charging": false,
       "wifi": "Home",
-      "atUnix": 1796614133,
+      "atUnix": 1796614833,
       "file": "checkin.json"
     }
   ],

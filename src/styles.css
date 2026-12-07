@@ -843,3 +843,11 @@ input[type="password"]:focus-visible, input[type="search"]:focus-visible, .site-
 .problem .detail { color: var(--muted); margin: 6px 0 0; font-size: 13.5px; }
 .problem .fineprint { margin-top: 6px; }
 .count-badge { font-size: 12px; font-weight: 650; padding: 1px 9px; border-radius: 999px; background: var(--surface-2); font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.perms { display: flex; flex-wrap: wrap; gap: 5px; }
+.perm { font-size: 11.5px; padding: 0 8px; border-radius: 6px; line-height: 20px; white-space: nowrap; }
+.perm.on { color: var(--text); background: var(--surface-2); }
+.perm.on > span:first-child { color: var(--good); }
+.perm.off { color: var(--faint); border: 1px dashed var(--border); line-height: 18px; }
+.field .toggle-row:first-of-type { margin-top: 4px; }
+.device-facts dd .linkish { font-size: 13px; }
