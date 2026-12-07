@@ -34,7 +34,8 @@ export type ShortcutId =
   | "appleDevices"
   | "photosApp"
   | "otherUsers"
-  | "familySafety";
+  | "familySafety"
+  | "kakuseiDownload";
 
 export type FixRequest =
   | { type: "enableGameMode" }

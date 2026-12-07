@@ -48,6 +48,17 @@ fn open_shortcut(id: Shortcut) -> Result<(), String> {
     id.open()
 }
 
+/// True for the portable Kakusei.exe (run from any folder, no installer).
+/// The installer always puts uninstall.exe next to the app.
+#[tauri::command]
+fn is_portable() -> bool {
+    cfg!(windows)
+        && std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|dir| !dir.join("uninstall.exe").exists()))
+            .unwrap_or(false)
+}
+
 /// Applies one of the fixed set of fixes and logs how to undo it.
 #[tauri::command]
 async fn apply_fix(request: FixRequest) -> Result<Vec<ChangeRecord>, String> {
@@ -249,6 +260,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             run_scan,
             open_shortcut,
+            is_portable,
             apply_fix,
             list_changes,
             undo_change,

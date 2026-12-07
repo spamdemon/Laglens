@@ -111,6 +111,8 @@ Download the latest **Kakusei_x.y.z_x64-setup.exe** from the [Releases page](htt
 
 **Coming from LagLens?** It updates to Kakusei like any other update. The Kakusei installer removes the old LagLens app, its shortcuts and its Apps list entry, and Kakusei moves your change history over on first start, so earlier fixes can still be undone. (The app's internal identifier, `app.laglens.desktop`, and this repository's name were kept on purpose so updates keep working. The upgrade itself is tested on every push by `build.yml`.)
 
+**Rather not install anything?** Download **Kakusei_x.y.z_x64-portable.exe** instead. It's the whole app in one file: keep it on your Desktop, in Downloads or on a USB stick and double-click it in File Explorer to open it. It does everything the installed version does; it just can't update itself, so when a new version is out it shows a **Download** button instead. (It needs Microsoft Edge WebView2, which Windows 10 and 11 already have.)
+
 Windows SmartScreen will warn because the app isn't code-signed yet. Click "More info", then "Run anyway".
 
 Test builds of every push to `main` are also available under **Actions → Build → Kakusei-windows** (needs a GitHub login; they expire after 90 days and don't self-update).

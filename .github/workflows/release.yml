@@ -67,14 +67,17 @@ jobs:
           releaseName: Kakusei ${{ steps.version.outputs.tag }}
           releaseBody: |
             Download **Kakusei_*_x64-setup.exe** below and run it. If you already have Kakusei (or LagLens, its old name), it will offer this update automatically.
+            Prefer no installer? **Kakusei_*_x64-portable.exe** is the same app as a single file: keep it in any folder or on a USB stick and double-click it to open.
             Windows SmartScreen may warn because the app isn't code-signed yet: click "More info" → "Run anyway".
           releaseDraft: false
           prerelease: false
 
-      - name: Attach command-line scanner
+      - name: Attach portable app and command-line scanner
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          tag="${{ steps.version.outputs.tag }}"
+          cp target/release/Kakusei.exe "Kakusei_${tag#v}_x64-portable.exe"
           cargo build --release -p kakusei-core --bin kakusei-cli
-          gh release upload "${{ steps.version.outputs.tag }}" target/release/kakusei-cli.exe --clobber
+          gh release upload "$tag" "Kakusei_${tag#v}_x64-portable.exe" target/release/kakusei-cli.exe --clobber

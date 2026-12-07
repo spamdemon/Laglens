@@ -105,5 +105,6 @@ jobs:
           name: Kakusei-windows
           path: |
             target/release/bundle/nsis/*.exe
+            target/release/Kakusei.exe
             target/release/kakusei-cli.exe
           if-no-files-found: error

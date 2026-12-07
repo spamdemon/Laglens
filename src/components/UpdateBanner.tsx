@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { isDesktop } from "../api";
+import { isDesktop, isPortable, openShortcut } from "../api";
 
 type Phase =
   | { kind: "none" }
-  | { kind: "available"; update: Update }
+  | { kind: "available"; update: Update; portable: boolean }
   | { kind: "downloading"; update: Update; percent: number | null }
   | { kind: "error"; message: string };
 
@@ -19,9 +19,9 @@ export function UpdateBanner() {
   useEffect(() => {
     if (!isDesktop) return;
     let cancelled = false;
-    check()
-      .then((update) => {
-        if (!cancelled && update) setPhase({ kind: "available", update });
+    Promise.all([check(), isPortable().catch(() => false)])
+      .then(([update, portable]) => {
+        if (!cancelled && update) setPhase({ kind: "available", update, portable });
       })
       .catch((e) => console.warn("Update check failed:", e));
     return () => {
@@ -57,14 +57,26 @@ export function UpdateBanner() {
         <>
           <span>
             <strong>Kakusei {phase.update.version}</strong> is available.
+            {phase.portable && " Download the new portable Kakusei.exe and use it instead of this one."}
           </span>
           <span className="update-actions">
             <button className="btn small ghost" onClick={() => setPhase({ kind: "none" })}>
               Later
             </button>
-            <button className="btn small primary" onClick={() => install(phase.update)}>
-              Update now
-            </button>
+            {phase.portable ? (
+              <button
+                className="btn small primary"
+                onClick={() =>
+                  openShortcut("kakuseiDownload").catch((e) => setPhase({ kind: "error", message: String(e) }))
+                }
+              >
+                Download
+              </button>
+            ) : (
+              <button className="btn small primary" onClick={() => install(phase.update)}>
+                Update now
+              </button>
+            )}
           </span>
         </>
       )}

@@ -39,6 +39,9 @@ const demo = () => import("./demo");
 
 export const runScan = (): Promise<ScanReport> => (isDesktop ? call("run_scan") : demo().then((d) => d.scan()));
 
+/** The portable Kakusei.exe can't install updates itself; it links to the download instead. */
+export const isPortable = (): Promise<boolean> => (isDesktop ? call<boolean>("is_portable") : Promise.resolve(false));
+
 export async function openShortcut(id: ShortcutId): Promise<void> {
   if (!isDesktop) throw new Error("Settings shortcuts only work in the desktop app.");
   await call("open_shortcut", { id });

@@ -29,6 +29,8 @@ pub enum Shortcut {
     OtherUsers,
     /// Microsoft Family Safety: screen time and app limits across devices.
     FamilySafety,
+    /// Kakusei's latest release, for the portable version (which can't update itself).
+    KakuseiDownload,
 }
 
 impl Shortcut {
@@ -54,6 +56,7 @@ impl Shortcut {
             Shortcut::PhotosApp => "ms-photos:",
             Shortcut::OtherUsers => "ms-settings:otherusers",
             Shortcut::FamilySafety => "https://family.microsoft.com",
+            Shortcut::KakuseiDownload => "https://github.com/spamdemon/Laglens/releases/latest",
         }
     }
 
@@ -77,6 +80,7 @@ impl Shortcut {
             Shortcut::PhotosApp => "Open Photos to import",
             Shortcut::OtherUsers => "Open account settings",
             Shortcut::FamilySafety => "Open Microsoft Family Safety",
+            Shortcut::KakuseiDownload => "Download the new version",
         }
     }
 
