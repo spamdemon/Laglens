@@ -98,6 +98,7 @@ jobs:
             }
           }
           Get-ChildItem $programs -Filter *.lnk | ForEach-Object { "start menu: $($_.Name) -> $(Target $_.FullName)" }
+          if (Test-Path $oldDir) { Get-ChildItem $oldDir -Recurse | ForEach-Object { "left in LagLens folder: $($_.FullName)" } }
           if ($failed) { throw 'Upgrade from LagLens failed' }
       - run: cargo build --release -p kakusei-core --bin kakusei-cli
       - uses: actions/upload-artifact@v4

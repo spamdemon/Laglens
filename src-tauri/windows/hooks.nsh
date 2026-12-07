@@ -34,6 +34,22 @@ Var LagLensHadDesktopShortcut
       ExecWait '"$0\uninstall.exe" /S _?=$0' $1
       ; A one-off uninstaller run with _?= can't delete itself.
       Delete "$0\uninstall.exe"
+      ; The uninstaller silently skips laglens.exe if it is locked: LagLens can
+      ; still be closing (its updater starts this installer as it exits) or
+      ; antivirus can be scanning it. Keep trying for 5 seconds, then let
+      ; Windows remove it at the next restart.
+      StrCpy $2 0
+      ${While} ${FileExists} "$0\laglens.exe"
+        Delete "$0\laglens.exe"
+        IntOp $2 $2 + 1
+        ${If} $2 >= 20
+          Delete /REBOOTOK "$0\laglens.exe"
+          ${ExitWhile}
+        ${EndIf}
+        ${If} ${FileExists} "$0\laglens.exe"
+          Sleep 250
+        ${EndIf}
+      ${EndWhile}
       RMDir "$0"
       DeleteRegKey HKCU "Software\${MANUFACTURER}\LagLens"
 
