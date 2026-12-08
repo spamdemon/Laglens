@@ -429,8 +429,8 @@ pub fn close_windows(pids: &[u32]) {
     }
 }
 
-/// Starts a program on its own (it keeps running after Kakusei closes),
-/// with no arguments. Callers check the path first.
+/// Starts a program on its own (it keeps running after Kakusei closes).
+/// Callers check the path first.
 pub fn launch_detached(exe: &Path, args: &[&str]) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
