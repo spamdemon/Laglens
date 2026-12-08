@@ -38,3 +38,10 @@ export function ago(unix: number): string {
   if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`;
   return new Date(unix * 1000).toLocaleDateString();
 }
+
+/** "Friday" for a day in the coming week, else the date. */
+export function untilDay(unix: number): string {
+  const d = new Date(unix * 1000);
+  const days = (unix * 1000 - Date.now()) / 86400000;
+  return days < 6.5 ? d.toLocaleDateString(undefined, { weekday: "long" }) : d.toLocaleDateString();
+}

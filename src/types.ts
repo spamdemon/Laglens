@@ -50,12 +50,19 @@ export type FixRequest =
   | { type: "setBestPerformanceMode" }
   | { type: "setRefreshRate"; device: string; hz: number }
   | { type: "disableStartupApps"; ids: string[] }
-  | { type: "robloxHighPerformanceGpu" };
+  | { type: "robloxHighPerformanceGpu" }
+  | { type: "closeApps"; ids: string[] }
+  | { type: "disableMouseAcceleration" }
+  | { type: "turnOffAnimations" }
+  | { type: "turnOffTransparency" }
+  | { type: "turnOnStorageSense" };
 
 export type Action =
   | { kind: "fix"; request: FixRequest; label: string; explain: string }
   | { kind: "chooseStartupApps"; label: string }
-  | { kind: "openCleanup"; label: string };
+  | { kind: "openCleanup"; label: string }
+  /** Open the background-app picker, with `app` ticked. */
+  | { kind: "closeApps"; label: string; app: string | null };
 
 export interface Finding {
   id: string;
@@ -66,6 +73,8 @@ export interface Finding {
   fix: string | null;
   shortcut: { id: ShortcutId; label: string } | null;
   action: Action | null;
+  /** A limit of the hardware itself: shown on its own, never costs points. */
+  hardware?: boolean;
 }
 
 export interface ProcessGroup {
@@ -132,6 +141,10 @@ export interface SystemSnapshot {
     availableBytes: number;
     swapTotalBytes: number;
     swapUsedBytes: number;
+    /** RAM fitted in the PC (more than totalBytes when some is reserved). */
+    installedBytes?: number | null;
+    /** Used by open apps; the rest of usedBytes is Windows itself. */
+    appsBytes?: number | null;
   };
   disks: DiskInfo[];
   processes: ProcessGroup[];
@@ -156,6 +169,14 @@ export interface SystemSnapshot {
   collectionErrors: string[];
   /** Roblox on this PC (Windows only). */
   roblox?: RobloxPc | null;
+  tweaks?: Tweaks | null;
+}
+
+export interface Tweaks {
+  mouseAcceleration: boolean | null;
+  animations: boolean | null;
+  transparency: boolean | null;
+  storageSense: boolean | null;
 }
 
 export interface RobloxPc {
@@ -187,9 +208,13 @@ export interface ChangeRecord {
   title: string;
   detail: string | null;
   appliedAtUnix: number;
-  /** How to undo it; null for cleanups. Informational only: undo is by id. */
+  /** How to undo it; null when it can't be. Informational only: undo is by id. */
   undo: { type: string } | null;
   undoneAtUnix: number | null;
+  /** Undo works until then (cleanups: when the kept copies are deleted). */
+  undoUntilUnix?: number | null;
+  /** Undo isn't possible any more (the kept copies are gone). */
+  expired?: boolean;
 }
 
 export type CleanupMethod = "delete" | "recycleBin" | "emptyRecycleBin" | "windowsTool";
@@ -213,16 +238,31 @@ export interface CleanupCategory {
   locations: string[];
   items: CleanupItem[];
   shortcut: { id: ShortcutId; label: string } | null;
+  undoable: boolean;
+  /** Programs (.exe names) that must be closed to clean it. */
+  requiresClosed: string[];
+}
+
+export interface HeldSummary {
+  bytes: number;
+  files: number;
+  batches: number;
+  nextPurgeUnix: number | null;
 }
 
 export interface CleanupScan {
   categories: CleanupCategory[];
   totalBytes: number;
+  /** Files earlier cleanups keep so they can be undone. */
+  held: HeldSummary;
+  /** False when the drive needs the space now. */
+  holdRecommended: boolean;
 }
 
 export interface CleanupRequest {
   categories: string[];
   downloadIds: string[];
+  keepForUndo: boolean;
 }
 
 export interface CategoryResult {
@@ -239,6 +279,59 @@ export interface CleanupResult {
   deletedFiles: number;
   skippedFiles: number;
   categories: CategoryResult[];
+  /** Part of freedBytes kept for undo; its space comes back later. */
+  heldBytes: number;
+  undoUntilUnix: number | null;
+  changeId: string | null;
+}
+
+// ---------------------------------------------------------------- v0.6
+
+export interface RunningApp {
+  id: string;
+  name: string;
+  memoryBytes: number;
+  processes: number;
+  recommended: boolean;
+  why: string;
+  canReopen: boolean;
+}
+
+export type PlanStep =
+  | { type: "closeApp"; id: string }
+  | { type: "fix"; request: FixRequest }
+  | { type: "startupApp"; id: string }
+  | { type: "cleanup"; category: string };
+
+export type PlanGroup = "apps" | "settings" | "startup" | "cleanup";
+
+export interface PlanItem {
+  step: PlanStep;
+  group: PlanGroup;
+  title: string;
+  detail: string;
+  selected: boolean;
+  bytes: number | null;
+  undoable: boolean;
+}
+
+export interface OptimizePlan {
+  score: number;
+  items: PlanItem[];
+  manual: { title: string; fix: string | null; shortcut: { id: ShortcutId; label: string } | null }[];
+  hardware: string[];
+  keepForUndo: boolean;
+}
+
+export interface OptimizeRequest {
+  steps: PlanStep[];
+  keepForUndo: boolean;
+}
+
+export interface OptimizeResult {
+  records: ChangeRecord[];
+  cleanup: CleanupResult | null;
+  errors: string[];
 }
 
 export interface DiskNode {

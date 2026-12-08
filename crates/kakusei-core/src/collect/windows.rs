@@ -41,6 +41,31 @@ pub fn collect(snap: &mut SystemSnapshot) {
     );
     snap.pending_reboot = Some(pending_reboot(&hklm));
     snap.memory_integrity = memory_integrity(&hklm);
+    snap.memory.installed_bytes = installed_memory();
+    snap.tweaks = Some(tweaks());
+}
+
+fn installed_memory() -> Option<u64> {
+    use windows::Win32::System::SystemInformation::GetPhysicallyInstalledSystemMemory;
+    let mut kb = 0u64;
+    // SAFETY: kb is a valid out-pointer.
+    unsafe { GetPhysicallyInstalledSystemMemory(&mut kb) }.ok()?;
+    (kb > 0).then_some(kb * 1024)
+}
+
+fn tweaks() -> Tweaks {
+    use crate::fixes::{PERSONALIZE_KEY, STORAGE_POLICY_KEY};
+    use crate::platform::{get_system_setting, hkcu_read, SystemSetting};
+    let dword = |path: &str, name: &str| {
+        hkcu_read(path, name).filter(|v| v.vtype == 4 && v.bytes.len() >= 4).map(|v| u32::from_le_bytes([v.bytes[0], v.bytes[1], v.bytes[2], v.bytes[3]]))
+    };
+    Tweaks {
+        mouse_acceleration: get_system_setting(SystemSetting::MouseAcceleration).and_then(|v| v.get(2).map(|a| *a != 0)),
+        animations: get_system_setting(SystemSetting::Animations).and_then(|v| v.first().map(|a| *a != 0)),
+        // Both default to on / off when Windows never wrote them.
+        transparency: Some(dword(PERSONALIZE_KEY, "EnableTransparency").is_none_or(|v| v != 0)),
+        storage_sense: Some(dword(STORAGE_POLICY_KEY, "01").is_some_and(|v| v != 0)),
+    }
 }
 
 // ---------------------------------------------------------------- displays

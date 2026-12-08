@@ -9,6 +9,8 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { Modal } from "./components/Modal";
 import { KeepChangesDialog } from "./components/KeepChangesDialog";
 import { StartupPicker } from "./components/StartupPicker";
+import { AppsPicker } from "./components/AppsPicker";
+import { OptimizeDialog } from "./components/OptimizeDialog";
 import { CleanupPage } from "./pages/CleanupPage";
 import { ChangesPage } from "./pages/ChangesPage";
 import { NetworkPage } from "./pages/NetworkPage";
@@ -60,13 +62,14 @@ const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
 function findingQuestion(f: Finding): string {
   return `My Kakusei check found this: "${f.title}". ${f.detail} What does it mean for me, and what should I do?`;
 }
-type Filter = "problems" | "tips" | "good";
+type Filter = "problems" | "tips" | "hardware" | "good";
 type FixAction = Extract<Action, { kind: "fix" }>;
 
 /** What the fix flow is showing right now. */
 type Dialog =
   | { kind: "confirm"; action: FixAction }
   | { kind: "startup" }
+  | { kind: "apps"; focus: string | null }
   | { kind: "keep"; record: ChangeRecord };
 
 const SCAN_STEPS = [
@@ -88,6 +91,9 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [applying, setApplying] = useState(false);
+  const [optimizing, setOptimizing] = useState(false);
+  /** Finished scans this session, so dialogs can tell a fresh score from a stale one. */
+  const [scans, setScans] = useState(0);
   const [changesKey, setChangesKey] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [version, setVersion] = useState<string>(__APP_VERSION__);
@@ -124,6 +130,7 @@ export default function App() {
     if (!lastReport.current) setFirstScore(report.score);
     lastReport.current = report;
     setState({ kind: "done", report });
+    setScans((n) => n + 1);
   }
 
   async function scan() {
@@ -171,6 +178,7 @@ export default function App() {
     if (!a) return;
     if (a.kind === "openCleanup") go("clean");
     else if (a.kind === "chooseStartupApps") setDialog({ kind: "startup" });
+    else if (a.kind === "closeApps") setDialog({ kind: "apps", focus: a.app });
     else setDialog({ kind: "confirm", action: a });
   }
 
@@ -312,10 +320,11 @@ export default function App() {
               report={report}
               firstScore={firstScore}
               refreshing={refreshing}
-              busy={applying || dialog !== null}
+              busy={applying || dialog !== null || optimizing}
               onShortcut={onShortcut}
               onAction={onAction}
               onAsk={(f) => ask(findingQuestion(f))}
+              onOptimize={() => setOptimizing(true)}
             />
           )}
         </div>
@@ -403,6 +412,30 @@ export default function App() {
         />
       )}
 
+      {dialog?.kind === "apps" && (
+        <AppsPicker
+          focus={dialog.focus}
+          busy={applying}
+          onCancel={() => setDialog(null)}
+          onApply={(ids) => apply({ type: "closeApps", ids })}
+        />
+      )}
+
+      {optimizing && (
+        <OptimizeDialog
+          score={report?.score ?? null}
+          scans={scans}
+          blocked={dialog !== null}
+          notify={notify}
+          onClose={() => setOptimizing(false)}
+          onChanged={changed}
+          onDisplayChange={(record) => {
+            setChangesKey((k) => k + 1);
+            setDialog({ kind: "keep", record });
+          }}
+        />
+      )}
+
       {dialog?.kind === "keep" && (
         <KeepChangesDialog
           title={dialog.record.title}
@@ -486,14 +519,16 @@ function Results(props: {
   onShortcut: (f: Finding) => void;
   onAction: (f: Finding) => void;
   onAsk: (f: Finding) => void;
+  onOptimize: () => void;
 }) {
   const { report } = props;
-  const problems = report.findings.filter((f) => f.severity === "critical" || f.severity === "warning");
-  const tips = report.findings.filter((f) => f.severity === "info");
+  const problems = report.findings.filter((f) => !f.hardware && (f.severity === "critical" || f.severity === "warning"));
+  const tips = report.findings.filter((f) => !f.hardware && f.severity === "info");
+  const hardware = report.findings.filter((f) => f.hardware && f.severity !== "good");
   const good = report.findings.filter((f) => f.severity === "good");
   const [filter, setFilter] = useState<Filter>(problems.length ? "problems" : tips.length ? "tips" : "good");
 
-  const shown = { problems, tips, good }[filter];
+  const shown = { problems, tips, hardware, good }[filter];
   const fixable = problems.filter((f) => f.action).length;
 
   const s = report.snapshot;
@@ -531,6 +566,18 @@ function Results(props: {
               {fixable === 1 ? "1 problem" : `${fixable} problems`} can be fixed right here, and every fix can be undone.
             </p>
           )}
+          {hardware.length > 0 && (
+            <p className="sub hardware-note">
+              Not counted in your score: {hardware.map((f) => f.title).join(", ")}. Only an upgrade changes{" "}
+              {hardware.length === 1 ? "that" : "those"}, so you can still reach 100.
+            </p>
+          )}
+          <div className="summary-actions">
+            <button className="btn primary" onClick={props.onOptimize} disabled={props.busy}>
+              Optimize everything
+            </button>
+            <span className="sub">One checklist of every fix, cleanup and tweak. All of it can be undone.</span>
+          </div>
         </div>
       </section>
 
@@ -543,6 +590,11 @@ function Results(props: {
             <Tab active={filter === "tips"} onClick={() => setFilter("tips")} n={tips.length}>
               Tips
             </Tab>
+            {hardware.length > 0 && (
+              <Tab active={filter === "hardware"} onClick={() => setFilter("hardware")} n={hardware.length}>
+                Hardware
+              </Tab>
+            )}
             <Tab active={filter === "good"} onClick={() => setFilter("good")} n={good.length}>
               Looks good
             </Tab>
@@ -550,16 +602,24 @@ function Results(props: {
           {shown.length === 0 ? (
             <div className="empty card">{filter === "problems" ? "No problems found. Nice." : "Nothing here."}</div>
           ) : (
-            shown.map((f, i) => (
-              <FindingCard
-                key={`${f.id}-${i}`}
-                finding={f}
-                busy={props.busy}
-                onShortcut={props.onShortcut}
-                onAction={props.onAction}
-                onAsk={props.onAsk}
-              />
-            ))
+            <>
+              {filter === "hardware" && (
+                <p className="muted tab-note">
+                  These are limits of the parts in this PC, not settings. They never lower your score, so a PC with a
+                  small amount of RAM or a hard drive can still reach 100.
+                </p>
+              )}
+              {shown.map((f, i) => (
+                <FindingCard
+                  key={`${f.id}-${i}`}
+                  finding={f}
+                  busy={props.busy}
+                  onShortcut={props.onShortcut}
+                  onAction={props.onAction}
+                  onAsk={props.onAsk}
+                />
+              ))}
+            </>
           )}
           {s.collectionErrors.length > 0 && (
             <div className="card collect-errors">

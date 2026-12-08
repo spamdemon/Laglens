@@ -47,6 +47,19 @@ pub struct StartupApproval {
     pub value_name: String,
 }
 
+/// Windows settings changed through SystemParametersInfo, which applies
+/// them at once (writing the registry behind Windows' back only takes
+/// effect at the next sign-in).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SystemSetting {
+    /// Mouse "Enhance pointer precision": [threshold 1, threshold 2, on].
+    /// Windows' default is [6, 10, 1]; off is [0, 0, 0].
+    MouseAcceleration,
+    /// Settings → Accessibility → Visual effects → Animation effects: [1] or [0].
+    Animations,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DisplayMode {
     pub width: u32,

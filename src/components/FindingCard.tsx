@@ -38,6 +38,11 @@ export function FindingCard(props: {
     <article className={`finding card sev-${f.severity} ${compact ? "compact" : ""}`}>
       <div className="finding-head">
         <span className={`pill sev-${f.severity}`}>{SEVERITY_LABEL[f.severity]}</span>
+        {f.hardware && f.severity !== "good" && (
+          <span className="pill hardware" title="A limit of the hardware itself. It never lowers your score.">
+            Hardware
+          </span>
+        )}
         <span className="category">{CATEGORY_LABEL[f.category]}</span>
       </div>
       <h3>{f.title}</h3>

@@ -29,6 +29,17 @@ const DEFS: &[Def] = &[
         schema: no_input,
     },
     Def {
+        name: "optimization_plan",
+        label: "Planning a full optimization",
+        description: "Scans the PC (about 2 seconds) and returns what Kakusei's \"Optimize everything\" button would do \
+                      here, without doing it: background apps it can close and the RAM each uses, settings it would \
+                      change, startup apps it would turn off, and cleanups with the space each frees; which of these are \
+                      ticked by default and which can be undone; the current score; problems only the user can fix \
+                      (with steps); and hardware limits, which never cost points. Use for \"how do I get to 100\", \
+                      \"why is my RAM full\" or \"what would optimizing change\".",
+        schema: no_input,
+    },
+    Def {
         name: "check_network",
         label: "Checking your connection",
         description: "Pings the router and the internet for about 5 seconds and returns latency, jitter, packet loss, \
@@ -144,6 +155,7 @@ impl ToolRunner for KakuseiTools {
         let input = input.as_object().cloned().unwrap_or_default();
         let value = match name {
             "scan_pc" => compact_scan(&crate::scan()),
+            "optimization_plan" => plan_for_claude(&crate::optimize::plan_now()),
             "check_network" => compact_network(&crate::network::check()),
             "storage_overview" => storage(),
             "list_devices" => devices_for_claude(crate::devices::dashboard()),
@@ -256,6 +268,18 @@ pub(crate) fn compact_scan(r: &crate::ScanReport) -> Value {
     v
 }
 
+/// The plan without the internal step data (startup ids, display device names).
+pub(crate) fn plan_for_claude(p: &crate::optimize::Plan) -> Value {
+    let mut v = to_json(p);
+    if let Some(items) = v.get_mut("items").and_then(Value::as_array_mut) {
+        for i in items.iter_mut().filter_map(Value::as_object_mut) {
+            i.remove("step");
+        }
+    }
+    strip_keys(&mut v, &["shortcut"]);
+    v
+}
+
 pub(crate) fn compact_network(r: &crate::network::NetworkReport) -> Value {
     let mut v = to_json(r);
     slim_findings(&mut v);
@@ -292,7 +316,8 @@ pub(crate) fn changes_for_claude(records: &[crate::changes::ChangeRecord]) -> Va
                 "title": r.title,
                 "detail": r.detail,
                 "appliedAtUnix": r.applied_at_unix,
-                "canUndo": r.undo.is_some() && r.undone_at_unix.is_none(),
+                "canUndo": r.undo.is_some() && r.undone_at_unix.is_none() && !r.expired,
+                "undoUntilUnix": r.undo_until_unix,
                 "undoneAtUnix": r.undone_at_unix,
             })
         })
@@ -455,6 +480,33 @@ mod tests {
         }
         assert_eq!(v["changes"][0]["canUndo"], false, "already undone");
         assert_eq!(v["changes"][1]["canUndo"], true);
+    }
+
+    #[test]
+    fn plan_for_claude_leaves_out_the_wiring() {
+        let report = crate::report_for(crate::sample::sample_snapshot(), std::time::Duration::ZERO);
+        let clean = crate::cleanup::CleanupScan {
+            categories: vec![],
+            total_bytes: 0,
+            held: Default::default(),
+            hold_recommended: true,
+        };
+        let v = plan_for_claude(&crate::optimize::plan(&report, &clean, &[]));
+        let text = v.to_string();
+        assert!(v["items"].as_array().is_some_and(|i| !i.is_empty()));
+        assert!(text.contains("Turn off background recording"), "{text}");
+        assert!(!text.contains("\"step\"") && !text.contains("hkcu-run") && !text.contains("DISPLAY1"), "{text}");
+        assert!(v["manual"].as_array().is_some_and(|m| !m.is_empty()));
+    }
+
+    #[test]
+    fn an_expired_cleanup_is_not_undoable_for_claude() {
+        use crate::changes::{ChangeRecord, UndoData};
+        let mut r = ChangeRecord::new("Cleaned up 2.1 GB", None, Some(UndoData::CleanupHolding { batch: "b1-0".into() }));
+        r.expired = true;
+        let v = changes_for_claude(&[r]);
+        assert_eq!(v["changes"][0]["canUndo"], false);
+        assert!(!v.to_string().contains("b1-0"));
     }
 
     #[test]

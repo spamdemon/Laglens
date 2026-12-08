@@ -10,6 +10,8 @@ Kakusei scans a Windows PC for the things that actually cause stutter, low FPS a
 
 Since v0.4 you can also just ask: **Ask Kakusei** answers questions about your PC in plain English and explains code or error messages. There's an **Admin** page with a security check, crashes and errors and installed apps, and **My devices** keeps an eye on all your PCs with your own device key.
 
+Since v0.6 there's **Optimize everything**: one checklist of every fix, cleanup and tweak, run in one click and undone in one click. Cleanups can be undone for 3 days, **Close background apps** frees RAM (and opens them again on undo), and hardware limits like a small amount of RAM no longer cost points, so any PC can reach 100.
+
 Since v0.5 Kakusei is also a toolkit for **your own Roblox game**: an admin panel (players, bans, saved data, live servers, announcements), the **Kakusei Luau library** installed straight into your Rojo project, and a Roblox lag fixer for players.
 
 ## What it does
@@ -27,20 +29,41 @@ Since v0.5 Kakusei is also a toolkit for **your own Roblox game**: an admin pane
 | Set Best performance | Windows power mode slider |
 | Choose startup apps to turn off | Same switch as Task Manager → Startup apps, with advice per app ("Safe to turn off", "Your call", "Keep on") |
 | Run Roblox on the graphics card | On laptops with two graphics chips: Windows' own per-app choice (Settings → Display → Graphics) for Roblox |
+| Close background apps | Closes the apps you tick (Discord, Spotify, Steam, launchers, browsers, RGB and sync apps…), biggest RAM users first. Each one is asked to close normally first, like clicking its X, so it can save; anything still open after a few seconds is ended. Windows' own programs are never on the list. Undo opens the app again (Microsoft Store apps excepted: open those yourself) |
+| Turn off mouse acceleration | Windows' "Enhance pointer precision", so the same hand movement always moves the cursor the same distance |
+| Turn off animations | Window animations (Settings → Accessibility → Visual effects). Only suggested on low-end PCs |
+| Turn off transparency | See-through taskbar and Start menu (Settings → Personalization → Colors). Only suggested on low-end PCs |
+| Turn on Storage Sense | Windows' own automatic cleanup of temporary files and the Recycle Bin, so the drive doesn't fill up again |
 
-Every change is logged on the **Changes** tab with the previous value, and **Undo** puts it back exactly. After a fix, Kakusei rescans and shows the score change (e.g. "▲ +31 since your first scan (15 → 46)"). All fixes are per-user settings: none of them need admin, none touch the registry outside your own user hive, and there is no "registry cleaning". (Family controls, below, are the one feature that needs an administrator, on purpose.)
+Every change is logged on the **Changes** tab with the previous value, and **Undo** puts it back exactly (a closed app is opened again). After a fix, Kakusei rescans and shows the score change (e.g. "▲ +31 since your first scan (15 → 46)"). All fixes are per-user settings: none of them need admin, none touch the registry outside your own user hive, and there is no "registry cleaning". (Family controls, below, are the one feature that needs an administrator, on purpose.)
+
+**Optimize everything.** The button under your score opens one checklist of everything Kakusei can do for this PC, grouped into background apps to close, settings, startup apps and cleanup, with how much RAM and space each frees. The safe ones are ticked (warnings, the refresh rate, startup apps marked "Safe to turn off", caches); things that are your call (closing your browser or Steam, mouse acceleration, the Recycle Bin) are offered but not ticked. Click **Optimize** and it runs them in a safe order: apps close first so their caches can be cleaned, and the refresh rate changes last with its "Keep this?" prompt. Afterwards it shows what changed, the RAM and space freed and your score before and after, and **Undo all of it** reverses the whole run. Below the checklist are the problems you have to fix yourself (with a button to the right settings page or driver site) and the hardware limits.
+
+![Optimize everything (sample data)](docs/optimize.png)
+
+**Why is RAM still at 3 GB after cleaning?** Cleaning up deletes files on your drive; it doesn't touch RAM. RAM holds what's running right now, and Windows itself always uses 2 to 3 GB (more on PCs with lots of RAM, because it keeps things ready in spare memory and hands it back the moment a game needs it). So 3 GB in use with nothing open is normal, and it isn't what's slowing you down. What actually helps, and what Kakusei shows:
+
+- The RAM meter splits what's in use into **Windows** and **your apps**, so you can see how much closing apps can win back.
+- **Close background apps** (above) frees what your apps use, and **startup apps** stop them coming back after a restart.
+- If RAM is installed but Windows can't use it (for example "16 GB installed, 7.9 GB usable"), the scan says so and how to fix it: a "Maximum memory" setting in msconfig, built-in graphics reserving memory in the BIOS, or a memory stick that isn't seated properly.
+- If Windows alone fills your RAM (common with 4 GB), that's a hardware limit: more RAM is the only fix, and it doesn't cost points.
+
+"RAM cleaner" apps force everything out of memory, which only makes Windows load it all again, slower. Kakusei doesn't do that.
 
 **Clean up.** Shows how much each category takes and lets you tick what to remove before anything is deleted:
 
-- Temp files (older than a day), app crash dumps, Windows error reports
+- Temp files (older than a day), app crash dumps, Windows error reports, Windows' web cache (Temporary Internet Files)
 - Browser caches for Chrome, Edge, Brave, Vivaldi, Opera, Opera GX and Firefox (only while that browser is closed; logins, history and passwords aren't touched)
+- Discord's picture and video cache, Steam's web and image cache and the Epic Games Launcher's web cache (only while the app is closed; you stay signed in)
 - Steam's unfinished downloads and temp files (unticked by default)
 - Roblox's old log files and leftover downloads, including Bloxstrap and Fishstrap logs (only while Roblox is closed)
 - Recycle Bin (unticked by default)
 - Old installers and archives in Downloads: only suggested, you pick files one by one, and they go to the Recycle Bin, not deleted
 - Windows Update leftovers: links to Windows' own Storage settings, which can do it safely with admin rights
 
-It never touches shader caches (deleting them causes stutter while they rebuild), Prefetch or the registry. Files in use are skipped. Cleanups are logged on the Changes tab too.
+It never touches shader caches (deleting them causes stutter while they rebuild), Prefetch or the registry. Files in use are skipped.
+
+**Undo a cleanup for 3 days.** With **Keep them for 3 days so I can undo** ticked, cleaned files are moved (not copied) to a hidden folder on the same drive (`%LOCALAPPDATA%\Kakusei\Holding`), and **Undo** on the Changes tab puts them back where they were; a file an app has recreated since is left as it is. After 3 days Kakusei deletes them for good, and the space comes back then. **Free the space now** deletes them straight away (it asks first, since those cleanups can't be undone afterwards). When the Windows drive is nearly full (under 15 GB or 10% free) the box starts unticked, because keeping the files would take the very space you need. Emptying the Recycle Bin, and files on other drives, can't be kept, and the confirmation says so.
 
 ![Clean up screen (sample data)](docs/cleanup.png)
 
@@ -136,7 +159,7 @@ Ask Kakusei knows about your game too ("Why is my Roblox game lagging?") and can
 |---|---|
 | Display | Monitor running below its max refresh rate (e.g. 60 Hz on a 144 Hz screen) |
 | CPU | Overall load during the scan, and which apps are using it |
-| Memory | RAM pressure, the biggest RAM users, too little RAM installed |
+| Memory | RAM pressure (and whether it's your apps or Windows itself), the biggest RAM users, RAM Windows can't use, too little RAM installed |
 | Apps | Known background hogs (browsers, Defender scans, Windows Update, RGB software, Wallpaper Engine…) with app-specific advice |
 | Graphics | Missing GPU driver (Basic Display Adapter), outdated NVIDIA/AMD/Intel drivers |
 | Power | Power saver plan, "Best power efficiency" mode, laptop on battery |
@@ -145,8 +168,15 @@ Ask Kakusei knows about your game too ("Why is my Roblox game lagging?") and can
 | Roblox | Frame-rate cap below the monitor, high graphics on built-in graphics, running on the weaker graphics chip, several Roblox windows, big log folders |
 | Startup | How many apps launch with Windows (respects what you disabled in Task Manager) |
 | Windows | Restart pending for updates, long uptime, Memory Integrity trade-off |
+| Tweaks | Mouse acceleration, Storage Sense, and on low-end PCs window animations and transparency |
 
-Each finding has a severity (**Fix now / Warning / Tip / OK**) and a 0–100 score that only counts real problems. Tips never lower the score.
+Each finding has a severity (**Fix now / Warning / Tip / OK**) and a 0–100 score that only counts real problems: 100, minus 22 for each "Fix now" and 9 for each warning. Tips never lower the score, and neither do **hardware limits** (too little RAM, a CPU with few cores, Windows or games on a hard drive). Those have their own **Hardware** tab, because no setting can fix them, so every PC can reach 100 once what *can* be fixed is fixed.
+
+**Tweaks Kakusei leaves out, and why.** Game optimizers offer many tweaks; Kakusei only includes ones with a real, measurable effect that can be undone exactly:
+
+- **Nagle's algorithm / TCP tweaks**: most online games send their game traffic over UDP, which Nagle doesn't affect, and games that use TCP already turn it off for their own connections, so the registry tweak has nothing left to change.
+- **Timer resolution**: since Windows 10 version 2004 one app's timer request no longer speeds up the others, and Windows 11 ignores it for apps in the background, so a background timer tool does little except use more power.
+- **RAM cleaners, registry cleaners, "disable services" packs, HPET and bcdedit changes**: no reliable gain, and real ways to break updates, sleep or drivers.
 
 ## Project layout
 
@@ -158,6 +188,9 @@ crates/kakusei-core/     Rust scanner (no UI). Fully unit-tested.
   src/fixes.rs           One-click fixes; each returns a change record with undo data
   src/changes.rs         Change log (%LOCALAPPDATA%\Kakusei\changes.json) and undo
   src/cleanup.rs         Cleanup categories, measuring and safe deletion
+  src/holding.rs         Where cleaned files wait 3 days so a cleanup can be undone
+  src/apps.rs            Background apps Kakusei can close (and open again on undo)
+  src/optimize.rs        Optimize everything: the checklist and running it in a safe order
   src/diskmap.rs         "What's using space" folder sizes
   src/network/           Network lag check (pings, route, adapter and Wi-Fi details)
   src/phone/             iPhone: pairing and read-only scan over usbmuxd (device.rs), findings (mod.rs), iCloud check-ins
@@ -169,7 +202,7 @@ crates/kakusei-core/     Rust scanner (no UI). Fully unit-tested.
   roblox-lib/            The Kakusei Luau library (server/, client/) and its tests (tests/spec.luau, run by cargo test)
   src/secret.rs          Secrets saved with Windows DPAPI (API key, device key)
   src/reports.rs         .kakusei report files
-  src/platform/          The only code that writes to Windows (registry, power, display, Recycle Bin)
+  src/platform/          The only code that writes to Windows (registry, power, display, Recycle Bin, closing apps)
   src/sample.rs          Fake "laggy gaming PC" used for tests and UI preview
   src/bin/kakusei-cli.rs Command-line version
 src-tauri/               Desktop app shell (Tauri 2): commands for the UI, self-updater
@@ -232,7 +265,7 @@ UI tests: `npm run test:e2e` builds the preview, starts it on port 4173 and runs
 1. **Diagnose before fixing.** Every recommendation comes with the evidence that triggered it.
 2. **Never guess.** If something couldn't be read, the rule stays silent rather than inventing a problem.
 3. **Honest advice.** No placebo tweaks. Trade-offs (like Memory Integrity) are explained, not hidden.
-4. **Everything reversible.** Every setting Kakusei changes is logged with its previous value and can be undone. Deleting files is the one thing that can't be undone, so it only touches caches and leftovers that apps recreate, always shows the size first, and sends anything you might want back (old downloads) to the Recycle Bin.
+4. **Everything reversible.** Every setting Kakusei changes is logged with its previous value and can be undone, and closed apps can be opened again. Cleanups keep their files for 3 days so they can be undone too. Only emptying the Recycle Bin, freeing kept files early and cleaning with "keep" turned off are permanent, and each of those says so before it runs. Cleanup only touches caches and leftovers that apps recreate, always shows the size first, and sends anything you might want back (old downloads) to the Recycle Bin.
 5. **Ask first.** Nothing changes without a click on a button that says what it does. Ask Kakusei can read but never change anything.
 6. **Light.** The scanner itself should never be a background hog.
 
@@ -243,8 +276,9 @@ UI tests: `npm run test:e2e` builds the preview, starts it on port 4173 and runs
 - **v0.3** iPhone check-up over USB and Wi-Fi, network lag check, Family controls with an admin password, report files ✅
 - **v0.4** Ask Kakusei (AI assistant that explains your PC and code in plain English), Admin page (security check, crashes and errors, installed apps), My devices with a device key and opt-in location sharing ✅
 - **v0.5** Roblox: game admin panel (bans, player data, live servers, announcements), the Kakusei Luau library for Rojo projects, Roblox lag fixer ✅
-- **v0.6** Game profiles: when a game starts, apply fixes (power mode, pause updates/OneDrive, priority) and revert them when it exits, all logged and undoable
-- **v0.7** FPS / frame-time capture (PresentMon), before/after benchmark comparison, temperatures and throttling detection
+- **v0.6** Optimize everything (one checklist, one click, undo all), close background apps to free RAM, cleanups undoable for 3 days, more cleanup (Discord, Steam, Epic, Windows web cache), mouse acceleration, animations, transparency and Storage Sense tweaks, RAM explained (Windows vs your apps, RAM Windows can't use), hardware limits don't cost points ✅
+- **v0.7** Game profiles: when a game starts, apply fixes (power mode, pause updates/OneDrive, close background apps) and revert them when it exits, all logged and undoable
+- **v0.8** FPS / frame-time capture (PresentMon), before/after benchmark comparison, temperatures and throttling detection
 - **Later** Per-game recommendations, comparing saved reports, community-shared results
 
 ## License

@@ -5,6 +5,7 @@
 
 pub mod admin;
 pub mod analyze;
+pub mod apps;
 pub mod assistant;
 pub mod changes;
 pub mod cleanup;
@@ -13,7 +14,9 @@ pub mod devices;
 pub mod diskmap;
 pub mod family;
 pub mod fixes;
+pub mod holding;
 pub mod network;
+pub mod optimize;
 pub mod phone;
 pub mod reports;
 pub mod roblox;
@@ -64,7 +67,8 @@ pub fn report_for(snapshot: SystemSnapshot, duration: Duration) -> ScanReport {
         Severity::Info,
         Severity::Good,
     ] {
-        counts.insert(sev, findings.iter().filter(|f| f.severity == sev).count());
+        // Hardware limits are listed on their own, not as problems or tips.
+        counts.insert(sev, findings.iter().filter(|f| f.severity == sev && !f.hardware).count());
     }
     ScanReport {
         app_version: VERSION.to_string(),

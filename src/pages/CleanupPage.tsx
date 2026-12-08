@@ -1,16 +1,22 @@
 import { useEffect, useState } from "react";
-import { cleanupScan, openShortcut, runCleanup } from "../api";
-import { bytes } from "../format";
+import { cleanupScan, freeHeldSpace, openShortcut, runCleanup } from "../api";
+import { bytes, untilDay } from "../format";
 import { Modal } from "../components/Modal";
 import { DiskMap } from "../components/DiskMap";
 import type { CleanupCategory, CleanupResult, CleanupScan } from "../types";
 
-const METHOD_LABEL: Record<CleanupCategory["method"], string> = {
-  delete: "Deleted permanently (apps recreate these)",
-  recycleBin: "Moved to the Recycle Bin",
-  emptyRecycleBin: "Permanent: can't be undone",
-  windowsTool: "Handled by Windows",
-};
+function methodLabel(c: CleanupCategory, keep: boolean): string {
+  switch (c.method) {
+    case "delete":
+      return c.undoable && keep ? "Kept 3 days so you can undo" : "Deleted for good (apps recreate these)";
+    case "recycleBin":
+      return "Moved to the Recycle Bin";
+    case "emptyRecycleBin":
+      return "Permanent: can't be undone";
+    case "windowsTool":
+      return "Handled by Windows";
+  }
+}
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -24,6 +30,8 @@ export function CleanupPage({ notify, onChanged }: { notify: (m: string) => void
   const [confirming, setConfirming] = useState(false);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<CleanupResult | null>(null);
+  const [keep, setKeep] = useState(true);
+  const [freeing, setFreeing] = useState<"ask" | "busy" | null>(null);
 
   async function load() {
     setLoading(true);
@@ -31,6 +39,7 @@ export function CleanupPage({ notify, onChanged }: { notify: (m: string) => void
     try {
       const s = await cleanupScan();
       setScan(s);
+      setKeep(s.holdRecommended);
       setSelected(new Set(s.categories.filter((c) => c.defaultSelected && !c.blocked).map((c) => c.id)));
       setDownloads(new Set());
     } catch (e) {
@@ -65,10 +74,11 @@ export function CleanupPage({ notify, onChanged }: { notify: (m: string) => void
       const r = await runCleanup({
         categories: [...chosen.map((c) => c.id), ...(pickedDownloads.length ? [downloadsCat!.id] : [])],
         downloadIds: pickedDownloads.map((i) => i.id),
+        keepForUndo: keep,
       });
       setResult(r);
       setConfirming(false);
-      notify(`Freed ${bytes(r.freedBytes)}.`);
+      notify(r.heldBytes > 0 ? `Cleaned up ${bytes(r.freedBytes)}. Undo it in Changes for 3 days.` : `Freed ${bytes(r.freedBytes)}.`);
       onChanged();
       await load();
     } catch (e) {
@@ -78,6 +88,24 @@ export function CleanupPage({ notify, onChanged }: { notify: (m: string) => void
       setRunning(false);
     }
   }
+
+  async function freeHeld() {
+    setFreeing("busy");
+    try {
+      const n = await freeHeldSpace();
+      setResult(null); // it said "kept until …", which isn't true any more
+      notify(`Freed ${bytes(n)}. Those cleanups can't be undone any more.`);
+      onChanged();
+      await load();
+    } catch (e) {
+      notify(errMsg(e));
+    } finally {
+      setFreeing(null);
+    }
+  }
+
+  const held = scan?.held;
+  const keepable = chosen.filter((c) => c.method === "delete" && c.undoable);
 
   return (
     <div className="page">
@@ -95,6 +123,21 @@ export function CleanupPage({ notify, onChanged }: { notify: (m: string) => void
       </div>
 
       {result && <ResultCard result={result} onClose={() => setResult(null)} />}
+
+      {held && held.bytes > 0 && (
+        <section className="card held-card">
+          <div>
+            <strong>{bytes(held.bytes)} kept so you can undo</strong>
+            <p className="muted">
+              {held.batches === 1 ? "Your last cleanup" : `${held.batches} cleanups`} can still be undone in Changes.
+              {held.nextPurgeUnix && ` Kakusei deletes the copies for good on ${untilDay(held.nextPurgeUnix)}${held.batches > 1 ? " (oldest first)" : ""}, and the space comes back then.`}
+            </p>
+          </div>
+          <button className="btn" onClick={() => setFreeing("ask")} disabled={running || freeing !== null}>
+            Free the space now
+          </button>
+        </section>
+      )}
 
       {error && <div className="card notice error">{error}</div>}
 
@@ -142,7 +185,7 @@ export function CleanupPage({ notify, onChanged }: { notify: (m: string) => void
                     </div>
                     <p className="muted">{c.description}</p>
                     <div className="clean-meta">
-                      <span className={`tag method-${c.method}`}>{METHOD_LABEL[c.method]}</span>
+                      <span className={`tag method-${c.method} ${c.method === "delete" && c.undoable && keep ? "undoable" : ""}`}>{methodLabel(c, keep)}</span>
                       {!isTool && c.files > 0 && (
                         <span className="sub">
                           {c.files.toLocaleString()} {c.files === 1 ? "file" : "files"}
@@ -242,10 +285,49 @@ export function CleanupPage({ notify, onChanged }: { notify: (m: string) => void
               </li>
             )}
           </ul>
+          {keepable.length > 0 && (
+            <label className="check-row">
+              <input type="checkbox" checked={keep} onChange={() => setKeep((k) => !k)} disabled={running} />
+              <span>
+                <strong>Keep them for 3 days so I can undo</strong>
+                <span className="sub">
+                  {keep
+                    ? "The files move to a hidden Kakusei folder on the same drive. Undo in Changes puts them back; after 3 days they're deleted and the space comes back."
+                    : "Deleted straight away. The space comes back now, but this can't be undone."}
+                  {!scan?.holdRecommended && " Your drive is nearly full, so deleting straight away is suggested."}
+                </span>
+              </span>
+            </label>
+          )}
           <p className="muted">
-            Temporary files and caches are deleted permanently; apps recreate them when needed. Files that are in use
-            are skipped.
+            Apps recreate caches and temporary files when they need them. Files that are in use are skipped.
             {chosen.some((c) => c.method === "emptyRecycleBin") && " Emptying the Recycle Bin can't be undone."}
+            {keep && chosen.some((c) => c.method === "delete" && !c.undoable) &&
+              ` Undo can't bring back: ${chosen.filter((c) => c.method === "delete" && !c.undoable).map((c) => c.title).join(", ")} (they're on another drive or too big to keep).`}
+          </p>
+        </Modal>
+      )}
+
+      {freeing && held && (
+        <Modal
+          title={`Free ${bytes(held.bytes)} now?`}
+          busy={freeing === "busy"}
+          onClose={() => setFreeing(null)}
+          footer={
+            <>
+              <button className="btn" onClick={() => setFreeing(null)} disabled={freeing === "busy"}>
+                Cancel
+              </button>
+              <button className="btn primary danger" onClick={freeHeld} disabled={freeing === "busy"}>
+                {freeing === "busy" ? "Deleting…" : "Delete them for good"}
+              </button>
+            </>
+          }
+        >
+          <p>
+            This deletes the copies kept from {held.batches === 1 ? "your last cleanup" : `your last ${held.batches} cleanups`} (
+            {held.files.toLocaleString()} files). You get the space back now, but those cleanups can't be undone any
+            more.
           </p>
         </Modal>
       )}
@@ -259,11 +341,19 @@ function ResultCard({ result, onClose }: { result: CleanupResult; onClose: () =>
     <section className="card result-card">
       <div className="result-head">
         <div>
-          <span className="result-big">Freed {bytes(result.freedBytes)}</span>
+          <span className="result-big">
+            {result.heldBytes > 0 ? "Cleaned up" : "Freed"} {bytes(result.freedBytes)}
+          </span>
           <span className="muted">
-            {result.deletedFiles.toLocaleString()} files removed
+            {result.deletedFiles.toLocaleString()} files {result.heldBytes > 0 ? "cleaned up" : "removed"}
             {result.skippedFiles > 0 && ` · ${result.skippedFiles.toLocaleString()} in use and left alone (that's normal)`}
           </span>
+          {result.heldBytes > 0 && result.undoUntilUnix && (
+            <span className="muted">
+              {result.heldBytes === result.freedBytes ? "All of it is" : `${bytes(result.heldBytes)} is`} kept until{" "}
+              {untilDay(result.undoUntilUnix)} so you can undo this in Changes. The space comes back after that.
+            </span>
+          )}
         </div>
         <button className="btn ghost small" onClick={onClose} aria-label="Dismiss">
           ✕

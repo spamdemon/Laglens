@@ -38,6 +38,10 @@ import type {
   CleanupRequest,
   CleanupResult,
   CleanupScan,
+  OptimizePlan,
+  OptimizeRequest,
+  OptimizeResult,
+  RunningApp,
   DiskProgress,
   DiskReport,
   FixRequest,
@@ -83,6 +87,17 @@ export const cleanupScan = (): Promise<CleanupScan> => (isDesktop ? call("cleanu
 
 export const runCleanup = (request: CleanupRequest): Promise<CleanupResult> =>
   isDesktop ? call("run_cleanup", { request }) : demo().then((d) => d.runCleanup(request));
+
+/** Deletes every copy kept for undo; returns the bytes freed. */
+export const freeHeldSpace = (): Promise<number> => (isDesktop ? call("free_held_space") : demo().then((d) => d.freeHeldSpace()));
+
+export const runningApps = (): Promise<RunningApp[]> => (isDesktop ? call("running_apps") : demo().then((d) => d.runningApps()));
+
+/** Scans and builds the "Optimize everything" plan. Changes nothing. */
+export const optimizePlan = (): Promise<OptimizePlan> => (isDesktop ? call("optimize_plan") : demo().then((d) => d.optimizePlan()));
+
+export const runOptimize = (request: OptimizeRequest): Promise<OptimizeResult> =>
+  isDesktop ? call("run_optimize", { request }) : demo().then((d) => d.runOptimize(request));
 
 export const analysisRoots = (): Promise<AnalysisRoot[]> =>
   isDesktop ? call("analysis_roots") : demo().then((d) => d.analysisRoots());

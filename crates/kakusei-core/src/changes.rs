@@ -27,9 +27,16 @@ pub struct ChangeRecord {
     pub title: String,
     pub detail: Option<String>,
     pub applied_at_unix: u64,
-    /// How to undo it. `None` for cleanups (deleted cache files can't come back).
+    /// How to undo it. `None` when it can't be (a cleanup that deleted
+    /// files straight away).
     pub undo: Option<UndoData>,
     pub undone_at_unix: Option<u64>,
+    /// Undo only works until then (cleanups: when the kept copies are deleted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo_until_unix: Option<u64>,
+    /// Set by `list` when undo isn't possible any more (the kept copies are gone).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub expired: bool,
 }
 
 impl ChangeRecord {
@@ -41,6 +48,8 @@ impl ChangeRecord {
             applied_at_unix: now_unix(),
             undo,
             undone_at_unix: None,
+            undo_until_unix: None,
+            expired: false,
         }
     }
 }
@@ -75,14 +84,31 @@ pub enum UndoData {
     /// files they replaced were backed up.
     #[serde(rename_all = "camelCase")]
     RobloxLibrary { written: Vec<String>, backup_dir: Option<String> },
+    /// Cleaned-up files waiting in the holding area (see `holding`).
+    #[serde(rename_all = "camelCase")]
+    CleanupHolding { batch: String },
+    /// Apps Kakusei closed to free RAM: undo opens them again.
+    #[serde(rename_all = "camelCase")]
+    ReopenApp { app: String, exe: String },
+    /// A Windows setting changed through SystemParametersInfo, as it was before.
+    #[serde(rename_all = "camelCase")]
+    SystemSetting { setting: platform::SystemSetting, previous: Vec<i32> },
 }
 
 impl UndoData {
     /// Puts the machine back the way it was before the change.
     fn restore(&self) -> Result<(), String> {
         match self {
-            UndoData::HkcuValue { path, name, previous: Some(v) } => platform::hkcu_write(path, name, v),
-            UndoData::HkcuValue { path, name, previous: None } => platform::hkcu_delete(path, name),
+            UndoData::HkcuValue { path, name, previous } => {
+                match previous {
+                    Some(v) => platform::hkcu_write(path, name, v)?,
+                    None => platform::hkcu_delete(path, name)?,
+                }
+                if path == crate::fixes::PERSONALIZE_KEY {
+                    platform::notify_setting_change("ImmersiveColorSet");
+                }
+                Ok(())
+            }
             UndoData::PowerScheme { guid } => platform::set_power_scheme(guid),
             UndoData::PowerMode { guid } => platform::set_power_mode(guid),
             UndoData::DisplayMode { device, width, height, hz } => platform::set_display_mode(
@@ -96,6 +122,17 @@ impl UndoData {
                 crate::roblox::restore_entry(*universe_id, data_store, entry, previous, etag.as_deref())
             }
             UndoData::RobloxLibrary { written, backup_dir } => crate::roblox::library::undo_install(written, backup_dir.as_deref()),
+            UndoData::CleanupHolding { batch } => crate::holding::restore(batch).map(|_| ()),
+            UndoData::ReopenApp { app, exe } => crate::apps::reopen(app, exe),
+            UndoData::SystemSetting { setting, previous } => platform::set_system_setting(*setting, previous),
+        }
+    }
+
+    /// False once undo has become impossible on its own (not by being used).
+    fn still_possible(&self) -> bool {
+        match self {
+            UndoData::CleanupHolding { batch } => crate::holding::exists(batch),
+            _ => true,
         }
     }
 }
@@ -180,6 +217,9 @@ pub fn list() -> Result<Vec<ChangeRecord>, String> {
     let _g = LOG_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let mut records = load()?.records;
     records.reverse();
+    for r in &mut records {
+        r.expired = r.undone_at_unix.is_none() && r.undo.as_ref().is_some_and(|u| !u.still_possible());
+    }
     Ok(records)
 }
 
@@ -217,7 +257,7 @@ pub fn undo(id: &str) -> Result<ChangeRecord, String> {
     if rec.undone_at_unix.is_some() {
         return Err("That change was already undone.".into());
     }
-    let undo = rec.undo.clone().ok_or("Cleanups can't be undone.")?;
+    let undo = rec.undo.clone().ok_or("This cleanup deleted the files straight away, so it can't be undone.")?;
     undo.restore()?;
     rec.undone_at_unix = Some(now_unix());
     let out = rec.clone();
@@ -280,8 +320,27 @@ pub(crate) mod tests {
     fn cleanups_cannot_be_undone() {
         with_temp_data_dir(|| {
             let r = record(vec![ChangeRecord::new("Cleaned up", None, None)]).unwrap();
-            assert_eq!(undo(&r[0].id).unwrap_err(), "Cleanups can't be undone.");
+            assert!(undo(&r[0].id).unwrap_err().contains("can't be undone"));
             assert!(undo("nope").is_err());
+        });
+    }
+
+    #[test]
+    fn a_cleanup_whose_copies_are_gone_shows_as_expired() {
+        with_temp_data_dir(|| {
+            let mut rec = ChangeRecord::new("Cleaned up 1 GB", None, Some(UndoData::CleanupHolding { batch: "b1-0".into() }));
+            rec.undo_until_unix = Some(1);
+            record(vec![rec]).unwrap();
+            let listed = &list().unwrap()[0];
+            assert!(listed.expired);
+            assert_eq!(listed.undo_until_unix, Some(1));
+            assert!(undo(&listed.id).unwrap_err().contains("can't be undone any more"));
+            // Old history files (without the new fields) still load.
+            let old: ChangeRecord = serde_json::from_str(
+                r#"{"id":"c1","title":"t","detail":null,"appliedAtUnix":1,"undo":null,"undoneAtUnix":null}"#,
+            )
+            .unwrap();
+            assert!(!old.expired && old.undo_until_unix.is_none());
         });
     }
 

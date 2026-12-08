@@ -52,6 +52,12 @@ import type {
   DiskProgress,
   DiskReport,
   FixRequest,
+  Finding,
+  OptimizePlan,
+  OptimizeRequest,
+  OptimizeResult,
+  PlanItem,
+  RunningApp,
   ScanReport,
   Severity,
 } from "./types";
@@ -63,8 +69,10 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // ---------------------------------------------------------------- scan + fixes
 
 const fixed = new Set<string>(); // finding ids "fixed" in this session
-const changes: (ChangeRecord & { findingId: string; onUndo?: () => void })[] = [];
+type DemoChange = ChangeRecord & { findingId: string; onUndo?: () => void; batch?: string };
+const changes: DemoChange[] = [];
 let nextId = 1;
+const nowUnix = () => Math.floor(Date.now() / 1000);
 
 function verdict(score: number) {
   if (score >= 90) return "Your PC is in great shape";
@@ -73,19 +81,91 @@ function verdict(score: number) {
   return "Your PC has serious performance problems";
 }
 
+// Background apps the sample PC is running (matches demo-report.json's processes).
+const DEMO_APPS: RunningApp[] = [
+  { id: "chrome", name: "Google Chrome", memoryBytes: 4300 * MB, processes: 38, recommended: false, why: "Closes every window. Save anything you're typing first; tabs come back when you open it again if it's set to continue where you left off.", canReopen: true },
+  { id: "discord", name: "Discord", memoryBytes: 890 * MB, processes: 7, recommended: true, why: "Chat app. Leaves any voice call you're in.", canReopen: true },
+  { id: "steam", name: "Steam", memoryBytes: 760 * MB, processes: 9, recommended: false, why: "Don't close it while you're playing a Steam game. Paused downloads carry on when you open it again.", canReopen: true },
+  { id: "spotify", name: "Spotify", memoryBytes: 540 * MB, processes: 6, recommended: true, why: "The music stops.", canReopen: true },
+  { id: "icue", name: "Corsair iCUE", memoryBytes: 420 * MB, processes: 1, recommended: false, why: "Lighting and macros may go back to the default until you open it again.", canReopen: true },
+  { id: "wallpaper-engine", name: "Wallpaper Engine", memoryBytes: 380 * MB, processes: 1, recommended: true, why: "Your normal wallpaper shows instead.", canReopen: true },
+];
+const APP_PROCESS: Record<string, string> = {
+  chrome: "chrome.exe",
+  discord: "Discord.exe",
+  steam: "steamwebhelper.exe",
+  spotify: "Spotify.exe",
+  icue: "iCUE.exe",
+  "wallpaper-engine": "wallpaper64.exe",
+};
+const closedApps = new Set<string>();
+const disabledStartup = new Set<string>();
+/** Space cleanups gave back, per drive ("C:"). Kept-for-undo files still take space until freed. */
+const freedOn: Record<string, number> = {};
+
+/** The demo PC's drives with the space cleanups gave back. */
+function demoDisks(): ScanReport["snapshot"]["disks"] {
+  return (demoReport as unknown as ScanReport).snapshot.disks.map((d) => {
+    const extra = freedOn[d.mountPoint.slice(0, 2).toUpperCase()] ?? 0;
+    return { ...d, availableBytes: Math.min(d.totalBytes, d.availableBytes + extra) };
+  });
+}
+
+export async function runningApps(): Promise<RunningApp[]> {
+  await wait(300);
+  return DEMO_APPS.filter((a) => !closedApps.has(a.id)).map((a) => ({ ...a }));
+}
+
+function closedBytes() {
+  return DEMO_APPS.filter((a) => closedApps.has(a.id)).reduce((n, a) => n + a.memoryBytes, 0);
+}
+
 export async function scan(): Promise<ScanReport> {
   await wait(1500);
   const r = structuredClone(demoReport) as unknown as ScanReport;
+  const s = r.snapshot;
+  // Closed apps free their RAM; turned-off startup apps show as off.
+  const freed = closedBytes();
+  s.memory.usedBytes -= freed;
+  s.memory.availableBytes += freed;
+  if (s.memory.appsBytes != null) s.memory.appsBytes -= freed;
+  const closedNames = new Set([...closedApps].map((id) => APP_PROCESS[id].toLowerCase()));
+  s.processes = s.processes.filter((p) => !closedNames.has(p.name.toLowerCase()));
+  s.startupItems = s.startupItems?.map((i) => (disabledStartup.has(i.id) ? { ...i, enabled: false } : i)) ?? null;
+  s.disks = demoDisks();
+  const sys = s.disks.find((d) => d.isSystem);
+  if (sys && sys.availableBytes / sys.totalBytes >= 0.1 && sys.availableBytes >= 15 * GB) {
+    r.findings = r.findings.filter((f) => f.id !== "storage.system-full");
+  }
+
   r.findings = r.findings.filter((f) => !fixed.has(f.id) || f.severity === "good");
+  r.findings = r.findings.filter(
+    (f) => !(f.id === "process.heavy" && f.action?.kind === "closeApps" && f.action.app && closedApps.has(f.action.app)),
+  );
+  const usedPct = (s.memory.usedBytes / s.memory.totalBytes) * 100;
+  if (usedPct < 80) {
+    r.findings = r.findings.map((f): Finding =>
+      f.id === "memory.pressure"
+        ? {
+            ...f,
+            severity: "good",
+            title: `Plenty of free RAM (${Math.round(usedPct)}% used)`,
+            detail: `${(s.memory.availableBytes / GB).toFixed(1)} GB free of ${(s.memory.totalBytes / GB).toFixed(1)} GB. Windows itself always uses 2 to 3 GB, so used RAM never gets close to zero; that's normal.`,
+            fix: null,
+            action: null,
+          }
+        : f,
+    );
+  }
   const counts = { critical: 0, warning: 0, info: 0, good: 0 } as Record<Severity, number>;
-  r.findings.forEach((f) => counts[f.severity]++);
+  r.findings.filter((f) => !f.hardware).forEach((f) => counts[f.severity]++);
   r.counts = counts;
   r.score = Math.max(0, 100 - 22 * counts.critical - 9 * counts.warning);
   r.verdict = verdict(r.score);
   return r;
 }
 
-const FIX_INFO: Record<FixRequest["type"], [string, string]> = {
+const FIX_INFO: Record<Exclude<FixRequest["type"], "closeApps">, [string, string]> = {
   enableGameMode: ["gaming.game-mode", "Turned on Game Mode"],
   disableBackgroundRecording: ["gaming.background-recording", "Turned off Xbox Game Bar background recording"],
   switchToBalancedPlan: ["power.plan", "Switched the power plan to Balanced"],
@@ -93,44 +173,81 @@ const FIX_INFO: Record<FixRequest["type"], [string, string]> = {
   setRefreshRate: ["display.refresh-rate", "Changed refresh rate from 60 Hz to 165 Hz"],
   disableStartupApps: ["startup.count", "Stopped apps from starting with Windows"],
   robloxHighPerformanceGpu: ["roblox.gpu", "Set Roblox to run on the graphics card"],
+  disableMouseAcceleration: ["tweak.mouse-acceleration", "Turned off mouse acceleration"],
+  turnOffAnimations: ["tweak.animations", "Turned off window animations"],
+  turnOffTransparency: ["tweak.transparency", "Turned off transparency effects"],
+  turnOnStorageSense: ["tweak.storage-sense", "Turned on Storage Sense"],
 };
+
+function log(title: string, detail: string | null, findingId: string, onUndo?: () => void, undo = true): DemoChange {
+  const rec: DemoChange = {
+    id: `c${nextId++}`,
+    title,
+    detail,
+    appliedAtUnix: nowUnix(),
+    undo: undo ? { type: "demo" } : null,
+    undoneAtUnix: null,
+    findingId,
+    onUndo,
+  };
+  changes.push(rec);
+  return rec;
+}
 
 export async function applyFix(req: FixRequest): Promise<ChangeRecord[]> {
   await wait(400);
+  if (req.type === "closeApps") {
+    const out: ChangeRecord[] = [];
+    for (const id of req.ids) {
+      const app = DEMO_APPS.find((a) => a.id === id);
+      if (!app || closedApps.has(id)) continue;
+      closedApps.add(id);
+      out.push(
+        log(`Closed ${app.name} (${(app.memoryBytes / GB).toFixed(1)} GB of RAM)`, "Undo opens it again.", "", () => {
+          closedApps.delete(id);
+        }),
+      );
+    }
+    if (!out.length) throw new Error("Those apps are already closed.");
+    return out;
+  }
   const [findingId, title] = FIX_INFO[req.type];
-  const titles =
-    req.type === "disableStartupApps"
-      ? req.ids.map((id) => `Stopped ${id.split(":")[1]} from starting with Windows`)
-      : [title];
+  if (fixed.has(findingId) && req.type !== "disableStartupApps") throw new Error("That's already done.");
+  if (req.type === "disableStartupApps") {
+    fixed.add(findingId);
+    return req.ids.map((id) => {
+      disabledStartup.add(id);
+      return log(`Stopped ${id.split(":")[1]} from starting with Windows`, "Same as Task Manager → Startup apps → Disable. The app itself isn't changed.", findingId, () => {
+        disabledStartup.delete(id);
+      });
+    });
+  }
   fixed.add(findingId);
-  return titles.map((t) => {
-    const rec = {
-      id: `c${nextId++}`,
-      title: t,
-      detail: null,
-      appliedAtUnix: Math.floor(Date.now() / 1000),
-      undo: { type: "demo" },
-      undoneAtUnix: null,
-      findingId,
-    };
-    changes.push(rec);
-    return rec;
-  });
+  const rec = log(title, null, findingId);
+  if (req.type === "setRefreshRate") rec.undo = { type: "displayMode" };
+  return [rec];
 }
 
 export async function listChanges(): Promise<ChangeRecord[]> {
-  return [...changes].reverse();
+  return [...changes]
+    .reverse()
+    .map((c) => ({ ...c, expired: !!c.batch && !c.undoneAtUnix && !held.some((h) => h.batch === c.batch) }));
 }
 
 export async function undoChange(id: string): Promise<ChangeRecord> {
   await wait(300);
   const rec = changes.find((c) => c.id === id);
   if (!rec) throw new Error("That change isn't in the history any more.");
-  if (!rec.undo) throw new Error("Cleanups can't be undone.");
+  if (!rec.undo) throw new Error("This cleanup deleted the files straight away, so it can't be undone.");
   if (rec.undoneAtUnix) throw new Error("That change was already undone.");
+  if (rec.batch && !held.some((h) => h.batch === rec.batch)) {
+    throw new Error(
+      'The copies kept for undo were already deleted (after 3 days, or with "Free the space now"), so this cleanup can\'t be undone any more.',
+    );
+  }
   rec.onUndo?.(); // may refuse (the thing changed since); then it stays undoable
-  rec.undoneAtUnix = Math.floor(Date.now() / 1000);
-  if (!changes.some((c) => c.findingId === rec.findingId && c.undo && !c.undoneAtUnix)) {
+  rec.undoneAtUnix = nowUnix();
+  if (rec.findingId && !changes.some((c) => c.findingId === rec.findingId && c.undo && !c.undoneAtUnix)) {
     fixed.delete(rec.findingId);
   }
   return rec;
@@ -140,17 +257,25 @@ export async function undoChange(id: string): Promise<ChangeRecord> {
 
 const cleaned = new Set<string>();
 const trashedDownloads = new Set<string>();
+/** Cleanups kept for undo: their categories come back when undone. */
+const held: { batch: string; bytes: number; files: number; categories: string[]; expires: number; drives: Record<string, number> }[] = [];
+const KEEP_DAYS = 3;
 
 const DEMO_CLEANUP: CleanupScan = {
   totalBytes: 0,
+  held: { bytes: 0, files: 0, batches: 0, nextPurgeUnix: null },
+  holdRecommended: true,
   categories: [
     cat("temp", "Temporary files", "Files apps left behind in your Temp folder. Only files older than a day are removed, so anything in use right now is left alone.", 3.4 * GB, 12840, "delete", true, null, ["C:\\Users\\you\\AppData\\Local\\Temp"]),
-    cat("browser-chrome", "Google Chrome cache", "Saved copies of websites. Pages may load a little slower the first time afterwards. You stay logged in; history, passwords and bookmarks aren't touched.", 1.9 * GB, 20311, "delete", false, "Close Google Chrome first.", ["C:\\Users\\you\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Cache", "C:\\Users\\you\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Code Cache"]),
-    cat("browser-edge", "Microsoft Edge cache", "Saved copies of websites. Pages may load a little slower the first time afterwards. You stay logged in; history, passwords and bookmarks aren't touched.", 640 * MB, 5120, "delete", true, null, ["C:\\Users\\you\\AppData\\Local\\Microsoft\\Edge\\User Data\\Default\\Cache"]),
+    cat("browser-chrome", "Google Chrome cache", "Saved copies of websites. Pages may load a little slower the first time afterwards. You stay logged in; history, passwords and bookmarks aren't touched.", 1.9 * GB, 20311, "delete", true, null, ["C:\\Users\\you\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Cache", "C:\\Users\\you\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Code Cache"], ["chrome.exe"]),
+    cat("browser-edge", "Microsoft Edge cache", "Saved copies of websites. Pages may load a little slower the first time afterwards. You stay logged in; history, passwords and bookmarks aren't touched.", 640 * MB, 5120, "delete", true, null, ["C:\\Users\\you\\AppData\\Local\\Microsoft\\Edge\\User Data\\Default\\Cache"], ["msedge.exe"]),
+    cat("discord-cache", "Discord cache", "Pictures, videos and emoji Discord saved while you scrolled. It downloads them again when you look. You stay logged in and your messages are on Discord's servers.", 1.1 * GB, 8410, "delete", true, null, ["C:\\Users\\you\\AppData\\Roaming\\discord\\Cache", "C:\\Users\\you\\AppData\\Roaming\\discord\\Code Cache"], ["discord.exe"]),
+    cat("steam-cache", "Steam web and image cache", "Steam's saved copies of store pages, friends-list pictures and game artwork. Steam downloads them again when it needs them. You stay signed in and games aren't touched.", 480 * MB, 15233, "delete", true, null, ["C:\\Users\\you\\AppData\\Local\\Steam\\htmlcache\\Default\\Cache", "C:\\Program Files (x86)\\Steam\\appcache\\httpcache"], ["steam.exe", "steamwebhelper.exe"]),
+    cat("web-cache", "Windows web cache", "Web pages and pictures saved by Windows and older apps (Disk Cleanup calls these Temporary Internet Files). Anything in use is left alone.", 210 * MB, 3302, "delete", true, null, ["C:\\Users\\you\\AppData\\Local\\Microsoft\\Windows\\INetCache"]),
     cat("crash-dumps", "App crash dumps", "Memory dumps saved when apps crashed. Only useful to developers.", 820 * MB, 6, "delete", true, null, ["C:\\Users\\you\\AppData\\Local\\CrashDumps"]),
     cat("error-reports", "Windows error reports", "Crash and problem reports Windows has already sent or no longer needs.", 96 * MB, 212, "delete", true, null, ["C:\\Users\\you\\AppData\\Local\\Microsoft\\Windows\\WER\\ReportArchive"]),
-    cat("steam", "Steam download leftovers", "Unfinished or paused game downloads and Steam's temporary files. A paused download starts again from the beginning. Installed games are not touched.", 4.2 * GB, 310, "delete", false, null, ["D:\\SteamLibrary\\steamapps\\downloading"]),
-    cat("recycle-bin", "Recycle Bin", "Permanently deletes everything currently in the Recycle Bin.", 2.3 * GB, 148, "emptyRecycleBin", false, null, []),
+    { ...cat("steam", "Steam download leftovers", "Unfinished or paused game downloads and Steam's temporary files. A paused download starts again from the beginning. Installed games are not touched.", 4.2 * GB, 310, "delete", false, null, ["D:\\SteamLibrary\\steamapps\\downloading"], ["steam.exe"]), undoable: false },
+    { ...cat("recycle-bin", "Recycle Bin", "Permanently deletes everything currently in the Recycle Bin.", 2.3 * GB, 148, "emptyRecycleBin", false, null, []), undoable: false },
     {
       ...cat("old-downloads", "Old installers and archives in Downloads", "Setup files and archives you downloaded more than 30 days ago. Pick the ones you don't need; they go to the Recycle Bin, so you can still get them back.", 0, 0, "recycleBin", false, null, ["C:\\Users\\you\\Downloads"]),
       items: [
@@ -164,6 +289,7 @@ const DEMO_CLEANUP: CleanupScan = {
     {
       ...cat("windows-cleanup", "Windows Update leftovers and system files", "Old update files, Delivery Optimization cache and previous Windows versions can take many GB, but removing them needs admin rights. Windows' own cleanup does it safely.", 0, 0, "windowsTool", false, null, []),
       shortcut: { id: "storageSettings", label: "Open storage settings" },
+      undoable: false,
     },
   ],
 };
@@ -178,12 +304,20 @@ function cat(
   defaultSelected: boolean,
   blocked: string | null,
   locations: string[],
+  requiresClosed: string[] = [],
 ): CleanupScan["categories"][number] {
-  return { id, title, description, bytes: Math.round(bytes), files, method, defaultSelected, blocked, locations, items: [], shortcut: null };
+  return { id, title, description, bytes: Math.round(bytes), files, method, defaultSelected, blocked, locations, items: [], shortcut: null, undoable: method !== "emptyRecycleBin", requiresClosed };
 }
 
-export async function cleanupScan(): Promise<CleanupScan> {
-  await wait(1200);
+/** Which demo app keeps a cache in use. */
+const CACHE_APP: Record<string, [string, string]> = {
+  "browser-chrome": ["chrome", "Close Google Chrome first."],
+  "discord-cache": ["discord", "Close Discord first."],
+  "steam-cache": ["steam", "Close Steam first."],
+  steam: ["steam", "Close Steam first."],
+};
+
+function demoCleanupNow(): CleanupScan {
   const s = structuredClone(DEMO_CLEANUP);
   s.categories = s.categories
     .map((c) => {
@@ -192,22 +326,52 @@ export async function cleanupScan(): Promise<CleanupScan> {
         c.bytes = c.items.reduce((a, i) => a + i.bytes, 0);
         c.files = c.items.length;
       }
+      const app = CACHE_APP[c.id];
+      if (app && !closedApps.has(app[0])) {
+        c.blocked = app[1];
+        c.defaultSelected = false;
+      }
       return c;
     })
     .filter((c) => c.method === "windowsTool" || (!cleaned.has(c.id) && c.bytes > 0));
   s.totalBytes = s.categories.filter((c) => !c.blocked).reduce((a, c) => a + c.bytes, 0);
+  // Same rule as the desktop app: only keep files for undo when C: has room.
+  const sys = demoDisks().find((d) => d.isSystem);
+  s.holdRecommended = !sys || (sys.availableBytes >= 15 * GB && sys.availableBytes / sys.totalBytes >= 0.1);
+  s.held = {
+    bytes: held.reduce((a, h) => a + h.bytes, 0),
+    files: held.reduce((a, h) => a + h.files, 0),
+    batches: held.length,
+    nextPurgeUnix: held.length ? Math.min(...held.map((h) => h.expires)) : null,
+  };
   return s;
 }
 
+export async function cleanupScan(): Promise<CleanupScan> {
+  await wait(1200);
+  return demoCleanupNow();
+}
+
+const gb = (b: number) => (b >= GB ? `${(b / GB).toFixed(1)} GB` : `${Math.round(b / MB)} MB`);
+
 export async function runCleanup(req: CleanupRequest): Promise<CleanupResult> {
   await wait(1600);
-  const result: CleanupResult = { freedBytes: 0, deletedFiles: 0, skippedFiles: 0, categories: [] };
+  const now = demoCleanupNow();
+  const result: CleanupResult = { freedBytes: 0, deletedFiles: 0, skippedFiles: 0, categories: [], heldBytes: 0, undoUntilUnix: null, changeId: null };
+  const heldCats: string[] = [];
+  const heldDrives: Record<string, number> = {};
+  let heldFiles = 0;
+  const permanent: string[] = [];
   for (const id of req.categories) {
-    const c = DEMO_CLEANUP.categories.find((x) => x.id === id);
-    if (!c || c.blocked) continue;
+    const c = now.categories.find((x) => x.id === id);
+    if (!c) continue;
+    if (c.blocked) {
+      result.categories.push({ id, title: c.title, freedBytes: 0, deletedFiles: 0, skippedFiles: 0, error: c.blocked });
+      continue;
+    }
     let freed = c.bytes;
     let files = c.files;
-    let skipped = id === "temp" ? 37 : 0;
+    const skipped = id === "temp" ? 37 : 0;
     if (c.method === "recycleBin") {
       const picked = c.items.filter((i) => req.downloadIds.includes(i.id));
       picked.forEach((i) => trashedDownloads.add(i.id));
@@ -217,22 +381,165 @@ export async function runCleanup(req: CleanupRequest): Promise<CleanupResult> {
       cleaned.add(id);
       if (skipped) freed -= 52 * MB;
       files -= skipped;
+      const drive = (c.locations[0] ?? "C:").slice(0, 2).toUpperCase();
+      if (c.method === "delete" && c.undoable && req.keepForUndo) {
+        heldCats.push(id);
+        result.heldBytes += freed;
+        heldFiles += files;
+        heldDrives[drive] = (heldDrives[drive] ?? 0) + freed;
+      } else {
+        permanent.push(c.title);
+        freedOn[drive] = (freedOn[drive] ?? 0) + freed;
+      }
     }
     result.categories.push({ id, title: c.title, freedBytes: freed, deletedFiles: files, skippedFiles: skipped, error: null });
     result.freedBytes += freed;
     result.deletedFiles += files;
     result.skippedFiles += skipped;
   }
-  changes.push({
-    id: `c${nextId++}`,
-    title: `Cleaned up ${(result.freedBytes / GB).toFixed(1)} GB`,
-    detail: result.categories.map((c) => c.title).join(" · "),
-    appliedAtUnix: Math.floor(Date.now() / 1000),
-    undo: null,
-    undoneAtUnix: null,
-    findingId: "",
-  });
+  if (result.deletedFiles === 0) return result;
+  let detail = result.categories.filter((c) => c.freedBytes > 0).map((c) => `${c.title}: ${gb(c.freedBytes)}`).join(" · ");
+  const batch = heldCats.length ? `b${nextId}` : undefined;
+  if (batch) {
+    const expires = nowUnix() + KEEP_DAYS * 86400;
+    held.push({ batch, bytes: result.heldBytes, files: heldFiles, categories: heldCats, expires, drives: heldDrives });
+    result.undoUntilUnix = expires;
+    detail += `. ${gb(result.heldBytes)} is kept for ${KEEP_DAYS} days so this can be undone; the space comes back after that.`;
+    if (permanent.length) detail += ` Undo can't bring back: ${permanent.join(", ")}.`;
+  }
+  const rec = log(
+    `Cleaned up ${gb(result.freedBytes)}`,
+    detail,
+    "",
+    batch
+      ? () => {
+          const i = held.findIndex((h) => h.batch === batch);
+          if (i >= 0) {
+            held[i].categories.forEach((id) => cleaned.delete(id));
+            held.splice(i, 1);
+          }
+        }
+      : undefined,
+    !!batch,
+  );
+  if (batch) {
+    rec.batch = batch;
+    rec.undoUntilUnix = result.undoUntilUnix;
+  }
+  result.changeId = rec.id;
   return result;
+}
+
+export async function freeHeldSpace(): Promise<number> {
+  await wait(700);
+  const bytes = held.reduce((a, h) => a + h.bytes, 0);
+  if (held.length) {
+    for (const h of held) for (const [d, n] of Object.entries(h.drives)) freedOn[d] = (freedOn[d] ?? 0) + n;
+    held.splice(0, held.length);
+    log(`Freed ${gb(bytes)} kept for undo`, "Deleted the copies earlier cleanups kept, so those cleanups can't be undone any more.", "", undefined, false);
+  }
+  return bytes;
+}
+
+// ---------------------------------------------------------------- optimize everything
+
+/** Mirrors optimize::plan in the Rust core. */
+export async function optimizePlan(): Promise<OptimizePlan> {
+  const [report, clean, apps] = [await scan(), demoCleanupNow(), await runningApps()];
+  const s = report.snapshot;
+  const hasBattery = !!s.power?.hasBattery;
+  const items: PlanItem[] = apps.map((a) => ({
+    step: { type: "closeApp", id: a.id },
+    group: "apps",
+    title: `Close ${a.name}`,
+    detail: a.why,
+    selected: a.recommended,
+    bytes: a.memoryBytes,
+    undoable: a.canReopen,
+  }));
+  for (const f of report.findings) {
+    const a = f.action;
+    if (a?.kind !== "fix" || items.some((i) => i.step.type === "fix" && JSON.stringify(i.step.request) === JSON.stringify(a.request))) continue;
+    const tip =
+      a.request.type === "turnOffAnimations" ||
+      a.request.type === "turnOffTransparency" ||
+      (a.request.type === "setBestPerformanceMode" && !hasBattery);
+    items.push({
+      step: { type: "fix", request: a.request },
+      group: "settings",
+      title: a.label,
+      detail: a.explain,
+      selected: f.severity === "critical" || f.severity === "warning" || tip,
+      bytes: null,
+      undoable: true,
+    });
+  }
+  for (const i of s.startupItems ?? []) {
+    if (!i.enabled || !i.canToggle || i.advice === "keep") continue;
+    items.push({
+      step: { type: "startupApp", id: i.id },
+      group: "startup",
+      title: `Stop ${i.name} starting with Windows`,
+      detail: i.adviceReason,
+      selected: i.advice === "disable",
+      bytes: null,
+      undoable: true,
+    });
+  }
+  const appOfExe: Record<string, string> = { "chrome.exe": "chrome", "discord.exe": "discord", "steam.exe": "steam", "steamwebhelper.exe": "steam", "msedge.exe": "edge" };
+  for (const c of clean.categories) {
+    if (!c.bytes || (c.method !== "delete" && c.method !== "emptyRecycleBin")) continue;
+    let detail = c.description;
+    let selected = c.defaultSelected;
+    if (c.blocked) {
+      const closers = c.requiresClosed
+        .map((e) => appOfExe[e])
+        .map((id) => items.find((i) => i.step.type === "closeApp" && i.step.id === id))
+        .filter((i): i is PlanItem => !!i);
+      if (!closers.length) continue;
+      selected = c.method === "delete" && closers.every((i) => i.selected);
+      detail += ` Cleaned after it's closed (${closers[0].title.replace(/^Close /, "")}).`;
+    }
+    if (c.method === "emptyRecycleBin") {
+      selected = false;
+      detail += " This one is permanent: it can't be undone.";
+    }
+    items.push({ step: { type: "cleanup", category: c.id }, group: "cleanup", title: c.title, detail, selected, bytes: c.bytes, undoable: c.undoable });
+  }
+  const fixableHere = (f: Finding) => f.action?.kind === "fix" || f.action?.kind === "closeApps" || f.action?.kind === "chooseStartupApps";
+  return {
+    score: report.score,
+    items,
+    manual: report.findings
+      .filter((f) => !f.hardware && (f.severity === "critical" || f.severity === "warning") && !fixableHere(f))
+      .map((f) => ({ title: f.title, fix: f.fix, shortcut: f.shortcut })),
+    hardware: report.findings.filter((f) => f.hardware && f.severity !== "good").map((f) => f.title),
+    keepForUndo: clean.holdRecommended,
+  };
+}
+
+export async function runOptimize(req: OptimizeRequest): Promise<OptimizeResult> {
+  const out: OptimizeResult = { records: [], cleanup: null, errors: [] };
+  const attempt = async (r: FixRequest) => {
+    try {
+      out.records.push(...(await applyFix(r)));
+    } catch (e) {
+      out.errors.push(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const close = req.steps.flatMap((s) => (s.type === "closeApp" ? [s.id] : []));
+  if (close.length) await attempt({ type: "closeApps", ids: close });
+  const fixes = req.steps.flatMap((s) => (s.type === "fix" ? [s.request] : []));
+  for (const r of fixes.filter((r) => r.type !== "setRefreshRate")) await attempt(r);
+  const startup = req.steps.flatMap((s) => (s.type === "startupApp" ? [s.id] : []));
+  if (startup.length) await attempt({ type: "disableStartupApps", ids: startup });
+  const categories = req.steps.flatMap((s) => (s.type === "cleanup" ? [s.category] : []));
+  if (categories.length) {
+    out.cleanup = await runCleanup({ categories, downloadIds: [], keepForUndo: req.keepForUndo });
+    out.errors.push(...out.cleanup.categories.filter((c) => c.error).map((c) => `${c.title}: ${c.error}`));
+  }
+  for (const r of fixes.filter((r) => r.type === "setRefreshRate")) await attempt(r);
+  return out;
 }
 
 // ---------------------------------------------------------------- disk map
@@ -818,7 +1125,6 @@ const rbx = structuredClone(demoRoblox) as unknown as RobloxDemo;
 const rbxLink = structuredClone(rbx.status.link);
 const rbxRojo = structuredClone(rbx.status.rojo);
 const clone = <T,>(v: T): T => structuredClone(v);
-const nowUnix = () => Math.floor(Date.now() / 1000);
 
 function rbxLinked() {
   if (!rbx.status.link) throw new Error("Link your Roblox game first.");

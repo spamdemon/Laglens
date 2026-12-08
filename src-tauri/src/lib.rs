@@ -3,6 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use kakusei_core::admin::{self, InstalledApp, Overview, ProblemsReport, SecurityReport};
+use kakusei_core::apps::{self, RunningApp};
+use kakusei_core::optimize::{self, OptimizeRequest, OptimizeResult, Plan};
 use kakusei_core::assistant::{self, tools::KakuseiTools, AskEvent, AskResult, Chat, Effort};
 use kakusei_core::changes::{self, ChangeRecord};
 use kakusei_core::devices::{self, Dashboard, DeviceReport, DevicesStatus, EnrollRequest, SettingsUpdate};
@@ -91,15 +93,44 @@ async fn undo_change(id: String) -> Result<ChangeRecord, String> {
     blocking(move || changes::undo(&id)).await
 }
 
+/// Deletes copies kept for undo whose time is up, then measures what can be cleaned.
 #[tauri::command]
 async fn cleanup_scan() -> Result<CleanupScan, String> {
-    blocking(|| Ok(cleanup::scan())).await
+    blocking(|| {
+        cleanup::purge_expired();
+        Ok(cleanup::scan())
+    })
+    .await
 }
 
 /// Cleans the chosen categories. Folders are recomputed here, never taken from the UI.
 #[tauri::command]
 async fn run_cleanup(request: CleanupRequest) -> Result<CleanupResult, String> {
     blocking(move || cleanup::run(&request)).await
+}
+
+/// "Free the space now": deletes every copy kept for undo (the UI asks first).
+#[tauri::command]
+async fn free_held_space() -> Result<u64, String> {
+    blocking(cleanup::free_held).await
+}
+
+/// Background apps from Kakusei's fixed list that are running now.
+#[tauri::command]
+async fn running_apps() -> Result<Vec<RunningApp>, String> {
+    blocking(|| Ok(apps::running())).await
+}
+
+/// Scans and builds the "Optimize everything" plan. Changes nothing.
+#[tauri::command]
+async fn optimize_plan() -> Result<Plan, String> {
+    blocking(|| Ok(optimize::plan_now())).await
+}
+
+/// Applies the chosen plan steps; each is logged and can be undone.
+#[tauri::command]
+async fn run_optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
+    blocking(move || optimize::run(&request)).await
 }
 
 #[tauri::command]
@@ -581,6 +612,8 @@ pub fn run() {
             }
             #[cfg(not(desktop))]
             let _ = app;
+            // Cleaned files kept for undo are deleted for good once their days are up.
+            std::thread::spawn(cleanup::purge_expired);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -592,6 +625,10 @@ pub fn run() {
             undo_change,
             cleanup_scan,
             run_cleanup,
+            free_held_space,
+            running_apps,
+            optimize_plan,
+            run_optimize,
             analysis_roots,
             analyze_disk,
             cancel_analyze,

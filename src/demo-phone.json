@@ -1,5 +1,5 @@
 {
-  "appVersion": "0.5.0",
+  "appVersion": "0.6.0",
   "scannedAtUnix": 1796600000,
   "scanDurationMs": 9400,
   "score": 82,
@@ -19,7 +19,8 @@
       "detail": "118 GB of 128 GB used, 9.8 GB free. iPhones work best with at least 10–15% free.",
       "fix": "Settings → General → iPhone Storage shows what's using space; turn on Offload Unused Apps there. From this scan: videos use 21.7 GB: copy them to this PC (Windows Photos → Import) and delete them from the phone; Instagram is your biggest app at 4.6 GB.",
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "phone.app-crashes",
@@ -29,7 +30,8 @@
       "detail": "Crashes in the last 30 days: Instagram (4×).",
       "fix": "Update the app in the App Store. If it still crashes, delete and reinstall it.",
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "phone.battery-health",
@@ -39,7 +41,8 @@
       "detail": "It holds about 84% of its original charge after 512 charge cycles. That's normal wear; it's worth replacing once it drops below 80%.",
       "fix": "Turning on Optimized Charging (Settings → Battery → Charging) slows further wear.",
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "phone.low-memory",
@@ -49,7 +52,8 @@
       "detail": "iOS closed background apps 22 times in the last 30 days to free memory, so apps reload when you switch back.",
       "fix": "Restart the iPhone now and then. Heavy games and many open browser tabs use the most memory.",
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "phone.app-data",
@@ -59,7 +63,8 @@
       "detail": "That's downloads, offline files and cache, not the app itself. Messaging, video and music apps grow like this over time.",
       "fix": "Clear downloads or cache inside Instagram. Deleting and reinstalling it also clears it, but you may lose anything not backed up.",
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "phone.videos",
@@ -72,7 +77,8 @@
         "id": "photosApp",
         "label": "Open Photos to import"
       },
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "phone.backup-encryption",
@@ -82,7 +88,8 @@
       "detail": "Unencrypted backups to a PC leave out saved passwords, Wi-Fi settings and Health data, so a restore won't bring those back.",
       "fix": "In the Apple Devices app (or iTunes), tick Encrypt local backup and choose a password you'll remember.",
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     }
   ],
   "phone": {

@@ -11,6 +11,9 @@
 //! - Browser and Steam leftovers are only cleaned while those apps are closed.
 //! - Shader caches are never touched (deleting them causes stutter).
 //! - Personal files (old installers in Downloads) go to the Recycle Bin.
+//! - Caches and temp files are moved into the holding area (see `holding`)
+//!   for a few days, so a cleanup can be undone, unless the user chooses to
+//!   free the space straight away.
 
 use std::collections::HashSet;
 use std::fs;
@@ -20,7 +23,8 @@ use std::time::{Duration, SystemTime};
 use serde::{Deserialize, Serialize};
 
 use crate::analyze::fmt_bytes;
-use crate::changes::{self, ChangeRecord};
+use crate::changes::{self, ChangeRecord, UndoData};
+use crate::holding::{self, Batch, HeldSummary};
 use crate::platform;
 use crate::shortcuts::{Shortcut, ShortcutRef};
 
@@ -58,6 +62,12 @@ pub struct CleanupCategory {
     /// Individually selectable files (old Downloads only).
     pub items: Vec<CleanupItem>,
     pub shortcut: Option<ShortcutRef>,
+    /// Whether cleaning it can be undone (held for a few days, or the
+    /// Recycle Bin). False for emptying the Recycle Bin and for folders on
+    /// another drive than Windows' user folder.
+    pub undoable: bool,
+    /// Programs (lower-case .exe names) that must be closed to clean it.
+    pub requires_closed: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -74,14 +84,32 @@ pub struct CleanupItem {
 pub struct CleanupScan {
     pub categories: Vec<CleanupCategory>,
     pub total_bytes: u64,
+    /// Files earlier cleanups are keeping so they can be undone.
+    pub held: HeldSummary,
+    /// False when the Windows drive is so full that the space is needed now,
+    /// so keeping copies for undo shouldn't be the default.
+    pub hold_recommended: bool,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CleanupRequest {
     pub categories: Vec<String>,
     /// Old-download item ids to move to the Recycle Bin.
     pub download_ids: Vec<String>,
+    /// Keep what's cleaned for `holding::KEEP_DAYS` days so it can be undone.
+    #[serde(default = "yes")]
+    pub keep_for_undo: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for CleanupRequest {
+    fn default() -> Self {
+        CleanupRequest { categories: Vec::new(), download_ids: Vec::new(), keep_for_undo: true }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -99,10 +127,18 @@ pub struct CategoryResult {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CleanupResult {
+    /// Everything cleaned, including what's kept for undo.
     pub freed_bytes: u64,
     pub deleted_files: u64,
     pub skipped_files: u64,
     pub categories: Vec<CategoryResult>,
+    /// The part of `freed_bytes` kept for undo: its space comes back when
+    /// the copies are deleted (after a few days, or "Free the space now").
+    pub held_bytes: u64,
+    /// Until when Undo in Changes can bring it back.
+    pub undo_until_unix: Option<u64>,
+    /// The change log entry for this cleanup.
+    pub change_id: Option<String>,
 }
 
 // ---------------------------------------------------------------- definitions
@@ -123,6 +159,32 @@ struct Def {
     /// Lower-case process names that must not be running, and the app name.
     requires_closed: Option<(&'static [&'static str], &'static str)>,
     shortcut: Option<Shortcut>,
+}
+
+impl Def {
+    /// Can be undone: personal files go to the Recycle Bin, and caches can be
+    /// held when they're on the same drive as the holding area (a move there
+    /// is a rename; another drive would mean copying gigabytes).
+    fn undoable(&self, holding: &Path) -> bool {
+        match self.method {
+            CleanupMethod::RecycleBin => true,
+            CleanupMethod::Delete => self.targets.iter().all(|t| same_drive(&t.root, holding)),
+            CleanupMethod::EmptyRecycleBin | CleanupMethod::WindowsTool => false,
+        }
+    }
+}
+
+/// Same drive letter on Windows. Elsewhere cleanup doesn't run, so it only
+/// matters for tests, which use one temp folder.
+fn same_drive(a: &Path, b: &Path) -> bool {
+    if !cfg!(windows) {
+        return true;
+    }
+    let drive = |p: &Path| match p.components().next() {
+        Some(Component::Prefix(x)) => Some(x.as_os_str().to_string_lossy().to_ascii_lowercase()),
+        _ => None,
+    };
+    matches!((drive(a), drive(b)), (Some(x), Some(y)) if x == y)
 }
 
 impl Def {
@@ -250,6 +312,74 @@ fn definitions() -> Vec<Def> {
             );
             d.targets = existing(rd.flatten().map(|e| Target { root: e.path().join("cache2"), min_age: None }).collect());
             d.requires_closed = Some((&["firefox.exe"], "Firefox"));
+            defs.push(d);
+        }
+
+        let inet = local.join(r"Microsoft\Windows\INetCache");
+        if inet.is_dir() {
+            let mut d = Def::new(
+                "web-cache",
+                "Windows web cache",
+                "Web pages and pictures saved by Windows and older apps (Disk Cleanup calls these Temporary \
+                 Internet Files). Anything in use is left alone.",
+                CleanupMethod::Delete,
+            );
+            d.targets = vec![Target { root: inet, min_age: None }];
+            defs.push(d);
+        }
+
+        let epic = local.join(r"EpicGamesLauncher\Saved");
+        if let Ok(rd) = fs::read_dir(&epic) {
+            let mut d = Def::new(
+                "epic-cache",
+                "Epic Games Launcher cache",
+                "The launcher's saved copies of store pages and images. You stay signed in and installed games \
+                 aren't touched.",
+                CleanupMethod::Delete,
+            );
+            d.targets = rd
+                .flatten()
+                .filter(|e| e.file_name().to_string_lossy().to_ascii_lowercase().starts_with("webcache"))
+                .flat_map(|e| chromium_cache_dirs(&e.path()))
+                .collect();
+            d.requires_closed = Some((&["epicgameslauncher.exe", "epicwebhelper.exe"], "the Epic Games Launcher"));
+            if !d.targets.is_empty() {
+                defs.push(d);
+            }
+        }
+
+        let mut steam_cache = Def::new(
+            "steam-cache",
+            "Steam web and image cache",
+            "Steam's saved copies of store pages, friends-list pictures and game artwork. Steam downloads \
+             them again when it needs them. You stay signed in and games aren't touched.",
+            CleanupMethod::Delete,
+        );
+        steam_cache.targets = chromium_cache_dirs(&local.join(r"Steam\htmlcache"));
+        if let Some(root) = platform::steam_root() {
+            steam_cache.targets.extend(existing(vec![Target { root: root.join(r"appcache\httpcache"), min_age: None }]));
+        }
+        steam_cache.requires_closed = Some((&["steam.exe", "steamwebhelper.exe"], "Steam"));
+        if !steam_cache.targets.is_empty() {
+            defs.push(steam_cache);
+        }
+    }
+
+    if let Some(roaming) = dirs::data_dir() {
+        let targets: Vec<Target> = ["discord", "discordptb", "discordcanary"]
+            .iter()
+            .flat_map(|n| chromium_cache_dirs(&roaming.join(n)))
+            .collect();
+        if !targets.is_empty() {
+            let mut d = Def::new(
+                "discord-cache",
+                "Discord cache",
+                "Pictures, videos and emoji Discord saved while you scrolled. It downloads them again when you \
+                 look. You stay logged in and your messages are on Discord's servers.",
+                CleanupMethod::Delete,
+            );
+            d.targets = targets;
+            d.requires_closed = Some((&["discord.exe", "discordptb.exe", "discordcanary.exe"], "Discord"));
             defs.push(d);
         }
     }
@@ -389,9 +519,31 @@ fn old_downloads(now: SystemTime) -> Vec<Download> {
 
 // ---------------------------------------------------------------- scan / run
 
+/// Whether the Windows drive has room to keep cleaned files for a few days:
+/// the same line the scan uses for "almost full".
+fn room_to_hold() -> bool {
+    let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let Some(d) = disks
+        .list()
+        .iter()
+        .find(|d| d.mount_point().to_string_lossy().trim_end_matches('\\').eq_ignore_ascii_case(&drive))
+    else {
+        return true;
+    };
+    let (free, total) = (d.available_space(), d.total_space().max(1));
+    free >= 15 * GIB && free as f64 / total as f64 >= 0.10
+}
+
+const GIB: u64 = 1024 * 1024 * 1024;
+
+/// Measures what can be cleaned. Only reads: expired copies in the holding
+/// area are deleted by `purge_expired`, which the app calls itself (Ask
+/// Kakusei uses this scan and must never change anything).
 pub fn scan() -> CleanupScan {
     let now = SystemTime::now();
     let running = running_processes();
+    let holding_dir = holding::holding_dir();
     let mut categories = Vec::new();
 
     for def in definitions() {
@@ -432,6 +584,7 @@ pub fn scan() -> CleanupScan {
                 locations.push(d.to_string_lossy().to_string());
             }
         }
+        let undoable = def.undoable(&holding_dir);
         categories.push(CleanupCategory {
             id: def.id,
             title: def.title,
@@ -444,11 +597,33 @@ pub fn scan() -> CleanupScan {
             locations,
             items,
             shortcut: def.shortcut.map(Into::into),
+            undoable,
+            requires_closed: def.requires_closed.map(|(exes, _)| exes.iter().map(|e| e.to_string()).collect()).unwrap_or_default(),
         });
     }
 
     let total_bytes = categories.iter().filter(|c| c.blocked.is_none()).map(|c| c.bytes).sum();
-    CleanupScan { categories, total_bytes }
+    CleanupScan { categories, total_bytes, held: holding::summary(), hold_recommended: !cfg!(windows) || room_to_hold() }
+}
+
+/// Deletes copies kept for undo whose time is up. Call when the app starts
+/// and before showing the cleanup page.
+pub fn purge_expired() -> (u64, u64) {
+    holding::purge_expired(changes::now_unix())
+}
+
+/// "Free the space now": deletes every copy kept for undo, so those
+/// cleanups can't be undone any more. The UI asks first.
+pub fn free_held() -> Result<u64, String> {
+    let (bytes, files) = holding::purge_all();
+    if files > 0 {
+        let _ = changes::record(vec![ChangeRecord::new(
+            format!("Freed {} kept for undo", fmt_bytes(bytes)),
+            Some("Deleted the copies earlier cleanups kept, so those cleanups can't be undone any more.".into()),
+            None,
+        )]);
+    }
+    Ok(bytes)
 }
 
 pub fn run(req: &CleanupRequest) -> Result<CleanupResult, String> {
@@ -459,9 +634,25 @@ pub fn run(req: &CleanupRequest) -> Result<CleanupResult, String> {
     let running = running_processes();
     let defs = definitions();
     let mut result = CleanupResult::default();
+    let holding_dir = holding::holding_dir();
 
-    for id in &req.categories {
-        let Some(def) = defs.iter().find(|d| d.id == *id) else { continue };
+    // One holding batch for the whole cleanup, with a folder slot per target.
+    let chosen: Vec<&Def> = req.categories.iter().filter_map(|id| defs.iter().find(|d| d.id == *id)).collect();
+    let held_roots: Vec<PathBuf> = chosen
+        .iter()
+        .filter(|d| d.method == CleanupMethod::Delete && d.undoable(&holding_dir))
+        .flat_map(|d| d.targets.iter().map(|t| t.root.clone()))
+        .collect();
+    let mut batch = if req.keep_for_undo && !held_roots.is_empty() {
+        Some(Batch::create(&held_roots).map_err(|e| {
+            format!("Couldn't make room to keep the files for undo ({e}). Untick \"Keep for undo\" to delete them straight away.")
+        })?)
+    } else {
+        None
+    };
+    let mut permanent = Vec::new();
+
+    for def in chosen {
         let mut r = CategoryResult { id: def.id.clone(), title: def.title.clone(), ..Default::default() };
         if let Some(why) = blocked_reason(def, &running) {
             r.error = Some(why);
@@ -470,10 +661,21 @@ pub fn run(req: &CleanupRequest) -> Result<CleanupResult, String> {
         }
         match def.method {
             CleanupMethod::Delete => {
+                let hold = batch.as_mut().filter(|_| def.undoable(&holding_dir));
+                if hold.is_none() {
+                    permanent.push(def.title.clone());
+                }
+                let mut hold = hold;
                 for t in &def.targets {
                     match check_safe_root(&t.root) {
                         Ok(()) => {
-                            let s = delete_contents(t, now);
+                            let s = match hold.as_deref_mut() {
+                                Some(b) => {
+                                    let slot = held_roots.iter().position(|r| r == &t.root).expect("root listed");
+                                    hold_contents(t, now, b, slot)
+                                }
+                                None => delete_contents(t, now),
+                            };
                             r.freed_bytes += s.bytes;
                             r.deleted_files += s.files;
                             r.skipped_files += s.skipped;
@@ -488,6 +690,7 @@ pub fn run(req: &CleanupRequest) -> Result<CleanupResult, String> {
                     Ok(()) => {
                         r.freed_bytes = bytes;
                         r.deleted_files = items;
+                        permanent.push(def.title.clone());
                     }
                     Err(e) if bytes > 0 => r.error = Some(e),
                     Err(_) => {}
@@ -516,21 +719,51 @@ pub fn run(req: &CleanupRequest) -> Result<CleanupResult, String> {
         result.categories.push(r);
     }
 
+    let held = match batch.map(Batch::finish) {
+        Some(Ok(b)) => b,
+        Some(Err(e)) => return Err(format!("Couldn't save the list of files kept for undo: {e}")),
+        None => None,
+    };
     if result.deleted_files > 0 {
-        let detail = result
+        let mut detail = result
             .categories
             .iter()
             .filter(|c| c.freed_bytes > 0)
             .map(|c| format!("{}: {}", c.title, fmt_bytes(c.freed_bytes)))
             .collect::<Vec<_>>()
             .join(" · ");
-        // The files are gone either way; a history write failure isn't an error here.
-        let _ = changes::record(vec![ChangeRecord::new(
+        if let Some(b) = &held {
+            detail.push_str(&format!(
+                ". {} is kept for {} days so this can be undone; the space comes back after that.",
+                fmt_bytes(b.bytes()),
+                holding::KEEP_DAYS
+            ));
+        }
+        let permanent: Vec<&String> = permanent.iter().filter(|t| {
+            result.categories.iter().any(|c| &c.title == *t && c.freed_bytes > 0)
+        }).collect();
+        if !permanent.is_empty() && held.is_some() {
+            detail.push_str(&format!(
+                " Undo can't bring back: {}.",
+                permanent.iter().map(|t| t.as_str()).collect::<Vec<_>>().join(", ")
+            ));
+        }
+        let mut rec = ChangeRecord::new(
             format!("Cleaned up {}", fmt_bytes(result.freed_bytes)),
             Some(detail),
-            None,
-        )]);
+            held.as_ref().map(|b| UndoData::CleanupHolding { batch: b.id.clone() }),
+        );
+        rec.undo_until_unix = held.as_ref().map(Batch::expires_unix);
+        // If the history can't be saved, `record` puts the held files back
+        // (nothing is left that can't be undone); deleted ones are gone either way.
+        match changes::record(vec![rec]) {
+            Ok(r) => result.change_id = r.into_iter().next().map(|r| r.id),
+            Err(e) if held.is_some() => return Err(e),
+            Err(_) => {}
+        }
     }
+    result.held_bytes = held.as_ref().map_or(0, Batch::bytes);
+    result.undo_until_unix = held.as_ref().map(Batch::expires_unix);
     Ok(result)
 }
 
@@ -660,7 +893,20 @@ fn remove_file_forcing(path: &Path) -> std::io::Result<()> {
 /// Deletes eligible files under `t.root` (never the root itself) and removes
 /// folders that end up empty. Files in use just fail and are counted as skipped.
 pub(crate) fn delete_contents(t: &Target, now: SystemTime) -> Stats {
-    fn clean(dir: &Path, t: &Target, now: SystemTime, st: &mut Stats, depth: usize) -> bool {
+    clean_with(t, now, &mut |path, _rel, _len| remove_file_forcing(path))
+}
+
+/// Like `delete_contents`, but moves each file into the holding batch (in
+/// folder slot `slot`) so it can be put back. A file that can't be moved
+/// (in use, or on another drive) stays where it is.
+pub(crate) fn hold_contents(t: &Target, now: SystemTime, batch: &mut Batch, slot: usize) -> Stats {
+    clean_with(t, now, &mut |path, rel, len| batch.take(slot, rel, path, len))
+}
+
+type Dispose<'a> = dyn FnMut(&Path, &Path, u64) -> std::io::Result<()> + 'a;
+
+fn clean_with(t: &Target, now: SystemTime, dispose: &mut Dispose) -> Stats {
+    fn clean(dir: &Path, t: &Target, now: SystemTime, st: &mut Stats, depth: usize, dispose: &mut Dispose) -> bool {
         if depth > MAX_DEPTH {
             return false;
         }
@@ -682,14 +928,15 @@ pub(crate) fn delete_contents(t: &Target, now: SystemTime) -> Stats {
             if ft.is_dir() {
                 let was_old = old_enough(&meta, t.min_age, now);
                 let before = st.files;
-                let now_empty = clean(&path, t, now, st, depth + 1);
+                let now_empty = clean(&path, t, now, st, depth + 1, dispose);
                 let emptied_by_us = st.files > before;
                 if now_empty && (was_old || emptied_by_us) && fs::remove_dir(&path).is_ok() {
                     continue;
                 }
                 empty = false;
             } else if old_enough(&meta, t.min_age, now) {
-                match remove_file_forcing(&path) {
+                let rel = path.strip_prefix(&t.root).unwrap_or(&path);
+                match dispose(&path, rel, meta.len()) {
                     Ok(()) => {
                         st.bytes += meta.len();
                         st.files += 1;
@@ -707,7 +954,7 @@ pub(crate) fn delete_contents(t: &Target, now: SystemTime) -> Stats {
     }
     let mut st = Stats::default();
     if check_safe_root(&t.root).is_ok() {
-        clean(&t.root, t, now, &mut st, 0);
+        clean(&t.root, t, now, &mut st, 0, dispose);
     }
     st
 }
@@ -822,10 +1069,49 @@ mod tests {
         );
     }
 
+    #[test]
+    fn holding_moves_files_aside_and_undo_puts_them_back() {
+        crate::changes::tests::with_temp_data_dir(|| {
+            let (_tmp, r) = root();
+            file(&r.join("old.tmp"), 1000, 3 * DAY);
+            file(&r.join("new.tmp"), 500, Duration::from_secs(60));
+            file(&r.join("sub/old.bin"), 2000, 2 * DAY);
+            let t = Target { root: r.clone(), min_age: Some(DAY) };
+
+            let mut b = Batch::create(std::slice::from_ref(&r)).unwrap();
+            let st = hold_contents(&t, SystemTime::now(), &mut b, 0);
+            assert_eq!((st.bytes, st.files), (3000, 2));
+            assert!(!r.join("old.tmp").exists() && !r.join("sub").exists(), "moved aside, empty folder removed");
+            assert!(r.join("new.tmp").exists(), "young files are never touched");
+            let b = b.finish().unwrap().unwrap();
+            assert_eq!(b.bytes(), 3000);
+
+            let back = holding::restore(&b.id).unwrap();
+            assert_eq!((back.files, back.bytes), (2, 3000));
+            assert_eq!(fs::metadata(r.join("sub/old.bin")).unwrap().len(), 2000);
+        });
+    }
+
+    #[test]
+    fn requests_from_older_versions_keep_files_for_undo() {
+        let r: CleanupRequest = serde_json::from_str(r#"{"categories":["temp"],"downloadIds":[]}"#).unwrap();
+        assert!(r.keep_for_undo);
+    }
+
+    #[test]
+    fn drives_compare_by_letter() {
+        if cfg!(windows) {
+            assert!(same_drive(Path::new(r"C:\Users\a\AppData"), Path::new(r"c:\x")));
+            assert!(!same_drive(Path::new(r"D:\SteamLibrary"), Path::new(r"C:\x")));
+        } else {
+            assert!(same_drive(Path::new("/a"), Path::new("/b")));
+        }
+    }
+
     #[cfg(not(windows))]
     #[test]
     fn cleanup_refuses_off_windows() {
-        assert!(run(&CleanupRequest { categories: vec!["temp".into()], download_ids: vec![] }).is_err());
+        assert!(run(&CleanupRequest { categories: vec!["temp".into()], ..Default::default() }).is_err());
         assert!(scan().categories.is_empty());
     }
 }

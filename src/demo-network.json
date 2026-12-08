@@ -1,5 +1,5 @@
 {
-  "appVersion": "0.5.0",
+  "appVersion": "0.6.0",
   "scannedAtUnix": 1796600000,
   "scanDurationMs": 4600,
   "score": 73,
@@ -19,7 +19,8 @@
       "detail": "Your router answers in 15 ms on average (it should be under 5 ms), jumping by 11 ms between pings. The delay happens before your traffic even leaves the house.",
       "fix": "Move closer to the router or remove what's in between, use the 5 GHz network, or plug in an Ethernet cable for gaming.",
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "network.loss",
@@ -29,7 +30,8 @@
       "detail": "Some pings never came back. In games that's rubber-banding, teleporting players and shots that don't register.",
       "fix": "Fix the Wi-Fi first (see above); most packet loss starts there.",
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "network.jitter",
@@ -39,7 +41,8 @@
       "detail": "Ping changes by 25 ms from one moment to the next, with 2 lag spikes in 4 seconds. Steady ping matters more than low ping for smooth games.",
       "fix": "Something is using the connection in bursts: downloads, updates, cloud sync or another device streaming video. Wi-Fi interference causes it too.",
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "network.wifi-band",
@@ -49,7 +52,8 @@
       "detail": "2.4 GHz reaches further but is slower and shared with neighbours, microwaves and Bluetooth.",
       "fix": "If your router has a 5 GHz network (often the same name with \"5G\"), connect to that one.",
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "network.roblox",
@@ -59,7 +63,8 @@
       "detail": "That's the time to reach Roblox's front door. Your ping inside a game also depends on which server you join: turn on Performance Stats in Roblox's settings to see it.",
       "fix": null,
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     }
   ],
   "method": "icmp",

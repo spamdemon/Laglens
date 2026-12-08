@@ -48,6 +48,9 @@ pub fn sample_snapshot() -> SystemSnapshot {
             available_bytes: 2 * GIB,
             swap_total_bytes: 8 * GIB,
             swap_used_bytes: 3 * GIB,
+            installed_bytes: Some(16 * GIB),
+            // Chrome, Discord, Steam, Spotify and friends.
+            apps_bytes: Some(8 * GIB),
         },
         disks: vec![
             DiskInfo {
@@ -135,6 +138,12 @@ pub fn sample_snapshot() -> SystemSnapshot {
             graphics_quality: Some(0),
             gpu_preference: None,
             log_bytes: 612 * 1024 * 1024,
+        }),
+        tweaks: Some(Tweaks {
+            mouse_acceleration: Some(true),
+            animations: Some(true),
+            transparency: Some(true),
+            storage_sense: Some(false),
         }),
         collection_errors: vec![],
     }

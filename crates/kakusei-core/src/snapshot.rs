@@ -28,6 +28,9 @@ pub struct SystemSnapshot {
     /// Roblox on this PC (None = not checked).
     #[serde(default)]
     pub roblox: Option<RobloxPc>,
+    /// Windows settings Kakusei can switch with one click.
+    #[serde(default)]
+    pub tweaks: Option<Tweaks>,
     /// Non-fatal problems hit while collecting (shown in the UI, never hidden).
     pub collection_errors: Vec<String>,
 }
@@ -75,11 +78,19 @@ pub struct CpuInfo {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryInfo {
+    /// What Windows can use (less than installed when some is reserved).
     pub total_bytes: u64,
     pub used_bytes: u64,
     pub available_bytes: u64,
     pub swap_total_bytes: u64,
     pub swap_used_bytes: u64,
+    /// RAM fitted in the PC, as the firmware reports it.
+    #[serde(default)]
+    pub installed_bytes: Option<u64>,
+    /// Used by open apps (anything that isn't part of Windows, a driver or
+    /// security software). The rest of `used_bytes` is Windows itself.
+    #[serde(default)]
+    pub apps_bytes: Option<u64>,
 }
 
 impl MemoryInfo {
@@ -246,6 +257,20 @@ pub struct PowerInfo {
     pub has_battery: bool,
     pub on_battery: Option<bool>,
     pub battery_percent: Option<u8>,
+}
+
+/// Windows settings with a one-click switch. None = couldn't be read.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tweaks {
+    /// "Enhance pointer precision".
+    pub mouse_acceleration: Option<bool>,
+    /// Window and menu animations.
+    pub animations: Option<bool>,
+    /// See-through Start menu, taskbar and windows.
+    pub transparency: Option<bool>,
+    /// Windows clears temporary files by itself.
+    pub storage_sense: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

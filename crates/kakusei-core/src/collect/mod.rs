@@ -75,10 +75,31 @@ fn collect_common(snap: &mut SystemSnapshot) {
         available_bytes: sys.available_memory(),
         swap_total_bytes: sys.total_swap(),
         swap_used_bytes: sys.used_swap(),
+        installed_bytes: None,
+        // The split between apps and Windows only means something on Windows.
+        apps_bytes: cfg!(windows).then(|| apps_memory(&sys)),
     };
 
     snap.processes = group_processes(&sys, logical);
     snap.disks = collect_disks();
+}
+
+/// RAM used by everything that isn't Windows, a driver, security software
+/// or Kakusei itself. An estimate: shared memory is counted per process.
+fn apps_memory(sys: &System) -> u64 {
+    sys.processes()
+        .values()
+        .filter(|p| p.thread_kind().is_none())
+        .filter(|p| {
+            let name = p.name().to_string_lossy();
+            let lower = name.to_ascii_lowercase();
+            !crate::apps::is_windows_process(&lower)
+                && !IGNORED_PROCESSES.contains(&lower.as_str())
+                && !crate::analyze::is_self(&lower)
+        })
+        .map(|p| p.memory())
+        .sum::<u64>()
+        .min(sys.used_memory())
 }
 
 /// Browsers and many apps spawn dozens of processes; users think in apps,

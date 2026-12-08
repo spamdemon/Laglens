@@ -1,11 +1,11 @@
 {
-  "appVersion": "0.5.0",
+  "appVersion": "0.6.0",
   "score": 15,
   "verdict": "Your PC has serious performance problems",
   "counts": {
     "critical": 1,
     "warning": 7,
-    "info": 5,
+    "info": 6,
     "good": 2
   },
   "findings": [
@@ -29,7 +29,8 @@
         },
         "label": "Switch to 165 Hz",
         "explain": "Changes your display (2560×1440) from 60 Hz to 165 Hz. You'll get 15 seconds to confirm it looks right; if you don't confirm (for example, if the screen goes black), it switches back by itself."
-      }
+      },
+      "hardware": false
     },
     {
       "id": "process.heavy",
@@ -39,17 +40,23 @@
       "detail": "Microsoft Defender (MsMpEng.exe). Windows' antivirus is scanning. Usually temporary — it's often a scheduled scan or a scan of a freshly installed game.",
       "fix": "Let it finish — don't kill it. Rescan in a few minutes.",
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "memory.pressure",
       "severity": "warning",
       "category": "memory",
       "title": "RAM is 88% full",
-      "detail": "14.0 GB of 16.0 GB is in use. When RAM runs out, Windows pushes data onto the disk, which is far slower and shows up as stutters, hitching and slow alt-tabbing. Biggest users: Google Chrome (4.2 GB), Discord (890 MB), Steam (web helper) (760 MB).",
+      "detail": "14.0 GB of 16.0 GB is in use, about 8.0 GB of it by open apps. When RAM runs out, Windows pushes data onto the disk, which is far slower and shows up as stutters, hitching and slow alt-tabbing. Cleaning up files doesn't change this; closing programs does. Biggest users: Google Chrome (4.2 GB), Discord (890 MB), Steam (web helper) (760 MB).",
       "fix": "Close the biggest memory users before gaming — browsers with many tabs are the usual cause. \"RAM cleaner\" tools don't fix this; closing the actual programs does.",
       "shortcut": null,
-      "action": null
+      "action": {
+        "kind": "closeApps",
+        "label": "Close background apps",
+        "app": null
+      },
+      "hardware": false
     },
     {
       "id": "process.heavy",
@@ -59,7 +66,12 @@
       "detail": "Google Chrome (chrome.exe) across 38 processes. Browsers run every tab and extension as its own process, and video tabs keep using the GPU too.",
       "fix": "Close the browser (or at least video tabs) before gaming.",
       "shortcut": null,
-      "action": null
+      "action": {
+        "kind": "closeApps",
+        "label": "Close Google Chrome",
+        "app": "chrome"
+      },
+      "hardware": false
     },
     {
       "id": "gpu.driver-age",
@@ -72,7 +84,8 @@
         "id": "nvidiaDrivers",
         "label": "Get NVIDIA drivers"
       },
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "storage.system-full",
@@ -88,7 +101,8 @@
       "action": {
         "kind": "openCleanup",
         "label": "Free up space"
-      }
+      },
+      "hardware": false
     },
     {
       "id": "gaming.background-recording",
@@ -108,7 +122,8 @@
         },
         "label": "Turn off background recording",
         "explain": "Turns off \"Record what happened\". You can still record clips manually with Win + Alt + R. Takes effect the next time you start a game."
-      }
+      },
+      "hardware": false
     },
     {
       "id": "startup.count",
@@ -124,7 +139,8 @@
       "action": {
         "kind": "chooseStartupApps",
         "label": "Choose apps to turn off"
-      }
+      },
+      "hardware": false
     },
     {
       "id": "power.plan",
@@ -144,7 +160,8 @@
         },
         "label": "Set Best performance",
         "explain": "Moves the Windows power mode slider to Best performance (Settings → System → Power → Power mode). Uses a little more power and heat."
-      }
+      },
+      "hardware": false
     },
     {
       "id": "storage.game-hdd",
@@ -154,7 +171,44 @@
       "detail": "Games installed here will load slower and some open-world games stutter while streaming textures. Keep your most-played games on an SSD.",
       "fix": null,
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": true
+    },
+    {
+      "id": "tweak.storage-sense",
+      "severity": "info",
+      "category": "storage",
+      "title": "Storage Sense is off",
+      "detail": "Storage Sense is Windows' own cleanup: it clears temporary files by itself when the drive runs low, so the PC stays tidy between cleanups.",
+      "fix": null,
+      "shortcut": null,
+      "action": {
+        "kind": "fix",
+        "request": {
+          "type": "turnOnStorageSense"
+        },
+        "label": "Turn on Storage Sense",
+        "explain": "Turns on Storage Sense (Settings → System → Storage). With Windows' standard settings it also empties Recycle Bin items older than 30 days; you can change that in the same place. Files in Downloads aren't touched."
+      },
+      "hardware": false
+    },
+    {
+      "id": "tweak.mouse-acceleration",
+      "severity": "info",
+      "category": "gaming",
+      "title": "Mouse acceleration is on",
+      "detail": "Windows' \"Enhance pointer precision\" moves the pointer further when you move the mouse faster, so the same hand movement doesn't always aim the same distance. Most players turn it off for shooters. It doesn't change FPS.",
+      "fix": null,
+      "shortcut": null,
+      "action": {
+        "kind": "fix",
+        "request": {
+          "type": "disableMouseAcceleration"
+        },
+        "label": "Turn off mouse acceleration",
+        "explain": "Turns off Enhance pointer precision (Settings → Bluetooth & devices → Mouse → Additional mouse settings). The pointer may feel slower at first; raise the pointer speed if so."
+      },
+      "hardware": false
     },
     {
       "id": "windows.uptime",
@@ -164,7 +218,8 @@
       "detail": "Long uptimes let memory leaks and stuck background tasks pile up. Note: with Fast Startup (on by default), \"Shut down\" doesn't reset this — only \"Restart\" does.",
       "fix": "Use Restart (not Shut down) every few days.",
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "windows.memory-integrity",
@@ -177,7 +232,8 @@
         "id": "coreIsolation",
         "label": "Open Core isolation"
       },
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "roblox.logs",
@@ -190,7 +246,8 @@
       "action": {
         "kind": "openCleanup",
         "label": "Clean up Roblox logs"
-      }
+      },
+      "hardware": false
     },
     {
       "id": "cpu.busy",
@@ -200,7 +257,8 @@
       "detail": "Nothing in the background is hammering your processor.",
       "fix": null,
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     },
     {
       "id": "gaming.game-mode",
@@ -210,7 +268,8 @@
       "detail": "Windows will prioritise your game while it runs.",
       "fix": null,
       "shortcut": null,
-      "action": null
+      "action": null,
+      "hardware": false
     }
   ],
   "snapshot": {
@@ -234,7 +293,9 @@
       "usedBytes": 15032385536,
       "availableBytes": 2147483648,
       "swapTotalBytes": 8589934592,
-      "swapUsedBytes": 3221225472
+      "swapUsedBytes": 3221225472,
+      "installedBytes": 17179869184,
+      "appsBytes": 8589934592
     },
     "disks": [
       {
@@ -509,6 +570,12 @@
       "graphicsQuality": 0,
       "gpuPreference": null,
       "logBytes": 641728512
+    },
+    "tweaks": {
+      "mouseAcceleration": true,
+      "animations": true,
+      "transparency": true,
+      "storageSense": false
     },
     "collectionErrors": []
   },

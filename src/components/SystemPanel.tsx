@@ -54,6 +54,7 @@ export function SystemPanel({ snapshot: s }: { snapshot: SystemSnapshot }) {
           value={memPct}
           text={`${bytes(s.memory.usedBytes)} / ${bytes(s.memory.totalBytes)}`}
         />
+        <RamBreakdown snapshot={s} />
         {s.disks.map((d) => {
           const used = d.totalBytes - d.availableBytes;
           return (
@@ -127,6 +128,30 @@ export function SystemPanel({ snapshot: s }: { snapshot: SystemSnapshot }) {
         </section>
       )}
     </aside>
+  );
+}
+
+/** What the used RAM is: apps you can close vs Windows itself. */
+function RamBreakdown({ snapshot: s }: { snapshot: SystemSnapshot }) {
+  const m = s.memory;
+  const apps = m.appsBytes ?? null;
+  const windows = apps === null ? null : Math.max(0, m.usedBytes - apps);
+  const lost = m.installedBytes ? m.installedBytes - m.totalBytes : 0;
+  const showLost = m.installedBytes != null && lost >= 1024 ** 3 && lost >= m.installedBytes * 0.15;
+  if (apps === null && !showLost) return null;
+  return (
+    <div className="ram-split">
+      {apps !== null && windows !== null && (
+        <p className="sub ram-legend" title="Windows itself always uses 2 to 3 GB or more; only your apps can be closed.">
+          Windows {bytes(windows)} · your apps {bytes(apps)}
+        </p>
+      )}
+      {showLost && (
+        <p className="sub ram-lost">
+          {bytes(m.installedBytes!)} installed, {bytes(m.totalBytes)} usable
+        </p>
+      )}
+    </div>
   );
 }
 

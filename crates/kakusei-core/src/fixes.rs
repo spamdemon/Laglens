@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::changes::{self, ChangeRecord, UndoData};
-use crate::platform::{self, DisplayMode, RawRegValue};
+use crate::platform::{self, DisplayMode, RawRegValue, SystemSetting};
 use crate::snapshot::StartupAdvice;
 
 pub const BALANCED_PLAN: &str = "381b4222-f694-41f0-9685-ff5bb260df2e";
@@ -12,6 +12,8 @@ pub const BEST_PERFORMANCE_MODE: &str = "ded574b5-45a0-4f42-8737-46345c09c238";
 
 const GAME_BAR_KEY: &str = r"Software\Microsoft\GameBar";
 const GAME_DVR_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\GameDVR";
+pub const PERSONALIZE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+pub const STORAGE_POLICY_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy";
 
 /// A change the UI can ask for. Deliberately a closed list: the UI can't
 /// name arbitrary registry keys, files or commands.
@@ -29,6 +31,17 @@ pub enum FixRequest {
     /// Windows' graphics choice for the installed Roblox player. The path
     /// is found here, never taken from the UI.
     RobloxHighPerformanceGpu,
+    /// Closes background apps from `apps`' fixed list, by id.
+    #[serde(rename_all = "camelCase")]
+    CloseApps { ids: Vec<String> },
+    /// Mouse "Enhance pointer precision" off.
+    DisableMouseAcceleration,
+    /// Window and menu animations off.
+    TurnOffAnimations,
+    /// Transparency effects off.
+    TurnOffTransparency,
+    /// Storage Sense on: Windows clears temporary files by itself.
+    TurnOnStorageSense,
 }
 
 /// What a finding offers the user, beyond reading about it.
@@ -44,6 +57,9 @@ pub enum Action {
     /// Switch to the Clean up tab.
     #[serde(rename_all = "camelCase")]
     OpenCleanup { label: String },
+    /// Open the background-app picker (`app`: an app to tick).
+    #[serde(rename_all = "camelCase")]
+    CloseApps { label: String, app: Option<String> },
 }
 
 pub fn apply(req: &FixRequest) -> Result<Vec<ChangeRecord>, String> {
@@ -70,8 +86,64 @@ pub fn apply(req: &FixRequest) -> Result<Vec<ChangeRecord>, String> {
         FixRequest::SetRefreshRate { device, hz } => vec![set_refresh_rate(device, *hz)?],
         FixRequest::DisableStartupApps { ids } => disable_startup_apps(ids)?,
         FixRequest::RobloxHighPerformanceGpu => vec![roblox_high_performance_gpu()?],
+        FixRequest::CloseApps { ids } => crate::apps::close(ids)?,
+        FixRequest::DisableMouseAcceleration => vec![set_system(
+            SystemSetting::MouseAcceleration,
+            vec![0, 0, 0],
+            "Turned off mouse acceleration",
+            "The same hand movement now always moves the pointer the same distance. Same as Mouse settings → Enhance pointer precision.",
+            "Mouse acceleration is already off.",
+        )?],
+        FixRequest::TurnOffAnimations => vec![set_system(
+            SystemSetting::Animations,
+            vec![0],
+            "Turned off window animations",
+            "Same as Settings → Accessibility → Visual effects → Animation effects.",
+            "Animations are already off.",
+        )?],
+        FixRequest::TurnOffTransparency => {
+            let rec = set_hkcu(
+                PERSONALIZE_KEY,
+                "EnableTransparency",
+                RawRegValue::dword(0),
+                "Turned off transparency effects",
+                "Transparency is already off.",
+            )?;
+            platform::notify_setting_change("ImmersiveColorSet");
+            vec![rec]
+        }
+        FixRequest::TurnOnStorageSense => {
+            let mut rec = set_hkcu(
+                STORAGE_POLICY_KEY,
+                "01",
+                RawRegValue::dword(1),
+                "Turned on Storage Sense",
+                "Storage Sense is already on.",
+            )?;
+            rec.detail = Some("Windows now clears temporary files by itself. Change what it removes in Settings → System → Storage → Storage Sense.".into());
+            vec![rec]
+        }
     };
     changes::record(applied)
+}
+
+fn set_system(
+    setting: SystemSetting,
+    value: Vec<i32>,
+    title: &str,
+    detail: &str,
+    already: &str,
+) -> Result<ChangeRecord, String> {
+    let previous = platform::get_system_setting(setting).ok_or("Couldn't read the current setting.")?;
+    let on = |v: &[i32]| match setting {
+        SystemSetting::MouseAcceleration => v.get(2).is_some_and(|a| *a != 0),
+        SystemSetting::Animations => v.first().is_some_and(|a| *a != 0),
+    };
+    if on(&previous) == on(&value) {
+        return Err(already.into());
+    }
+    platform::set_system_setting(setting, &value)?;
+    Ok(ChangeRecord::new(title, Some(detail.into()), Some(UndoData::SystemSetting { setting, previous })))
 }
 
 fn set_hkcu(

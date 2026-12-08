@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { listChanges, undoChange } from "../api";
 import type { ChangeRecord } from "../types";
+import { untilDay } from "../format";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -43,8 +44,9 @@ export function ChangesPage(props: { notify: (m: string) => void; onChanged: () 
         <div>
           <h1>Changes</h1>
           <p className="muted">
-            Everything Kakusei has changed on this PC and in your Roblox game. Settings can be put back exactly as they were. Cleanups can't be
-            undone, but downloads you removed are in the Recycle Bin.
+            Everything Kakusei has changed on this PC and in your Roblox game. Settings can be put back exactly as they
+            were, and closed apps opened again. A cleanup can be undone for 3 days if you kept its files; downloads you
+            removed are in the Recycle Bin.
           </p>
         </div>
       </div>
@@ -61,10 +63,15 @@ export function ChangesPage(props: { notify: (m: string) => void; onChanged: () 
                 <span className="sub">
                   {when(r.appliedAtUnix)}
                   {r.undoneAtUnix && ` · undone ${when(r.undoneAtUnix)}`}
+                  {!r.undoneAtUnix && !r.expired && r.undoUntilUnix && ` · can be undone until ${untilDay(r.undoUntilUnix)}`}
                 </span>
               </div>
               {r.undoneAtUnix ? (
                 <span className="tag">Undone</span>
+              ) : r.expired ? (
+                <span className="tag off" title="The copies kept for undo were deleted (after 3 days, or with Free the space now).">
+                  Copies deleted
+                </span>
               ) : r.undo ? (
                 <button className="btn small" onClick={() => undo(r)} disabled={busy !== null}>
                   {busy === r.id ? "Undoing…" : "Undo"}

@@ -60,6 +60,11 @@ pub struct Finding {
     pub shortcut: Option<ShortcutRef>,
     /// A one-click fix or next step, when Kakusei can do more than explain.
     pub action: Option<Action>,
+    /// A limit of the hardware itself (too little RAM, a hard drive).
+    /// Shown on its own, and never costs points: no setting can change it,
+    /// so a PC tuned as far as it goes can score 100.
+    #[serde(default)]
+    pub hardware: bool,
 }
 
 impl Finding {
@@ -73,7 +78,12 @@ impl Finding {
             fix: None,
             shortcut: None,
             action: None,
+            hardware: false,
         }
+    }
+    pub(crate) fn hardware(mut self) -> Self {
+        self.hardware = true;
+        self
     }
     pub(crate) fn detail(mut self, d: impl Into<String>) -> Self {
         self.detail = d.into();
@@ -109,6 +119,7 @@ pub fn analyze(s: &SystemSnapshot) -> Vec<Finding> {
     roblox(s, &mut out);
     startup(s, &mut out);
     windows(s, &mut out);
+    tweaks(s, &mut out);
     out.sort_by(|a, b| {
         a.severity
             .cmp(&b.severity)
@@ -117,10 +128,12 @@ pub fn analyze(s: &SystemSnapshot) -> Vec<Finding> {
     out
 }
 
-/// 100 = nothing wrong. Info and Good findings never cost points.
+/// 100 = everything software can fix is fixed. Info and Good findings and
+/// hardware limits never cost points.
 pub fn score(findings: &[Finding]) -> u8 {
     let penalty: u32 = findings
         .iter()
+        .filter(|f| !f.hardware)
         .map(|f| match f.severity {
             Severity::Critical => 22,
             Severity::Warning => 9,
@@ -259,7 +272,8 @@ fn cpu(s: &SystemSnapshot, out: &mut Vec<Finding>) {
             .detail(
                 "Most current games are built for 6+ threads. Keeping background apps closed matters \
                  more on your PC than on most — but this is a hardware limit software can't remove.",
-            ),
+            )
+            .hardware(),
         );
     }
 }
@@ -271,26 +285,57 @@ fn memory(s: &SystemSnapshot, out: &mut Vec<Finding>) {
     }
     let pct = m.used_percent();
     let hogs = top_by_memory(s, 3);
-    if pct >= 80.0 {
+    // How full RAM would be with every open app closed: what Windows itself uses.
+    let windows_pct = m.apps_bytes.map(|a| m.used_bytes.saturating_sub(a) as f64 / m.total_bytes as f64 * 100.0);
+    if pct >= 80.0 && windows_pct.is_some_and(|w| w >= 80.0) {
+        let apps = m.apps_bytes.unwrap_or(0);
         out.push(
             Finding::new(
                 "memory.pressure",
-                if pct >= 90.0 { Severity::Critical } else { Severity::Warning },
+                Severity::Warning,
                 Category::Memory,
-                format!("RAM is {pct:.0}% full"),
+                format!("RAM is {pct:.0}% full, mostly by Windows itself"),
             )
             .detail(format!(
-                "{} of {} is in use. When RAM runs out, Windows pushes data onto the disk, which is \
-                 far slower and shows up as stutters, hitching and slow alt-tabbing. {}",
+                "{} of {} is in use, and open apps account for only about {}. The rest is Windows, its \
+                 drivers and security, which need 2 to 3 GB on any PC. Cleaning files doesn't change RAM, \
+                 and closing apps won't lower it much more: {} is simply small for Windows today.",
                 fmt_bytes(m.used_bytes),
                 fmt_bytes(m.total_bytes),
-                if hogs.is_empty() { String::new() } else { format!("Biggest users: {hogs}.") }
+                fmt_bytes(apps),
+                fmt_bytes(m.total_bytes)
             ))
             .fix(
-                "Close the biggest memory users before gaming — browsers with many tabs are the usual cause. \
-                 \"RAM cleaner\" tools don't fix this; closing the actual programs does.",
-            ),
+                "More RAM is the real fix: 8 GB at least, 16 GB for newer games. Until then, open only what you're \
+                 using, and restart every few days. \"RAM cleaner\" tools only push data onto the disk, which makes \
+                 things slower.",
+            )
+            .hardware(),
         );
+    } else if pct >= 80.0 {
+        let mut f = Finding::new(
+            "memory.pressure",
+            if pct >= 90.0 { Severity::Critical } else { Severity::Warning },
+            Category::Memory,
+            format!("RAM is {pct:.0}% full"),
+        )
+        .detail(format!(
+            "{} of {} is in use{}. When RAM runs out, Windows pushes data onto the disk, which is \
+             far slower and shows up as stutters, hitching and slow alt-tabbing. Cleaning up files doesn't \
+             change this; closing programs does. {}",
+            fmt_bytes(m.used_bytes),
+            fmt_bytes(m.total_bytes),
+            m.apps_bytes.map(|a| format!(", about {} of it by open apps", fmt_bytes(a))).unwrap_or_default(),
+            if hogs.is_empty() { String::new() } else { format!("Biggest users: {hogs}.") }
+        ))
+        .fix(
+            "Close the biggest memory users before gaming — browsers with many tabs are the usual cause. \
+             \"RAM cleaner\" tools don't fix this; closing the actual programs does.",
+        );
+        if s.os.is_windows {
+            f.action = Some(Action::CloseApps { label: "Close background apps".into(), app: None });
+        }
+        out.push(f);
     } else {
         out.push(
             Finding::new(
@@ -300,7 +345,8 @@ fn memory(s: &SystemSnapshot, out: &mut Vec<Finding>) {
                 format!("Plenty of free RAM ({pct:.0}% used)"),
             )
             .detail(format!(
-                "{} free of {}.",
+                "{} free of {}. Windows itself always uses 2 to 3 GB, so used RAM never gets close to zero; \
+                 that's normal.",
                 fmt_bytes(m.available_bytes),
                 fmt_bytes(m.total_bytes)
             )),
@@ -320,7 +366,8 @@ fn memory(s: &SystemSnapshot, out: &mut Vec<Finding>) {
                 "Most current games list 16 GB as recommended and 8 GB as the minimum. \
                  This is a hardware limit: no software setting can make up for it.",
             )
-            .fix("Adding RAM is usually the cheapest upgrade with the biggest effect on stutter."),
+            .fix("Adding RAM is usually the cheapest upgrade with the biggest effect on stutter.")
+            .hardware(),
         );
     } else if total_gib < 14.5 {
         out.push(
@@ -333,14 +380,47 @@ fn memory(s: &SystemSnapshot, out: &mut Vec<Finding>) {
             .detail(
                 "Many games released since 2023 recommend 16 GB. You'll get the most out of what you \
                  have by closing browsers and launchers before playing.",
-            ),
+            )
+            .hardware(),
         );
+    }
+
+    // RAM fitted but not usable: "Maximum memory" in msconfig, memory set
+    // aside for built-in graphics, or a stick that isn't seated properly.
+    if let Some(installed) = m.installed_bytes {
+        let missing = installed.saturating_sub(m.total_bytes);
+        if missing >= GIB && missing as f64 >= installed as f64 * 0.15 {
+            let half_gone = m.total_bytes * 2 <= installed;
+            out.push(
+                Finding::new(
+                    "memory.limited",
+                    if half_gone { Severity::Warning } else { Severity::Info },
+                    Category::Memory,
+                    format!("{} of RAM is installed, but Windows can use only {}", fmt_bytes(installed), fmt_bytes(m.total_bytes)),
+                )
+                .detail(format!(
+                    "{} is set aside before Windows starts. Built-in graphics normally reserve some (up to 2 GB on \
+                     some PCs). {}",
+                    fmt_bytes(missing),
+                    if half_gone {
+                        "Losing half or more usually means a setting or a loose memory stick, which is worth fixing: it's free RAM."
+                    } else {
+                        "If your PC has a graphics card, the BIOS may still be reserving memory for the built-in graphics."
+                    }
+                ))
+                .fix(
+                    "Press Win + R, type msconfig, then Boot → Advanced options: if \"Maximum memory\" is ticked, untick it \
+                     and restart. If that wasn't it, check the BIOS setting for built-in graphics memory (UMA frame \
+                     buffer), and that every memory stick is pushed fully into its slot.",
+                ),
+            );
+        }
     }
 }
 
 /// This app's own process (current name, or LagLens before v0.2.1), which
 /// is busy while it scans and must never be reported as a background hog.
-fn is_self(process_name: &str) -> bool {
+pub(crate) fn is_self(process_name: &str) -> bool {
     let lower = process_name.to_ascii_lowercase();
     lower.starts_with("kakusei") || lower.starts_with("laglens")
 }
@@ -393,6 +473,9 @@ fn processes(s: &SystemSnapshot, out: &mut Vec<Finding>) {
         ));
         if let Some(fix) = process_fix(&lower) {
             f = f.fix(fix);
+        }
+        if let Some(id) = crate::apps::app_id(&lower).filter(|_| s.os.is_windows) {
+            f.action = Some(Action::CloseApps { label: format!("Close {friendly}"), app: Some(id.into()) });
         }
         out.push(f);
         shown += 1;
@@ -620,7 +703,8 @@ fn storage(s: &SystemSnapshot, out: &mut Vec<Finding>) {
                      do constantly. This is the most common cause of slow boot, slow app launches and \
                      texture pop-in or stutter.",
                 )
-                .fix("Moving Windows to an SSD is the single biggest upgrade for this PC."),
+                .fix("Moving Windows to an SSD is the single biggest upgrade for this PC.")
+                .hardware(),
             );
         } else if sys.kind == DiskKind::Ssd && free_pct >= 10.0 && free >= 15 * GIB {
             out.push(
@@ -650,7 +734,8 @@ fn storage(s: &SystemSnapshot, out: &mut Vec<Finding>) {
             .detail(
                 "Games installed here will load slower and some open-world games stutter while streaming \
                  textures. Keep your most-played games on an SSD.",
-            ),
+            )
+            .hardware(),
         );
     }
 }
@@ -922,6 +1007,91 @@ fn windows(s: &SystemSnapshot, out: &mut Vec<Finding>) {
                  trade-off.",
             )
             .shortcut(Shortcut::CoreIsolation),
+        );
+    }
+}
+
+/// Windows settings with a one-click switch. All tips: they never cost points.
+fn tweaks(s: &SystemSnapshot, out: &mut Vec<Finding>) {
+    let Some(t) = &s.tweaks else { return };
+    let win = s.os.is_windows;
+    let real: Vec<&GpuInfo> = s.gpus.iter().filter(|g| g.vendor != GpuVendor::Virtual).collect();
+    let built_in_only = !real.is_empty() && real.iter().all(|g| crate::roblox::pc::is_integrated(g));
+    let small_ram = s.memory.total_bytes > 0 && s.memory.total_bytes < 15 * GIB / 2;
+    let low_end = built_in_only || small_ram;
+    let why_low_end = match (small_ram, built_in_only) {
+        (true, true) => format!("only {} of RAM and built-in graphics", fmt_bytes(s.memory.total_bytes)),
+        (true, false) => format!("only {} of RAM", fmt_bytes(s.memory.total_bytes)),
+        _ => "built-in graphics".to_string(),
+    };
+
+    if t.mouse_acceleration == Some(true) {
+        out.push(
+            Finding::new("tweak.mouse-acceleration", Severity::Info, Category::Gaming, "Mouse acceleration is on")
+                .detail(
+                    "Windows' \"Enhance pointer precision\" moves the pointer further when you move the mouse faster, so \
+                     the same hand movement doesn't always aim the same distance. Most players turn it off for \
+                     shooters. It doesn't change FPS.",
+                )
+                .action_if(
+                    win,
+                    Action::Fix {
+                        request: FixRequest::DisableMouseAcceleration,
+                        label: "Turn off mouse acceleration".into(),
+                        explain: "Turns off Enhance pointer precision (Settings → Bluetooth & devices → Mouse → Additional mouse settings). The pointer may feel slower at first; raise the pointer speed if so.".into(),
+                    },
+                ),
+        );
+    }
+    if low_end && t.animations == Some(true) {
+        out.push(
+            Finding::new("tweak.animations", Severity::Info, Category::Windows, "Window animations are on")
+                .detail(format!(
+                    "On a PC with {why_low_end}, turning off animations makes Windows feel snappier: windows and \
+                     menus open at once instead of fading and sliding. Games aren't affected."
+                ))
+                .action_if(
+                    win,
+                    Action::Fix {
+                        request: FixRequest::TurnOffAnimations,
+                        label: "Turn off animations".into(),
+                        explain: "Turns off Animation effects (Settings → Accessibility → Visual effects).".into(),
+                    },
+                ),
+        );
+    }
+    if low_end && t.transparency == Some(true) {
+        out.push(
+            Finding::new("tweak.transparency", Severity::Info, Category::Windows, "Transparency effects are on")
+                .detail(format!(
+                    "The see-through Start menu, taskbar and window backgrounds keep the graphics busier. On a PC with \
+                     {why_low_end}, turning them off saves a little power and memory."
+                ))
+                .action_if(
+                    win,
+                    Action::Fix {
+                        request: FixRequest::TurnOffTransparency,
+                        label: "Turn off transparency".into(),
+                        explain: "Turns off Transparency effects (Settings → Personalization → Colors). The taskbar and Start menu become solid.".into(),
+                    },
+                ),
+        );
+    }
+    if t.storage_sense == Some(false) {
+        out.push(
+            Finding::new("tweak.storage-sense", Severity::Info, Category::Storage, "Storage Sense is off")
+                .detail(
+                    "Storage Sense is Windows' own cleanup: it clears temporary files by itself when the drive runs low, \
+                     so the PC stays tidy between cleanups.",
+                )
+                .action_if(
+                    win,
+                    Action::Fix {
+                        request: FixRequest::TurnOnStorageSense,
+                        label: "Turn on Storage Sense".into(),
+                        explain: "Turns on Storage Sense (Settings → System → Storage). With Windows' standard settings it also empties Recycle Bin items older than 30 days; you can change that in the same place. Files in Downloads aren't touched.".into(),
+                    },
+                ),
         );
     }
 }
@@ -1233,6 +1403,89 @@ mod tests {
         let ids = roblox_ids(&s);
         assert!(ids.contains(&("roblox.many-windows".into(), Severity::Info)), "{ids:?}");
         assert!(ids.contains(&("roblox.logs".into(), Severity::Info)), "{ids:?}");
+    }
+
+    fn small_pc(used_gib: f64, apps_gib: f64) -> SystemSnapshot {
+        let mut s = SystemSnapshot::default();
+        s.os.is_windows = true;
+        s.memory.total_bytes = 4 * GIB;
+        s.memory.used_bytes = (used_gib * GIB as f64) as u64;
+        s.memory.available_bytes = s.memory.total_bytes - s.memory.used_bytes;
+        s.memory.apps_bytes = Some((apps_gib * GIB as f64) as u64);
+        s
+    }
+
+    fn find<'a>(f: &'a [Finding], id: &str) -> &'a Finding {
+        f.iter().find(|x| x.id == id).unwrap_or_else(|| panic!("no {id} in {f:#?}"))
+    }
+
+    #[test]
+    fn a_4gb_pc_with_nothing_left_to_close_can_score_100() {
+        // 3.5 of 4 GB used, but only 0.2 GB by apps: Windows itself fills it.
+        let f = analyze(&small_pc(3.5, 0.2));
+        let p = find(&f, "memory.pressure");
+        assert!(p.hardware && p.action.is_none(), "{p:#?}");
+        assert!(p.title.contains("Windows itself"));
+        assert!(find(&f, "memory.small").hardware);
+        assert_eq!(score(&f), 100, "hardware limits never cost points");
+        // Closing 0.3 GB of apps would bring 3.3 GB under the line: that's fixable.
+        assert!(!find(&analyze(&small_pc(3.3, 0.3)), "memory.pressure").hardware);
+    }
+
+    #[test]
+    fn ram_full_of_apps_is_a_problem_with_a_fix() {
+        let f = analyze(&small_pc(3.4, 1.5));
+        let p = find(&f, "memory.pressure");
+        assert!(!p.hardware);
+        assert_eq!(p.severity, Severity::Warning);
+        assert!(matches!(p.action, Some(Action::CloseApps { .. })));
+        assert_eq!(score(&f), 91);
+        // Unknown split (not Windows): the old rule, no claims about Windows.
+        let mut s = small_pc(3.4, 0.0);
+        s.memory.apps_bytes = None;
+        assert!(!find(&analyze(&s), "memory.pressure").hardware);
+    }
+
+    #[test]
+    fn ram_windows_cant_use_is_spotted() {
+        let mut s = small_pc(1.0, 0.5);
+        s.memory.total_bytes = 3 * GIB + GIB / 5;
+        s.memory.installed_bytes = Some(8 * GIB);
+        let l = analyze(&s).into_iter().find(|f| f.id == "memory.limited").unwrap();
+        assert_eq!(l.severity, Severity::Warning);
+        assert!(!l.hardware, "it's a setting or a loose stick: fixable");
+        for (installed, usable, expect) in [(16, 15.3, None), (16, 13.9, None), (8, 6.0, Some(Severity::Info))] {
+            let mut s = small_pc(1.0, 0.5);
+            s.memory.installed_bytes = Some(installed * GIB);
+            s.memory.total_bytes = (usable * GIB as f64) as u64;
+            let got = analyze(&s).into_iter().find(|f| f.id == "memory.limited").map(|f| f.severity);
+            assert_eq!(got, expect, "{installed} GB installed, {usable} usable");
+        }
+    }
+
+    #[test]
+    fn tweaks_are_tips_and_only_nag_low_end_pcs_about_looks() {
+        let t = Tweaks { mouse_acceleration: Some(true), animations: Some(true), transparency: Some(true), storage_sense: Some(false) };
+        let mut low = small_pc(1.0, 0.5);
+        low.tweaks = Some(t.clone());
+        let f = analyze(&low);
+        for id in ["tweak.mouse-acceleration", "tweak.animations", "tweak.transparency", "tweak.storage-sense"] {
+            let x = find(&f, id);
+            assert_eq!(x.severity, Severity::Info, "{id}");
+            assert!(matches!(x.action, Some(Action::Fix { .. })), "{id}");
+        }
+        let mut high = sample_snapshot();
+        high.tweaks = Some(t);
+        let ids: Vec<String> = analyze(&high).into_iter().map(|f| f.id).collect();
+        assert!(ids.contains(&"tweak.mouse-acceleration".into()));
+        assert!(!ids.contains(&"tweak.animations".into()) && !ids.contains(&"tweak.transparency".into()), "{ids:?}");
+    }
+
+    #[test]
+    fn heavy_apps_kakusei_can_close_get_a_button() {
+        let f = analyze(&sample_snapshot());
+        let chrome = f.iter().find(|x| x.id == "process.heavy" && x.title.contains("Chrome")).unwrap();
+        assert!(matches!(&chrome.action, Some(Action::CloseApps { app: Some(id), .. }) if id == "chrome"));
     }
 
     #[test]

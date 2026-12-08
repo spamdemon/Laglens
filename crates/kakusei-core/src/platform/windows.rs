@@ -17,7 +17,7 @@ use windows::Win32::UI::Shell::{
 use winreg::enums::*;
 use winreg::{RegKey, RegValue};
 
-use super::{DisplayMode, RawRegValue, StartupApproval};
+use super::{DisplayMode, RawRegValue, StartupApproval, SystemSetting};
 use crate::snapshot::StartupItem;
 
 const POWER_SCHEMES_KEY: &str = r"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes";
@@ -333,6 +333,115 @@ pub fn empty_recycle_bin() -> Result<(), String> {
         SHEmptyRecycleBinW(None, PCWSTR::null(), SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND)
     }
     .map_err(|e| format!("Couldn't empty the Recycle Bin: {e}"))
+}
+
+// ---------------------------------------------------------------- system settings
+
+pub fn get_system_setting(s: SystemSetting) -> Option<Vec<i32>> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION, SPI_GETMOUSE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    };
+    let none = SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0);
+    match s {
+        SystemSetting::MouseAcceleration => {
+            let mut v = [0i32; 3];
+            // SAFETY: SPI_GETMOUSE fills an array of three ints.
+            unsafe { SystemParametersInfoW(SPI_GETMOUSE, 0, Some(v.as_mut_ptr().cast()), none) }.ok()?;
+            Some(v.to_vec())
+        }
+        SystemSetting::Animations => {
+            let mut on = windows::core::BOOL(0);
+            // SAFETY: SPI_GETCLIENTAREAANIMATION fills one BOOL.
+            unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&mut on as *mut windows::core::BOOL).cast()), none) }
+                .ok()?;
+            Some(vec![on.0])
+        }
+    }
+}
+
+pub fn set_system_setting(s: SystemSetting, value: &[i32]) -> Result<(), String> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SPI_SETCLIENTAREAANIMATION, SPI_SETMOUSE,
+    };
+    let flags = SPIF_UPDATEINIFILE | SPIF_SENDCHANGE;
+    let r = match s {
+        SystemSetting::MouseAcceleration => {
+            let mut v: [i32; 3] = value.try_into().map_err(|_| "Bad mouse setting".to_string())?;
+            // SAFETY: SPI_SETMOUSE reads an array of three ints.
+            unsafe { SystemParametersInfoW(SPI_SETMOUSE, 0, Some(v.as_mut_ptr().cast()), flags) }
+        }
+        SystemSetting::Animations => {
+            let on = usize::from(value.first().copied().unwrap_or(1) != 0);
+            // SAFETY: SPI_SETCLIENTAREAANIMATION takes the BOOL itself as pvParam.
+            unsafe { SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, Some(on as *mut core::ffi::c_void), flags) }
+        }
+    };
+    r.map_err(|e| format!("Windows didn't accept the setting: {e}"))
+}
+
+/// Tells open windows a setting changed (e.g. "ImmersiveColorSet" after the
+/// transparency switch), so they update without a sign-out.
+pub fn notify_setting_change(area: &str) {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE};
+    let wide: Vec<u16> = area.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: the string outlives the call; a hung window is skipped after 1 s.
+    unsafe {
+        let _ = SendMessageTimeoutW(
+            HWND_BROADCAST,
+            WM_SETTINGCHANGE,
+            WPARAM(0),
+            LPARAM(wide.as_ptr() as isize),
+            SMTO_ABORTIFHUNG,
+            1000,
+            None,
+        );
+    }
+}
+
+// ---------------------------------------------------------------- apps
+
+/// Asks every visible window of these processes to close, the same as
+/// clicking its X, so apps can save first. Doesn't wait.
+pub fn close_windows(pids: &[u32]) {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE,
+    };
+    unsafe extern "system" fn each(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        // SAFETY: lparam is the &[u32] passed below, alive for the whole EnumWindows call.
+        let pids = unsafe { &*(lparam.0 as *const &[u32]) };
+        let mut pid = 0u32;
+        // SAFETY: hwnd comes from EnumWindows; pid is a valid out-pointer.
+        unsafe {
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            if pids.contains(&pid) && IsWindowVisible(hwnd).as_bool() {
+                let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+            }
+        }
+        BOOL(1)
+    }
+    let ptr: &[u32] = pids;
+    // SAFETY: the callback only reads `ptr` during the call.
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&ptr as *const &[u32] as isize));
+    }
+}
+
+/// Starts a program on its own (it keeps running after Kakusei closes),
+/// with no arguments. Callers check the path first.
+pub fn launch_detached(exe: &Path, args: &[&str]) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    std::process::Command::new(exe)
+        .args(args)
+        .current_dir(exe.parent().unwrap_or(Path::new(".")))
+        .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Couldn't start {}: {e}", exe.display()))
 }
 
 // ---------------------------------------------------------------- misc

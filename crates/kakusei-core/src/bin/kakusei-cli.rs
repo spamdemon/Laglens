@@ -64,6 +64,7 @@ fn main() {
 fn print_findings(findings: &[Finding]) {
     for f in findings {
         let tag = match f.severity {
+            _ if f.hardware => "[HARDWARE]",
             Severity::Critical => "[FIX NOW]",
             Severity::Warning => "[WARNING]",
             Severity::Info => "[TIP]    ",
@@ -320,6 +321,7 @@ fn print_text(r: &ScanReport) {
 
     for f in &r.findings {
         let tag = match f.severity {
+            _ if f.hardware => "[HARDWARE]",
             Severity::Critical => "[FIX NOW]",
             Severity::Warning => "[WARNING]",
             Severity::Info => "[TIP]    ",

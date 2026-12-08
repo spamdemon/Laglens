@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{DisplayMode, RawRegValue, StartupApproval};
+use super::{DisplayMode, RawRegValue, StartupApproval, SystemSetting};
 use crate::snapshot::StartupItem;
 
 const ONLY_WINDOWS: &str = "This only works on Windows.";
@@ -50,5 +50,16 @@ pub fn steam_root() -> Option<PathBuf> {
     None
 }
 pub fn reveal(_path: &Path) -> Result<(), String> {
+    Err(ONLY_WINDOWS.into())
+}
+pub fn get_system_setting(_s: SystemSetting) -> Option<Vec<i32>> {
+    None
+}
+pub fn set_system_setting(_s: SystemSetting, _value: &[i32]) -> Result<(), String> {
+    Err(ONLY_WINDOWS.into())
+}
+pub fn notify_setting_change(_area: &str) {}
+pub fn close_windows(_pids: &[u32]) {}
+pub fn launch_detached(_exe: &Path, _args: &[&str]) -> Result<(), String> {
     Err(ONLY_WINDOWS.into())
 }
