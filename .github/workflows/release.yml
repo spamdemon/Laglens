@@ -3,9 +3,16 @@ name: Release
 # Publishes a GitHub Release (installer + latest.json, which installed copies
 # of Kakusei read to find and verify updates) for the version in Cargo.toml.
 #
-# Start it from GitHub: Actions → Release → Run workflow. Pushing a v* tag
-# also works. The tag is created by this workflow if it doesn't exist yet.
+# It runs by itself once Build passes on main: merging a version bump into main
+# publishes it, so a finished version never waits for someone to remember a
+# button. Pushes to main that don't change the version publish nothing.
+# By hand: Actions → Release → Run workflow, or push a v* tag. The tag is
+# created by this workflow if it doesn't exist yet.
 on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
   push:
     tags: ["v*"]
@@ -13,29 +20,71 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  release:
-    runs-on: windows-latest
+  check:
+    # After Build: only a green run for a push to main in this repository. A
+    # pull request from a fork can be named "main" too, and must never reach
+    # the signing key.
+    if: >-
+      github.event_name != 'workflow_run' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      sha: ${{ steps.version.outputs.sha }}
+      release: ${{ steps.version.outputs.release }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0 # tags, to count what isn't released yet
 
       - name: Work out version
         id: version
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           v=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           echo "tag=v$v" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "v$v" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match Cargo.toml version $v."
             exit 1
           fi
           if gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if [ "$EVENT" = "workflow_run" ]; then
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              n=$(git rev-list --count "v$v..HEAD" 2>/dev/null || echo 0)
+              if [ "$n" -gt 0 ]; then
+                echo "::warning::main has $n commit(s) that aren't in any release, because the version is still $v. Bump it (node scripts/release.mjs X.Y.Z) to publish them."
+              else
+                echo "v$v is already released and main has nothing newer."
+              fi
+              exit 0
+            fi
             echo "::error::Release v$v already exists. Bump the version first (node scripts/release.mjs X.Y.Z)."
             exit 1
           fi
-          echo "Releasing v$v"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+          echo "Releasing v$v from $SHA"
+
+  release:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
 
       - name: Check signing key is configured
         shell: bash
@@ -62,9 +111,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
-          tagName: ${{ steps.version.outputs.tag }}
-          commitish: ${{ github.sha }}
-          releaseName: Kakusei ${{ steps.version.outputs.tag }}
+          tagName: ${{ needs.check.outputs.tag }}
+          commitish: ${{ needs.check.outputs.sha }}
+          releaseName: Kakusei ${{ needs.check.outputs.tag }}
           releaseBody: |
             Download **Kakusei_*_x64-setup.exe** below and run it. If you already have Kakusei (or LagLens, its old name), it will offer this update automatically.
             Prefer no installer? **Kakusei_*_x64-portable.exe** is the same app as a single file: keep it in any folder or on a USB stick and double-click it to open.
@@ -76,8 +125,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: |
-          tag="${{ steps.version.outputs.tag }}"
-          cp target/release/Kakusei.exe "Kakusei_${tag#v}_x64-portable.exe"
+          cp target/release/Kakusei.exe "Kakusei_${TAG#v}_x64-portable.exe"
           cargo build --release -p kakusei-core --bin kakusei-cli
-          gh release upload "$tag" "Kakusei_${tag#v}_x64-portable.exe" target/release/kakusei-cli.exe --clobber
+          gh release upload "$TAG" "Kakusei_${TAG#v}_x64-portable.exe" target/release/kakusei-cli.exe --clobber

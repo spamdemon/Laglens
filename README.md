@@ -176,7 +176,7 @@ src-tauri/               Desktop app shell (Tauri 2): commands for the UI, self-
 scripts/release.mjs      Version bump commit for a new release
 src/                     React + TypeScript UI
 e2e/                     UI tests (Playwright) against the browser preview's sample data
-.github/workflows/       build.yml: tests, UI tests and a test installer on every push; release.yml: signed release on v* tags
+.github/workflows/       build.yml: tests, UI tests and a test installer on every push; release.yml: signed release once a new version passes on main
 ```
 
 ## Getting the app
@@ -193,12 +193,14 @@ Test builds of every push to `main` are also available under **Actions → Build
 
 ## Publishing an update
 
+Work on a `vX.Y` branch, bump the version there, and merge it into `main` when it's ready:
+
 ```bash
-node scripts/release.mjs 0.2.0     # bumps the version everywhere and commits
+node scripts/release.mjs 0.6.0     # bumps the version everywhere and commits
 git push
 ```
 
-Then on GitHub: **Actions → Release → Run workflow**. It builds, signs and publishes v0.2.0 (creating the tag), and about 10 minutes later every installed copy offers the update. It refuses to run if that version was already released, so you can't publish the same version twice by accident.
+Merging is the only step. Once the Build checks pass on `main`, the Release workflow builds, signs and publishes the new version (creating the tag), and about 10 minutes later every installed copy offers the update. A push to `main` that doesn't change the version publishes nothing, and Release leaves a warning on the run if `main` has work that isn't in any release yet. It never publishes the same version twice. To publish by hand instead: **Actions → Release → Run workflow**.
 
 How updates stay safe: each release is signed with a private key stored only as the `TAURI_SIGNING_PRIVATE_KEY` repository secret. The app ships with the matching public key (`plugins.updater.pubkey` in `src-tauri/tauri.conf.json`) and refuses any download whose signature doesn't match. **Keep a backup of the private key.** If it's lost, installed copies can no longer be updated and everyone would have to reinstall manually.
 
@@ -239,8 +241,8 @@ UI tests: `npm run test:e2e` builds the preview, starts it on port 4173 and runs
 - **v0.1** Read-only scanner, plain-English report, self-updater ✅
 - **v0.2** Fix & Clean: one-click fixes with undo, storage cleanup, disk space breakdown, before/after score ✅
 - **v0.3** iPhone check-up over USB and Wi-Fi, network lag check, Family controls with an admin password, report files ✅
-- **v0.4** Ask Kakusei (AI assistant that explains your PC and code in plain English), Admin page (security check, crashes and errors, installed apps), My devices with a device key and opt-in location sharing
-- **v0.5** Roblox: game admin panel (bans, player data, live servers, announcements), the Kakusei Luau library for Rojo projects, Roblox lag fixer
+- **v0.4** Ask Kakusei (AI assistant that explains your PC and code in plain English), Admin page (security check, crashes and errors, installed apps), My devices with a device key and opt-in location sharing ✅
+- **v0.5** Roblox: game admin panel (bans, player data, live servers, announcements), the Kakusei Luau library for Rojo projects, Roblox lag fixer ✅
 - **v0.6** Game profiles: when a game starts, apply fixes (power mode, pause updates/OneDrive, priority) and revert them when it exits, all logged and undoable
 - **v0.7** FPS / frame-time capture (PresentMon), before/after benchmark comparison, temperatures and throttling detection
 - **Later** Per-game recommendations, comparing saved reports, community-shared results

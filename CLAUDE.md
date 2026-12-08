@@ -21,7 +21,8 @@ Windows CI checks files out with CRLF line endings unless `.gitattributes` says 
 3. README documents every new feature (what it does, what it changes, how to undo it), and its Roadmap is updated.
 4. Version bumped everywhere: `node scripts/release.mjs X.Y.Z` on a clean tree (Cargo.toml, Cargo.lock, package.json, package-lock.json), or by hand when the tree isn't clean. Then `npm run demo-data` so the demo JSON carries the new version.
 5. Push the branch, run CI on it (`gh workflow run build.yml --ref vX.Y`), and wait for both the Windows and Linux jobs. Report each job's result. Fix failures; never disable a test or loosen a lint to get green.
-6. Merging into `main` and publishing (GitHub → Actions → Release → Run workflow) are the owner's call. Ask first.
+6. Merging into `main` is the owner's call, and it publishes: once Build passes on `main`, the Release workflow releases any version that isn't released yet. So ask before merging, as soon as the branch is green, as its own short question (AskUserQuestion), never only at the end of a long report. Once merged, watch the Release run (`gh run list --workflow release.yml --limit 1`) and give the owner the release link, or fix what failed.
+7. Don't let finished work wait. Whenever you report on a release, end with what's still waiting on the owner: version branches not in `main` (`git log --oneline origin/main..origin/vX.Y`) and the latest release (`gh release list --limit 1`).
 
 ## UI verification
 
