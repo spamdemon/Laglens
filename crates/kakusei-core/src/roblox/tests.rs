@@ -230,6 +230,8 @@ fn ban_kicks_and_undo_lifts_it() {
         (200, json!({ "data": [{ "id": 555, "name": "cheater", "displayName": "Cheater" }] })),
         (200, json!({})), // PATCH restriction
         (200, Value::Null), // publish kick
+        // undo: the ban is still the one Kakusei set, so it's lifted
+        (200, json!({ "gameJoinRestriction": { "active": true, "startTime": "2026-12-08T10:00:00Z", "duration": "259200s", "displayReason": "Fly hacks", "privateReason": "seen by 3 players", "excludeAltAccounts": true } })),
         (200, json!({})), // undo: PATCH inactive
     ]);
     with_game(&base, Some(KEY), || {
@@ -256,7 +258,8 @@ fn ban_kicks_and_undo_lifts_it() {
     assert_eq!(seen[2].body["topic"], TOPIC_KICK);
     let msg: Value = serde_json::from_str(seen[2].body["message"].as_str().unwrap()).unwrap();
     assert_eq!(msg, json!({ "userId": 555, "reason": "Fly hacks" }));
-    assert_eq!(seen[3].body, json!({ "gameJoinRestriction": { "active": false } }), "undo lifts the ban");
+    assert_eq!(seen[3].method, "GET", "undo checks the ban first");
+    assert_eq!(seen[4].body, json!({ "gameJoinRestriction": { "active": false } }), "undo lifts the ban");
 }
 
 #[test]
@@ -297,6 +300,7 @@ fn unban_remembers_the_ban_so_undo_puts_it_back() {
         (200, json!({ "data": [{ "id": 8, "name": "kid", "displayName": "kid" }] })),
         (200, ban_json),
         (200, json!({})),
+        (200, json!({ "gameJoinRestriction": { "active": false } })), // undo: still unbanned
         (200, json!({})),
     ]);
     with_game(&base, Some(KEY), || {
@@ -306,8 +310,44 @@ fn unban_remembers_the_ban_so_undo_puts_it_back() {
     });
     let seen = seen.lock().unwrap();
     assert_eq!(seen[2].body, json!({ "gameJoinRestriction": { "active": false } }));
-    assert_eq!(seen[3].body["gameJoinRestriction"]["displayReason"], "Rude", "undo re-bans with the old reason");
-    assert_eq!(seen[3].body["gameJoinRestriction"]["active"], true);
+    assert_eq!(seen[4].body["gameJoinRestriction"]["displayReason"], "Rude", "undo re-bans with the old reason");
+    assert_eq!(seen[4].body["gameJoinRestriction"]["active"], true);
+}
+
+#[test]
+fn undo_leaves_a_ban_that_changed_since_alone() {
+    let ban_json = |reason: &str| json!({ "gameJoinRestriction": { "active": true, "duration": "86400s", "displayReason": reason, "privateReason": "", "excludeAltAccounts": false } });
+    let user = json!({ "data": [{ "id": 8, "name": "kid", "displayName": "kid" }] });
+
+    // Unbanned in Kakusei, banned again since: undoing the unban would replace the newer ban.
+    let (base, seen) = serve(vec![(200, user.clone()), (200, ban_json("Rude")), (200, json!({})), (200, ban_json("Rude again"))]);
+    with_game(&base, Some(KEY), || {
+        let r = unban(8).unwrap();
+        let err = crate::changes::undo(&r.change.id).unwrap_err();
+        assert!(err.contains("changed after this"), "{err}");
+        assert!(crate::changes::list().unwrap()[0].undone_at_unix.is_none(), "can still be undone later");
+    });
+    assert_eq!(seen.lock().unwrap().len(), 4, "undo only looked");
+
+    // Banned for a day in Kakusei, changed to a permanent ban since: undo mustn't lift it.
+    let (base, seen) = serve(vec![
+        (200, user.clone()),
+        (200, json!({})),
+        (200, json!({ "gameJoinRestriction": { "active": true, "displayReason": "Rude", "privateReason": "", "excludeAltAccounts": false } })),
+    ]);
+    with_game(&base, Some(KEY), || {
+        let r = ban(BanRequest { user_id: 8, duration_secs: Some(86_400), display_reason: "Rude".into(), private_reason: String::new(), exclude_alt_accounts: false, kick_now: false }).unwrap();
+        assert!(crate::changes::undo(&r.change.id).unwrap_err().contains("changed after this"));
+    });
+    assert_eq!(seen.lock().unwrap().len(), 3, "undo only looked");
+
+    // Banned for a day, and the ban has already ended: nothing to lift, and the undo counts.
+    let (base, seen) = serve(vec![(200, user), (200, json!({})), (404, json!({ "message": "not found" }))]);
+    with_game(&base, Some(KEY), || {
+        let r = ban(BanRequest { user_id: 8, duration_secs: Some(86_400), display_reason: "Rude".into(), private_reason: String::new(), exclude_alt_accounts: false, kick_now: false }).unwrap();
+        crate::changes::undo(&r.change.id).unwrap();
+    });
+    assert_eq!(seen.lock().unwrap().len(), 3, "nothing written");
 }
 
 #[test]
@@ -317,6 +357,7 @@ fn entry_edits_check_the_etag_and_undo_restores() {
         (200, stored.clone()),                                           // read before saving
         (200, json!({})),                                                // PATCH
         (200, json!({ "value": { "data": { "coins": 500 } }, "etag": "\"v2\"" })), // read back
+        (200, json!({ "value": { "data": { "coins": 500 } }, "etag": "\"v2\"" })), // undo: still as saved
         (200, json!({})),                                                // undo PATCH
         (200, json!({ "value": { "data": { "coins": 5 } }, "etag": "\"v3\"" })),   // undo read back
         (200, json!({ "value": { "data": { "coins": 6 } }, "etag": "\"v9\"" })),   // changed by the game meanwhile
@@ -331,10 +372,29 @@ fn entry_edits_check_the_etag_and_undo_restores() {
         assert!(save_entry("PlayerData", "Player_1", "{not json", None).unwrap_err().contains("valid JSON"));
     });
     let seen = seen.lock().unwrap();
-    assert_eq!(seen.len(), 6, "nothing written after the etag mismatch");
+    assert_eq!(seen.len(), 7, "nothing written after the etag mismatch");
     assert_eq!(seen[1].body, json!({ "value": { "data": { "coins": 500 } }, "etag": "\"v1\"" }));
-    assert_eq!(seen[3].body, json!({ "value": { "data": { "coins": 5 } } }), "undo writes the old value");
+    assert_eq!(seen[3].method, "GET", "undo checks the entry first");
+    assert_eq!(seen[4].body, json!({ "value": { "data": { "coins": 5 } }, "etag": "\"v2\"" }), "undo writes the old value over the one it saved");
     assert_eq!(seen[0].path, "/cloud/v2/universes/99/data-stores/PlayerData/entries/Player_1");
+}
+
+#[test]
+fn undo_leaves_an_entry_the_game_saved_since_alone() {
+    // The player played on after the edit and the game saved them: undoing would wipe that progress.
+    let (base, seen) = serve(vec![
+        (200, json!({ "value": { "coins": 5 }, "etag": "\"v1\"" })),
+        (200, json!({})),
+        (200, json!({ "value": { "coins": 500 }, "etag": "\"v2\"" })),
+        (200, json!({ "value": { "coins": 512 }, "etag": "\"v3\"" })),
+    ]);
+    with_game(&base, Some(KEY), || {
+        let (_, change) = save_entry("PlayerData", "Player_1", r#"{"coins":500}"#, Some("\"v1\"".into())).unwrap();
+        let err = crate::changes::undo(&change.id).unwrap_err();
+        assert!(err.contains("saved again after this change"), "{err}");
+        assert!(crate::changes::list().unwrap()[0].undone_at_unix.is_none());
+    });
+    assert_eq!(seen.lock().unwrap().len(), 4, "undo only looked");
 }
 
 #[test]
@@ -399,10 +459,13 @@ fn sample_data_parses() {
 
 #[test]
 fn undo_data_round_trips() {
-    let u = UndoData::RobloxEntry { universe_id: 1, data_store: "PlayerData".into(), entry: "Player_1".into(), previous: json!({ "a": [1, 2] }) };
+    let u = UndoData::RobloxEntry { universe_id: 1, data_store: "PlayerData".into(), entry: "Player_1".into(), previous: json!({ "a": [1, 2] }), etag: Some("\"v2\"".into()) };
     let text = serde_json::to_string(&u).unwrap();
     assert!(text.contains("\"type\":\"robloxEntry\""), "{text}");
     assert_eq!(serde_json::from_str::<UndoData>(&text).unwrap(), u);
+    // Logs written by v0.5.0 have no etag.
+    let old = r#"{"type":"robloxEntry","universeId":1,"dataStore":"PlayerData","entry":"Player_1","previous":{}}"#;
+    assert!(matches!(serde_json::from_str::<UndoData>(old).unwrap(), UndoData::RobloxEntry { etag: None, .. }));
 }
 
 // ---------------------------------------------------------------- the library

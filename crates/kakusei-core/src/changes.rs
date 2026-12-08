@@ -60,9 +60,17 @@ pub enum UndoData {
     /// A player's ban in a Roblox game, as it was before.
     #[serde(rename_all = "camelCase")]
     RobloxRestriction { universe_id: u64, user_id: u64, restriction: crate::roblox::Restriction },
-    /// A Roblox data store entry's value before it was edited.
+    /// A Roblox data store entry's value before it was edited, and the etag
+    /// Kakusei's save left it with (so undo can tell if anything saved it since).
     #[serde(rename_all = "camelCase")]
-    RobloxEntry { universe_id: u64, data_store: String, entry: String, previous: serde_json::Value },
+    RobloxEntry {
+        universe_id: u64,
+        data_store: String,
+        entry: String,
+        previous: serde_json::Value,
+        #[serde(default)]
+        etag: Option<String>,
+    },
     /// Kakusei library files written into a Rojo project, and where the
     /// files they replaced were backed up.
     #[serde(rename_all = "camelCase")]
@@ -84,8 +92,8 @@ impl UndoData {
             UndoData::RobloxRestriction { universe_id, user_id, restriction } => {
                 crate::roblox::restore_restriction(*universe_id, *user_id, restriction)
             }
-            UndoData::RobloxEntry { universe_id, data_store, entry, previous } => {
-                crate::roblox::restore_entry(*universe_id, data_store, entry, previous)
+            UndoData::RobloxEntry { universe_id, data_store, entry, previous, etag } => {
+                crate::roblox::restore_entry(*universe_id, data_store, entry, previous, etag.as_deref())
             }
             UndoData::RobloxLibrary { written, backup_dir } => crate::roblox::library::undo_install(written, backup_dir.as_deref()),
         }

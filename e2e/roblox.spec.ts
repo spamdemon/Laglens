@@ -1,7 +1,7 @@
 // The Roblox page against the browser preview's sample game ("Sky Rush Obby").
 // Each test walks one flow, checks that names, IDs, counts and times match the
 // action just taken, and attaches a screenshot of every state it checks.
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 
 const GAME = "Sky Rush Obby";
 
@@ -27,9 +27,16 @@ const toast = (page: Page) => page.locator(".toast");
 const dialog = (page: Page) => page.getByRole("dialog");
 const changeRow = (page: Page, title: string) => page.locator(".change-list li").filter({ hasText: title });
 
-async function shot(page: Page, info: TestInfo, state: string) {
+// What a person sees: the window, scrolled to `focus` (or the top). A full-page
+// capture would draw the sticky sidebar, dialogs' backdrops and toasts in places
+// they never are on screen.
+async function shot(page: Page, info: TestInfo, state: string, focus?: Locator) {
+  if (focus) await focus.scrollIntoViewIfNeeded();
+  else await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(250); // let fades finish
-  await info.attach(state, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+  const path = info.outputPath(`${state.replace(/[^a-z0-9]+/gi, "-")}.png`);
+  await page.screenshot({ path });
+  await info.attach(state, { path, contentType: "image/png" });
 }
 
 async function findPlayer(page: Page, query: string) {
@@ -51,12 +58,18 @@ test("banning a player names that player everywhere", async ({ page }, info) => 
   await card.getByRole("button", { name: "Ban…" }).click();
   await expect(dialog(page)).toHaveAccessibleName("Ban @builderman?");
   await page.getByLabel("Reason they see").fill("Exploiting");
-  await shot(page, info, "ban dialog");
+  // The kick that goes with the ban can't be taken back, and the dialog says so.
+  await expect(dialog(page)).toContainText("You can undo the ban from Changes. The kick can't be undone.");
+  await page.getByLabel("Kick them from live servers now (needs the Kakusei library)").uncheck();
+  await expect(dialog(page)).toContainText("You can undo this from Changes.");
+  await page.getByLabel("Kick them from live servers now (needs the Kakusei library)").check();
+  await shot(page, info, "ban dialog", dialog(page));
   await dialog(page).getByRole("button", { name: "Ban", exact: true }).click();
 
   await expect(toast(page)).toContainText(`Banned @builderman from ${GAME} for 3 days`);
   await expect(banRows(page, "builderman")).toHaveCount(1);
   await expect(banRows(page, "builderman")).toContainText("Exploiting");
+  await expect(banRows(page, "builderman")).toContainText("3 days");
   await expect(card).toContainText("Banned for 3 days: Exploiting");
   await expect(page.getByText("sky_runner_7")).toHaveCount(0);
   await shot(page, info, "after ban");
@@ -66,7 +79,7 @@ test("banning a player names that player everywhere", async ({ page }, info) => 
   await shot(page, info, "changes after ban");
 });
 
-test("unbanning keeps the player's name, and undo doesn't duplicate the ban", async ({ page }, info) => {
+test("unbanning keeps the player's name, and undo never replaces a newer ban", async ({ page }, info) => {
   // Bug once fixed: after unbanning by name, the re-search by ID showed "sky_runner_7".
   await tab(page, "Players & bans");
   await expect(banRows(page, "zoomzoom_99")).toHaveCount(1);
@@ -82,24 +95,48 @@ test("unbanning keeps the player's name, and undo doesn't duplicate the ban", as
   await expect(banRows(page, "zoomzoom_99")).toHaveCount(0);
   await shot(page, info, "after unban");
 
-  // Ban again, then undo the earlier unban: still one row for them.
+  // Ban again for 3 days. Undoing the earlier unban now would swap this ban for
+  // the old one, so it's refused and stays undoable.
+  // Bug once fixed: it did swap them, and the card still showed the 3-day ban.
   await card.getByRole("button", { name: "Ban…" }).click();
   await page.getByLabel("Reason they see").fill("Exploiting again");
   await dialog(page).getByRole("button", { name: "Ban", exact: true }).click();
-  await expect(toast(page)).toContainText(`Banned ZoomZoom (@zoomzoom_99) from ${GAME}`);
+  await expect(toast(page)).toContainText(`Banned ZoomZoom (@zoomzoom_99) from ${GAME} for 3 days`);
 
   await nav(page, "Changes");
-  await changeRow(page, `Unbanned ZoomZoom (@zoomzoom_99) from ${GAME}`).getByRole("button", { name: "Undo" }).click();
-  await expect(toast(page)).toContainText("Undone");
-  await shot(page, info, "changes after undo");
+  const unbanned = changeRow(page, `Unbanned ZoomZoom (@zoomzoom_99) from ${GAME}`);
+  const banned = changeRow(page, `Banned ZoomZoom (@zoomzoom_99) from ${GAME} for 3 days`);
+  await unbanned.getByRole("button", { name: "Undo" }).click();
+  await expect(toast(page)).toContainText("That player's ban changed after this");
+  await expect(unbanned.getByRole("button", { name: "Undo" })).toBeVisible();
+  await shot(page, info, "undo refused: the ban changed since");
 
   await nav(page, "My game");
-  await page.getByRole("button", { name: "Refresh" }).click();
-  await expect(banRows(page, "zoomzoom_99")).toHaveCount(1);
-  await shot(page, info, "ban list after undo");
+  const row = banRows(page, "zoomzoom_99");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Exploiting again");
+  await expect(row).toContainText("3 days");
+  await expect(card).toContainText("Banned for 3 days: Exploiting again");
+  await shot(page, info, "newer ban kept");
+
+  // Undo the newer ban first, then the unban: the original ban is back.
+  await nav(page, "Changes");
+  await banned.getByRole("button", { name: "Undo" }).click();
+  await expect(toast(page)).toContainText(`Undone: Banned ZoomZoom (@zoomzoom_99) from ${GAME} for 3 days.`);
+  await unbanned.getByRole("button", { name: "Undo" }).click();
+  await expect(toast(page)).toContainText(`Undone: Unbanned ZoomZoom (@zoomzoom_99) from ${GAME}.`);
+  await shot(page, info, "changes after both undos");
+
+  // Coming back shows it without pressing Refresh, on the card and in the list alike.
+  await nav(page, "My game");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Exploiting (fly hacks)");
+  await expect(row).toContainText("For good");
+  await expect(card).toContainText("Banned for good: Exploiting (fly hacks)");
+  await shot(page, info, "original ban back");
 });
 
-test("player data says how many seconds ago the live server saved, and the kick asks first", async ({ page }, info) => {
+test("player data: seconds-ago saves, the kick asks first, and stale copies don't save", async ({ page }, info) => {
   // Bug once fixed: "saved 0m ago" for a save 40 seconds old.
   await tab(page, "Player data");
   await page.getByRole("button", { name: "Find", exact: true }).click();
@@ -109,33 +146,58 @@ test("player data says how many seconds ago the live server saved, and the kick 
   await expect(warning).toContainText("saved 40 seconds ago");
   await expect(warning).not.toContainText("0m ago");
   const editor = page.getByLabel("Entry value as JSON");
-  const lockTime = JSON.parse(await editor.inputValue()).lock.time as number;
+  const read = async () => JSON.parse(await editor.inputValue());
+  const lockTime = (await read()).lock.time as number;
   expect(Math.abs(Date.now() / 1000 - 40 - lockTime), "the sample's lock is 40 s old now, not when it was generated").toBeLessThan(30);
+  await expect(page.locator(".entry-editor")).toContainText("player 2201558901");
   await shot(page, info, "player in a live server");
 
   await warning.getByRole("button", { name: "Kick them…" }).click();
   await expect(dialog(page)).toHaveAccessibleName("Kick Player_2201558901 from the game?");
-  await shot(page, info, "kick confirmation");
+  await shot(page, info, "kick confirmation", dialog(page));
   await dialog(page).getByRole("button", { name: "Cancel" }).click();
   await expect(toast(page)).toHaveCount(0);
 
   await warning.getByRole("button", { name: "Kick them…" }).click();
   await dialog(page).getByRole("button", { name: "Kick them" }).click();
-  await expect(toast(page)).toContainText("Kicked.");
+  await expect(toast(page)).toContainText("Kicked. Wait a few seconds for their server to save, then reload and edit.");
 
-  // Edit and save: the new value shows, and the save time is now.
-  const value = JSON.parse(await editor.inputValue());
-  value.data.coins = 9999;
-  await editor.fill(JSON.stringify(value, null, 2));
+  // Their server saved them as they left, so the copy on screen is out of date:
+  // saving it without reloading is refused rather than undoing that save.
+  const before = await read();
+  await editor.fill(JSON.stringify({ ...before, data: { ...before.data, coins: 9999 } }, null, 2));
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(toast(page)).toContainText("It changed since you opened it");
+  await shot(page, info, "save refused: out of date", page.getByRole("button", { name: "Save", exact: true }));
+
+  // Reload: they've left (no lock, no warning), and their server's leaving save is there.
+  await page.getByRole("button", { name: "Reload" }).click();
+  await expect(warning).toHaveCount(0);
+  const fresh = await read();
+  expect(fresh.lock, "their server let go of the data").toBeUndefined();
+  expect(fresh.meta.saves).toBe(before.meta.saves + 1);
+  expect(Math.abs(Date.now() / 1000 - fresh.meta.lastSave)).toBeLessThan(30);
+  await shot(page, info, "after kick and reload");
+
+  await editor.fill(JSON.stringify({ ...fresh, data: { ...fresh.data, coins: 9999 } }, null, 2));
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(toast(page)).toContainText("Saved. Undo it from Changes.");
-  expect(JSON.parse(await editor.inputValue()).data.coins).toBe(9999);
+  expect((await read()).data.coins).toBe(9999);
+  await expect(warning).toHaveCount(0);
   await shot(page, info, "after save");
 
   await nav(page, "Changes");
   await expect(changeRow(page, `Kicked @sky_runner_7 from ${GAME}`)).toHaveCount(1);
-  await expect(changeRow(page, `Changed PlayerData › Player_2201558901 in ${GAME}`)).toHaveCount(1);
-  await shot(page, info, "changes after kick and save");
+  const saved = changeRow(page, `Changed PlayerData › Player_2201558901 in ${GAME}`);
+  await expect(saved).toHaveCount(1);
+  await saved.getByRole("button", { name: "Undo" }).click();
+  await expect(toast(page)).toContainText(`Undone: Changed PlayerData › Player_2201558901 in ${GAME}.`);
+  await shot(page, info, "changes after undo");
+
+  // Coming back shows the value undo put back, without pressing Reload.
+  await nav(page, "My game");
+  await expect.poll(async () => (await read()).data.coins).toBe(before.data.coins);
+  await shot(page, info, "value back after undo");
 });
 
 test("an announcement asks before it goes to every server", async ({ page }, info) => {
@@ -143,7 +205,7 @@ test("an announcement asks before it goes to every server", async ({ page }, inf
   await page.getByRole("button", { name: "Send announcement…" }).click();
   await expect(dialog(page)).toHaveAccessibleName("Send this to every live server?");
   await expect(dialog(page)).toContainText("Double coins weekend starts now!");
-  await shot(page, info, "announcement confirmation");
+  await shot(page, info, "announcement confirmation", dialog(page));
   await dialog(page).getByRole("button", { name: "Cancel" }).click();
   await expect(toast(page)).toHaveCount(0);
 
@@ -174,6 +236,11 @@ test("unlinking forgets the game and its project; linking again starts clean", a
   await shot(page, info, "library, no project");
   await folder.fill("C:\\Users\\me\\Projects\\SkyRush");
   await page.getByRole("button", { name: "Use this folder" }).click();
-  await expect(page.locator(".fact").filter({ hasText: "Project" }).first()).toContainText("SkyRush");
+  // The folder shown is the one chosen. Bug once fixed: it showed the sample's C:\Users\alex\….
+  const fact = (label: string) => page.locator(".fact").filter({ hasText: label }).first();
+  await expect(fact("Project")).toContainText("SkyRush");
+  await expect(fact("Server scripts")).toContainText("C:\\Users\\me\\Projects\\SkyRush\\src\\server");
+  await expect(fact("Player scripts")).toContainText("C:\\Users\\me\\Projects\\SkyRush\\src\\client");
+  await expect(page.getByText("alex\\Projects")).toHaveCount(0);
   await shot(page, info, "library, project chosen");
 });

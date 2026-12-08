@@ -626,7 +626,7 @@ pub fn save_entry(store: &str, id: &str, value_json: &str, etag: Option<String>)
     let change = log(
         format!("Changed {store} › {id} in {}", l.name),
         Some("Undo puts the previous value back.".into()),
-        Some(UndoData::RobloxEntry { universe_id: universe, data_store: store, entry: id, previous }),
+        Some(UndoData::RobloxEntry { universe_id: universe, data_store: store, entry: id, previous, etag: saved.etag.clone() }),
     )?;
     let in_game = in_game(&saved.value, now_unix() as i64);
     Ok((EntryView { entry: saved, in_game }, change))
@@ -712,17 +712,58 @@ pub fn uninstall_library() -> Result<LibraryAction, String> {
 
 // ---------------------------------------------------------------- undo
 
-/// Undo for the change log: puts a ban back the way it was.
+/// Undo for the change log: puts a player's ban back the way it was.
+///
+/// `r` is what undo puts back, and it is always the opposite of what Kakusei's
+/// change left: undoing a ban lifts it, undoing an unban bans them again. If
+/// the ban is no longer what Kakusei left (changed in Kakusei since, in Studio,
+/// by another admin), undo refuses rather than overwrite the newer ban.
 pub(crate) fn restore_restriction(universe: u64, user_id: u64, r: &Restriction) -> Result<(), String> {
     let r = r.clone();
-    block_on(async move { Ok::<_, String>(cloud_for(universe)?.set_restriction(user_id, &r).await?) })
+    block_on(async move {
+        let c = cloud_for(universe)?;
+        let now = c.restriction(user_id).await?;
+        let target = r.active.then_some(&r);
+        let left = (!r.active).then(|| Restriction { active: true, ..r.clone() });
+        if same_ban(now.as_ref(), target) {
+            return Ok(()); // already so (a timed ban that has ended, say)
+        }
+        if !same_ban(now.as_ref(), left.as_ref()) {
+            return Err("That player's ban changed after this (in Kakusei, in Studio or by another admin), so undoing it would replace the newer ban. Undo the newer change first, or change the ban in Players & bans.".to_string());
+        }
+        Ok(c.set_restriction(user_id, &r).await?)
+    })
+}
+
+/// Whether two bans are the same ban (when each started aside). None = not banned.
+fn same_ban(a: Option<&Restriction>, b: Option<&Restriction>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => {
+            a.duration_secs == b.duration_secs
+                && a.display_reason == b.display_reason
+                && a.private_reason == b.private_reason
+                && a.exclude_alt_accounts == b.exclude_alt_accounts
+        }
+        _ => false,
+    }
 }
 
 /// Undo for the change log: puts a data store entry's previous value back.
-pub(crate) fn restore_entry(universe: u64, store: &str, id: &str, previous: &Value) -> Result<(), String> {
-    let (store, id, previous) = (store.to_string(), id.to_string(), previous.clone());
+/// `etag` is the one Kakusei's save left: if anything saved the entry since
+/// (usually the game, once the player played on), undo refuses, because
+/// putting the old value back would wipe what was saved since.
+pub(crate) fn restore_entry(universe: u64, store: &str, id: &str, previous: &Value, etag: Option<&str>) -> Result<(), String> {
+    let (store, id, previous, etag) = (store.to_string(), id.to_string(), previous.clone(), etag.map(str::to_string));
     block_on(async move {
-        cloud_for(universe)?.set_entry(&store, &id, &previous, None).await?;
+        let c = cloud_for(universe)?;
+        let now = c.entry(&store, &id).await?;
+        if etag.is_some() && now.etag != etag {
+            return Err(format!(
+                "{store} › {id} was saved again after this change (usually by the game, when the player played on), so undoing it would wipe what was saved since. Open it in Player data to change it by hand."
+            ));
+        }
+        c.set_entry(&store, &id, &previous, now.etag.as_deref()).await?;
         Ok::<_, String>(())
     })
 }

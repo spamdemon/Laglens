@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   isDesktop,
   networkCheck,
@@ -165,8 +165,8 @@ export function RobloxPage(props: {
         ) : (
           <LinkCard notify={notify} onStatus={setStatus} />
         ))}
-      {status && link && tab === "players" && <PlayersTab notify={notify} onLogged={onLogged} />}
-      {status && link && tab === "data" && <DataTab notify={notify} onLogged={onLogged} />}
+      {status && link && tab === "players" && <PlayersTab active={active} notify={notify} onLogged={onLogged} />}
+      {status && link && tab === "data" && <DataTab active={active} notify={notify} onLogged={onLogged} />}
       {status && link && tab === "library" && <LibraryTab status={status} notify={notify} onLogged={onLogged} onStatus={setStatus} />}
       {status && link && tab === "key" && <KeyTab status={status} notify={notify} onStatus={setStatus} />}
       {tab === "pc" && <PcTab {...props} />}
@@ -544,7 +544,18 @@ function ServerTable({ servers, newest }: { servers: LiveServer[]; newest: numbe
 
 // ---------------------------------------------------------------- players
 
-function PlayersTab({ notify, onLogged }: { notify: (m: string) => void; onLogged: () => void }) {
+/** Calls `f` when the page is shown again (after a visit to Changes, say). */
+function useOnReturn(active: boolean, f: () => void) {
+  const was = useRef(active);
+  const latest = useRef(f);
+  latest.current = f;
+  useEffect(() => {
+    if (active && !was.current) latest.current();
+    was.current = active;
+  }, [active]);
+}
+
+function PlayersTab({ active, notify, onLogged }: { active: boolean; notify: (m: string) => void; onLogged: () => void }) {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Load<PlayerView>>({ kind: "idle" });
   const [bans, reloadBans] = useLoad<BanView[]>(robloxBans, true);
@@ -552,9 +563,9 @@ function PlayersTab({ notify, onLogged }: { notify: (m: string) => void; onLogge
   const [kicking, setKicking] = useState<RobloxUser | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
 
-  async function search(q = query) {
+  async function search(q = query, quiet = false) {
     if (!q.trim()) return;
-    setFound({ kind: "loading" });
+    if (!quiet) setFound({ kind: "loading" });
     try {
       setFound({ kind: "done", value: await robloxFindPlayer(q) });
     } catch (e) {
@@ -582,6 +593,13 @@ function PlayersTab({ notify, onLogged }: { notify: (m: string) => void; onLogge
     reloadBans();
     search(String(u.id));
   };
+
+  // Bans can change elsewhere (undo in Changes, Studio, another admin): show them as they are now.
+  const refresh = () => {
+    reloadBans();
+    if (found.kind === "done") search(String(found.value.user.id), true);
+  };
+  useOnReturn(active, refresh);
 
   return (
     <>
@@ -640,7 +658,7 @@ function PlayersTab({ notify, onLogged }: { notify: (m: string) => void; onLogge
         title="Banned players"
         sub="Roblox's own bans for your game, so they hold in every server, including ones made with ;ban in game."
         actions={
-          <button className="btn small" onClick={reloadBans}>
+          <button className="btn small" onClick={refresh}>
             Refresh
           </button>
         }
@@ -760,7 +778,7 @@ function BanDialog(props: { user: RobloxUser; notify: (m: string) => void; onClo
           Kick them from live servers now (needs the Kakusei library)
         </label>
       </div>
-      <p className="muted">You can undo this from Changes.</p>
+      <p className="muted">{kick ? "You can undo the ban from Changes. The kick can't be undone." : "You can undo this from Changes."}</p>
     </Modal>
   );
 }
@@ -807,12 +825,28 @@ function KickDialog(props: { user: RobloxUser; notify: (m: string) => void; onCl
 
 // ---------------------------------------------------------------- player data
 
-function DataTab({ notify, onLogged }: { notify: (m: string) => void; onLogged: () => void }) {
+function DataTab({ active, notify, onLogged }: { active: boolean; notify: (m: string) => void; onLogged: () => void }) {
   const [stores] = useLoad<string[]>(robloxDataStores, true);
   const [store, setStore] = useState("");
   const [prefix, setPrefix] = useState("Player_");
   const [list, setList] = useState<Load<EntryList>>({ kind: "idle" });
   const [open, setOpen] = useState<Load<EntryView>>({ kind: "idle" });
+  const edited = useRef(false);
+  const setEdited = useCallback((e: boolean) => {
+    edited.current = e;
+  }, []);
+
+  // Back from Changes (an undo, say): show the entry as it is now, unless you were in the middle of editing it.
+  useOnReturn(active, async () => {
+    if (open.kind !== "done" || edited.current) return;
+    const { dataStore, id } = open.value.entry;
+    try {
+      const now = await robloxEntry(dataStore, id);
+      setOpen((o) => (o.kind === "done" && o.value.entry.id === id && !edited.current ? { kind: "done", value: now } : o));
+    } catch {
+      // Keep what's shown; Reload says what went wrong.
+    }
+  });
 
   useEffect(() => {
     if (stores.kind === "done" && !store && stores.value.length) setStore(stores.value[0]);
@@ -895,6 +929,7 @@ function DataTab({ notify, onLogged }: { notify: (m: string) => void; onLogged: 
           onSaved={(v) => (setOpen({ kind: "done", value: v }), onLogged())}
           onReload={() => openEntry(open.value.entry.id)}
           onLogged={onLogged}
+          onEdited={setEdited}
         />
       )}
     </div>
@@ -907,10 +942,15 @@ function EntryEditor(props: {
   onSaved: (v: EntryView) => void;
   onReload: () => void;
   onLogged: () => void;
+  onEdited: (edited: boolean) => void;
 }) {
   const { entry, inGame } = props.view;
   const original = useMemo(() => JSON.stringify(entry.value, null, 2), [entry.value]);
   const [text, setText] = useState(original);
+  const { onEdited } = props;
+  useEffect(() => {
+    onEdited(text !== original);
+  }, [text, original, onEdited]);
   const [saving, setSaving] = useState(false);
   const [kicking, setKicking] = useState(false);
   const [confirmKick, setConfirmKick] = useState(false);

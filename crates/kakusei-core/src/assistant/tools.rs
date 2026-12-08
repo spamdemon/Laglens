@@ -435,7 +435,7 @@ mod tests {
             ChangeRecord::new(
                 "Changed PlayerData › Player_156 in SkyRush",
                 None,
-                Some(UndoData::RobloxEntry { universe_id: 1, data_store: "PlayerData".into(), entry: "Player_156".into(), previous: json!({ "coins": 777_123 }) }),
+                Some(UndoData::RobloxEntry { universe_id: 1, data_store: "PlayerData".into(), entry: "Player_156".into(), previous: json!({ "coins": 777_123 }), etag: None }),
             ),
             ChangeRecord::new(
                 "Installed the Kakusei library in SkyRush",

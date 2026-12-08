@@ -12,6 +12,7 @@ import type {
   BanView,
   EntryList,
   EntryView,
+  InGame,
   GameOverview,
   LibraryAction,
   LibrarySide,
@@ -126,8 +127,9 @@ export async function undoChange(id: string): Promise<ChangeRecord> {
   const rec = changes.find((c) => c.id === id);
   if (!rec) throw new Error("That change isn't in the history any more.");
   if (!rec.undo) throw new Error("Cleanups can't be undone.");
+  if (rec.undoneAtUnix) throw new Error("That change was already undone.");
+  rec.onUndo?.(); // may refuse (the thing changed since); then it stays undoable
   rec.undoneAtUnix = Math.floor(Date.now() / 1000);
-  rec.onUndo?.();
   if (!changes.some((c) => c.findingId === rec.findingId && c.undo && !c.undoneAtUnix)) {
     fixed.delete(rec.findingId);
   }
@@ -815,9 +817,6 @@ type RobloxDemo = {
 const rbx = structuredClone(demoRoblox) as unknown as RobloxDemo;
 const rbxLink = structuredClone(rbx.status.link);
 const rbxRojo = structuredClone(rbx.status.rojo);
-const rbxValues = new Map<string, unknown>();
-// When each entry was last saved from the preview, and its new etag.
-const rbxSaved = new Map<string, { updated: string; etag: string }>();
 const clone = <T,>(v: T): T => structuredClone(v);
 const nowUnix = () => Math.floor(Date.now() / 1000);
 
@@ -859,10 +858,19 @@ export async function robloxUnlink(): Promise<RobloxStatus> {
 export async function robloxChooseProject(path: string): Promise<RobloxStatus> {
   await wait(400);
   const link = rbxLinked();
-  if (!path.trim()) throw new Error("Choose the folder that has default.project.json in it.");
-  // The preview has one sample Rojo project, whatever folder is chosen.
-  link.rojoProject = rbxLink!.rojoProject;
-  rbx.status.rojo = clone(rbxRojo);
+  // The folder with default.project.json in it, or that file.
+  const dir = path.trim().replace(/[\\/]+$/, "").replace(/[\\/]default\.project\.json$/i, "");
+  if (!dir) throw new Error("Choose the folder that has default.project.json in it.");
+  const sep = dir.includes("\\") || !dir.includes("/") ? "\\" : "/";
+  // The sample project's layout, in the folder chosen. Only the sample's own folder has the library already.
+  const rojo = clone(rbxRojo!);
+  rojo.name = dir.split(/[\\/]/).pop()!;
+  rojo.projectFile = [dir, "default.project.json"].join(sep);
+  rojo.serverDir = [dir, "src", "server"].join(sep);
+  rojo.clientDir = [dir, "src", "client"].join(sep);
+  if (rojo.name !== rbxRojo!.name) rojo.installed = null;
+  link.rojoProject = rojo.projectFile;
+  rbx.status.rojo = rojo;
   return clone(rbx.status);
 }
 
@@ -934,6 +942,9 @@ function durationText(secs: number | null) {
   return `for ${Math.ceil(secs / 60)} minutes`;
 }
 
+const BAN_CHANGED =
+  "That player's ban changed after this (in Kakusei, in Studio or by another admin), so undoing it would replace the newer ban. Undo the newer change first, or change the ban in Players & bans.";
+
 export async function robloxBan(req: BanRequest): Promise<RobloxActionResult> {
   await wait(600);
   const link = rbxLinked();
@@ -953,8 +964,11 @@ export async function robloxBan(req: BanRequest): Promise<RobloxActionResult> {
     },
   };
   rbx.bans = [view, ...rbx.bans.filter((b) => b.user.id !== user.id)];
+  if (req.kickNow) rbxLeave(user.id);
   const change = rbxChange(`Banned ${who(user)} from ${link.name} ${durationText(req.durationSecs)}`, `Reason shown: ${req.displayReason.trim()}`, () => {
-    rbx.bans = rbx.bans.filter((b) => b.user.id !== user.id);
+    const now = rbx.bans.find((b) => b.user.id === user.id);
+    if (now && now !== view) throw new Error(BAN_CHANGED);
+    rbx.bans = rbx.bans.filter((b) => b !== view);
   });
   return { change, note: null };
 }
@@ -966,7 +980,10 @@ export async function robloxUnban(userId: number): Promise<RobloxActionResult> {
   if (!ban) throw new Error("They aren't banned from this game.");
   rbx.bans = rbx.bans.filter((b) => b.user.id !== userId);
   const change = rbxChange(`Unbanned ${who(ban.user)} from ${link.name}`, `They were banned ${durationText(ban.restriction.durationSecs)}: ${ban.restriction.displayReason}`, () => {
-    rbx.bans = [ban, ...rbx.bans.filter((b) => b.user.id !== userId)];
+    const now = rbx.bans.find((b) => b.user.id === userId);
+    if (now === ban) return;
+    if (now) throw new Error(BAN_CHANGED);
+    rbx.bans = [ban, ...rbx.bans];
   });
   return { change, note: null };
 }
@@ -975,6 +992,7 @@ export async function robloxKick(userId: number, reason: string): Promise<Roblox
   await wait(500);
   const link = rbxLinked();
   const user = (await robloxFindPlayer(String(userId))).user;
+  rbxLeave(user.id);
   const change = rbxChange(`Kicked ${who(user)} from ${link.name}`, reason.trim() ? `Reason: ${reason.trim()}` : null);
   return { change, note: "Live servers running the Kakusei library kick them within a few seconds." };
 }
@@ -1006,33 +1024,67 @@ export async function robloxEntries(store: string, prefix: string): Promise<Entr
   return { ids: ids.filter((i) => i.startsWith(prefix.trim())), more: false };
 }
 
+// Saved data as the preview's game holds it: each entry's value, when it was
+// last written and its etag. Only the sample player is in a live server.
+type RbxStored = { value: unknown; updated: string; etag: string };
+const rbxStored = new Map<string, RbxStored>();
+const SAMPLE = rbx.entry.entry;
+let rbxEtags = 0;
+
+function rbxRead(store: string, id: string): RbxStored {
+  const key = `${store}/${id}`;
+  let s = rbxStored.get(key);
+  if (!s) {
+    const value = clone(SAMPLE.value) as { lock?: { time: number }; meta?: { lastSave: number } };
+    if (store === SAMPLE.dataStore && id === SAMPLE.id) {
+      // Their server saved them 40 seconds before the preview first showed it.
+      const at = nowUnix() - (rbx.entry.inGame?.sinceSecs ?? 40);
+      if (value.lock) value.lock.time = at;
+      if (value.meta) value.meta.lastSave = at;
+      s = { value, updated: new Date(at * 1000).toISOString(), etag: SAMPLE.etag ?? "" };
+    } else {
+      delete value.lock;
+      s = { value, updated: SAMPLE.updated ?? "", etag: SAMPLE.etag ?? "" };
+    }
+    rbxStored.set(key, s);
+  }
+  return s;
+}
+
+function rbxWrite(store: string, id: string, value: unknown) {
+  rbxStored.set(`${store}/${id}`, { value: clone(value), updated: new Date().toISOString(), etag: `"0x${Date.now().toString(16).toUpperCase()}.${++rbxEtags}"` });
+}
+
+// As in_game in roblox/mod.rs: a SafeData lock written in the last 5 minutes.
+function rbxInGame(value: unknown): InGame | null {
+  const lock = (value as { lock?: { jobId?: unknown; time?: unknown } } | null)?.lock;
+  if (typeof lock?.jobId !== "string" || typeof lock.time !== "number") return null;
+  const age = Math.max(0, nowUnix() - Math.trunc(lock.time));
+  return age < 300 ? { jobId: lock.jobId, sinceSecs: age } : null;
+}
+
+// A kicked player's server saves them as they leave and lets go of their data (SafeData.write with release).
+function rbxLeave(userId: number) {
+  if (!SAMPLE.users.includes(userId)) return;
+  const s = rbxRead(SAMPLE.dataStore, SAMPLE.id);
+  if (!rbxInGame(s.value)) return;
+  const value = clone(s.value) as { lock?: unknown; meta?: { lastSave: number; saves: number } };
+  delete value.lock;
+  if (value.meta) value.meta = { ...value.meta, lastSave: nowUnix(), saves: value.meta.saves + 1 };
+  rbxWrite(SAMPLE.dataStore, SAMPLE.id, value);
+}
+
 export async function robloxEntry(store: string, id: string): Promise<EntryView> {
   await wait(300);
+  const s = rbxRead(store, id);
   const v = clone(rbx.entry);
-  v.entry.dataStore = store;
-  v.entry.id = id;
-  const key = `${store}/${id}`;
-  if (id === rbx.entry.entry.id && v.inGame && !rbxValues.has(key)) {
-    // The sample player's server saved them a moment ago: keep that true now, not when the sample was made.
-    const at = nowUnix() - v.inGame.sinceSecs;
-    const value = v.entry.value as { lock?: { time: number }; meta?: { lastSave: number } };
-    if (value.lock) value.lock.time = at;
-    if (value.meta) value.meta.lastSave = at;
-    v.entry.updated = new Date(at * 1000).toISOString();
-  }
-  if (rbxValues.has(key)) v.entry.value = clone(rbxValues.get(key));
-  const saved = rbxSaved.get(key);
-  if (saved) Object.assign(v.entry, saved);
-  if (id !== rbx.entry.entry.id) {
-    // Only the sample player is in a game right now.
-    const value = v.entry.value as { lock?: unknown };
-    if (!rbxValues.has(key)) delete value.lock;
-    v.inGame = null;
-  }
+  const player = /^Player_(\d+)$/.exec(id);
+  Object.assign(v.entry, { dataStore: store, id, value: clone(s.value), updated: s.updated, etag: s.etag, users: player ? [Number(player[1])] : [] });
+  v.inGame = rbxInGame(s.value);
   return v;
 }
 
-export async function robloxSaveEntry(store: string, id: string, valueJson: string, _etag: string | null): Promise<SavedEntry> {
+export async function robloxSaveEntry(store: string, id: string, valueJson: string, etag: string | null): Promise<SavedEntry> {
   await wait(500);
   const link = rbxLinked();
   let value: unknown;
@@ -1041,12 +1093,19 @@ export async function robloxSaveEntry(store: string, id: string, valueJson: stri
   } catch (e) {
     throw new Error(`That isn't valid JSON: ${errorText(e)}`);
   }
-  const key = `${store}/${id}`;
-  const before = (await robloxEntry(store, id)).entry.value;
-  const stamp = () => rbxSaved.set(key, { updated: new Date().toISOString(), etag: `"0x${Date.now().toString(16).toUpperCase()}"` });
-  rbxValues.set(key, value);
-  stamp();
-  const change = rbxChange(`Changed ${store} › ${id} in ${link.name}`, "Undo puts the previous value back.", () => (rbxValues.set(key, before), stamp()));
+  // Roblox refuses a save whose etag is out of date, as it does for the app.
+  const before = rbxRead(store, id);
+  if (etag && etag !== before.etag) throw new Error("It changed since you opened it (maybe the game saved it). Reload it and try again.");
+  rbxWrite(store, id, value);
+  const left = rbxRead(store, id).etag;
+  const change = rbxChange(`Changed ${store} › ${id} in ${link.name}`, "Undo puts the previous value back.", () => {
+    if (rbxRead(store, id).etag !== left) {
+      throw new Error(
+        `${store} › ${id} was saved again after this change (usually by the game, when the player played on), so undoing it would wipe what was saved since. Open it in Player data to change it by hand.`,
+      );
+    }
+    rbxWrite(store, id, before.value);
+  });
   return { view: await robloxEntry(store, id), change };
 }
 
