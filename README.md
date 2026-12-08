@@ -175,7 +175,8 @@ crates/kakusei-core/     Rust scanner (no UI). Fully unit-tested.
 src-tauri/               Desktop app shell (Tauri 2): commands for the UI, self-updater
 scripts/release.mjs      Version bump commit for a new release
 src/                     React + TypeScript UI
-.github/workflows/       build.yml: tests + test installer on every push; release.yml: signed release on v* tags
+e2e/                     UI tests (Playwright) against the browser preview's sample data
+.github/workflows/       build.yml: tests, UI tests and a test installer on every push; release.yml: signed release on v* tags
 ```
 
 ## Getting the app
@@ -221,6 +222,8 @@ cargo run -p kakusei-core --bin kakusei-cli -- roblox  # your linked Roblox game
 The Family controls test changes the real registry and hosts file and needs an administrator, so it only runs when asked (CI runs it on every push): `cargo test -p kakusei-core -- --ignored family_end_to_end`.
 
 Working on the UI only (any OS): `npm run dev` and open http://localhost:1420. In a browser the app shows sample data instead of scanning, and fixes and cleanups are simulated (see `src/demo.ts`). After changing rules, refresh it with `npm run demo-data`.
+
+UI tests: `npm run test:e2e` builds the preview, starts it on port 4173 and runs the Playwright tests in `e2e/` (the first time, `npx playwright install chromium`).
 
 ## Design rules
 
