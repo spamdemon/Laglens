@@ -58,4 +58,6 @@ windows = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
+# Runs the Kakusei Luau library's tests (roblox-lib/tests) in a real Luau VM.
+mlua = { version = "0.10", features = ["luau", "vendored"] }
 tempfile = "3"

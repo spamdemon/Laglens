@@ -17,6 +17,7 @@ import { FamilyPage } from "./pages/FamilyPage";
 import { AskPage, type AskRequest } from "./pages/AskPage";
 import { DevicesPage } from "./pages/DevicesPage";
 import { AdminPage } from "./pages/AdminPage";
+import { RobloxPage } from "./pages/RobloxPage";
 import { getVersion } from "@tauri-apps/api/app";
 
 type State =
@@ -25,7 +26,7 @@ type State =
   | { kind: "done"; report: ScanReport }
   | { kind: "error"; message: string };
 
-type Page = "ask" | "scan" | "clean" | "network" | "admin" | "devices" | "phone" | "family" | "changes";
+type Page = "ask" | "scan" | "clean" | "network" | "admin" | "roblox" | "devices" | "phone" | "family" | "changes";
 
 const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
   { group: null, items: [{ id: "ask", label: "Ask Kakusei" }] },
@@ -38,6 +39,7 @@ const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
       { id: "admin", label: "Admin" },
     ],
   },
+  { group: "Roblox", items: [{ id: "roblox", label: "My game" }] },
   {
     group: "Devices",
     items: [
@@ -151,6 +153,9 @@ export default function App() {
     setChangesKey((k) => k + 1);
     refresh();
   }, [refresh]);
+
+  /** A Roblox action was added to the change log (it doesn't touch this PC). */
+  const logged = useCallback(() => setChangesKey((k) => k + 1), []);
 
   async function onShortcut(f: Finding) {
     if (!f.shortcut) return;
@@ -327,6 +332,22 @@ export default function App() {
         {visited.has("admin") && (
           <div hidden={page !== "admin"}>
             <AdminPage notify={notify} active={page === "admin"} onAsk={ask} />
+          </div>
+        )}
+        {visited.has("roblox") && (
+          <div hidden={page !== "roblox"}>
+            <RobloxPage
+              notify={notify}
+              active={page === "roblox"}
+              onAsk={ask}
+              onLogged={logged}
+              report={report}
+              scanning={state.kind === "scanning" || refreshing}
+              busy={applying || dialog !== null}
+              onScan={report ? refresh : scan}
+              onAction={onAction}
+              onShortcut={onShortcut}
+            />
           </div>
         )}
         {visited.has("devices") && (

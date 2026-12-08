@@ -57,6 +57,16 @@ pub enum UndoData {
     PowerMode { guid: String },
     #[serde(rename_all = "camelCase")]
     DisplayMode { device: String, width: u32, height: u32, hz: u32 },
+    /// A player's ban in a Roblox game, as it was before.
+    #[serde(rename_all = "camelCase")]
+    RobloxRestriction { universe_id: u64, user_id: u64, restriction: crate::roblox::Restriction },
+    /// A Roblox data store entry's value before it was edited.
+    #[serde(rename_all = "camelCase")]
+    RobloxEntry { universe_id: u64, data_store: String, entry: String, previous: serde_json::Value },
+    /// Kakusei library files written into a Rojo project, and where the
+    /// files they replaced were backed up.
+    #[serde(rename_all = "camelCase")]
+    RobloxLibrary { written: Vec<String>, backup_dir: Option<String> },
 }
 
 impl UndoData {
@@ -71,6 +81,13 @@ impl UndoData {
                 device,
                 DisplayMode { width: *width, height: *height, hz: *hz },
             ),
+            UndoData::RobloxRestriction { universe_id, user_id, restriction } => {
+                crate::roblox::restore_restriction(*universe_id, *user_id, restriction)
+            }
+            UndoData::RobloxEntry { universe_id, data_store, entry, previous } => {
+                crate::roblox::restore_entry(*universe_id, data_store, entry, previous)
+            }
+            UndoData::RobloxLibrary { written, backup_dir } => crate::roblox::library::undo_install(written, backup_dir.as_deref()),
         }
     }
 }

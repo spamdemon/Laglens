@@ -127,6 +127,15 @@ pub fn sample_snapshot() -> SystemSnapshot {
         ),
         pending_reboot: Some(false),
         memory_integrity: Some(true),
+        roblox: Some(RobloxPc {
+            installed: true,
+            launcher: None,
+            player_exe: Some(r"C:\Users\alex\AppData\Local\Roblox\Versions\version-3f1c2a9d\RobloxPlayerBeta.exe".into()),
+            fps_cap: Some(60),
+            graphics_quality: Some(0),
+            gpu_preference: None,
+            log_bytes: 612 * 1024 * 1024,
+        }),
         collection_errors: vec![],
     }
 }

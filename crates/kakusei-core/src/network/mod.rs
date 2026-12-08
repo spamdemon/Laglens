@@ -100,6 +100,9 @@ pub struct NetworkReport {
     pub router: Option<PingStats>,
     pub internet: Vec<PingStats>,
     pub dns_ms: Option<u32>,
+    /// Connection time to Roblox (TCP to www.roblox.com); None = not checked.
+    #[serde(default)]
+    pub roblox: Option<PingStats>,
 }
 
 /// What the platform layer found out about the connection.
@@ -132,6 +135,7 @@ pub fn check() -> NetworkReport {
             })
         })
         .collect();
+    let roblox = thread::spawn(roblox_reach);
     let dns_ms = dns_time();
     let mut results: Vec<PingStats> = handles.into_iter().filter_map(|h| h.join().ok()).collect();
     let router = if route.gateway.is_some() && !results.is_empty() {
@@ -141,7 +145,44 @@ pub fn check() -> NetworkReport {
     };
 
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    report_for(method, route.link, router, results, dns_ms, now, started.elapsed().as_millis() as u64)
+    let roblox = roblox.join().ok();
+    let r = report_for(method, route.link, router, results, dns_ms, now, started.elapsed().as_millis() as u64);
+    with_roblox(r, roblox)
+}
+
+/// How long opening a connection to Roblox takes (DNS failure counts as
+/// every attempt lost).
+fn roblox_reach() -> PingStats {
+    const HOST: &str = "www.roblox.com";
+    let ip = (HOST, 443).to_socket_addrs().ok().and_then(|mut a| a.next()).map(|a| a.ip());
+    let samples: Vec<Option<f32>> = match ip {
+        Some(ip) => (0..5)
+            .map(|_| {
+                let t = tcp_ping(ip, 443);
+                thread::sleep(INTERVAL);
+                t
+            })
+            .collect(),
+        None => vec![None; 5],
+    };
+    stats("Roblox", HOST, &samples)
+}
+
+/// Adds the Roblox check to a report and re-scores it.
+pub fn with_roblox(mut r: NetworkReport, roblox: Option<PingStats>) -> NetworkReport {
+    r.roblox = roblox;
+    finish(&mut r);
+    r
+}
+
+fn finish(r: &mut NetworkReport) {
+    r.findings = analyze(r);
+    r.score = crate::analyze::score(&r.findings);
+    r.verdict = verdict(r.score).to_string();
+    r.counts.clear();
+    for sev in [Severity::Critical, Severity::Warning, Severity::Info, Severity::Good] {
+        r.counts.insert(sev, r.findings.iter().filter(|f| f.severity == sev).count());
+    }
 }
 
 pub fn report_for(
@@ -166,13 +207,9 @@ pub fn report_for(
         router,
         internet,
         dns_ms,
+        roblox: None,
     };
-    r.findings = analyze(&r);
-    r.score = crate::analyze::score(&r.findings);
-    r.verdict = verdict(r.score).to_string();
-    for sev in [Severity::Critical, Severity::Warning, Severity::Info, Severity::Good] {
-        r.counts.insert(sev, r.findings.iter().filter(|f| f.severity == sev).count());
-    }
+    finish(&mut r);
     r
 }
 
@@ -327,7 +364,9 @@ pub fn sample_report() -> NetworkReport {
         }),
         wifi_details_hidden: false,
     };
-    report_for(PingMethod::Icmp, Some(link), Some(router), internet, Some(18), 1_796_600_000, 4_600)
+    let r = report_for(PingMethod::Icmp, Some(link), Some(router), internet, Some(18), 1_796_600_000, 4_600);
+    let roblox = stats("Roblox", "www.roblox.com", &series(24.0, 6.0, &[], &[])[..5]);
+    with_roblox(r, Some(roblox))
 }
 
 // ------------------------------------------------------------------ rules
@@ -381,6 +420,20 @@ pub fn analyze(r: &NetworkReport) -> Vec<Finding> {
 
     if let Some(link) = &r.link {
         link_rules(link, local_bad, &mut out);
+    }
+    if let Some(rb) = &r.roblox {
+        if rb.received == 0 && !answered.is_empty() {
+            out.push(
+                Finding::new("network.roblox", Severity::Warning, Category::Roblox, "Roblox can't be reached from this network")
+                    .detail("Other sites answer, but Roblox doesn't. School, work and public Wi-Fi often block it, and so can parental controls, a DNS filter or a VPN.")
+                    .fix("Try another network (like a phone hotspot) to confirm. If it's your own network, check the router's or DNS filter's blocked list.")
+                    .shortcut(Shortcut::NetworkSettings),
+            );
+        } else if rb.received > 0 {
+            let f = Finding::new("network.roblox", Severity::Good, Category::Roblox, format!("Roblox answers in {}", ms(rb.min_ms)))
+                .detail("That's the time to reach Roblox's front door. Your ping inside a game also depends on which server you join: turn on Performance Stats in Roblox's settings to see it.");
+            out.push(f);
+        }
     }
     if let Some(d) = r.dns_ms.filter(|d| *d >= 200) {
         out.push(
@@ -607,6 +660,21 @@ mod tests {
         let silent = stats("Your router", "192.168.1.1", &series(&[-1.0; 5]));
         let r = report_for(PingMethod::Icmp, None, Some(silent), vec![steady("Cloudflare", 20.0)], None, 0, 0);
         assert_eq!(r.score, 100);
+    }
+
+    #[test]
+    fn roblox_blocked_or_reachable() {
+        let base = || report_for(PingMethod::Icmp, None, Some(steady("Your router", 1.0)), vec![steady("Cloudflare", 20.0)], None, 0, 0);
+        let blocked = with_roblox(base(), Some(stats("Roblox", "www.roblox.com", &[None; 5])));
+        let f = blocked.findings.iter().find(|f| f.id == "network.roblox").unwrap();
+        assert_eq!(f.severity, Severity::Warning);
+        assert!(blocked.score < base().score);
+        let fine = with_roblox(base(), Some(steady("Roblox", 30.0)));
+        assert_eq!(fine.findings.iter().find(|f| f.id == "network.roblox").unwrap().severity, Severity::Good);
+        assert_eq!(fine.score, base().score);
+        let offline = report_for(PingMethod::Icmp, None, None, vec![stats("Cloudflare", "1.1.1.1", &[None; 5])], None, 0, 0);
+        let offline = with_roblox(offline, Some(stats("Roblox", "www.roblox.com", &[None; 5])));
+        assert!(offline.findings.iter().all(|f| f.id != "network.roblox"), "offline already says it all");
     }
 
     #[test]

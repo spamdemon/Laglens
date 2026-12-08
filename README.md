@@ -10,6 +10,8 @@ Kakusei scans a Windows PC for the things that actually cause stutter, low FPS a
 
 Since v0.4 you can also just ask: **Ask Kakusei** answers questions about your PC in plain English and explains code or error messages. There's an **Admin** page with a security check, crashes and errors and installed apps, and **My devices** keeps an eye on all your PCs with your own device key.
 
+Since v0.5 Kakusei is also a toolkit for **your own Roblox game**: an admin panel (players, bans, saved data, live servers, announcements), the **Kakusei Luau library** installed straight into your Rojo project, and a Roblox lag fixer for players.
+
 ## What it does
 
 **Scan** (read-only). Finds the problems below and gives each one a plain-English explanation and a 0–100 score.
@@ -24,6 +26,7 @@ Since v0.4 you can also just ask: **Ask Kakusei** answers questions about your P
 | Switch to Balanced | Power plan, when it's on Power saver |
 | Set Best performance | Windows power mode slider |
 | Choose startup apps to turn off | Same switch as Task Manager → Startup apps, with advice per app ("Safe to turn off", "Your call", "Keep on") |
+| Run Roblox on the graphics card | On laptops with two graphics chips: Windows' own per-app choice (Settings → Display → Graphics) for Roblox |
 
 Every change is logged on the **Changes** tab with the previous value, and **Undo** puts it back exactly. After a fix, Kakusei rescans and shows the score change (e.g. "▲ +31 since your first scan (15 → 46)"). All fixes are per-user settings: none of them need admin, none touch the registry outside your own user hive, and there is no "registry cleaning". (Family controls, below, are the one feature that needs an administrator, on purpose.)
 
@@ -32,6 +35,7 @@ Every change is logged on the **Changes** tab with the previous value, and **Und
 - Temp files (older than a day), app crash dumps, Windows error reports
 - Browser caches for Chrome, Edge, Brave, Vivaldi, Opera, Opera GX and Firefox (only while that browser is closed; logins, history and passwords aren't touched)
 - Steam's unfinished downloads and temp files (unticked by default)
+- Roblox's old log files and leftover downloads, including Bloxstrap and Fishstrap logs (only while Roblox is closed)
 - Recycle Bin (unticked by default)
 - Old installers and archives in Downloads: only suggested, you pick files one by one, and they go to the Recycle Bin, not deleted
 - Windows Update leftovers: links to Windows' own Storage settings, which can do it safely with admin rights
@@ -97,6 +101,32 @@ Each part links to the Windows settings page that fixes it.
 
 ![My devices (sample data)](docs/devices.png)
 
+**Roblox: your game.** Link your game on the **Roblox** page (paste its link), add an Open Cloud API key, and run it from your PC:
+
+- **Game**: players online, visits and favorites, and every live server's player count, server FPS, average ping, average player FPS, uptime and version, with servers still on an old version marked. **Tell every server** shows a banner in all live servers, and **Restart outdated servers** moves everyone onto your newest version
+- **Players & bans**: find anyone by name or ID; ban (1 hour to forever, with the reason they see, a private note for you, and optionally their alt accounts), unban and kick. Bans are Roblox's own, so they hold in every server, and the list includes bans made in game
+- **Player data**: browse your data stores, open any player's save as JSON, edit it and save. It warns if that player is in a live server right now (their server would overwrite your edit) and offers to kick them first; saving fails safely if the game saved in between
+- Bans, unbans and data edits are logged on **Changes** and can be undone. Announcements, kicks and restarts can't be, so they ask first
+
+Setting up the API key (once): on create.roblox.com open **Creator Dashboard → Open Cloud → API Keys** (switch to the group first for a group game) and **Create API Key**. Under **Access Permissions** add your game to each of: **User Restrictions** (read, write), **Data Stores** (list stores, list/read/update entries), **Memory Store** (sorted map read), **Messaging Service** (publish) and, optionally, **Universe** (write, for restarts). Under **Accepted IP Addresses** add `0.0.0.0/0` or your own IP, then generate the key and paste it into Kakusei. Kakusei checks it with Roblox first, shows what it's allowed to do, saves it encrypted with Windows DPAPI and only ever sends it to apis.roblox.com.
+
+![Roblox game admin (sample data)](docs/roblox.png)
+
+**Roblox: the Kakusei Luau library.** Choose your Rojo project folder (the one with `default.project.json`) and **Install library**. Kakusei puts its files in a `Kakusei` folder inside your server scripts and player scripts folders, as Rojo maps them, and never touches your own files: it refuses to install over a file it didn't write. Sync with Rojo (`rojo serve` or `rojo build`) and publish to put it live. All files are `--!strict` Luau.
+
+- **Admin commands in chat** for the owner (or the admins and group ranks in `Config.luau`): `;kick name`, `;ban name 3 reason` (days), `;ban name perm`, `;unban name`, `;announce text`, `;to name`, `;bring name`, `;respawn name`, `;stats`, `;help`. Admin rights are decided on the server only
+- **SafeData** for your own code: player data with session locking (a player can't be loaded by two servers at once, which is how items get duplicated), retries, autosave, saving on leave and shutdown, schema versions with migrations, and a kick instead of an empty profile when Roblox can't load their data
+- **RemoteGuard** for your own remotes: checks every argument's type and range on the server (including NaN and infinity) and rate-limits each player
+- **Live link to the app**: announcements and kicks from the Kakusei app (MessagingService), and each server's stats for the Game tab (MemoryStore)
+- **Smooth mode for lagging players**: when a player's frame rate stays low, it offers to turn off shadows, post effects and particles for them
+- `Config.luau` is yours: Kakusei writes it once and never replaces it. **Update library** replaces only Kakusei's own files and backs up any you edited first; **Remove** backs up and deletes them. Installs can be undone from Changes
+
+To try saving data in Studio, turn on **Game Settings → Security → Enable Studio Access to API Services**. The library's behaviour is tested in a real Luau VM (`crates/kakusei-core/roblox-lib/tests/spec.luau`) on every push.
+
+**Roblox: lag fixer for players.** The scan checks Roblox on this PC: its frame-rate cap against your monitor, a high graphics quality on built-in graphics, laptops that run Roblox on the weaker graphics chip (one-click fix, undoable), several Roblox windows open at once, and big log folders. The network check also tests whether Roblox answers. The **Roblox on this PC** tab gathers all of it.
+
+Ask Kakusei knows about your game too ("Why is my Roblox game lagging?") and can read the library's code to explain how to use it, or write Luau for you. It never sees your API key, your local folders or the private notes on bans.
+
 **Report files.** Save any scan (PC, iPhone or network) as a small `.kakusei` file in Documents\Kakusei Reports, to keep, compare later or send to someone helping you.
 
 ## What the scan checks
@@ -111,6 +141,7 @@ Each part links to the Windows settings page that fixes it.
 | Power | Power saver plan, "Best power efficiency" mode, laptop on battery |
 | Storage | Windows drive nearly full, Windows on an HDD, games on an HDD |
 | Gaming | Game Mode off, Xbox Game Bar background recording |
+| Roblox | Frame-rate cap below the monitor, high graphics on built-in graphics, running on the weaker graphics chip, several Roblox windows, big log folders |
 | Startup | How many apps launch with Windows (respects what you disabled in Task Manager) |
 | Windows | Restart pending for updates, long uptime, Memory Integrity trade-off |
 
@@ -133,6 +164,8 @@ crates/kakusei-core/     Rust scanner (no UI). Fully unit-tested.
   src/assistant/         Ask Kakusei: Claude API client (streaming, tool use), read-only tools (tools.rs)
   src/admin/             Security check, crashes and errors (event logs), installed apps
   src/devices/           My devices: device key and encryption (key.rs), check-ins, location (location.rs), scheduled task (task.rs)
+  src/roblox/            Roblox: Open Cloud client (cloud.rs), game admin (mod.rs), library installer (library.rs), Roblox on this PC (pc.rs)
+  roblox-lib/            The Kakusei Luau library (server/, client/) and its tests (tests/spec.luau, run by cargo test)
   src/secret.rs          Secrets saved with Windows DPAPI (API key, device key)
   src/reports.rs         .kakusei report files
   src/platform/          The only code that writes to Windows (registry, power, display, Recycle Bin)
@@ -181,6 +214,7 @@ cargo run -p kakusei-core --bin kakusei-cli -- network # network lag check
 cargo run -p kakusei-core --bin kakusei-cli -- phone   # iPhone (add "pair" the first time, "--media" to count photos)
 cargo run -p kakusei-core --bin kakusei-cli -- admin   # security check, crashes and errors, installed apps
 cargo run -p kakusei-core --bin kakusei-cli -- devices # your devices (after setting them up in the app)
+cargo run -p kakusei-core --bin kakusei-cli -- roblox  # your linked Roblox game
 ```
 
 The Family controls test changes the real registry and hosts file and needs an administrator, so it only runs when asked (CI runs it on every push): `cargo test -p kakusei-core -- --ignored family_end_to_end`.
@@ -202,8 +236,9 @@ Working on the UI only (any OS): `npm run dev` and open http://localhost:1420. I
 - **v0.2** Fix & Clean: one-click fixes with undo, storage cleanup, disk space breakdown, before/after score ✅
 - **v0.3** iPhone check-up over USB and Wi-Fi, network lag check, Family controls with an admin password, report files ✅
 - **v0.4** Ask Kakusei (AI assistant that explains your PC and code in plain English), Admin page (security check, crashes and errors, installed apps), My devices with a device key and opt-in location sharing
-- **v0.5** Game profiles: when a game starts, apply fixes (power mode, pause updates/OneDrive, priority) and revert them when it exits, all logged and undoable
-- **v0.6** FPS / frame-time capture (PresentMon), before/after benchmark comparison, temperatures and throttling detection
+- **v0.5** Roblox: game admin panel (bans, player data, live servers, announcements), the Kakusei Luau library for Rojo projects, Roblox lag fixer
+- **v0.6** Game profiles: when a game starts, apply fixes (power mode, pause updates/OneDrive, priority) and revert them when it exits, all logged and undoable
+- **v0.7** FPS / frame-time capture (PresentMon), before/after benchmark comparison, temperatures and throttling detection
 - **Later** Per-game recommendations, comparing saved reports, community-shared results
 
 ## License

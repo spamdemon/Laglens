@@ -6,7 +6,20 @@ import demoPhone from "./demo-phone.json";
 import demoNetwork from "./demo-network.json";
 import demoDevices from "./demo-devices.json";
 import demoAdmin from "./demo-admin.json";
+import demoRoblox from "./demo-roblox.json";
 import type {
+  BanRequest,
+  BanView,
+  EntryList,
+  EntryView,
+  GameOverview,
+  LibraryAction,
+  LibrarySide,
+  PlayerView,
+  RobloxActionResult,
+  RobloxUser,
+  RobloxStatus,
+  SavedEntry,
   AdminOverview,
   AskEvent,
   AskResult,
@@ -49,7 +62,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // ---------------------------------------------------------------- scan + fixes
 
 const fixed = new Set<string>(); // finding ids "fixed" in this session
-const changes: (ChangeRecord & { findingId: string })[] = [];
+const changes: (ChangeRecord & { findingId: string; onUndo?: () => void })[] = [];
 let nextId = 1;
 
 function verdict(score: number) {
@@ -78,6 +91,7 @@ const FIX_INFO: Record<FixRequest["type"], [string, string]> = {
   setBestPerformanceMode: ["power.plan", "Set power mode to Best performance"],
   setRefreshRate: ["display.refresh-rate", "Changed refresh rate from 60 Hz to 165 Hz"],
   disableStartupApps: ["startup.count", "Stopped apps from starting with Windows"],
+  robloxHighPerformanceGpu: ["roblox.gpu", "Set Roblox to run on the graphics card"],
 };
 
 export async function applyFix(req: FixRequest): Promise<ChangeRecord[]> {
@@ -113,6 +127,7 @@ export async function undoChange(id: string): Promise<ChangeRecord> {
   if (!rec) throw new Error("That change isn't in the history any more.");
   if (!rec.undo) throw new Error("Cleanups can't be undone.");
   rec.undoneAtUnix = Math.floor(Date.now() / 1000);
+  rec.onUndo?.();
   if (!changes.some((c) => c.findingId === rec.findingId && c.undo && !c.undoneAtUnix)) {
     fixed.delete(rec.findingId);
   }
@@ -553,6 +568,50 @@ What each part does:
 **Is it safe?** It depends entirely on the website. If someone sent you this in a Discord message or a YouTube comment, don't run it: this is a common way to spread malware. If it came from the official site of an app you use, it's probably fine, but downloading the installer from that site yourself is safer.`,
   },
   {
+    match: /safedata|save|luau|script|coins/i,
+    tool: ["roblox_library_code", "Reading the Kakusei Luau library"],
+    thinking: "I'll read SafeData.luau so the example uses its real functions: SafeData.new, waitFor and onLoaded.",
+    answer: `Use **SafeData**, which Kakusei installed in your game. It loads each player's data once, locks it so two servers can't both change it (that's how items get duplicated), saves every minute, when they leave and when the server shuts down.
+
+1. In your Rojo project, make **src/server/Coins.server.luau** and paste:
+
+\`\`\`lua
+--!strict
+local Players = game:GetService("Players")
+local SafeData = require(script.Parent.Kakusei.SafeData)
+
+local PlayerData = SafeData.new("PlayerData", { coins = 0 })
+
+-- Give coins only from server code, never because a client asked.
+local function giveCoins(player: Player, amount: number)
+\tlocal data = PlayerData:get(player)
+\tif data then
+\t\tdata.coins += amount -- SafeData saves it for you
+\tend
+end
+
+PlayerData:onLoaded(function(player, data)
+\tprint(player.Name, "has", data.coins, "coins")
+end)
+\`\`\`
+
+2. Sync with Rojo (\`rojo serve\`), then press Play in Studio. To test saving in Studio, turn on **Game Settings → Security → Enable Studio Access to API Services**.
+
+If their data can't load (Roblox having problems), SafeData kicks them with a "please rejoin" message instead of letting them play with empty data that would then overwrite their real save.`,
+  },
+  {
+    match: /roblox|game|server/i,
+    tool: ["roblox_game", "Checking your Roblox game"],
+    thinking: "One server shows 41 server FPS and is still on version 209; the other two are on 212 and run at 59-60 FPS. Ping is fine everywhere except one server at 121 ms.",
+    answer: `I checked **Sky Rush Obby**. Most of it is running well; one server is the problem:
+
+- **Server 0e6d4b8a runs at 41 FPS** (the others run at 59-60), and it's still on **version 209** of your game, from before your last two updates. A server below about 40 FPS feels laggy to everyone in it, however good their PC is.
+- **Fix:** Roblox page → **Game** → *Restart outdated servers*. Its 7 players rejoin on the newest version, which has your latest fixes.
+- One server has **121 ms** average ping. That's the players' own connections, not your game, so there's nothing to fix there.
+
+If new servers also drop below 40 FPS, something in your scripts is too heavy. Tell me what runs every frame (RunService loops, lots of parts moving) and I'll help find it.`,
+  },
+  {
     match: /device|laptop|track/i,
     tool: ["list_devices", "Checking your devices"],
     thinking: "I'll look at the device list: the school laptop is low on battery and disk, and the living room PC hasn't checked in for days.",
@@ -741,4 +800,263 @@ export async function adminApps(): Promise<InstalledApp[]> {
 export async function adminSecurity(): Promise<SecurityReport> {
   await wait(1100);
   return admin.security;
+}
+
+// ---------------------------------------------------------------- roblox
+
+type RobloxDemo = {
+  status: RobloxStatus;
+  overview: GameOverview;
+  bans: BanView[];
+  dataStores: string[];
+  entries: EntryList;
+  entry: EntryView;
+};
+const rbx = structuredClone(demoRoblox) as unknown as RobloxDemo;
+const rbxLink = structuredClone(rbx.status.link);
+const rbxValues = new Map<string, unknown>();
+const clone = <T,>(v: T): T => structuredClone(v);
+const nowUnix = () => Math.floor(Date.now() / 1000);
+
+function rbxLinked() {
+  if (!rbx.status.link) throw new Error("Link your Roblox game first.");
+  return rbx.status.link;
+}
+
+function rbxChange(title: string, detail: string | null, onUndo?: () => void): ChangeRecord {
+  const rec = { id: `c${nextId++}`, title, detail, appliedAtUnix: nowUnix(), undo: onUndo ? { type: "demo" } : null, undoneAtUnix: null, findingId: "", onUndo };
+  changes.push(rec);
+  return rec;
+}
+
+function who(u: { name: string; displayName: string }) {
+  return u.displayName && u.displayName !== u.name ? `${u.displayName} (@${u.name})` : `@${u.name}`;
+}
+
+export async function robloxStatus(): Promise<RobloxStatus> {
+  await wait(120);
+  return clone(rbx.status);
+}
+
+export async function robloxLink(input: string): Promise<RobloxStatus> {
+  await wait(700);
+  const t = input.trim();
+  const id = /^\d+$/.test(t) ? Number(t) : Number(/\/games\/(\d+)/i.exec(t)?.[1] ?? NaN);
+  if (!id) throw new Error("Paste your game's link (like https://www.roblox.com/games/1234567/My-Game) or its place ID.");
+  rbx.status.link = { ...clone(rbxLink!), placeId: id };
+  return clone(rbx.status);
+}
+
+export async function robloxUnlink(): Promise<RobloxStatus> {
+  rbx.status.link = null;
+  return clone(rbx.status);
+}
+
+export async function robloxSetKey(key: string): Promise<RobloxStatus> {
+  await wait(800);
+  if (key.trim().length < 20) throw new Error("That doesn't look like a Roblox API key. Copy the whole key from Creator Dashboard → Open Cloud → API Keys.");
+  rbx.status.hasKey = true;
+  rbx.status.keyHint = `…${key.trim().slice(-4)}`;
+  if (rbx.status.link) rbx.status.link.permissions = clone(rbxLink!.permissions);
+  return clone(rbx.status);
+}
+
+export async function robloxRemoveKey(): Promise<RobloxStatus> {
+  rbx.status.hasKey = false;
+  rbx.status.keyHint = null;
+  if (rbx.status.link) rbx.status.link.permissions = null;
+  return clone(rbx.status);
+}
+
+export async function robloxOverview(): Promise<GameOverview> {
+  await wait(500);
+  rbxLinked();
+  const o = clone(rbx.overview);
+  if (!rbx.status.hasKey) {
+    o.servers = null;
+    o.serversError = "Add an API key with Memory Store access to see live servers.";
+  }
+  return o;
+}
+
+const rbxUsers = new Map<number, RobloxUser>();
+
+export async function robloxFindPlayer(query: string): Promise<PlayerView> {
+  await wait(400);
+  rbxLinked();
+  const q = query.trim().replace(/^@/, "");
+  if (!/^[A-Za-z0-9_]{1,40}$/.test(q)) throw new Error("Type a Roblox user name or user ID.");
+  const banned = rbx.bans.find((b) => b.user.name.toLowerCase() === q.toLowerCase() || String(b.user.id) === q);
+  if (banned) return { user: clone(banned.user), ban: clone(banned.restriction), banError: null };
+  let user: RobloxUser;
+  if (/^\d+$/.test(q)) {
+    user = rbxUsers.get(Number(q)) ?? { id: Number(q), name: "sky_runner_7", displayName: "sky_runner_7" };
+  } else {
+    // A stable made-up ID per name, so finding them again by ID works.
+    let id = 1_000_000_000;
+    for (const c of q.toLowerCase()) id = (id * 31 + c.charCodeAt(0)) % 4_000_000_000;
+    user = { id: id + 100_000_000, name: q, displayName: q };
+  }
+  rbxUsers.set(user.id, user);
+  return { user: clone(user), ban: null, banError: null };
+}
+
+export async function robloxBans(): Promise<BanView[]> {
+  await wait(300);
+  rbxLinked();
+  return clone(rbx.bans);
+}
+
+function durationText(secs: number | null) {
+  if (secs == null) return "for good";
+  if (secs % 86400 === 0) return `for ${secs / 86400} day${secs === 86400 ? "" : "s"}`;
+  if (secs % 3600 === 0) return `for ${secs / 3600} hour${secs === 3600 ? "" : "s"}`;
+  return `for ${Math.ceil(secs / 60)} minutes`;
+}
+
+export async function robloxBan(req: BanRequest): Promise<RobloxActionResult> {
+  await wait(600);
+  const link = rbxLinked();
+  if (!req.displayReason.trim()) throw new Error("Write a reason the player will see.");
+  const user = (await robloxFindPlayer(String(req.userId))).user;
+  const view: BanView = {
+    user,
+    updated: new Date().toISOString(),
+    restriction: {
+      active: true,
+      startTime: new Date().toISOString(),
+      durationSecs: req.durationSecs,
+      displayReason: req.displayReason.trim(),
+      privateReason: req.privateReason.trim(),
+      excludeAltAccounts: req.excludeAltAccounts,
+      inherited: false,
+    },
+  };
+  rbx.bans = [view, ...rbx.bans.filter((b) => b.user.id !== user.id)];
+  const change = rbxChange(`Banned ${who(user)} from ${link.name} ${durationText(req.durationSecs)}`, `Reason shown: ${req.displayReason.trim()}`, () => {
+    rbx.bans = rbx.bans.filter((b) => b.user.id !== user.id);
+  });
+  return { change, note: null };
+}
+
+export async function robloxUnban(userId: number): Promise<RobloxActionResult> {
+  await wait(500);
+  const link = rbxLinked();
+  const ban = rbx.bans.find((b) => b.user.id === userId);
+  if (!ban) throw new Error("They aren't banned from this game.");
+  rbx.bans = rbx.bans.filter((b) => b.user.id !== userId);
+  const change = rbxChange(`Unbanned ${who(ban.user)} from ${link.name}`, `They were banned ${durationText(ban.restriction.durationSecs)}: ${ban.restriction.displayReason}`, () => {
+    rbx.bans = [ban, ...rbx.bans];
+  });
+  return { change, note: null };
+}
+
+export async function robloxKick(userId: number, reason: string): Promise<RobloxActionResult> {
+  await wait(500);
+  const link = rbxLinked();
+  const user = (await robloxFindPlayer(String(userId))).user;
+  const change = rbxChange(`Kicked ${who(user)} from ${link.name}`, reason.trim() ? `Reason: ${reason.trim()}` : null);
+  return { change, note: "Live servers running the Kakusei library kick them within a few seconds." };
+}
+
+export async function robloxAnnounce(text: string): Promise<RobloxActionResult> {
+  await wait(500);
+  const link = rbxLinked();
+  const t = text.trim();
+  if (!t) throw new Error("Write a message first.");
+  if (t.length > 200) throw new Error("Keep announcements to 200 characters.");
+  return { change: rbxChange(`Announced in ${link.name}`, t), note: null };
+}
+
+export async function robloxRestartServers(): Promise<RobloxActionResult> {
+  await wait(700);
+  const link = rbxLinked();
+  return { change: rbxChange(`Restarted outdated servers of ${link.name}`, "Servers running an older version shut down so players rejoin on the newest one."), note: null };
+}
+
+export async function robloxDataStores(): Promise<string[]> {
+  await wait(300);
+  rbxLinked();
+  return clone(rbx.dataStores);
+}
+
+export async function robloxEntries(store: string, prefix: string): Promise<EntryList> {
+  await wait(300);
+  const ids = store === "PlayerData" ? rbx.entries.ids : store === "Settings" ? ["Global"] : ["Season_12"];
+  return { ids: ids.filter((i) => i.startsWith(prefix.trim())), more: false };
+}
+
+export async function robloxEntry(store: string, id: string): Promise<EntryView> {
+  await wait(300);
+  const v = clone(rbx.entry);
+  v.entry.dataStore = store;
+  v.entry.id = id;
+  const key = `${store}/${id}`;
+  if (rbxValues.has(key)) v.entry.value = clone(rbxValues.get(key));
+  if (id !== rbx.entry.entry.id) {
+    // Only the sample player is in a game right now.
+    const value = v.entry.value as { lock?: unknown };
+    if (!rbxValues.has(key)) delete value.lock;
+    v.inGame = null;
+  }
+  return v;
+}
+
+export async function robloxSaveEntry(store: string, id: string, valueJson: string, _etag: string | null): Promise<SavedEntry> {
+  await wait(500);
+  const link = rbxLinked();
+  let value: unknown;
+  try {
+    value = JSON.parse(valueJson);
+  } catch (e) {
+    throw new Error(`That isn't valid JSON: ${errorText(e)}`);
+  }
+  const key = `${store}/${id}`;
+  const before = (await robloxEntry(store, id)).entry.value;
+  rbxValues.set(key, value);
+  const change = rbxChange(`Changed ${store} › ${id} in ${link.name}`, "Undo puts the previous value back.", () => rbxValues.set(key, before));
+  return { view: await robloxEntry(store, id), change };
+}
+
+function errorText(e: unknown) {
+  return e instanceof Error ? e.message : String(e);
+}
+
+export async function robloxInstallLibrary(): Promise<LibraryAction> {
+  await wait(700);
+  const rojo = rbx.status.rojo;
+  if (!rojo) throw new Error("Choose your game's Rojo project first.");
+  const n = rbx.status.library.files.length;
+  const was = rojo.installed;
+  if (was?.upToDate) return { status: clone(rbx.status), message: "The library is already installed and up to date.", change: null };
+  rojo.installed = { version: rbx.status.library.version, upToDate: true, files: n, edited: [], missing: [] };
+  const change = rbxChange(`${was ? "Updated" : "Installed"} the Kakusei library in ${rojo.name}`, `${n} files written in the Kakusei folders. Undo removes them again.`, () => {
+    rojo.installed = null;
+  });
+  return {
+    status: clone(rbx.status),
+    message: `${was ? "Updated" : "Installed"} the Kakusei library: ${n} files written in the Kakusei folders. Sync with Rojo (rojo serve, or rojo build) and publish the game to put it live.`,
+    change,
+  };
+}
+
+export async function robloxUninstallLibrary(): Promise<LibraryAction> {
+  await wait(600);
+  const rojo = rbx.status.rojo;
+  if (!rojo?.installed) return { status: clone(rbx.status), message: "The library isn't installed in that project.", change: null };
+  const n = rojo.installed.files;
+  rojo.installed = null;
+  return {
+    status: clone(rbx.status),
+    message: `Removed ${n} files. Your Config was saved in Kakusei's backup folder. Remember to take out any require() of SafeData or RemoteGuard in your own scripts.`,
+    change: rbxChange(`Removed the Kakusei library from ${rojo.name}`, `${n} files removed.`),
+  };
+}
+
+const LUAU = import.meta.glob("../crates/kakusei-core/roblox-lib/{server,client}/*.luau", { query: "?raw", import: "default" });
+
+export async function robloxLibrarySource(side: LibrarySide, name: string): Promise<string> {
+  const load = LUAU[`../crates/kakusei-core/roblox-lib/${side}/${name}`];
+  if (!load) throw new Error("That isn't a library file.");
+  return (await load()) as string;
 }

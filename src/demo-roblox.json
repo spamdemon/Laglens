@@ -1,0 +1,281 @@
+{
+  "bans": [
+    {
+      "restriction": {
+        "active": true,
+        "displayReason": "Exploiting (fly hacks)",
+        "durationSecs": null,
+        "excludeAltAccounts": false,
+        "inherited": false,
+        "privateReason": "Flew over stages 40-80 in 12 seconds, reported by 3 players",
+        "startTime": "2026-12-05T16:02:00Z"
+      },
+      "updated": "2026-12-05T16:02:00Z",
+      "user": {
+        "displayName": "ZoomZoom",
+        "id": 2201558903,
+        "name": "zoomzoom_99"
+      }
+    },
+    {
+      "restriction": {
+        "active": true,
+        "displayReason": "Spamming chat",
+        "durationSecs": 259200,
+        "excludeAltAccounts": false,
+        "inherited": false,
+        "privateReason": "",
+        "startTime": "2026-12-05T16:02:00Z"
+      },
+      "updated": "2026-12-07T10:15:00Z",
+      "user": {
+        "displayName": "spammer_kid",
+        "id": 3118004277,
+        "name": "spammer_kid"
+      }
+    }
+  ],
+  "dataStores": [
+    "PlayerData",
+    "Settings",
+    "Leaderboard_Wins"
+  ],
+  "entries": {
+    "ids": [
+      "Player_2201558901",
+      "Player_3118004277",
+      "Player_1550982214",
+      "Player_904512377"
+    ],
+    "more": false
+  },
+  "entry": {
+    "entry": {
+      "dataStore": "PlayerData",
+      "etag": "\"0x8DD1A2B3C4D5E6F\"",
+      "id": "Player_2201558901",
+      "revisionId": "08DD1A2B3C4D5E6F.0000000003.08DD1A2B3C4D5E6F.01",
+      "updated": "2026-12-07T21:05:40Z",
+      "users": [
+        2201558901
+      ],
+      "value": {
+        "data": {
+          "bestStage": 87,
+          "coins": 1250,
+          "gems": 48,
+          "settings": {
+            "music": true
+          },
+          "trails": [
+            "Rainbow",
+            "Fire"
+          ]
+        },
+        "lock": {
+          "jobId": "5b0f2c1e-9a7d-4c3f-8f11-2d6a9e7b1c40",
+          "time": 1796696042
+        },
+        "meta": {
+          "firstJoin": 1741970000,
+          "lastSave": 1796696042,
+          "saves": 312
+        },
+        "version": 3
+      }
+    },
+    "inGame": {
+      "jobId": "5b0f2c1e-9a7d-4c3f-8f11-2d6a9e7b1c40",
+      "sinceSecs": 40
+    }
+  },
+  "overview": {
+    "game": {
+      "created": "2025-03-14T18:22:05.000Z",
+      "creatorId": 1234567,
+      "creatorName": "alex",
+      "creatorType": "User",
+      "description": "Race through 120 floating stages. Collect gems, unlock trails, beat your friends.",
+      "favorites": 3912,
+      "maxPlayers": 16,
+      "name": "Sky Rush Obby",
+      "playing": 37,
+      "rootPlaceId": 13822889100,
+      "universeId": 4812345678,
+      "updated": "2026-12-06T21:40:11.000Z",
+      "visits": 182406
+    },
+    "servers": [
+      {
+        "avgClientFps": 88.0,
+        "avgPingMs": 74.0,
+        "jobId": "5b0f2c1e-9a7d-4c3f-8f11-2d6a9e7b1c40",
+        "maxPlayers": 16,
+        "placeVersion": 212,
+        "players": 16,
+        "serverFps": 59.8,
+        "uptimeSecs": 9840
+      },
+      {
+        "avgClientFps": 47.0,
+        "avgPingMs": 121.0,
+        "jobId": "a3c9e7d2-41b6-4f0e-9c58-7e2d1f6b8a93",
+        "maxPlayers": 16,
+        "placeVersion": 212,
+        "players": 14,
+        "serverFps": 58.9,
+        "uptimeSecs": 3110
+      },
+      {
+        "avgClientFps": 61.0,
+        "avgPingMs": 96.0,
+        "jobId": "0e6d4b8a-7c21-4d93-b5f0-9a1e3c7d2f58",
+        "maxPlayers": 16,
+        "placeVersion": 209,
+        "players": 7,
+        "serverFps": 41.2,
+        "uptimeSecs": 52300
+      }
+    ],
+    "serversError": null
+  },
+  "status": {
+    "hasKey": true,
+    "keyHint": "…Qx7f",
+    "library": {
+      "files": [
+        {
+          "about": "Starts the library on each server.",
+          "lines": 20,
+          "name": "Start.server.luau",
+          "side": "server",
+          "yours": false
+        },
+        {
+          "about": "Your settings: admins, what's turned on. Kakusei never replaces it.",
+          "lines": 33,
+          "name": "Config.luau",
+          "side": "server",
+          "yours": true
+        },
+        {
+          "about": "Who counts as an admin, decided on the server.",
+          "lines": 92,
+          "name": "Admins.luau",
+          "side": "server",
+          "yours": false
+        },
+        {
+          "about": "The remotes the library uses, made by the server.",
+          "lines": 52,
+          "name": "Remotes.luau",
+          "side": "server",
+          "yours": false
+        },
+        {
+          "about": "Announcements and kicks sent from the Kakusei app to live servers.",
+          "lines": 154,
+          "name": "Link.luau",
+          "side": "server",
+          "yours": false
+        },
+        {
+          "about": "Reports each live server's players, frame rate and ping to the app.",
+          "lines": 138,
+          "name": "ServerStats.luau",
+          "side": "server",
+          "yours": false
+        },
+        {
+          "about": "In-game admin commands like ;kick, ;ban and ;announce.",
+          "lines": 316,
+          "name": "AdminCommands.luau",
+          "side": "server",
+          "yours": false
+        },
+        {
+          "about": "Player data with session locking, retries and migrations, for your own code.",
+          "lines": 484,
+          "name": "SafeData.luau",
+          "side": "server",
+          "yours": false
+        },
+        {
+          "about": "Checked, rate-limited remotes for your own code.",
+          "lines": 232,
+          "name": "RemoteGuard.luau",
+          "side": "server",
+          "yours": false
+        },
+        {
+          "about": "Starts the library for each player.",
+          "lines": 8,
+          "name": "Start.client.luau",
+          "side": "client",
+          "yours": false
+        },
+        {
+          "about": "Shows announcements and admin notices on screen.",
+          "lines": 160,
+          "name": "Announcement.luau",
+          "side": "client",
+          "yours": false
+        },
+        {
+          "about": "Measures frame rate and offers Smooth mode to lagging players.",
+          "lines": 269,
+          "name": "PerfTips.luau",
+          "side": "client",
+          "yours": false
+        }
+      ],
+      "version": "0.5.0"
+    },
+    "link": {
+      "creatorId": 1234567,
+      "creatorName": "alex",
+      "creatorType": "User",
+      "name": "Sky Rush Obby",
+      "permissions": {
+        "bans": {
+          "needs": "",
+          "state": "yes"
+        },
+        "checkedUnix": 1765000000,
+        "liveServers": {
+          "needs": "",
+          "state": "yes"
+        },
+        "messages": {
+          "needs": "Messaging Service: publish (universe-messaging-service)",
+          "state": "unknown"
+        },
+        "playerData": {
+          "needs": "",
+          "state": "yes"
+        },
+        "restart": {
+          "needs": "Universe: write (universe)",
+          "state": "no"
+        }
+      },
+      "placeId": 13822889100,
+      "rojoProject": "C:\\Users\\alex\\Projects\\SkyRush\\default.project.json",
+      "universeId": 4812345678
+    },
+    "rojo": {
+      "clientDir": "C:\\Users\\alex\\Projects\\SkyRush\\src\\client",
+      "installed": {
+        "edited": [],
+        "files": 12,
+        "missing": [],
+        "upToDate": true,
+        "version": "0.5.0"
+      },
+      "name": "SkyRush",
+      "notes": [],
+      "projectFile": "C:\\Users\\alex\\Projects\\SkyRush\\default.project.json",
+      "serverDir": "C:\\Users\\alex\\Projects\\SkyRush\\src\\server"
+    }
+  }
+}

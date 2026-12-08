@@ -41,6 +41,7 @@ pub enum Category {
     Apps,
     Security,
     Network,
+    Roblox,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -105,6 +106,7 @@ pub fn analyze(s: &SystemSnapshot) -> Vec<Finding> {
     power(s, &mut out);
     storage(s, &mut out);
     gaming(s, &mut out);
+    roblox(s, &mut out);
     startup(s, &mut out);
     windows(s, &mut out);
     out.sort_by(|a, b| {
@@ -725,6 +727,106 @@ fn gaming(s: &SystemSnapshot, out: &mut Vec<Finding>) {
     }
 }
 
+fn roblox(s: &SystemSnapshot, out: &mut Vec<Finding>) {
+    use crate::roblox::pc::is_integrated;
+    let Some(r) = &s.roblox else { return };
+    if !r.installed {
+        return;
+    }
+    let hz = s.displays.iter().find(|d| d.is_primary).or(s.displays.first()).map(|d| d.current_hz).filter(|h| *h > 0);
+
+    if let (Some(cap), Some(hz)) = (r.fps_cap, hz) {
+        if cap > 0 && hz > 60 && (cap as u32) + 5 < hz {
+            let mut fix = format!(
+                "In Roblox press Esc → Settings → Maximum Frame Rate and pick {hz} (or the closest option below it)."
+            );
+            if let Some(l) = &r.launcher {
+                fix.push_str(&format!(" {l} has its own frame rate limit too; check it in {l}'s settings."));
+            }
+            out.push(
+                Finding::new("roblox.fps-cap", Severity::Info, Category::Roblox, format!("Roblox is capped at {cap} FPS on your {hz} Hz screen"))
+                    .detail("Roblox never draws more frames than its Maximum Frame Rate setting, so your screen shows fewer frames than it could and games feel less smooth.")
+                    .fix(fix),
+            );
+        }
+    }
+
+    let real: Vec<&GpuInfo> = s.gpus.iter().filter(|g| g.vendor != GpuVendor::Virtual).collect();
+    let integrated = real.iter().find(|g| is_integrated(g));
+    let dedicated = real.iter().find(|g| matches!(g.vendor, GpuVendor::Nvidia | GpuVendor::Amd | GpuVendor::Intel) && !is_integrated(g));
+
+    if let (Some(q), Some(igpu), None) = (r.graphics_quality, integrated, dedicated) {
+        if q >= 7 {
+            out.push(
+                Finding::new(
+                    "roblox.graphics-high",
+                    Severity::Warning,
+                    Category::Roblox,
+                    format!("Roblox graphics are set to {q} of 10 on built-in graphics"),
+                )
+                .detail(format!(
+                    "{} is built into the processor and shares its memory and power. Roblox at high graphics on it usually means low, uneven frame rates.",
+                    igpu.name
+                ))
+                .fix("In Roblox press Esc → Settings → Graphics Mode → Automatic, or keep it on Manual and lower Graphics Quality to 3–5 bars."),
+            );
+        }
+    }
+
+    if let (Some(igpu), Some(dgpu), Some(_)) = (integrated, dedicated, &r.player_exe) {
+        if r.gpu_preference == Some(2) {
+            out.push(
+                Finding::new("roblox.gpu", Severity::Good, Category::Roblox, format!("Roblox uses your {}", dgpu.name))
+                    .detail("Windows is set to run Roblox on your graphics card, not the built-in graphics."),
+            );
+        } else {
+            out.push(
+                Finding::new("roblox.gpu", Severity::Warning, Category::Roblox, "Roblox may be running on your built-in graphics")
+                    .detail(format!(
+                        "This PC has two graphics chips: the built-in {} and the much faster {}. Windows often gives Roblox the built-in one to save power, which can cost most of your frame rate.",
+                        igpu.name, dgpu.name
+                    ))
+                    .fix("Settings → System → Display → Graphics → Roblox → High performance.")
+                    .shortcut(Shortcut::GraphicsSettings)
+                    .action_if(
+                        s.os.is_windows,
+                        Action::Fix {
+                            request: FixRequest::RobloxHighPerformanceGpu,
+                            label: "Run Roblox on the graphics card".into(),
+                            explain: format!(
+                                "Sets Windows' graphics choice for Roblox to High performance ({}), the same switch as Settings → Display → Graphics. It takes effect the next time Roblox starts. Roblox installs each update in a new folder, so the scan may offer this again after an update.",
+                                dgpu.name
+                            ),
+                        },
+                    ),
+            );
+        }
+    }
+
+    if let Some(p) = s.processes.iter().find(|p| p.name.eq_ignore_ascii_case("RobloxPlayerBeta.exe")) {
+        if p.instances >= 2 {
+            out.push(
+                Finding::new("roblox.many-windows", Severity::Info, Category::Roblox, format!("{} Roblox windows are open", p.instances))
+                    .detail(format!(
+                        "Each Roblox window is a whole copy of the game. Together they're using {} of memory and {:.0}% of the CPU.",
+                        fmt_bytes(p.memory_bytes),
+                        p.cpu_percent
+                    ))
+                    .fix("Close the ones you aren't playing in."),
+            );
+        }
+    }
+
+    if r.log_bytes >= 300 * 1024 * 1024 {
+        out.push(
+            Finding::new("roblox.logs", Severity::Info, Category::Roblox, format!("Roblox has {} of old log files", fmt_bytes(r.log_bytes)))
+                .detail("Roblox writes a new log every time it starts and never deletes the old ones.")
+                .fix("Clean up → Roblox logs (with Roblox closed).")
+                .action_if(s.os.is_windows, Action::OpenCleanup { label: "Clean up Roblox logs".into() }),
+        );
+    }
+}
+
 fn startup(s: &SystemSnapshot, out: &mut Vec<Finding>) {
     let Some(items) = &s.startup_items else {
         return;
@@ -1079,6 +1181,58 @@ mod tests {
         assert!(analyze(&s)
             .iter()
             .any(|x| x.id == "power.plan" && x.severity == Severity::Critical));
+    }
+
+    fn roblox_pc(gpus: Vec<GpuInfo>, pc: RobloxPc, hz: u32) -> SystemSnapshot {
+        let mut s = sample_snapshot();
+        s.gpus = gpus;
+        s.roblox = Some(pc);
+        for d in &mut s.displays {
+            d.current_hz = hz;
+        }
+        s
+    }
+
+    fn gpu(vendor: GpuVendor, name: &str) -> GpuInfo {
+        GpuInfo { name: name.into(), vendor, ..Default::default() }
+    }
+
+    fn roblox_ids(s: &SystemSnapshot) -> Vec<(String, Severity)> {
+        analyze(s).into_iter().filter(|f| f.category == Category::Roblox).map(|f| (f.id, f.severity)).collect()
+    }
+
+    #[test]
+    fn roblox_on_a_hybrid_laptop_gets_the_graphics_card() {
+        let pc = RobloxPc { installed: true, player_exe: Some("C:/R/RobloxPlayerBeta.exe".into()), ..Default::default() };
+        let gpus = vec![gpu(GpuVendor::Intel, "Intel(R) UHD Graphics"), gpu(GpuVendor::Nvidia, "NVIDIA GeForce RTX 4060 Laptop GPU")];
+        let s = roblox_pc(gpus.clone(), pc.clone(), 144);
+        let f = analyze(&s).into_iter().find(|f| f.id == "roblox.gpu").unwrap();
+        assert_eq!(f.severity, Severity::Warning);
+        assert!(matches!(f.action, Some(Action::Fix { request: FixRequest::RobloxHighPerformanceGpu, .. })) || !s.os.is_windows);
+        let set = roblox_pc(gpus, RobloxPc { gpu_preference: Some(2), ..pc }, 144);
+        assert_eq!(roblox_ids(&set), vec![("roblox.gpu".to_string(), Severity::Good)]);
+    }
+
+    #[test]
+    fn roblox_settings_rules() {
+        let igpu = vec![gpu(GpuVendor::Intel, "Intel(R) Iris(R) Xe Graphics")];
+        let pc = RobloxPc { installed: true, fps_cap: Some(60), graphics_quality: Some(9), ..Default::default() };
+        let ids = roblox_ids(&roblox_pc(igpu.clone(), pc.clone(), 144));
+        assert!(ids.contains(&("roblox.fps-cap".into(), Severity::Info)), "{ids:?}");
+        assert!(ids.contains(&("roblox.graphics-high".into(), Severity::Warning)), "{ids:?}");
+        // A 60 Hz screen, an automatic quality, or a graphics card: nothing to say.
+        assert!(roblox_ids(&roblox_pc(igpu.clone(), RobloxPc { graphics_quality: Some(0), ..pc.clone() }, 60)).is_empty());
+        assert!(roblox_ids(&roblox_pc(vec![gpu(GpuVendor::Nvidia, "RTX 3070")], pc.clone(), 60)).is_empty());
+        assert!(roblox_ids(&roblox_pc(igpu, RobloxPc { installed: false, ..pc }, 144)).is_empty(), "not installed");
+    }
+
+    #[test]
+    fn several_roblox_windows_and_logs() {
+        let mut s = roblox_pc(vec![], RobloxPc { installed: true, log_bytes: 400 * 1024 * 1024, ..Default::default() }, 60);
+        s.processes.push(ProcessGroup { name: "RobloxPlayerBeta.exe".into(), instances: 3, cpu_percent: 30.0, memory_bytes: 3 * GIB });
+        let ids = roblox_ids(&s);
+        assert!(ids.contains(&("roblox.many-windows".into(), Severity::Info)), "{ids:?}");
+        assert!(ids.contains(&("roblox.logs".into(), Severity::Info)), "{ids:?}");
     }
 
     #[test]

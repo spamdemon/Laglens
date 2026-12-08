@@ -28,7 +28,10 @@ pub fn collect() -> SystemSnapshot {
     collect_common(&mut snap);
 
     #[cfg(windows)]
-    windows::collect(&mut snap);
+    {
+        windows::collect(&mut snap);
+        snap.roblox = crate::roblox::pc::collect();
+    }
 
     snap
 }

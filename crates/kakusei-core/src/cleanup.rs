@@ -254,6 +254,27 @@ fn definitions() -> Vec<Def> {
         }
     }
 
+    if let Some(local) = &local {
+        let mut dirs = crate::roblox::pc::log_dirs(local);
+        let downloads = local.join(r"Roblox\Downloads");
+        if downloads.is_dir() {
+            dirs.push(downloads);
+        }
+        if !dirs.is_empty() {
+            let mut d = Def::new(
+                "roblox",
+                "Roblox logs and old downloads",
+                "Log files Roblox (and Bloxstrap or Fishstrap) write every time they start, plus installer \
+                 downloads Roblox no longer needs. Your games, settings and saved data are on Roblox's servers \
+                 and aren't touched.",
+                CleanupMethod::Delete,
+            );
+            d.targets = dirs.into_iter().map(|root| Target { root, min_age: None }).collect();
+            d.requires_closed = Some((crate::roblox::pc::PROCESSES, "Roblox"));
+            defs.push(d);
+        }
+    }
+
     if let Some(root) = platform::steam_root() {
         let mut libs = vec![root.clone()];
         if let Ok(vdf) = fs::read_to_string(root.join(r"steamapps\libraryfolders.vdf")) {

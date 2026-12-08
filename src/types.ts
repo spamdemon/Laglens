@@ -14,7 +14,8 @@ export type Category =
   | "battery"
   | "apps"
   | "security"
-  | "network";
+  | "network"
+  | "roblox";
 
 export type ShortcutId =
   | "gameModeSettings"
@@ -48,7 +49,8 @@ export type FixRequest =
   | { type: "switchToBalancedPlan" }
   | { type: "setBestPerformanceMode" }
   | { type: "setRefreshRate"; device: string; hz: number }
-  | { type: "disableStartupApps"; ids: string[] };
+  | { type: "disableStartupApps"; ids: string[] }
+  | { type: "robloxHighPerformanceGpu" };
 
 export type Action =
   | { kind: "fix"; request: FixRequest; label: string; explain: string }
@@ -152,6 +154,20 @@ export interface SystemSnapshot {
   pendingReboot: boolean | null;
   memoryIntegrity: boolean | null;
   collectionErrors: string[];
+  /** Roblox on this PC (Windows only). */
+  roblox?: RobloxPc | null;
+}
+
+export interface RobloxPc {
+  installed: boolean;
+  launcher: string | null;
+  playerExe: string | null;
+  fpsCap: number | null;
+  /** 0 = Automatic, 1 to 10 = set by hand. */
+  graphicsQuality: number | null;
+  /** 0 = Windows decides, 1 = power saving, 2 = high performance. */
+  gpuPreference: number | null;
+  logBytes: number;
 }
 
 export interface ScanReport {
@@ -403,6 +419,8 @@ export interface NetworkReport {
   router: PingStats | null;
   internet: PingStats[];
   dnsMs: number | null;
+  /** Connection time to Roblox; null when not checked. */
+  roblox?: PingStats | null;
 }
 
 export type ReportKind = "pc" | "phone" | "network";
@@ -645,4 +663,162 @@ export interface SecurityReport {
   accounts: { name: string; enabled: boolean; admin: boolean; lastLogonDaysAgo: number | null }[];
   openPorts: { port: number; process: string; reach: "anyNetwork" | "thisNetwork" | "thisPcOnly"; what: string | null }[];
   notes: { severity: Severity; text: string }[];
+}
+
+// ---------------------------------------------------------------- roblox
+
+export type AccessState = "yes" | "no" | "unknown";
+export interface Access {
+  state: AccessState;
+  /** What to add to the API key when it's missing. */
+  needs: string;
+}
+export interface RobloxPermissions {
+  bans: Access;
+  playerData: Access;
+  liveServers: Access;
+  messages: Access;
+  restart: Access;
+  checkedUnix: number;
+}
+export interface RobloxLink {
+  universeId: number;
+  placeId: number;
+  name: string;
+  creatorId: number;
+  creatorName: string;
+  creatorType: string;
+  rojoProject: string | null;
+  permissions: RobloxPermissions | null;
+}
+export type LibrarySide = "server" | "client";
+export interface LibraryFile {
+  side: LibrarySide;
+  name: string;
+  about: string;
+  lines: number;
+  yours: boolean;
+}
+export interface LibraryInfo {
+  version: string;
+  files: LibraryFile[];
+}
+export interface LibraryInstalled {
+  version: string;
+  upToDate: boolean;
+  files: number;
+  edited: string[];
+  missing: string[];
+}
+export interface RojoProject {
+  projectFile: string;
+  name: string;
+  serverDir: string | null;
+  clientDir: string | null;
+  installed: LibraryInstalled | null;
+  notes: string[];
+}
+export interface RobloxStatus {
+  link: RobloxLink | null;
+  hasKey: boolean;
+  keyHint: string | null;
+  library: LibraryInfo;
+  rojo: RojoProject | null;
+}
+export interface GameInfo {
+  universeId: number;
+  rootPlaceId: number;
+  name: string;
+  description: string;
+  creatorId: number;
+  creatorName: string;
+  creatorType: string;
+  playing: number;
+  visits: number;
+  maxPlayers: number;
+  favorites: number;
+  created: string;
+  updated: string;
+}
+export interface LiveServer {
+  jobId: string;
+  players: number;
+  maxPlayers: number;
+  serverFps: number | null;
+  avgPingMs: number | null;
+  avgClientFps: number | null;
+  uptimeSecs: number | null;
+  placeVersion: number | null;
+}
+export interface GameOverview {
+  game: GameInfo;
+  servers: LiveServer[] | null;
+  serversError: string | null;
+}
+export interface RobloxUser {
+  id: number;
+  name: string;
+  displayName: string;
+}
+export interface Restriction {
+  active: boolean;
+  startTime: string | null;
+  /** null = permanent */
+  durationSecs: number | null;
+  displayReason: string;
+  privateReason: string;
+  excludeAltAccounts: boolean;
+  inherited: boolean;
+}
+export interface PlayerView {
+  user: RobloxUser;
+  ban: Restriction | null;
+  banError: string | null;
+}
+export interface BanView {
+  user: RobloxUser;
+  updated: string | null;
+  restriction: Restriction;
+}
+export interface BanRequest {
+  userId: number;
+  durationSecs: number | null;
+  displayReason: string;
+  privateReason: string;
+  excludeAltAccounts: boolean;
+  kickNow: boolean;
+}
+export interface EntryList {
+  ids: string[];
+  more: boolean;
+}
+export interface DataEntry {
+  dataStore: string;
+  id: string;
+  value: unknown;
+  etag: string | null;
+  revisionId: string | null;
+  updated: string | null;
+  users: number[];
+}
+export interface InGame {
+  jobId: string;
+  sinceSecs: number;
+}
+export interface EntryView {
+  entry: DataEntry;
+  inGame: InGame | null;
+}
+export interface RobloxActionResult {
+  change: ChangeRecord;
+  note: string | null;
+}
+export interface LibraryAction {
+  status: RobloxStatus;
+  message: string;
+  change: ChangeRecord | null;
+}
+export interface SavedEntry {
+  view: EntryView;
+  change: ChangeRecord;
 }

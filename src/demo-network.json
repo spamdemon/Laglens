@@ -1,5 +1,5 @@
 {
-  "appVersion": "0.4.0",
+  "appVersion": "0.5.0",
   "scannedAtUnix": 1796600000,
   "scanDurationMs": 4600,
   "score": 73,
@@ -8,7 +8,7 @@
     "critical": 0,
     "warning": 3,
     "info": 1,
-    "good": 0
+    "good": 1
   },
   "findings": [
     {
@@ -48,6 +48,16 @@
       "title": "Connected on 2.4 GHz Wi-Fi",
       "detail": "2.4 GHz reaches further but is slower and shared with neighbours, microwaves and Bluetooth.",
       "fix": "If your router has a 5 GHz network (often the same name with \"5G\"), connect to that one.",
+      "shortcut": null,
+      "action": null
+    },
+    {
+      "id": "network.roblox",
+      "severity": "good",
+      "category": "roblox",
+      "title": "Roblox answers in 24 ms",
+      "detail": "That's the time to reach Roblox's front door. Your ping inside a game also depends on which server you join: turn on Performance Stats in Roblox's settings to see it.",
+      "fix": null,
       "shortcut": null,
       "action": null
     }
@@ -232,5 +242,24 @@
       ]
     }
   ],
-  "dnsMs": 18
+  "dnsMs": 18,
+  "roblox": {
+    "label": "Roblox",
+    "address": "www.roblox.com",
+    "sent": 5,
+    "received": 5,
+    "lossPercent": 0.0,
+    "minMs": 24.0,
+    "avgMs": 26.159998,
+    "maxMs": 28.8,
+    "jitterMs": 2.8499994,
+    "spikes": 0,
+    "samples": [
+      24.0,
+      26.4,
+      28.8,
+      24.6,
+      27.0
+    ]
+  }
 }

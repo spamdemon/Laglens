@@ -21,6 +21,7 @@ const CATEGORY_LABEL: Record<Finding["category"], string> = {
   apps: "Apps",
   security: "Security",
   network: "Network",
+  roblox: "Roblox",
 };
 
 export function FindingCard(props: {

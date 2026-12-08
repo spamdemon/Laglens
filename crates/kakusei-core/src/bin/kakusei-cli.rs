@@ -31,6 +31,7 @@ fn main() {
         Some("network") => return network_cmd(json, demo),
         Some("devices") => return devices_cmd(json, demo),
         Some("admin") => std::process::exit(admin_cmd(json, demo)),
+        Some("roblox") => std::process::exit(roblox_cmd(json, demo)),
         Some("phone") => {
             let code = phone_cmd(&args, json, demo);
             std::process::exit(code);
@@ -125,6 +126,37 @@ fn devices_cmd(json: bool, demo: bool) {
     if d.unreadable > 0 {
         println!("{} check-in file(s) in the folder aren't from your key.", d.unreadable);
     }
+}
+
+fn roblox_cmd(json: bool, demo: bool) -> i32 {
+    use kakusei_core::roblox;
+    if demo {
+        let v = roblox::sample_all(now());
+        if json {
+            println!("{}", serde_json::to_string_pretty(&v).expect("roblox serialises"));
+        } else {
+            println!("Sample game: {}", v["status"]["link"]["name"].as_str().unwrap_or_default());
+        }
+        return 0;
+    }
+    let st = roblox::status();
+    if json {
+        println!("{}", serde_json::to_string_pretty(&st).expect("roblox serialises"));
+        return 0;
+    }
+    match &st.link {
+        Some(l) => println!("Linked game: {} (place {}, universe {})", l.name, l.place_id, l.universe_id),
+        None => println!("No Roblox game linked. Link one on the Roblox page of the app."),
+    }
+    println!("API key: {}", st.key_hint.as_deref().unwrap_or("none"));
+    match st.rojo.as_ref().and_then(|r| r.installed.as_ref()) {
+        Some(i) => println!("Library: version {} ({} files){}", i.version, i.files, if i.up_to_date { "" } else { ", update available" }),
+        None => println!("Library: not installed"),
+    }
+    if let Some(r) = kakusei_core::roblox::pc::collect().filter(|r| r.installed) {
+        println!("Roblox on this PC: {}", r.player_exe.unwrap_or_default());
+    }
+    0
 }
 
 fn admin_cmd(json: bool, demo: bool) -> i32 {

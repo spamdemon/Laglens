@@ -26,6 +26,9 @@ pub enum FixRequest {
     SetRefreshRate { device: String, hz: u32 },
     #[serde(rename_all = "camelCase")]
     DisableStartupApps { ids: Vec<String> },
+    /// Windows' graphics choice for the installed Roblox player. The path
+    /// is found here, never taken from the UI.
+    RobloxHighPerformanceGpu,
 }
 
 /// What a finding offers the user, beyond reading about it.
@@ -66,6 +69,7 @@ pub fn apply(req: &FixRequest) -> Result<Vec<ChangeRecord>, String> {
         FixRequest::SetBestPerformanceMode => vec![best_performance_mode()?],
         FixRequest::SetRefreshRate { device, hz } => vec![set_refresh_rate(device, *hz)?],
         FixRequest::DisableStartupApps { ids } => disable_startup_apps(ids)?,
+        FixRequest::RobloxHighPerformanceGpu => vec![roblox_high_performance_gpu()?],
     };
     changes::record(applied)
 }
@@ -86,6 +90,23 @@ fn set_hkcu(
         title,
         None,
         Some(UndoData::HkcuValue { path: path.into(), name: name.into(), previous }),
+    ))
+}
+
+fn roblox_high_performance_gpu() -> Result<ChangeRecord, String> {
+    use crate::roblox::pc::{gpu_preference, player_exe, with_high_performance, USER_GPU_PREFS};
+    let exe = player_exe().ok_or("Roblox isn't installed for this Windows user.")?;
+    let previous = platform::hkcu_read(USER_GPU_PREFS, &exe);
+    let text = previous.as_ref().and_then(RawRegValue::as_string);
+    if text.as_deref().and_then(gpu_preference) == Some(2) {
+        return Err("Roblox is already set to use high-performance graphics.".into());
+    }
+    let value = RawRegValue::string(&with_high_performance(text.as_deref()));
+    platform::hkcu_write(USER_GPU_PREFS, &exe, &value)?;
+    Ok(ChangeRecord::new(
+        "Set Roblox to run on the graphics card",
+        Some("Takes effect the next time Roblox starts. Same as Settings → Display → Graphics → Roblox → High performance.".into()),
+        Some(UndoData::HkcuValue { path: USER_GPU_PREFS.into(), name: exe, previous }),
     ))
 }
 

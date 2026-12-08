@@ -1,5 +1,16 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
+  BanRequest,
+  BanView,
+  EntryList,
+  EntryView,
+  GameOverview,
+  LibraryAction,
+  LibrarySide,
+  PlayerView,
+  RobloxActionResult,
+  RobloxStatus,
+  SavedEntry,
   AdminOverview,
   AskEvent,
   AskResult,
@@ -223,3 +234,73 @@ export const adminApps = (): Promise<InstalledApp[]> => (isDesktop ? call("admin
 
 export const adminSecurity = (): Promise<SecurityReport> =>
   isDesktop ? call("admin_security") : demo().then((d) => d.adminSecurity());
+
+// ---------------------------------------------------------------- roblox
+
+export const robloxStatus = (): Promise<RobloxStatus> => (isDesktop ? call("roblox_status") : demo().then((d) => d.robloxStatus()));
+
+export const robloxLink = (input: string): Promise<RobloxStatus> =>
+  isDesktop ? call("roblox_link", { input }) : demo().then((d) => d.robloxLink(input));
+
+export const robloxUnlink = (): Promise<RobloxStatus> => (isDesktop ? call("roblox_unlink") : demo().then((d) => d.robloxUnlink()));
+
+export const robloxSetKey = (key: string): Promise<RobloxStatus> =>
+  isDesktop ? call("roblox_set_key", { key }) : demo().then((d) => d.robloxSetKey(key));
+
+export const robloxRemoveKey = (): Promise<RobloxStatus> =>
+  isDesktop ? call("roblox_remove_key") : demo().then((d) => d.robloxRemoveKey());
+
+export const robloxRecheck = (): Promise<RobloxStatus> => (isDesktop ? call("roblox_recheck") : demo().then((d) => d.robloxStatus()));
+
+export const robloxOverview = (): Promise<GameOverview> =>
+  isDesktop ? call("roblox_overview") : demo().then((d) => d.robloxOverview());
+
+export const robloxFindPlayer = (query: string): Promise<PlayerView> =>
+  isDesktop ? call("roblox_find_player", { query }) : demo().then((d) => d.robloxFindPlayer(query));
+
+export const robloxBans = (): Promise<BanView[]> => (isDesktop ? call("roblox_bans") : demo().then((d) => d.robloxBans()));
+
+export const robloxBan = (request: BanRequest): Promise<RobloxActionResult> =>
+  isDesktop ? call("roblox_ban", { request }) : demo().then((d) => d.robloxBan(request));
+
+export const robloxUnban = (userId: number): Promise<RobloxActionResult> =>
+  isDesktop ? call("roblox_unban", { userId }) : demo().then((d) => d.robloxUnban(userId));
+
+export const robloxKick = (userId: number, reason: string): Promise<RobloxActionResult> =>
+  isDesktop ? call("roblox_kick", { userId, reason }) : demo().then((d) => d.robloxKick(userId, reason));
+
+export const robloxAnnounce = (text: string): Promise<RobloxActionResult> =>
+  isDesktop ? call("roblox_announce", { text }) : demo().then((d) => d.robloxAnnounce(text));
+
+export const robloxRestartServers = (): Promise<RobloxActionResult> =>
+  isDesktop ? call("roblox_restart_servers") : demo().then((d) => d.robloxRestartServers());
+
+export const robloxDataStores = (): Promise<string[]> =>
+  isDesktop ? call("roblox_data_stores") : demo().then((d) => d.robloxDataStores());
+
+export const robloxEntries = (store: string, prefix: string): Promise<EntryList> =>
+  isDesktop ? call("roblox_entries", { store, prefix }) : demo().then((d) => d.robloxEntries(store, prefix));
+
+export const robloxEntry = (store: string, id: string): Promise<EntryView> =>
+  isDesktop ? call("roblox_entry", { store, id }) : demo().then((d) => d.robloxEntry(store, id));
+
+export const robloxSaveEntry = (store: string, id: string, valueJson: string, etag: string | null): Promise<SavedEntry> =>
+  isDesktop
+    ? call("roblox_save_entry", { store, id, valueJson, etag })
+    : demo().then((d) => d.robloxSaveEntry(store, id, valueJson, etag));
+
+/** Opens Windows' folder picker; null when cancelled. */
+export const robloxPickProject = (): Promise<RobloxStatus | null> =>
+  isDesktop ? call("roblox_pick_project") : demo().then((d) => d.robloxStatus());
+
+export const robloxChooseProject = (path: string): Promise<RobloxStatus> =>
+  isDesktop ? call("roblox_choose_project", { path }) : demo().then((d) => d.robloxStatus());
+
+export const robloxInstallLibrary = (): Promise<LibraryAction> =>
+  isDesktop ? call("roblox_install_library") : demo().then((d) => d.robloxInstallLibrary());
+
+export const robloxUninstallLibrary = (): Promise<LibraryAction> =>
+  isDesktop ? call("roblox_uninstall_library") : demo().then((d) => d.robloxUninstallLibrary());
+
+export const robloxLibrarySource = (side: LibrarySide, name: string): Promise<string> =>
+  isDesktop ? call("roblox_library_source", { side, name }) : demo().then((d) => d.robloxLibrarySource(side, name));

@@ -88,9 +88,35 @@ const DEFS: &[Def] = &[
     Def {
         name: "change_history",
         label: "Reading Kakusei's change log",
-        description: "Lists the changes Kakusei has made on this PC (fixes and clean-ups), when, and whether each can \
-                      still be undone from the Changes page.",
+        description: "Lists the changes Kakusei has made on this PC and in the user's Roblox game (fixes, clean-ups, \
+                      bans, data edits), when, and whether each can still be undone from the Changes page.",
         schema: no_input,
+    },
+    Def {
+        name: "roblox_game",
+        label: "Checking your Roblox game",
+        description: "Returns the Roblox game the user linked in Kakusei: its name and IDs, what its Open Cloud API key \
+                      is allowed to do, whether the Kakusei Luau library is installed in their Rojo project (up to date \
+                      or edited), the game's public stats (playing now, visits, favorites, server size), every live \
+                      server's players, server FPS, average ping, average player FPS, uptime and place version, and the \
+                      banned players with the reason they see. Read-only. Use for questions about their Roblox game, \
+                      its servers, lag inside their game, or bans.",
+        schema: no_input,
+    },
+    Def {
+        name: "roblox_library_code",
+        label: "Reading the Kakusei Luau library",
+        description: "Returns the Luau source of one file of the Kakusei library (what Kakusei installs into the user's \
+                      Rojo project), or, without `file`, the list of files and what each does. Read the real code \
+                      before explaining how to use SafeData, RemoteGuard, the in-game admin commands or Config.",
+        schema: || {
+            let names: Vec<&str> = crate::roblox::library::FILES.iter().map(|f| f.name).collect();
+            json!({
+                "type": "object",
+                "properties": { "file": { "type": "string", "enum": names, "description": "The file to read. Leave out for the list." } },
+                "additionalProperties": false
+            })
+        },
     },
 ];
 
@@ -140,6 +166,21 @@ impl ToolRunner for KakuseiTools {
             }
             "security_overview" => to_json(&crate::admin::security()?),
             "change_history" => to_json(&crate::changes::list()?),
+            "roblox_game" => {
+                let status = crate::roblox::status();
+                let (overview, bans) = if status.link.is_none() {
+                    (None, None)
+                } else {
+                    let bans = status.has_key.then(|| crate::roblox::bans().map(|b| to_json(&b)));
+                    (Some(crate::roblox::overview().map(|o| to_json(&o))), bans)
+                };
+                roblox_for_claude(to_json(&status), overview, bans)
+            }
+            "roblox_library_code" => match input.get("file") {
+                None | Some(Value::Null) => to_json(&crate::roblox::library::info()),
+                Some(Value::String(name)) => library_file(name)?,
+                Some(_) => return Err("`file` must be text.".into()),
+            },
             _ => return Err(format!("There's no tool called {name}.")),
         };
         serde_json::to_string(&value).map_err(|e| e.to_string())
@@ -210,7 +251,8 @@ pub(crate) fn compact_scan(r: &crate::ScanReport) -> Value {
             }
         }
     }
-    strip_keys(&mut v, &["collectedAtUnix", "scanDurationMs", "appVersion"]);
+    // playerExe is a path under the user's own folder; Claude doesn't need it.
+    strip_keys(&mut v, &["collectedAtUnix", "scanDurationMs", "appVersion", "playerExe"]);
     v
 }
 
@@ -235,6 +277,86 @@ fn devices_for_claude(d: crate::devices::Dashboard) -> Value {
         }
     }
     v
+}
+
+const MAX_BANS_FOR_CLAUDE: usize = 30;
+
+/// The linked game for Claude. Local folder paths (they hold the Windows
+/// user name), the key's last characters and the private notes the owner
+/// wrote about banned players stay out.
+pub(crate) fn roblox_for_claude(status: Value, overview: Option<Result<Value, String>>, bans: Option<Result<Value, String>>) -> Value {
+    let link = &status["link"];
+    if link.is_null() {
+        return json!({
+            "linked": false,
+            "howToLink": "Kakusei's Roblox page → My game → paste the game's link from the Roblox website.",
+            "library": status["library"],
+        });
+    }
+    let mut permissions = link["permissions"].clone();
+    if let Some(o) = permissions.as_object_mut() {
+        o.remove("checkedUnix");
+    }
+    let rojo = match status["rojo"].as_object() {
+        None => json!("No Rojo project chosen yet (Roblox page → Luau library)."),
+        Some(r) => json!({
+            "name": r.get("name"),
+            "foundServerScripts": r.get("serverDir").is_some_and(|d| !d.is_null()),
+            "foundPlayerScripts": r.get("clientDir").is_some_and(|d| !d.is_null()),
+            "installed": r.get("installed"),
+            "notes": r.get("notes"),
+        }),
+    };
+    let overview = match overview {
+        Some(Ok(mut v)) => {
+            if let Some(d) = v.pointer_mut("/game/description") {
+                let text: String = d.as_str().unwrap_or_default().chars().take(400).collect();
+                *d = Value::String(text);
+            }
+            v
+        }
+        Some(Err(e)) => json!({ "error": e }),
+        None => Value::Null,
+    };
+    let bans = match bans {
+        None => json!("Needs an API key with User Restrictions access."),
+        Some(Err(e)) => json!({ "error": e }),
+        Some(Ok(mut v)) => {
+            strip_keys(&mut v, &["privateReason"]);
+            let list = v.as_array().cloned().unwrap_or_default();
+            json!({
+                "count": list.len(),
+                "list": list.iter().take(MAX_BANS_FOR_CLAUDE).collect::<Vec<_>>(),
+                "listIsCut": list.len() > MAX_BANS_FOR_CLAUDE,
+            })
+        }
+    };
+    json!({
+        "linked": true,
+        "game": {
+            "name": link["name"],
+            "placeId": link["placeId"],
+            "universeId": link["universeId"],
+            "creator": link["creatorName"],
+            "creatorType": link["creatorType"],
+        },
+        "apiKey": { "saved": status["hasKey"], "permissions": permissions },
+        "library": { "newestVersion": status["library"]["version"], "rojoProject": rojo },
+        "overview": overview,
+        "bans": bans,
+    })
+}
+
+fn library_file(name: &str) -> Result<Value, String> {
+    let f = crate::roblox::library::FILES
+        .iter()
+        .find(|f| f.name == name)
+        .ok_or_else(|| format!("The Kakusei library has no file called {name}."))?;
+    let place = match f.side {
+        crate::roblox::library::Side::Server => "ServerScriptService (the project's server scripts folder), in a Kakusei folder",
+        crate::roblox::library::Side::Client => "StarterPlayerScripts (the project's client scripts folder), in a Kakusei folder",
+    };
+    Ok(json!({ "file": f.name, "about": f.about, "installedIn": place, "ownersToEdit": f.yours, "code": f.text }))
 }
 
 fn storage() -> Value {
@@ -313,6 +435,42 @@ mod tests {
         assert!(f.get("oneClickFixInKakusei").is_some());
         assert!(v["snapshot"]["processes"].as_array().unwrap().len() <= 12);
         assert!(serde_json::to_string(&v).unwrap().len() < 24_000);
+        assert!(r.snapshot.roblox.as_ref().is_some_and(|x| x.player_exe.is_some()));
+        assert!(v["snapshot"]["roblox"].is_object() && v["snapshot"]["roblox"].get("playerExe").is_none());
+    }
+
+    #[test]
+    fn roblox_game_for_claude_leaves_out_paths_key_and_private_notes() {
+        let status = crate::roblox::sample_status();
+        let overview = to_json(&crate::roblox::sample_overview());
+        let bans = to_json(&crate::roblox::sample_bans());
+        assert!(bans.to_string().contains("privateReason"), "the sample has a private note to strip");
+        let v = roblox_for_claude(status.clone(), Some(Ok(overview)), Some(Ok(bans)));
+        let text = v.to_string();
+        assert_eq!(v["game"]["name"], "Sky Rush Obby");
+        assert_eq!(v["bans"]["count"], 2);
+        assert!(v["overview"]["servers"].as_array().is_some_and(|s| !s.is_empty()));
+        assert_eq!(v["library"]["rojoProject"]["foundServerScripts"], true);
+        assert!(!text.contains("privateReason") && !text.contains("Flew over"), "{text}");
+        assert!(!text.contains("Qx7f") && !text.contains("keyHint"));
+        assert!(!text.contains("Projects") && !text.contains("alex\\\\"), "no local paths: {text}");
+
+        let failed = roblox_for_claude(status, Some(Err("Roblox is down".into())), None);
+        assert_eq!(failed["overview"]["error"], "Roblox is down");
+        assert!(failed["bans"].is_string());
+
+        let unlinked = roblox_for_claude(json!({ "link": null, "library": { "version": "1" } }), None, None);
+        assert_eq!(unlinked["linked"], false);
+    }
+
+    #[test]
+    fn library_code_tool() {
+        let list: Value = serde_json::from_str(&KakuseiTools.run("roblox_library_code", &json!({})).unwrap()).unwrap();
+        assert!(list["files"].as_array().unwrap().len() >= 10);
+        let one: Value = serde_json::from_str(&KakuseiTools.run("roblox_library_code", &json!({ "file": "SafeData.luau" })).unwrap()).unwrap();
+        assert!(one["code"].as_str().unwrap().starts_with("--!strict"));
+        assert!(KakuseiTools.run("roblox_library_code", &json!({ "file": "../../secrets.txt" })).is_err());
+        assert!(KakuseiTools.run("roblox_library_code", &json!({ "file": 3 })).is_err());
     }
 
     #[test]

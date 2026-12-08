@@ -23,6 +23,21 @@ impl RawRegValue {
     pub fn binary(bytes: Vec<u8>) -> Self {
         RawRegValue { vtype: 3, bytes }
     }
+    /// REG_SZ: UTF-16LE with a terminating NUL.
+    pub fn string(text: &str) -> Self {
+        let mut bytes: Vec<u8> = text.encode_utf16().chain(std::iter::once(0)).flat_map(u16::to_le_bytes).collect();
+        bytes.shrink_to_fit();
+        RawRegValue { vtype: 1, bytes }
+    }
+    /// The text of a REG_SZ / REG_EXPAND_SZ value.
+    pub fn as_string(&self) -> Option<String> {
+        if self.vtype != 1 && self.vtype != 2 {
+            return None;
+        }
+        let units: Vec<u16> = self.bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let end = units.iter().position(|u| *u == 0).unwrap_or(units.len());
+        String::from_utf16(&units[..end]).ok()
+    }
 }
 
 /// Where Task Manager keeps a startup entry's on/off switch (always HKCU).

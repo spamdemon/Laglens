@@ -16,6 +16,7 @@ pub mod fixes;
 pub mod network;
 pub mod phone;
 pub mod reports;
+pub mod roblox;
 pub(crate) mod platform;
 pub mod sample;
 pub mod secret;

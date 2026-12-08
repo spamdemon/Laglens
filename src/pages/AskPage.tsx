@@ -35,6 +35,8 @@ const STARTERS = [
   "Has my PC crashed or had errors this week?",
   "Is my PC secure?",
   "How are my devices doing?",
+  "Why is my Roblox game lagging?",
+  "How do I save player coins safely with SafeData?",
 ];
 
 const EFFORTS: { id: Effort; label: string; hint: string }[] = [

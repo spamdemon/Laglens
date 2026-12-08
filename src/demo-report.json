@@ -1,11 +1,11 @@
 {
-  "appVersion": "0.4.0",
+  "appVersion": "0.5.0",
   "score": 15,
   "verdict": "Your PC has serious performance problems",
   "counts": {
     "critical": 1,
     "warning": 7,
-    "info": 4,
+    "info": 5,
     "good": 2
   },
   "findings": [
@@ -178,6 +178,19 @@
         "label": "Open Core isolation"
       },
       "action": null
+    },
+    {
+      "id": "roblox.logs",
+      "severity": "info",
+      "category": "roblox",
+      "title": "Roblox has 612 MB of old log files",
+      "detail": "Roblox writes a new log every time it starts and never deletes the old ones.",
+      "fix": "Clean up → Roblox logs (with Roblox closed).",
+      "shortcut": null,
+      "action": {
+        "kind": "openCleanup",
+        "label": "Clean up Roblox logs"
+      }
     },
     {
       "id": "cpu.busy",
@@ -488,6 +501,15 @@
     ],
     "pendingReboot": false,
     "memoryIntegrity": true,
+    "roblox": {
+      "installed": true,
+      "launcher": null,
+      "playerExe": "C:\\Users\\alex\\AppData\\Local\\Roblox\\Versions\\version-3f1c2a9d\\RobloxPlayerBeta.exe",
+      "fpsCap": 60,
+      "graphicsQuality": 0,
+      "gpuPreference": null,
+      "logBytes": 641728512
+    },
     "collectionErrors": []
   },
   "scanDurationMs": 0

@@ -25,8 +25,31 @@ pub struct SystemSnapshot {
     pub pending_reboot: Option<bool>,
     /// Core isolation > Memory integrity (HVCI).
     pub memory_integrity: Option<bool>,
+    /// Roblox on this PC (None = not checked).
+    #[serde(default)]
+    pub roblox: Option<RobloxPc>,
     /// Non-fatal problems hit while collecting (shown in the UI, never hidden).
     pub collection_errors: Vec<String>,
+}
+
+/// What affects how Roblox runs for a player on this PC.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RobloxPc {
+    pub installed: bool,
+    /// "Bloxstrap" or "Fishstrap" when one of those launches Roblox.
+    pub launcher: Option<String>,
+    /// The Roblox player Windows runs now (it moves with each update).
+    pub player_exe: Option<String>,
+    /// Roblox's own "Maximum Frame Rate" setting, when it was set.
+    pub fps_cap: Option<i32>,
+    /// Roblox's graphics quality: 0 = Automatic, 1 to 10 = set by hand.
+    pub graphics_quality: Option<u8>,
+    /// Windows' graphics choice for Roblox: 0 = let Windows decide,
+    /// 1 = power saving, 2 = high performance. None = never set.
+    pub gpu_preference: Option<u8>,
+    /// Roblox (and Bloxstrap) log files.
+    pub log_bytes: u64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

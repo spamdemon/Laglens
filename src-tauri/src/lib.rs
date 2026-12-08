@@ -14,6 +14,10 @@ use kakusei_core::network::{self, NetworkReport};
 use kakusei_core::phone::checkin::{self, CheckIns};
 use kakusei_core::phone::{device, PhoneProgress, PhoneReport, PhoneStatus};
 use kakusei_core::reports::{self, ReportKind};
+use kakusei_core::roblox::{
+    self, library::Side, ActionResult, BanRequest, BanView, EntryList, EntryView, LibraryAction, Overview as GameOverview, PlayerView,
+    RobloxStatus,
+};
 use kakusei_core::secret;
 use kakusei_core::{ScanReport, Shortcut};
 use tauri::ipc::Channel;
@@ -421,6 +425,139 @@ async fn admin_security() -> Result<SecurityReport, String> {
     blocking(admin::security).await
 }
 
+// ---------------------------------------------------------------- roblox
+
+#[tauri::command]
+async fn roblox_status() -> Result<RobloxStatus, String> {
+    blocking(|| Ok(roblox::status())).await
+}
+
+#[tauri::command]
+async fn roblox_link(input: String) -> Result<RobloxStatus, String> {
+    blocking(move || roblox::link_game(&input)).await
+}
+
+#[tauri::command]
+async fn roblox_unlink() -> Result<RobloxStatus, String> {
+    blocking(roblox::unlink).await
+}
+
+#[tauri::command]
+async fn roblox_set_key(key: String) -> Result<RobloxStatus, String> {
+    blocking(move || roblox::set_key(&key)).await
+}
+
+#[tauri::command]
+async fn roblox_remove_key() -> Result<RobloxStatus, String> {
+    blocking(roblox::remove_key).await
+}
+
+#[tauri::command]
+async fn roblox_recheck() -> Result<RobloxStatus, String> {
+    blocking(roblox::recheck).await
+}
+
+#[tauri::command]
+async fn roblox_overview() -> Result<GameOverview, String> {
+    blocking(roblox::overview).await
+}
+
+#[tauri::command]
+async fn roblox_find_player(query: String) -> Result<PlayerView, String> {
+    blocking(move || roblox::find_player(&query)).await
+}
+
+#[tauri::command]
+async fn roblox_bans() -> Result<Vec<BanView>, String> {
+    blocking(roblox::bans).await
+}
+
+#[tauri::command]
+async fn roblox_ban(request: BanRequest) -> Result<ActionResult, String> {
+    blocking(move || roblox::ban(request)).await
+}
+
+#[tauri::command]
+async fn roblox_unban(user_id: u64) -> Result<ActionResult, String> {
+    blocking(move || roblox::unban(user_id)).await
+}
+
+#[tauri::command]
+async fn roblox_kick(user_id: u64, reason: String) -> Result<ActionResult, String> {
+    blocking(move || roblox::kick(user_id, &reason)).await
+}
+
+#[tauri::command]
+async fn roblox_announce(text: String) -> Result<ActionResult, String> {
+    blocking(move || roblox::announce(&text)).await
+}
+
+#[tauri::command]
+async fn roblox_restart_servers() -> Result<ActionResult, String> {
+    blocking(roblox::restart_servers).await
+}
+
+#[tauri::command]
+async fn roblox_data_stores() -> Result<Vec<String>, String> {
+    blocking(roblox::data_stores).await
+}
+
+#[tauri::command]
+async fn roblox_entries(store: String, prefix: String) -> Result<EntryList, String> {
+    blocking(move || roblox::entries(&store, &prefix)).await
+}
+
+#[tauri::command]
+async fn roblox_entry(store: String, id: String) -> Result<EntryView, String> {
+    blocking(move || roblox::entry(&store, &id)).await
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedEntry {
+    view: EntryView,
+    change: ChangeRecord,
+}
+
+#[tauri::command]
+async fn roblox_save_entry(store: String, id: String, value_json: String, etag: Option<String>) -> Result<SavedEntry, String> {
+    blocking(move || roblox::save_entry(&store, &id, &value_json, etag).map(|(view, change)| SavedEntry { view, change })).await
+}
+
+/// Asks for the game's Rojo project folder with Windows' own folder picker.
+#[tauri::command]
+async fn roblox_pick_project(app: tauri::AppHandle) -> Result<Option<RobloxStatus>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Choose your game's Rojo project folder").blocking_pick_folder()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(folder) = picked else { return Ok(None) };
+    let path = folder.into_path().map_err(|e| format!("Couldn't use that folder: {e}"))?;
+    blocking(move || roblox::choose_project(&path.to_string_lossy())).await.map(Some)
+}
+
+#[tauri::command]
+async fn roblox_choose_project(path: String) -> Result<RobloxStatus, String> {
+    blocking(move || roblox::choose_project(&path)).await
+}
+
+#[tauri::command]
+async fn roblox_install_library() -> Result<LibraryAction, String> {
+    blocking(roblox::install_library).await
+}
+
+#[tauri::command]
+async fn roblox_uninstall_library() -> Result<LibraryAction, String> {
+    blocking(roblox::uninstall_library).await
+}
+
+#[tauri::command]
+fn roblox_library_source(side: Side, name: String) -> Result<String, String> {
+    roblox::library::source(side, &name).map(str::to_string).ok_or_else(|| "That isn't a library file.".into())
+}
+
 /// `Kakusei.exe --checkin` (the background task): check in, no window.
 pub fn background_checkin() -> i32 {
     devices::background_checkin()
@@ -440,6 +577,7 @@ pub fn run() {
                 app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
                 app.handle().plugin(tauri_plugin_process::init())?;
+                app.handle().plugin(tauri_plugin_dialog::init())?;
             }
             #[cfg(not(desktop))]
             let _ = app;
@@ -496,7 +634,30 @@ pub fn run() {
             admin_overview,
             admin_problems,
             admin_apps,
-            admin_security
+            admin_security,
+            roblox_status,
+            roblox_link,
+            roblox_unlink,
+            roblox_set_key,
+            roblox_remove_key,
+            roblox_recheck,
+            roblox_overview,
+            roblox_find_player,
+            roblox_bans,
+            roblox_ban,
+            roblox_unban,
+            roblox_kick,
+            roblox_announce,
+            roblox_restart_servers,
+            roblox_data_stores,
+            roblox_entries,
+            roblox_entry,
+            roblox_save_entry,
+            roblox_pick_project,
+            roblox_choose_project,
+            roblox_install_library,
+            roblox_uninstall_library,
+            roblox_library_source
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kakusei");
