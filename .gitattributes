@@ -1,0 +1,5 @@
+# The app embeds the Luau library with include_str!, so its bytes must be the
+# same on every machine that builds it. Windows checkouts would otherwise turn
+# them into CRLF files (and the library tests would fail there).
+*.luau text eol=lf
+*.lua text eol=lf
