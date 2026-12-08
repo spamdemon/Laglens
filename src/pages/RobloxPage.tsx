@@ -304,6 +304,7 @@ function GameTab(props: {
   const [overview, reload] = useLoad<GameOverview>(robloxOverview, props.active);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [confirmAnnounce, setConfirmAnnounce] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [confirmUnlink, setConfirmUnlink] = useState(false);
@@ -313,6 +314,7 @@ function GameTab(props: {
     try {
       await robloxAnnounce(text);
       setText("");
+      setConfirmAnnounce(false);
       onLogged();
       notify("Sent. Players in every live server running the library see it now.");
     } catch (e) {
@@ -386,14 +388,14 @@ function GameTab(props: {
           className="announce"
           onSubmit={(e) => {
             e.preventDefault();
-            announce();
+            if (text.trim()) setConfirmAnnounce(true);
           }}
         >
           <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={200} rows={2} placeholder="Update in 5 minutes: finish your run!" />
           <div className="row-actions">
             <span className="sub grow">{text.length}/200</span>
             <button className="btn primary" disabled={sending || !text.trim()}>
-              {sending ? "Sending…" : "Send announcement"}
+              Send announcement…
             </button>
           </div>
         </form>
@@ -420,6 +422,27 @@ function GameTab(props: {
           Unlink this game
         </button>
       </div>
+
+      {confirmAnnounce && (
+        <Modal
+          title="Send this to every live server?"
+          onClose={() => setConfirmAnnounce(false)}
+          busy={sending}
+          footer={
+            <>
+              <button className="btn" onClick={() => setConfirmAnnounce(false)} disabled={sending}>
+                Cancel
+              </button>
+              <button className="btn primary" onClick={announce} disabled={sending}>
+                {sending ? "Sending…" : "Send it"}
+              </button>
+            </>
+          }
+        >
+          <blockquote className="quote">{text.trim()}</blockquote>
+          <p className="muted">Everyone in every live server running the library sees it right away. It can't be taken back.</p>
+        </Modal>
+      )}
 
       {confirmRestart && (
         <Modal
@@ -871,18 +894,26 @@ function DataTab({ notify, onLogged }: { notify: (m: string) => void; onLogged: 
           notify={notify}
           onSaved={(v) => (setOpen({ kind: "done", value: v }), onLogged())}
           onReload={() => openEntry(open.value.entry.id)}
+          onLogged={onLogged}
         />
       )}
     </div>
   );
 }
 
-function EntryEditor(props: { view: EntryView; notify: (m: string) => void; onSaved: (v: EntryView) => void; onReload: () => void }) {
+function EntryEditor(props: {
+  view: EntryView;
+  notify: (m: string) => void;
+  onSaved: (v: EntryView) => void;
+  onReload: () => void;
+  onLogged: () => void;
+}) {
   const { entry, inGame } = props.view;
   const original = useMemo(() => JSON.stringify(entry.value, null, 2), [entry.value]);
   const [text, setText] = useState(original);
   const [saving, setSaving] = useState(false);
   const [kicking, setKicking] = useState(false);
+  const [confirmKick, setConfirmKick] = useState(false);
   const parseError = useMemo(() => {
     try {
       JSON.parse(text);
@@ -910,6 +941,8 @@ function EntryEditor(props: { view: EntryView; notify: (m: string) => void; onSa
     setKicking(true);
     try {
       await robloxKick(userId, "Your data is being updated. Rejoin in a minute.");
+      setConfirmKick(false);
+      props.onLogged();
       props.notify("Kicked. Wait a few seconds for their server to save, then reload and edit.");
     } catch (e) {
       props.notify(errMsg(e));
@@ -941,8 +974,8 @@ function EntryEditor(props: { view: EntryView; notify: (m: string) => void; onSa
             server will overwrite your change when it next saves. Kick them first, then reload and edit.
           </span>
           {userId > 0 && (
-            <button className="btn small" disabled={kicking} onClick={kick}>
-              {kicking ? "Kicking…" : "Kick them"}
+            <button className="btn small" onClick={() => setConfirmKick(true)}>
+              Kick them…
             </button>
           )}
         </div>
@@ -964,6 +997,29 @@ function EntryEditor(props: { view: EntryView; notify: (m: string) => void; onSa
           {saving ? "Saving…" : "Save"}
         </button>
       </div>
+      {confirmKick && inGame && (
+        <Modal
+          title={`Kick ${entry.id} from the game?`}
+          onClose={() => setConfirmKick(false)}
+          busy={kicking}
+          footer={
+            <>
+              <button className="btn" onClick={() => setConfirmKick(false)} disabled={kicking}>
+                Cancel
+              </button>
+              <button className="btn primary danger" onClick={kick} disabled={kicking}>
+                {kicking ? "Kicking…" : "Kick them"}
+              </button>
+            </>
+          }
+        >
+          <p>
+            They leave server {shortJob(inGame.jobId)} with the message “Your data is being updated. Rejoin in a minute.” Their
+            server saves their data as they leave; reload after a few seconds, then edit.
+          </p>
+          <p className="muted">A kick can't be undone. They can rejoin straight away.</p>
+        </Modal>
+      )}
     </section>
   );
 }

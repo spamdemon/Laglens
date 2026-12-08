@@ -506,6 +506,59 @@ fn installs_updates_and_undoes_without_touching_other_files() {
 }
 
 #[test]
+fn a_new_app_version_with_the_same_luau_needs_no_update() {
+    with_temp_data_dir(|| {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = rojo_project(tmp.path(), true);
+        library::install(&dir, Owner::User(42)).unwrap();
+
+        // Pretend every file was written by an older app release: same code, older version in the marker.
+        let marked_by = format!("Kakusei library {}", crate::VERSION);
+        for side in ["server", "client"] {
+            for e in std::fs::read_dir(tmp.path().join("src").join(side).join("Kakusei")).unwrap() {
+                let p = e.unwrap().path();
+                let t = std::fs::read_to_string(&p).unwrap();
+                assert!(t.contains(&marked_by), "{}", p.display());
+                std::fs::write(&p, t.replace(&marked_by, "Kakusei library 0.0.1")).unwrap();
+            }
+        }
+        let installed = library::inspect(&dir).unwrap().installed.unwrap();
+        assert_eq!(installed.version, "0.0.1");
+        assert!(installed.up_to_date, "the code is the same, so nothing to update");
+        assert!(installed.edited.is_empty());
+        assert!(library::install(&dir, Owner::User(42)).unwrap().written.is_empty(), "nothing rewritten");
+
+        // Changed library code does need an update.
+        let admins = tmp.path().join("src/server/Kakusei/Admins.luau");
+        std::fs::write(&admins, library::with_marker("--!strict\n-- the older Admins module\nreturn {}\n", false)).unwrap();
+        assert!(!library::inspect(&dir).unwrap().installed.unwrap().up_to_date);
+    });
+}
+
+#[test]
+fn undoing_an_update_puts_the_previous_version_back() {
+    with_temp_data_dir(|| {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = rojo_project(tmp.path(), true);
+        library::install(&dir, Owner::User(42)).unwrap();
+
+        // An older version of a library file, never edited by the owner.
+        let admins = tmp.path().join("src/server/Kakusei/Admins.luau");
+        let older = library::with_marker("--!strict\n-- the older Admins module\nreturn {}\n", false);
+        std::fs::write(&admins, &older).unwrap();
+        assert!(library::inspect(&dir).unwrap().installed.unwrap().edited.is_empty(), "not an edit");
+
+        let out = library::install(&dir, Owner::User(42)).unwrap();
+        assert_eq!(out.written.len(), 1);
+        assert!(out.backed_up.is_empty(), "backed_up lists only files the owner edited");
+
+        library::undo_install(&out.written, out.backup_dir.as_deref()).unwrap();
+        assert_eq!(std::fs::read_to_string(&admins).unwrap(), older, "the older version is back, not deleted");
+        assert!(tmp.path().join("src/server/Kakusei/Start.server.luau").is_file(), "the rest of the library stays");
+    });
+}
+
+#[test]
 fn refuses_to_overwrite_files_it_did_not_write() {
     with_temp_data_dir(|| {
         let tmp = tempfile::tempdir().unwrap();

@@ -122,8 +122,16 @@ pub(crate) fn with_marker(text: &str, yours: bool) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Marker {
     pub version: String,
+    /// The hash of the text as Kakusei wrote it.
+    pub hash: String,
     /// The text no longer matches the hash in its marker.
     pub edited: bool,
+}
+
+/// Kakusei wrote this file from this build's copy of `f` (edited or not).
+/// Your own files (Config) always count as current: they're never replaced.
+fn is_current(f: &LibFile, m: &Marker) -> bool {
+    f.yours || m.hash == short_hash(f.text)
 }
 
 /// Reads the marker of a file Kakusei wrote; None for anyone else's file.
@@ -134,8 +142,9 @@ pub(crate) fn marker(text: &str) -> Option<Marker> {
     let mark = lines.next()?.strip_prefix(MARK)?;
     let rest = lines.next().unwrap_or("");
     let version = mark.split(' ').next()?.to_string();
-    let hash = mark.rsplit_once(" · #")?.1.trim();
-    Some(Marker { version, edited: hash != short_hash(&format!("{first}\n{rest}")) })
+    let hash = mark.rsplit_once(" · #")?.1.trim().to_string();
+    let edited = hash != short_hash(&format!("{first}\n{rest}"));
+    Some(Marker { version, hash, edited })
 }
 
 // ---------------------------------------------------------------- Rojo projects
@@ -232,6 +241,7 @@ pub fn inspect(path: &str) -> Result<RojoProject, String> {
     let mut version = None;
     let mut edited = Vec::new();
     let mut missing = Vec::new();
+    let mut outdated = false;
     for f in FILES {
         let Some(dir) = (match f.side {
             Side::Server => server.as_ref(),
@@ -243,6 +253,7 @@ pub fn inspect(path: &str) -> Result<RojoProject, String> {
             Some(m) => {
                 found += 1;
                 if !f.yours {
+                    outdated |= !is_current(f, &m);
                     if m.edited {
                         edited.push(f.name.to_string());
                     }
@@ -256,7 +267,8 @@ pub fn inspect(path: &str) -> Result<RojoProject, String> {
     }
     let installed = (found > 0).then(|| {
         let version = version.unwrap_or_default();
-        Installed { up_to_date: version == crate::VERSION && missing.is_empty(), version, files: found, edited, missing }
+        // Up to date means the same Luau as this build, whichever app version wrote it.
+        Installed { up_to_date: !outdated && missing.is_empty(), version, files: found, edited, missing }
     });
 
     Ok(RojoProject {
@@ -339,7 +351,10 @@ pub fn install(path: &str, owner: Owner) -> Result<InstallOutcome, String> {
     struct Step {
         target: PathBuf,
         text: String,
-        backup: bool,
+        /// Replaces a file Kakusei wrote earlier: saved first, so undo can put it back.
+        replaces: bool,
+        /// That file was changed by the owner.
+        edited: bool,
     }
     let mut steps = Vec::new();
     let mut kept = Vec::new();
@@ -364,11 +379,14 @@ pub fn install(path: &str, owner: Owner) -> Result<InstallOutcome, String> {
             kept.push(target.display().to_string());
             continue;
         }
+        if mark.as_ref().is_some_and(|m| !m.edited && is_current(f, m)) {
+            continue; // the same code, written by an earlier app version
+        }
         let text = if f.yours { with_marker(&config_text(f.text, owner), true) } else { with_marker(f.text, false) };
         if existing.as_deref().map(normalize) == Some(normalize(&text)) {
             continue; // already this exact file
         }
-        steps.push(Step { target, text, backup: mark.is_some_and(|m| m.edited) });
+        steps.push(Step { target, text, replaces: mark.is_some(), edited: mark.is_some_and(|m| m.edited) });
     }
     if !conflicts.is_empty() {
         return Err(format!(
@@ -377,16 +395,21 @@ pub fn install(path: &str, owner: Owner) -> Result<InstallOutcome, String> {
         ));
     }
 
-    // Back up edited library files before replacing them.
+    // Save every file an update replaces (edited or not), so undo puts the
+    // previous version back instead of leaving the project without it.
     let mut backups = Vec::new();
+    let mut edited = Vec::new();
     let mut backup_dir = None;
-    if steps.iter().any(|s| s.backup) {
+    if steps.iter().any(|s| s.replaces) {
         let dir = new_backup_dir();
         fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create a backup folder: {e}"))?;
-        for (i, s) in steps.iter().filter(|s| s.backup).enumerate() {
+        for (i, s) in steps.iter().filter(|s| s.replaces).enumerate() {
             let saved = dir.join(format!("{i}-{}", s.target.file_name().unwrap_or_default().to_string_lossy()));
             fs::copy(&s.target, &saved).map_err(|e| format!("Couldn't back up {}: {e}", s.target.display()))?;
             backups.push(Backup { original: s.target.display().to_string(), saved: saved.display().to_string() });
+            if s.edited {
+                edited.push(s.target.display().to_string());
+            }
         }
         fs::write(dir.join("manifest.json"), serde_json::to_vec_pretty(&backups).unwrap_or_default())
             .map_err(|e| format!("Couldn't write the backup list: {e}"))?;
@@ -406,7 +429,7 @@ pub fn install(path: &str, owner: Owner) -> Result<InstallOutcome, String> {
     Ok(InstallOutcome {
         project: inspect(&project.project_file)?,
         written,
-        backed_up: backups.into_iter().map(|b| b.original).collect(),
+        backed_up: edited,
         backup_dir,
         kept,
         skipped_client,
@@ -420,7 +443,8 @@ fn remove_empty_folder(file: &Path) {
 }
 
 /// Undo for an install: removes the files it wrote (only while they still
-/// carry Kakusei's marker) and puts back the edited files it replaced.
+/// carry Kakusei's marker) and puts back every file it replaced, so undoing
+/// an update leaves the previous version.
 pub fn undo_install(written: &[String], backup_dir: Option<&str>) -> Result<(), String> {
     for w in written {
         let p = Path::new(w);

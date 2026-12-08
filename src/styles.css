@@ -948,3 +948,13 @@ input[type="password"]:focus-visible, input[type="search"]:focus-visible, .site-
 .roblox-page .modal.wide { max-width: 880px; }
 .modal-body .setup-form.flat { margin-bottom: 12px; }
 .modal-body .setup-form.flat .field + .field { margin-top: 0; }
+
+.roblox-page .quote {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--accent);
+  background: var(--surface-2);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

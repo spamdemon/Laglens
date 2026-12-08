@@ -107,19 +107,20 @@ Each part links to the Windows settings page that fixes it.
 - **Players & bans**: find anyone by name or ID; ban (1 hour to forever, with the reason they see, a private note for you, and optionally their alt accounts), unban and kick. Bans are Roblox's own, so they hold in every server, and the list includes bans made in game
 - **Player data**: browse your data stores, open any player's save as JSON, edit it and save. It warns if that player is in a live server right now (their server would overwrite your edit) and offers to kick them first; saving fails safely if the game saved in between
 - Bans, unbans and data edits are logged on **Changes** and can be undone. Announcements, kicks and restarts can't be, so they ask first
+- **Unlink this game** (bottom of the Game tab) makes Kakusei forget the game; nothing changes in the game itself. The **API key** tab shows what the key may do, **Check again** asks Roblox afresh, and **Remove key** deletes it from this PC
 
 Setting up the API key (once): on create.roblox.com open **Creator Dashboard → Open Cloud → API Keys** (switch to the group first for a group game) and **Create API Key**. Under **Access Permissions** add your game to each of: **User Restrictions** (read, write), **Data Stores** (list stores, list/read/update entries), **Memory Store** (sorted map read), **Messaging Service** (publish) and, optionally, **Universe** (write, for restarts). Under **Accepted IP Addresses** add `0.0.0.0/0` or your own IP, then generate the key and paste it into Kakusei. Kakusei checks it with Roblox first, shows what it's allowed to do, saves it encrypted with Windows DPAPI and only ever sends it to apis.roblox.com.
 
 ![Roblox game admin (sample data)](docs/roblox.png)
 
-**Roblox: the Kakusei Luau library.** Choose your Rojo project folder (the one with `default.project.json`) and **Install library**. Kakusei puts its files in a `Kakusei` folder inside your server scripts and player scripts folders, as Rojo maps them, and never touches your own files: it refuses to install over a file it didn't write. Sync with Rojo (`rojo serve` or `rojo build`) and publish to put it live. All files are `--!strict` Luau.
+**Roblox: the Kakusei Luau library.** Choose your Rojo project folder (the one with `default.project.json`, picked or pasted as a path) and **Install library**. Kakusei puts its files in a `Kakusei` folder inside your server scripts and player scripts folders, as Rojo maps them, and never touches your own files: it refuses to install over a file it didn't write. Sync with Rojo (`rojo serve` or `rojo build`) and publish to put it live. All files are `--!strict` Luau, and the **Luau library** tab shows each one's code with a Copy button.
 
 - **Admin commands in chat** for the owner (or the admins and group ranks in `Config.luau`): `;kick name`, `;ban name 3 reason` (days), `;ban name perm`, `;unban name`, `;announce text`, `;to name`, `;bring name`, `;respawn name`, `;stats`, `;help`. Admin rights are decided on the server only
 - **SafeData** for your own code: player data with session locking (a player can't be loaded by two servers at once, which is how items get duplicated), retries, autosave, saving on leave and shutdown, schema versions with migrations, and a kick instead of an empty profile when Roblox can't load their data
 - **RemoteGuard** for your own remotes: checks every argument's type and range on the server (including NaN and infinity) and rate-limits each player
 - **Live link to the app**: announcements and kicks from the Kakusei app (MessagingService), and each server's stats for the Game tab (MemoryStore)
 - **Smooth mode for lagging players**: when a player's frame rate stays low, it offers to turn off shadows, post effects and particles for them
-- `Config.luau` is yours: Kakusei writes it once and never replaces it. **Update library** replaces only Kakusei's own files and backs up any you edited first; **Remove** backs up and deletes them. Installs can be undone from Changes
+- `Config.luau` is yours: Kakusei writes it once and never replaces it. **Update library** replaces only Kakusei's own files and backs up any you edited first; **Remove** backs up and deletes them. Installs and updates can be undone from Changes (undoing an update puts the previous version back)
 
 To try saving data in Studio, turn on **Game Settings → Security → Enable Studio Access to API Services**. The library's behaviour is tested in a real Luau VM (`crates/kakusei-core/roblox-lib/tests/spec.luau`) on every push.
 

@@ -814,7 +814,10 @@ type RobloxDemo = {
 };
 const rbx = structuredClone(demoRoblox) as unknown as RobloxDemo;
 const rbxLink = structuredClone(rbx.status.link);
+const rbxRojo = structuredClone(rbx.status.rojo);
 const rbxValues = new Map<string, unknown>();
+// When each entry was last saved from the preview, and its new etag.
+const rbxSaved = new Map<string, { updated: string; etag: string }>();
 const clone = <T,>(v: T): T => structuredClone(v);
 const nowUnix = () => Math.floor(Date.now() / 1000);
 
@@ -843,12 +846,23 @@ export async function robloxLink(input: string): Promise<RobloxStatus> {
   const t = input.trim();
   const id = /^\d+$/.test(t) ? Number(t) : Number(/\/games\/(\d+)/i.exec(t)?.[1] ?? NaN);
   if (!id) throw new Error("Paste your game's link (like https://www.roblox.com/games/1234567/My-Game) or its place ID.");
-  rbx.status.link = { ...clone(rbxLink!), placeId: id };
+  rbx.status.link = { ...clone(rbxLink!), placeId: id, rojoProject: null, permissions: rbx.status.hasKey ? clone(rbxLink!.permissions) : null };
   return clone(rbx.status);
 }
 
 export async function robloxUnlink(): Promise<RobloxStatus> {
   rbx.status.link = null;
+  rbx.status.rojo = null;
+  return clone(rbx.status);
+}
+
+export async function robloxChooseProject(path: string): Promise<RobloxStatus> {
+  await wait(400);
+  const link = rbxLinked();
+  if (!path.trim()) throw new Error("Choose the folder that has default.project.json in it.");
+  // The preview has one sample Rojo project, whatever folder is chosen.
+  link.rojoProject = rbxLink!.rojoProject;
+  rbx.status.rojo = clone(rbxRojo);
   return clone(rbx.status);
 }
 
@@ -879,7 +893,10 @@ export async function robloxOverview(): Promise<GameOverview> {
   return o;
 }
 
-const rbxUsers = new Map<number, RobloxUser>();
+// Every player the demo knows by ID, so an action on a player shows that
+// player's name everywhere: the sample save's player and the banned players.
+const rbxUsers = new Map<number, RobloxUser>([[2201558901, { id: 2201558901, name: "sky_runner_7", displayName: "sky_runner_7" }]]);
+for (const b of rbx.bans) rbxUsers.set(b.user.id, clone(b.user));
 
 export async function robloxFindPlayer(query: string): Promise<PlayerView> {
   await wait(400);
@@ -887,10 +904,13 @@ export async function robloxFindPlayer(query: string): Promise<PlayerView> {
   const q = query.trim().replace(/^@/, "");
   if (!/^[A-Za-z0-9_]{1,40}$/.test(q)) throw new Error("Type a Roblox user name or user ID.");
   const banned = rbx.bans.find((b) => b.user.name.toLowerCase() === q.toLowerCase() || String(b.user.id) === q);
-  if (banned) return { user: clone(banned.user), ban: clone(banned.restriction), banError: null };
+  if (banned) {
+    rbxUsers.set(banned.user.id, clone(banned.user));
+    return { user: clone(banned.user), ban: clone(banned.restriction), banError: null };
+  }
   let user: RobloxUser;
   if (/^\d+$/.test(q)) {
-    user = rbxUsers.get(Number(q)) ?? { id: Number(q), name: "sky_runner_7", displayName: "sky_runner_7" };
+    user = rbxUsers.get(Number(q)) ?? { id: Number(q), name: `user_${q}`, displayName: `user_${q}` };
   } else {
     // A stable made-up ID per name, so finding them again by ID works.
     let id = 1_000_000_000;
@@ -946,7 +966,7 @@ export async function robloxUnban(userId: number): Promise<RobloxActionResult> {
   if (!ban) throw new Error("They aren't banned from this game.");
   rbx.bans = rbx.bans.filter((b) => b.user.id !== userId);
   const change = rbxChange(`Unbanned ${who(ban.user)} from ${link.name}`, `They were banned ${durationText(ban.restriction.durationSecs)}: ${ban.restriction.displayReason}`, () => {
-    rbx.bans = [ban, ...rbx.bans];
+    rbx.bans = [ban, ...rbx.bans.filter((b) => b.user.id !== userId)];
   });
   return { change, note: null };
 }
@@ -992,7 +1012,17 @@ export async function robloxEntry(store: string, id: string): Promise<EntryView>
   v.entry.dataStore = store;
   v.entry.id = id;
   const key = `${store}/${id}`;
+  if (id === rbx.entry.entry.id && v.inGame && !rbxValues.has(key)) {
+    // The sample player's server saved them a moment ago: keep that true now, not when the sample was made.
+    const at = nowUnix() - v.inGame.sinceSecs;
+    const value = v.entry.value as { lock?: { time: number }; meta?: { lastSave: number } };
+    if (value.lock) value.lock.time = at;
+    if (value.meta) value.meta.lastSave = at;
+    v.entry.updated = new Date(at * 1000).toISOString();
+  }
   if (rbxValues.has(key)) v.entry.value = clone(rbxValues.get(key));
+  const saved = rbxSaved.get(key);
+  if (saved) Object.assign(v.entry, saved);
   if (id !== rbx.entry.entry.id) {
     // Only the sample player is in a game right now.
     const value = v.entry.value as { lock?: unknown };
@@ -1013,8 +1043,10 @@ export async function robloxSaveEntry(store: string, id: string, valueJson: stri
   }
   const key = `${store}/${id}`;
   const before = (await robloxEntry(store, id)).entry.value;
+  const stamp = () => rbxSaved.set(key, { updated: new Date().toISOString(), etag: `"0x${Date.now().toString(16).toUpperCase()}"` });
   rbxValues.set(key, value);
-  const change = rbxChange(`Changed ${store} › ${id} in ${link.name}`, "Undo puts the previous value back.", () => rbxValues.set(key, before));
+  stamp();
+  const change = rbxChange(`Changed ${store} › ${id} in ${link.name}`, "Undo puts the previous value back.", () => (rbxValues.set(key, before), stamp()));
   return { view: await robloxEntry(store, id), change };
 }
 

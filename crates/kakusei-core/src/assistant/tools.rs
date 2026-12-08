@@ -165,7 +165,7 @@ impl ToolRunner for KakuseiTools {
                 json!({ "count": apps.len(), "apps": apps })
             }
             "security_overview" => to_json(&crate::admin::security()?),
-            "change_history" => to_json(&crate::changes::list()?),
+            "change_history" => changes_for_claude(&crate::changes::list()?),
             "roblox_game" => {
                 let status = crate::roblox::status();
                 let (overview, bans) = if status.link.is_none() {
@@ -281,6 +281,25 @@ fn devices_for_claude(d: crate::devices::Dashboard) -> Value {
 
 const MAX_BANS_FOR_CLAUDE: usize = 30;
 
+/// The change log for Claude: what changed, when, and whether it can still be
+/// undone. The undo data stays out: it holds private ban notes, earlier
+/// data-store values, registry values and local folder paths.
+pub(crate) fn changes_for_claude(records: &[crate::changes::ChangeRecord]) -> Value {
+    let list: Vec<Value> = records
+        .iter()
+        .map(|r| {
+            json!({
+                "title": r.title,
+                "detail": r.detail,
+                "appliedAtUnix": r.applied_at_unix,
+                "canUndo": r.undo.is_some() && r.undone_at_unix.is_none(),
+                "undoneAtUnix": r.undone_at_unix,
+            })
+        })
+        .collect();
+    json!({ "count": list.len(), "changes": list })
+}
+
 /// The linked game for Claude. Local folder paths (they hold the Windows
 /// user name), the key's last characters and the private notes the owner
 /// wrote about banned players stay out.
@@ -395,6 +414,48 @@ fn storage() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn change_history_for_claude_leaves_out_undo_data() {
+        use crate::changes::{ChangeRecord, UndoData};
+        let restriction = crate::roblox::Restriction {
+            active: true,
+            start_time: None,
+            duration_secs: Some(86_400),
+            display_reason: "Exploiting".into(),
+            private_reason: "Flew over the lobby, reported by 3 players".into(),
+            exclude_alt_accounts: false,
+            inherited: false,
+        };
+        let mut undone = ChangeRecord::new("Banned @builderman from SkyRush for 1 day", Some("Reason shown: Exploiting".into()), None);
+        undone.undo = Some(UndoData::RobloxRestriction { universe_id: 1, user_id: 156, restriction });
+        undone.undone_at_unix = Some(1_800_000_000);
+        let records = vec![
+            undone,
+            ChangeRecord::new(
+                "Changed PlayerData › Player_156 in SkyRush",
+                None,
+                Some(UndoData::RobloxEntry { universe_id: 1, data_store: "PlayerData".into(), entry: "Player_156".into(), previous: json!({ "coins": 777_123 }) }),
+            ),
+            ChangeRecord::new(
+                "Installed the Kakusei library in SkyRush",
+                None,
+                Some(UndoData::RobloxLibrary {
+                    written: vec![r"C:\Users\alex\Projects\SkyRush\src\server\Kakusei\Start.server.luau".into()],
+                    backup_dir: Some(r"C:\Users\alex\AppData\Roaming\Kakusei\roblox-backups\1".into()),
+                }),
+            ),
+        ];
+        let v = changes_for_claude(&records);
+        let text = v.to_string();
+        assert_eq!(v["count"], 3);
+        assert!(text.contains("Banned @builderman"), "{text}");
+        for private in ["Flew over", "777123", "alex", "roblox-backups", "undo\""] {
+            assert!(!text.contains(private), "{private} leaked: {text}");
+        }
+        assert_eq!(v["changes"][0]["canUndo"], false, "already undone");
+        assert_eq!(v["changes"][1]["canUndo"], true);
+    }
 
     #[test]
     fn definitions_are_well_formed() {

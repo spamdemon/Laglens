@@ -291,10 +291,10 @@ export const robloxSaveEntry = (store: string, id: string, valueJson: string, et
 
 /** Opens Windows' folder picker; null when cancelled. */
 export const robloxPickProject = (): Promise<RobloxStatus | null> =>
-  isDesktop ? call("roblox_pick_project") : demo().then((d) => d.robloxStatus());
+  isDesktop ? call("roblox_pick_project") : demo().then((d) => d.robloxChooseProject("SkyRush"));
 
 export const robloxChooseProject = (path: string): Promise<RobloxStatus> =>
-  isDesktop ? call("roblox_choose_project", { path }) : demo().then((d) => d.robloxStatus());
+  isDesktop ? call("roblox_choose_project", { path }) : demo().then((d) => d.robloxChooseProject(path));
 
 export const robloxInstallLibrary = (): Promise<LibraryAction> =>
   isDesktop ? call("roblox_install_library") : demo().then((d) => d.robloxInstallLibrary());

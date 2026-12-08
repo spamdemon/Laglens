@@ -94,6 +94,13 @@ pub fn open(path: &Path) -> Result<ReportFile, String> {
     Ok(file)
 }
 
+/// A Unix time as UTC ISO 8601, like Roblox writes it ("2026-12-07T21:05:40Z").
+pub(crate) fn iso_utc(unix: i64) -> String {
+    let (y, m, d) = civil(unix.div_euclid(86_400));
+    let s = unix.rem_euclid(86_400);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", s / 3600, s / 60 % 60, s % 60)
+}
+
 /// (year, month, day) for days since 1970-01-01.
 fn civil(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
@@ -110,6 +117,13 @@ fn civil(days: i64) -> (i64, u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn iso_dates() {
+        assert_eq!(iso_utc(0), "1970-01-01T00:00:00Z");
+        assert_eq!(iso_utc(1_796_677_200), "2026-12-07T21:00:00Z");
+        assert_eq!(iso_utc(951_825_599), "2000-02-29T11:59:59Z");
+    }
 
     #[test]
     fn saves_compact_and_reads_back() {

@@ -678,7 +678,7 @@ pub fn install_library() -> Result<LibraryAction, String> {
     if !out.backed_up.is_empty() {
         detail.push_str(&format!(" Your edited copies of {} were saved first.", plural(out.backed_up.len(), "file")));
     }
-    detail.push_str(" Undo removes them again.");
+    detail.push_str(if before.is_some() { " Undo puts the previous version back." } else { " Undo removes them again." });
     let change = log(
         format!("{verb} the Kakusei library in {}", out.project.name),
         Some(detail.clone()),
@@ -700,7 +700,9 @@ pub fn uninstall_library() -> Result<LibraryAction, String> {
         return Ok(LibraryAction { status: status(), message: "The library isn't installed in that project.".into(), change: None });
     }
     let saved = out.backup_dir.as_ref().map(|d| format!(" Your Config and any files you edited were saved in {d}.")).unwrap_or_default();
-    let change = log(format!("Removed the Kakusei library from {}", out.project.name), Some(format!("{} removed.{saved}", plural(out.removed.len(), "file"))), None)?;
+    // The log keeps no folder path: it holds the Windows user name, and Ask Kakusei reads the log.
+    let kept = if out.backup_dir.is_some() { " Your Config and any files you edited were backed up first." } else { "" };
+    let change = log(format!("Removed the Kakusei library from {}", out.project.name), Some(format!("{} removed.{kept}", plural(out.removed.len(), "file"))), None)?;
     Ok(LibraryAction {
         status: status(),
         message: format!("Removed {}.{saved} Remember to take out any require() of SafeData or RemoteGuard in your own scripts.", plural(out.removed.len(), "file")),
@@ -740,7 +742,7 @@ pub fn sample_status() -> Value {
                 "liveServers": { "state": "yes", "needs": "" },
                 "messages": { "state": "unknown", "needs": Feature::Messages.permission() },
                 "restart": { "state": "no", "needs": Feature::Restart.permission() },
-                "checkedUnix": 1_765_000_000
+                "checkedUnix": 1_796_677_200
             }
         },
         "hasKey": true,
@@ -806,9 +808,9 @@ pub fn sample_overview() -> Overview {
 }
 
 pub fn sample_bans() -> Vec<BanView> {
-    let r = |days: Option<u64>, shown: &str, private: &str| Restriction {
+    let r = |start: &str, days: Option<u64>, shown: &str, private: &str| Restriction {
         active: true,
-        start_time: Some("2026-12-05T16:02:00Z".into()),
+        start_time: Some(start.into()),
         duration_secs: days.map(|d| d * 86_400),
         display_reason: shown.into(),
         private_reason: private.into(),
@@ -819,12 +821,12 @@ pub fn sample_bans() -> Vec<BanView> {
         BanView {
             user: UserRef { id: 2_201_558_903, name: "zoomzoom_99".into(), display_name: "ZoomZoom".into() },
             updated: Some("2026-12-05T16:02:00Z".into()),
-            restriction: r(None, "Exploiting (fly hacks)", "Flew over stages 40-80 in 12 seconds, reported by 3 players"),
+            restriction: r("2026-12-05T16:02:00Z", None, "Exploiting (fly hacks)", "Flew over stages 40-80 in 12 seconds, reported by 3 players"),
         },
         BanView {
             user: UserRef { id: 3_118_004_277, name: "spammer_kid".into(), display_name: "spammer_kid".into() },
             updated: Some("2026-12-07T10:15:00Z".into()),
-            restriction: r(Some(3), "Spamming chat", ""),
+            restriction: r("2026-12-07T10:15:00Z", Some(3), "Spamming chat", ""),
         },
     ]
 }
@@ -844,7 +846,8 @@ pub fn sample_entry(now: i64) -> EntryView {
             value,
             etag: Some("\"0x8DD1A2B3C4D5E6F\"".into()),
             revision_id: Some("08DD1A2B3C4D5E6F.0000000003.08DD1A2B3C4D5E6F.01".into()),
-            updated: Some("2026-12-07T21:05:40Z".into()),
+            // The game's last autosave, the same moment as the lock and lastSave.
+            updated: Some(crate::reports::iso_utc(now - 40)),
             users: vec![2_201_558_901],
         },
     }
