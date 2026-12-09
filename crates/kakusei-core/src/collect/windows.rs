@@ -81,6 +81,12 @@ fn wide_to_string(w: &[u16]) -> String {
     String::from_utf16_lossy(&w[..end]).trim().to_string()
 }
 
+/// The main screen, as the scan sees it.
+pub(crate) fn primary_display() -> Option<DisplayInfo> {
+    let (list, _) = displays();
+    list.iter().find(|d| d.is_primary).or(list.first()).cloned()
+}
+
 /// Returns active displays plus the names of every display adapter Windows
 /// currently knows about (used to filter stale GPU entries in the registry).
 fn displays() -> (Vec<DisplayInfo>, Vec<String>) {

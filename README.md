@@ -96,6 +96,14 @@ Leave the box empty to check Cloudflare (1.1.1.1), or type a game server's name 
 
 ![PlayStation page (sample data)](docs/playstation.png)
 
+**Game settings.** Pro-style settings for Fortnite and Roblox, each from a named source you can open: Epic's own guide to Fortnite's best settings for competitive play, ProSettings.net's survey of pro players' Fortnite settings, and for Roblox (which has no pro-player standard) its own Maximum Frame Rate setting matched to your screen. The page shows each setting's value now, the pro-style value, why, and the source; tick the ones you want and press **Change**.
+
+- **Fortnite**: VSync off, motion blur off, view distance Near, textures Low, shadows off, and 3D resolution back to 100% if it's lower (Epic recommends at least 100%). Kakusei changes them in Fortnite's own settings file (`%LOCALAPPDATA%\FortniteGame\Saved\Config\WindowsClient\GameUserSettings.ini`). What the file can't safely carry is listed to set in the game: Rendering Mode Performance (most pros use it), meshes Low, Fullscreen, and NVIDIA Reflex On + Boost on NVIDIA cards.
+- **Roblox**: Maximum Frame Rate set to your screen's refresh rate (the nearest of Roblox's options: 60, 120, 144, 165 or 240), in Roblox's own settings file (`GlobalBasicSettings_13.xml` in `%LOCALAPPDATA%\Roblox`). If your screen can run faster than it's set to, it tells you to raise the refresh rate first (Scan has a fix for that). Kakusei never uses frame rate unlockers or FastFlags.
+- **Safe by design**: Kakusei only changes a file while its game is closed (games write their settings back when they close, which would undo the change), only settings the game already saved (it never adds new ones), keeps the file's encoding and everything else in it as it was, and leaves a read-only file alone. Each change is logged on the Changes tab with the old values; **Undo** puts them back (close the game first).
+
+![Game settings page (sample data)](docs/game-settings.png)
+
 **iPhone.** Plug an iPhone into the PC, tap **Trust** on the phone, and Kakusei reads its storage, battery health and charge cycles, biggest apps (and how much data each keeps), crash reports from the last 30 days, and optionally how much space photos and videos use. It's read-only: nothing on the phone is changed, deleted or uploaded, and it only works with a phone that's unlocked and has trusted this PC. Turn on **Wi-Fi sync** to scan it over your home Wi-Fi without the cable. Away from home, an Apple Shortcut you build from the steps in the app saves a tiny check-in (battery, charging, Wi-Fi) to your own iCloud Drive, and Kakusei shows it. Needs Apple's free **Apple Devices** app (or iTunes) for the USB driver; Kakusei links to it if it's missing.
 
 ![iPhone check-up (sample data)](docs/iphone.png)
@@ -114,7 +122,7 @@ How it stays safe: the password is stored only as an Argon2id hash. The rules fi
 
 ![Family controls history (sample data)](docs/family.png)
 
-**Ask Kakusei.** A built-in assistant powered by Claude, an AI made by Anthropic. Ask in your own words ("Why is my PC lagging in games?", "Has my PC crashed this week?", "Is my PC secure?", "How are my devices doing?") and it runs Kakusei's own checks to answer: a scan, the network check, the route check, your VPNs, your PlayStation controller and PS Remote Play, storage, crashes and errors, installed apps, the security check, your devices and the change history. Every finding has an **Ask about this** link, and the Admin and Devices pages have Ask buttons too.
+**Ask Kakusei.** A built-in assistant powered by Claude, an AI made by Anthropic. Ask in your own words ("Why is my PC lagging in games?", "Has my PC crashed this week?", "Is my PC secure?", "How are my devices doing?") and it runs Kakusei's own checks to answer: a scan, the network check, the route check, your VPNs, your PlayStation controller and PS Remote Play, your Fortnite and Roblox settings, storage, crashes and errors, installed apps, the security check, your devices and the change history. Every finding has an **Ask about this** link, and the Admin and Devices pages have Ask buttons too.
 
 **Explain something in plain English**: paste code, a script, a command someone sent you or an error message, and it says what it does, step by step, and whether it's safe to run.
 
@@ -230,6 +238,7 @@ crates/kakusei-core/     Rust scanner (no UI). Fully unit-tested.
   src/admin/             Security check, crashes and errors (event logs), installed apps
   src/devices/           My devices: device key and encryption (key.rs), check-ins, location (location.rs), scheduled task (task.rs)
   src/playstation/       PlayStation controllers (HID reports, battery, stick test) and PS Remote Play readiness
+  src/games.rs           Game settings: Fortnite's and Roblox's own settings files, pro-style values and their sources
   src/roblox/            Roblox: Open Cloud client (cloud.rs), game admin (mod.rs), library installer (library.rs), Roblox on this PC (pc.rs)
   roblox-lib/            The Kakusei Luau library (server/, client/) and its tests (tests/spec.luau, run by cargo test)
   src/secret.rs          Secrets saved with Windows DPAPI (API key, device key)

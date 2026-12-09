@@ -274,6 +274,20 @@ fn ps_open_remote_play() -> Result<(), String> {
     kakusei_core::playstation::open_remote_play()
 }
 
+// ---------------------------------------------------------------- game settings
+
+/// Fortnite's and Roblox's settings next to what the sources recommend (read-only).
+#[tauri::command]
+async fn game_settings() -> Result<Vec<kakusei_core::games::GameStatus>, String> {
+    blocking(|| Ok(kakusei_core::games::statuses())).await
+}
+
+/// Changes the ticked settings in the game's own file while it's closed (logged, undoable).
+#[tauri::command]
+async fn game_settings_apply(game: kakusei_core::games::Game, ids: Vec<String>) -> Result<ChangeRecord, String> {
+    blocking(move || kakusei_core::games::apply(game, &ids)).await
+}
+
 // ---------------------------------------------------------------- diagnostics
 
 /// Opens Kakusei's diagnostics form on GitHub with `title` filled in. The UI
@@ -704,6 +718,8 @@ pub fn run() {
             ps_stick_test,
             ps_remote_play,
             ps_open_remote_play,
+            game_settings,
+            game_settings_apply,
             family_status,
             family_unlock,
             family_turn_on,

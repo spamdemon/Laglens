@@ -74,6 +74,16 @@ const DEFS: &[Def] = &[
         schema: no_input,
     },
     Def {
+        name: "game_settings",
+        label: "Looking at your game settings",
+        description: "Returns Fortnite's and Roblox's settings on this PC next to the pro-style values a named source \
+                      recommends (Epic's competitive guide, ProSettings.net's pro player survey, Roblox's own Maximum \
+                      Frame Rate matched to the screen): each setting's value now, the recommended value, why, its \
+                      source, and whether Kakusei can change it; plus settings to change in the game itself. Read-only. \
+                      The user changes them on the Game settings page, only while the game is closed.",
+        schema: no_input,
+    },
+    Def {
         name: "vpn_overview",
         label: "Looking at your VPN",
         description: "Returns the VPNs on this PC (Windows VPN connections, and VPN apps by name), which are connected, \
@@ -205,6 +215,7 @@ impl ToolRunner for KakuseiTools {
                 "controllers": crate::playstation::controllers(),
                 "remotePlay": crate::playstation::remote_play(),
             }),
+            "game_settings" => to_json(&crate::games::statuses()),
             "storage_overview" => storage(),
             "list_devices" => devices_for_claude(crate::devices::dashboard()),
             "recent_problems" => to_json(&crate::admin::recent_problems(days(&input)?)?),
@@ -544,6 +555,13 @@ mod tests {
         let v = vpn_for_claude(&s).to_string();
         assert!(!v.contains("Work VPN"), "{v}");
         assert!(v.contains("Proton VPN") && v.contains("a Windows VPN connection") && v.contains("The VPN adds 21 ms"), "{v}");
+    }
+
+    #[test]
+    fn game_settings_for_claude_leave_out_file_paths() {
+        let text = to_json(&crate::games::sample_statuses()).to_string();
+        assert!(text.contains("Epic's competitive settings guide") && text.contains("Maximum Frame Rate"), "{text}");
+        assert!(!text.contains("AppData") && !text.contains("GameUserSettings") && !text.contains("GlobalBasicSettings"), "{text}");
     }
 
     #[test]

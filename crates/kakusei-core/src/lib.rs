@@ -15,6 +15,7 @@ pub mod diagnostics;
 pub mod diskmap;
 pub mod family;
 pub mod fixes;
+pub mod games;
 pub mod holding;
 pub mod network;
 pub mod optimize;

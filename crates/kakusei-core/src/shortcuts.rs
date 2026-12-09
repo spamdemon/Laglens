@@ -45,6 +45,12 @@ pub enum Shortcut {
     PsRemotePlay,
     /// Sony's guide to pairing a DualSense with a PC.
     DualSensePairing,
+    /// Epic's guide to Fortnite's best settings for competitive play.
+    EpicFortniteGuide,
+    /// ProSettings.net's guide to Fortnite's settings, from pro players' setups.
+    ProSettingsFortnite,
+    /// Roblox's announcement of its Maximum Frame Rate setting.
+    RobloxFramerate,
 }
 
 impl Shortcut {
@@ -80,6 +86,11 @@ impl Shortcut {
             Shortcut::BluetoothSettings => "ms-settings:bluetooth",
             Shortcut::PsRemotePlay => "https://www.playstation.com/support/games/playstation-remote-play-on-pc-and-mac/",
             Shortcut::DualSensePairing => "https://www.playstation.com/support/hardware/pair-dualsense-controller-bluetooth/",
+            Shortcut::EpicFortniteGuide => {
+                "https://store.epicgames.com/news/fortnite-on-pc-best-settings-for-competitive-play-in-2026"
+            }
+            Shortcut::ProSettingsFortnite => "https://prosettings.net/guides/fortnite-options/",
+            Shortcut::RobloxFramerate => "https://devforum.roblox.com/t/introducing-the-maximum-framerate-setting/2995965",
         }
     }
 
@@ -113,6 +124,9 @@ impl Shortcut {
             Shortcut::BluetoothSettings => "Open Bluetooth settings",
             Shortcut::PsRemotePlay => "Get PS Remote Play",
             Shortcut::DualSensePairing => "Sony's pairing guide",
+            Shortcut::EpicFortniteGuide => "Epic's competitive settings guide",
+            Shortcut::ProSettingsFortnite => "ProSettings' Fortnite guide",
+            Shortcut::RobloxFramerate => "Roblox's frame rate announcement",
         }
     }
 

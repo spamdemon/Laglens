@@ -1,0 +1,154 @@
+[
+  {
+    "game": "fortnite",
+    "name": "Fortnite",
+    "found": true,
+    "running": false,
+    "readOnly": false,
+    "items": [
+      {
+        "id": "vsync",
+        "label": "VSync",
+        "current": "On",
+        "pro": "Off",
+        "reason": "VSync stops screen tearing but adds input delay.",
+        "source": {
+          "id": "epicGuide",
+          "label": "Epic's competitive settings guide"
+        },
+        "canApply": true,
+        "note": null
+      },
+      {
+        "id": "motion-blur",
+        "label": "Motion blur",
+        "current": "On",
+        "pro": "Off",
+        "reason": "Blur makes it harder to see what moves.",
+        "source": {
+          "id": "proSettings",
+          "label": "ProSettings.net pro player survey"
+        },
+        "canApply": true,
+        "note": null
+      },
+      {
+        "id": "view-distance",
+        "label": "View distance",
+        "current": "Far",
+        "pro": "Near",
+        "reason": "Players stay clear and visible at Near, and it saves frames.",
+        "source": {
+          "id": "epicGuide",
+          "label": "Epic's competitive settings guide"
+        },
+        "canApply": true,
+        "note": null
+      },
+      {
+        "id": "textures",
+        "label": "Textures",
+        "current": "High",
+        "pro": "Low",
+        "reason": "Aiming for performance, not looks; frees graphics memory.",
+        "source": {
+          "id": "epicGuide",
+          "label": "Epic's competitive settings guide"
+        },
+        "canApply": true,
+        "note": null
+      },
+      {
+        "id": "shadows",
+        "label": "Shadows",
+        "current": "High",
+        "pro": "Off",
+        "reason": "Shadows cost a lot of frames, and pros turn them off.",
+        "source": {
+          "id": "proSettings",
+          "label": "ProSettings.net pro player survey"
+        },
+        "canApply": true,
+        "note": null
+      },
+      {
+        "id": "3d-resolution",
+        "label": "3D resolution",
+        "current": "75%",
+        "pro": "100%",
+        "reason": "Below 100% the game is drawn smaller and blurrier; Epic recommends at least 100%.",
+        "source": {
+          "id": "epicGuide",
+          "label": "Epic's competitive settings guide"
+        },
+        "canApply": true,
+        "note": null
+      }
+    ],
+    "manual": [
+      {
+        "label": "Rendering mode",
+        "value": "Performance",
+        "how": "Settings → Video → Rendering Mode, then restart Fortnite. Most pros use it for high, steady frame rates.",
+        "source": {
+          "id": "proSettings",
+          "label": "ProSettings.net pro player survey"
+        }
+      },
+      {
+        "label": "Meshes",
+        "value": "Low",
+        "how": "Settings → Video, once Rendering Mode is Performance.",
+        "source": {
+          "id": "epicGuide",
+          "label": "Epic's competitive settings guide"
+        }
+      },
+      {
+        "label": "Window mode",
+        "value": "Fullscreen",
+        "how": "Settings → Video → Window Mode.",
+        "source": {
+          "id": "epicGuide",
+          "label": "Epic's competitive settings guide"
+        }
+      },
+      {
+        "label": "NVIDIA Reflex",
+        "value": "On + Boost",
+        "how": "Settings → Video → Latency. Only on NVIDIA graphics cards: it cuts input delay.",
+        "source": {
+          "id": "epicGuide",
+          "label": "Epic's competitive settings guide"
+        }
+      }
+    ],
+    "title": "6 settings to change in Fortnite",
+    "detail": "Tick the ones you want. Each change is logged in Changes, and Undo puts the old values back."
+  },
+  {
+    "game": "roblox",
+    "name": "Roblox",
+    "found": true,
+    "running": false,
+    "readOnly": false,
+    "items": [
+      {
+        "id": "max-frame-rate",
+        "label": "Maximum Frame Rate",
+        "current": "60 FPS",
+        "pro": "165 FPS",
+        "reason": "Your screen shows 165 frames a second; a lower cap wastes them, and Roblox's own setting is the safe way to raise it (not an unlocker).",
+        "source": {
+          "id": "robloxFramerate",
+          "label": "Roblox's Maximum Frame Rate setting"
+        },
+        "canApply": true,
+        "note": null
+      }
+    ],
+    "manual": [],
+    "title": "1 setting to change in Roblox",
+    "detail": "Tick the ones you want. Each change is logged in Changes, and Undo puts the old values back."
+  }
+]

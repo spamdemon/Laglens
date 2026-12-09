@@ -16,6 +16,18 @@ const CPU_SAMPLE: Duration = Duration::from_millis(1500);
 /// Process names that are bookkeeping entries, not real programs.
 const IGNORED_PROCESSES: &[&str] = &["system idle process", "idle", "memory compression"];
 
+/// The main screen, as the scan sees it (Windows only).
+pub fn primary_display() -> Option<crate::snapshot::DisplayInfo> {
+    #[cfg(windows)]
+    {
+        windows::primary_display()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 pub fn collect() -> SystemSnapshot {
     let mut snap = SystemSnapshot {
         collected_at_unix: SystemTime::now()

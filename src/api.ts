@@ -1,5 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
+  GameId,
+  GameStatus,
   Controller,
   RemotePlayStatus,
   StickTest,
@@ -356,3 +358,13 @@ export const psRemotePlay = (): Promise<RemotePlayStatus> => (isDesktop ? call("
 /** Opens Sony's PS Remote Play app. The browser preview opens nothing. */
 export const psOpenRemotePlay = (): Promise<void> =>
   isDesktop ? call("ps_open_remote_play") : demo().then((d) => d.psOpenRemotePlay());
+
+// ---------------------------------------------------------------- game settings
+
+/** Fortnite's and Roblox's settings next to what the sources recommend. Read-only. */
+export const gameSettings = (): Promise<GameStatus[]> => (isDesktop ? call("game_settings") : demo().then((d) => d.gameSettings()));
+
+/** Changes the ticked settings in the game's own file, only while it's closed.
+ *  Logged in Changes with the old values for undo. */
+export const gameSettingsApply = (game: GameId, ids: string[]): Promise<ChangeRecord> =>
+  isDesktop ? call("game_settings_apply", { game, ids }) : demo().then((d) => d.gameSettingsApply(game, ids));

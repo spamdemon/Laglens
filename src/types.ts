@@ -45,7 +45,10 @@ export type ShortcutId =
   | "vpnSettings"
   | "bluetoothSettings"
   | "psRemotePlay"
-  | "dualSensePairing";
+  | "dualSensePairing"
+  | "epicFortniteGuide"
+  | "proSettingsFortnite"
+  | "robloxFramerate";
 
 export type FixRequest =
   | { type: "enableGameMode" }
@@ -1011,4 +1014,41 @@ export interface RemotePlayStatus {
   app: { version: string | null } | null;
   checks: { id: string; state: CheckState; title: string; detail: string }[];
   title: string;
+}
+
+// ---------------------------------------------------------------- game settings
+
+export type GameId = "fortnite" | "roblox";
+
+export type SettingSource = "epicGuide" | "proSettings" | "robloxFramerate";
+
+export interface GameSettingItem {
+  id: string;
+  label: string;
+  /** As the game shows it ("On", "Far", "60 FPS"); null = not in the file yet. */
+  current: string | null;
+  pro: string;
+  reason: string;
+  source: { id: SettingSource; label: string };
+  canApply: boolean;
+  note: string | null;
+}
+
+export interface GameManualStep {
+  label: string;
+  value: string;
+  how: string;
+  source: { id: SettingSource; label: string };
+}
+
+export interface GameStatus {
+  game: GameId;
+  name: string;
+  found: boolean;
+  running: boolean;
+  readOnly: boolean;
+  items: GameSettingItem[];
+  manual: GameManualStep[];
+  title: string;
+  detail: string;
 }

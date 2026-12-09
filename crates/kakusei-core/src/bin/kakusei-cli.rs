@@ -8,6 +8,7 @@
 //!   kakusei-cli vpn        the VPNs on this PC, and ping with and without one
 //!   kakusei-cli playstation  PlayStation controllers and PS Remote Play readiness
 //!   kakusei-cli playstation test  stick drift test on the first controller (3 s)
+//!   kakusei-cli games      Fortnite's and Roblox's settings next to the pro-style ones (read-only)
 //!   kakusei-cli phone      check a connected iPhone (read-only)
 //!   kakusei-cli phone pair show "Trust This Computer?" on the iPhone
 //!   kakusei-cli devices    list the devices tracked with your device key
@@ -26,7 +27,7 @@ use kakusei_core::{analyze::fmt_bytes, network, phone, report_for, sample, scan,
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("Usage: kakusei-cli [network | route [host] | vpn | playstation [test] | phone [pair] | devices | admin] [--json] [--demo] [--media]");
+        println!("Usage: kakusei-cli [network | route [host] | vpn | playstation [test] | games | phone [pair] | devices | admin] [--json] [--demo] [--media]");
         return;
     }
     let json = args.iter().any(|a| a == "--json");
@@ -36,6 +37,7 @@ fn main() {
         Some("route") => std::process::exit(route_cmd(&args, json, demo)),
         Some("vpn") => return vpn_cmd(json, demo),
         Some("playstation") => std::process::exit(playstation_cmd(&args, json, demo)),
+        Some("games") => return games_cmd(&args, json, demo),
         Some("devices") => return devices_cmd(json, demo),
         Some("admin") => std::process::exit(admin_cmd(json, demo)),
         Some("roblox") => std::process::exit(roblox_cmd(json, demo)),
@@ -349,6 +351,28 @@ fn playstation_cmd(args: &[String], json: bool, demo: bool) -> i32 {
         println!("  [{:?}] {}", c.state, c.title);
     }
     0
+}
+
+fn games_cmd(args: &[String], json: bool, demo: bool) {
+    use kakusei_core::games;
+    // `--hz N` with --demo: the sample with its screen set to N Hz.
+    let hz = args.iter().position(|a| a == "--hz").and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok());
+    let list = if demo { games::sample_statuses_at(hz) } else { games::statuses() };
+    if json {
+        println!("{}", serde_json::to_string_pretty(&list).expect("settings serialise"));
+        return;
+    }
+    for g in &list {
+        println!("\n  {}\n  {}", g.title, g.detail);
+        for i in &g.items {
+            let now = i.current.as_deref().unwrap_or("not saved yet");
+            let mark = if i.can_apply { "→" } else { " " };
+            println!("  {mark} {:<20} {now:<14} pro: {:<10} ({})", i.label, i.pro, i.source.label);
+        }
+        for m in &g.manual {
+            println!("    in the game: {} → {} ({})", m.label, m.value, m.source.label);
+        }
+    }
 }
 
 fn phone_cmd(args: &[String], json: bool, demo: bool) -> i32 {

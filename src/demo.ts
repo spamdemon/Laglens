@@ -10,10 +10,14 @@ import demoRouteVpn from "./demo-route-vpn.json";
 import demoVpn from "./demo-vpn.json";
 import demoPlaystation from "./demo-playstation.json";
 import demoPsTest from "./demo-ps-test.json";
+import demoGames from "./demo-games.json";
+import demoGames165 from "./demo-games-165.json";
 import demoDevices from "./demo-devices.json";
 import demoAdmin from "./demo-admin.json";
 import demoRoblox from "./demo-roblox.json";
 import type {
+  GameId,
+  GameStatus,
   Controller,
   RemotePlayStatus,
   StickTest,
@@ -145,6 +149,7 @@ export async function scan(): Promise<ScanReport> {
   s.processes = s.processes.filter((p) => !closedNames.has(p.name.toLowerCase()));
   s.startupItems = s.startupItems?.map((i) => (disabledStartup.has(i.id) ? { ...i, enabled: false } : i)) ?? null;
   s.disks = demoDisks();
+  if (s.roblox) s.roblox.fpsCap = robloxCap; // changed on the Game settings page
   const sys = s.disks.find((d) => d.isSystem);
   if (sys && sys.availableBytes / sys.totalBytes >= 0.1 && sys.availableBytes >= 15 * GB) {
     r.findings = r.findings.filter((f) => f.id !== "storage.system-full");
@@ -814,6 +819,69 @@ export async function psRemotePlay(): Promise<RemotePlayStatus> {
 
 export async function psOpenRemotePlay(): Promise<void> {
   await wait(150);
+}
+
+// ---------------------------------------------------------------- game settings
+// The sample PC: Fortnite with VSync on and 75% 3D resolution; Roblox capped
+// at 60 FPS, and the 165 Hz screen set to 60 Hz. Roblox's recommendation
+// follows the screen, so it changes once Scan's refresh rate fix is applied.
+// Undo in Changes puts the old values back.
+
+const fortnite = structuredClone((demoGames as GameStatus[]).find((g) => g.game === "fortnite")!);
+/** Roblox's saved Maximum Frame Rate. */
+let robloxCap = 60;
+
+function retitle(g: GameStatus) {
+  const n = g.items.filter((i) => i.canApply).length;
+  g.title = n ? `${n} setting${n === 1 ? "" : "s"} to change in ${g.name}` : `${g.name} already matches`;
+  g.detail = n
+    ? "Tick the ones you want. Each change is logged in Changes, and Undo puts the old values back."
+    : "Every setting Kakusei can change is already where the sources recommend.";
+}
+
+/** Roblox as the desktop app would read it: the sample screen runs at 165 Hz once fixed. */
+function robloxGame(): GameStatus {
+  const hz = fixed.has("display.refresh-rate") ? 165 : 60;
+  const g = structuredClone(((hz === 165 ? demoGames165 : demoGames) as GameStatus[]).find((x) => x.game === "roblox")!);
+  const item = g.items[0];
+  item.current = `${robloxCap} FPS`;
+  item.canApply = robloxCap !== hz;
+  retitle(g);
+  return g;
+}
+
+export async function gameSettings(): Promise<GameStatus[]> {
+  await wait(300);
+  return [structuredClone(fortnite), robloxGame()];
+}
+
+export async function gameSettingsApply(game: GameId, ids: string[]): Promise<ChangeRecord> {
+  await wait(400);
+  const g = game === "fortnite" ? fortnite : robloxGame();
+  const picked = g.items.filter((i) => ids.includes(i.id) && i.canApply);
+  if (!picked.length) throw new Error(`${g.name} already has those settings.`);
+  const title = `Pro-style settings for ${g.name}: ${picked.map((i) => i.label).join(", ")}`;
+  const detail = `Changed in ${g.name}'s settings file while it was closed. Undo puts the old values back (close ${g.name} first).`;
+  if (game === "roblox") {
+    const old = robloxCap;
+    robloxCap = parseInt(picked[0].pro, 10);
+    return log(title, detail, "", () => {
+      robloxCap = old;
+    });
+  }
+  const old = picked.map((i) => ({ item: i, current: i.current }));
+  for (const i of picked) {
+    i.current = i.pro;
+    i.canApply = false;
+  }
+  retitle(g);
+  return log(title, detail, "", () => {
+    for (const o of old) {
+      o.item.current = o.current;
+      o.item.canApply = true;
+    }
+    retitle(g);
+  });
 }
 
 // ---------------------------------------------------------------- diagnostics

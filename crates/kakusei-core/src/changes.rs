@@ -96,6 +96,9 @@ pub enum UndoData {
     /// One of Windows' own VPN connections, and whether it was connected before.
     #[serde(rename_all = "camelCase")]
     VpnConnection { name: String, connected: bool },
+    /// Values Kakusei changed in a game's own settings file, as they were before.
+    #[serde(rename_all = "camelCase")]
+    GameSettings { game: crate::games::Game, values: Vec<crate::games::GameValue> },
 }
 
 impl UndoData {
@@ -129,6 +132,7 @@ impl UndoData {
             UndoData::ReopenApp { app, exe } => crate::apps::reopen(app, exe),
             UndoData::SystemSetting { setting, previous } => platform::set_system_setting(*setting, previous),
             UndoData::VpnConnection { name, connected } => crate::network::vpn::restore(name, *connected),
+            UndoData::GameSettings { game, values } => crate::games::restore(*game, values),
         }
     }
 

@@ -22,6 +22,7 @@ import { DevicesPage } from "./pages/DevicesPage";
 import { AdminPage } from "./pages/AdminPage";
 import { RobloxPage } from "./pages/RobloxPage";
 import { PlayStationPage } from "./pages/PlayStationPage";
+import { GameSettingsPage } from "./pages/GameSettingsPage";
 import { getVersion } from "@tauri-apps/api/app";
 
 type State =
@@ -30,7 +31,7 @@ type State =
   | { kind: "done"; report: ScanReport }
   | { kind: "error"; message: string };
 
-type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "roblox" | "devices" | "phone" | "family" | "changes";
+type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "roblox" | "devices" | "phone" | "family" | "changes";
 
 const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
   { group: null, items: [{ id: "ask", label: "Ask Kakusei" }] },
@@ -43,7 +44,13 @@ const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
       { id: "admin", label: "Admin" },
     ],
   },
-  { group: "Games", items: [{ id: "playstation", label: "PlayStation" }] },
+  {
+    group: "Games",
+    items: [
+      { id: "games", label: "Game settings" },
+      { id: "playstation", label: "PlayStation" },
+    ],
+  },
   { group: "Roblox", items: [{ id: "roblox", label: "My game" }] },
   {
     group: "Devices",
@@ -343,6 +350,11 @@ export default function App() {
         {visited.has("network") && (
           <div hidden={page !== "network"}>
             <NetworkPage notify={notify} onAsk={(f) => ask(findingQuestion(f))} />
+          </div>
+        )}
+        {visited.has("games") && (
+          <div hidden={page !== "games"}>
+            <GameSettingsPage notify={notify} onChanged={changed} refreshKey={changesKey} />
           </div>
         )}
         {visited.has("playstation") && (

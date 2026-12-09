@@ -112,7 +112,7 @@ pub(crate) fn log_dirs(local: &Path) -> Vec<PathBuf> {
     dirs.into_iter().filter(|d| d.is_dir()).collect()
 }
 
-fn settings_file(roblox: &Path) -> Option<PathBuf> {
+pub(crate) fn settings_file(roblox: &Path) -> Option<PathBuf> {
     // GlobalBasicSettings_13.xml today; take the highest number there is.
     fs::read_dir(roblox)
         .ok()?
