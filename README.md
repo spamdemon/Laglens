@@ -331,8 +331,9 @@ UI tests: `npm run test:e2e` builds the preview, starts it on port 4173 and runs
 - **v0.4** Ask Kakusei (AI assistant that explains your PC and code in plain English), Admin page (security check, crashes and errors, installed apps), My devices with a device key and opt-in location sharing ✅
 - **v0.5** Roblox: game admin panel (bans, player data, live servers, announcements), the Kakusei Luau library for Rojo projects, Roblox lag fixer ✅
 - **v0.6** Optimize everything (one checklist, one click, undo all), close background apps to free RAM, cleanups undoable for 3 days, more cleanup (Discord, Steam, Epic, Windows web cache), mouse acceleration, animations, transparency and Storage Sense tweaks, RAM explained (Windows vs your apps, RAM Windows can't use), hardware limits don't cost points, Sticky Keys pop-ups and End task tweaks, route check (where lag starts, and whether a gaming VPN could help), VPN card (ping with and without, connect Windows VPNs) ✅
-- **v0.7** Game profiles: when a game starts, apply fixes (power mode, pause updates/OneDrive, close background apps) and revert them when it exits, all logged and undoable
-- **v0.8** FPS / frame-time capture (PresentMon), before/after benchmark comparison, temperatures and throttling detection
+- **v0.7** Copy report for Claude, Send to the developer (a public GitHub issue) and a weekly diagnostics summary, PlayStation page (controller battery, stick drift test, PS Remote Play readiness), Game settings (pro-style Fortnite and Roblox settings from named sources, undoable), Retro games (play your own game files in emulators you install, make Game Boy games with GB Studio) ✅
+- **v0.8** Game profiles: when a game starts, apply fixes (power mode, pause updates/OneDrive, close background apps) and revert them when it exits, all logged and undoable
+- **v0.9** FPS / frame-time capture (PresentMon), before/after benchmark comparison, temperatures and throttling detection
 - **Later** Per-game recommendations, comparing saved reports, community-shared results
 
 ## License
