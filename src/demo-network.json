@@ -26,7 +26,7 @@
       "id": "network.loss",
       "severity": "warning",
       "category": "network",
-      "title": "2% packet loss",
+      "title": "2.5% packet loss",
       "detail": "Some pings never came back. In games that's rubber-banding, teleporting players and shots that don't register.",
       "fix": "Fix the Wi-Fi first (see above); most packet loss starts there.",
       "shortcut": null,

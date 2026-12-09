@@ -1,0 +1,38 @@
+{
+  "connections": [
+    {
+      "name": "Work VPN",
+      "connected": false
+    }
+  ],
+  "apps": [
+    {
+      "name": "Proton VPN",
+      "adapter": "ProtonVPN TUN",
+      "connected": false
+    }
+  ],
+  "active": null,
+  "withVpn": {
+    "atUnix": 1796590000,
+    "via": "Proton VPN",
+    "pingMs": 71.0,
+    "jitterMs": 9.0,
+    "lossPercent": 0.0,
+    "robloxMs": 51.0
+  },
+  "withoutVpn": {
+    "atUnix": 1796600000,
+    "via": "Wi-Fi",
+    "pingMs": 49.738464,
+    "jitterMs": 25.199993,
+    "lossPercent": 2.5,
+    "robloxMs": 24.0
+  },
+  "comparison": {
+    "faster": "noVpn",
+    "differenceMs": 21.261536,
+    "title": "The VPN adds 21 ms",
+    "detail": "71 ms with the VPN, 50 ms without it. Turn it off while gaming, unless you need it. Roblox: 51 ms with it, 24 ms without. Without it, more packets are lost (2.5% against 0%)."
+  }
+}

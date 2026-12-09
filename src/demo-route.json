@@ -1,0 +1,65 @@
+{
+  "scannedAtUnix": 1796600000,
+  "target": "Cloudflare",
+  "address": "1.1.1.1",
+  "hops": [
+    {
+      "n": 1,
+      "address": "192.168.1.1",
+      "ms": 4.0,
+      "zone": "home"
+    },
+    {
+      "n": 2,
+      "address": "100.64.0.1",
+      "ms": 11.0,
+      "zone": "provider"
+    },
+    {
+      "n": 3,
+      "address": null,
+      "ms": null,
+      "zone": "provider"
+    },
+    {
+      "n": 4,
+      "address": "68.86.90.25",
+      "ms": 14.0,
+      "zone": "provider"
+    },
+    {
+      "n": 5,
+      "address": "68.86.85.130",
+      "ms": 47.0,
+      "zone": "internet"
+    },
+    {
+      "n": 6,
+      "address": "4.69.219.62",
+      "ms": 19.0,
+      "zone": "internet"
+    },
+    {
+      "n": 7,
+      "address": "172.71.180.2",
+      "ms": 33.0,
+      "zone": "internet"
+    },
+    {
+      "n": 8,
+      "address": "1.1.1.1",
+      "ms": 31.0,
+      "zone": "internet"
+    }
+  ],
+  "reached": true,
+  "viaVpn": false,
+  "homeMs": 4.0,
+  "providerMs": 14.0,
+  "totalMs": 31.0,
+  "spot": "nowhere",
+  "title": "The route is clean: 31 ms to Cloudflare",
+  "detail": "No part of the way adds unusual delay. This times the usual trip; lag spikes show up in the connection check, which watches for longer.",
+  "vpn": "notNeeded",
+  "vpnDetail": "A VPN would add a stop on the way, so it would most likely make ping worse."
+}

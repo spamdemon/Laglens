@@ -101,7 +101,10 @@ pub struct OptimizeResult {
 /// Info-level fixes worth ticking for everyone. The rest are offered unticked.
 fn tick_tip(req: &FixRequest, has_battery: bool) -> bool {
     match req {
-        FixRequest::TurnOffAnimations | FixRequest::TurnOffTransparency => true,
+        FixRequest::TurnOffAnimations
+        | FixRequest::TurnOffTransparency
+        | FixRequest::TurnOffKeyShortcuts
+        | FixRequest::TurnOnEndTask => true,
         FixRequest::SetBestPerformanceMode => !has_battery,
         _ => false,
     }

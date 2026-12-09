@@ -34,6 +34,8 @@ Since v0.5 Kakusei is also a toolkit for **your own Roblox game**: an admin pane
 | Turn off animations | Window animations (Settings → Accessibility → Visual effects). Only suggested on low-end PCs |
 | Turn off transparency | See-through taskbar and Start menu (Settings → Personalization → Colors). Only suggested on low-end PCs |
 | Turn on Storage Sense | Windows' own automatic cleanup of temporary files and the Recycle Bin, so the drive doesn't fill up again |
+| Turn off the Sticky Keys pop-ups | Only the shortcuts (Shift five times, holding right Shift, holding Num Lock) that pop up a box in the middle of a game. Sticky Keys, Filter Keys and Toggle Keys still work from Settings → Accessibility → Keyboard. Not suggested if you use any of them |
+| Turn on End task | Adds **End task** to the right-click menu of apps on the taskbar (Windows 11 23H2 and later), the quickest way to close a frozen game |
 
 Every change is logged on the **Changes** tab with the previous value, and **Undo** puts it back exactly (a closed app is opened again). After a fix, Kakusei rescans and shows the score change (e.g. "▲ +31 since your first scan (15 → 46)"). All fixes are per-user settings: none of them need admin, none touch the registry outside your own user hive, and there is no "registry cleaning". (Family controls, below, are the one feature that needs an administrator, on purpose.)
 
@@ -73,6 +75,18 @@ It never touches shader caches (deleting them causes stutter while they rebuild)
 
 ![Network lag check (sample data)](docs/network.png)
 
+**Where does the lag start?** A route check, like `tracert` but in about 3 seconds. It times each part of the way to a server: **your home** (the router), **your provider** (its first few hops) and **the rest of the way**, then says where the delay comes from and what a VPN would do about it:
+
+- Lag at home or at your provider: a VPN can't help, because your traffic still crosses both to reach the VPN. Fix the Wi-Fi, restart the router, or take the numbers to your provider.
+- Most of the time spent on the rest of the way: a gaming VPN *might* help, if your provider takes a long way round. It can't make the server any closer, so try one with a free trial and run the check again with it on.
+- A clean route: a VPN would only add a stop.
+
+Leave the box empty to check Cloudflare (1.1.1.1), or type a game server's name or IPv4 address. Routers answer route checks last, so a single hop can look slow while the ones after it are fast; each part is judged by the fastest time from there on, so that doesn't count as lag. Read-only: it only sends pings.
+
+**VPN.** Shows the VPNs on this PC: Windows' own VPN connections (Settings → Network & internet → VPN) and VPN apps such as Proton VPN, NordVPN, Mullvad or WireGuard, which one is on, and whether your traffic goes through one right now. Every connection check remembers its ping, split by whether a VPN was on, so after one check with the VPN and one without, the card says which is faster for you ("The VPN adds 21 ms") and compares Roblox and packet loss too. Windows VPN connections get a **Connect** / **Disconnect** button: it uses Windows' own `rasdial` with the sign-in Windows saved (no admin needed), and each switch is logged on the Changes tab, where **Undo** switches it back. VPN apps are switched on and off in their own app.
+
+![Route check and VPN card (sample data)](docs/route.png)
+
 **iPhone.** Plug an iPhone into the PC, tap **Trust** on the phone, and Kakusei reads its storage, battery health and charge cycles, biggest apps (and how much data each keeps), crash reports from the last 30 days, and optionally how much space photos and videos use. It's read-only: nothing on the phone is changed, deleted or uploaded, and it only works with a phone that's unlocked and has trusted this PC. Turn on **Wi-Fi sync** to scan it over your home Wi-Fi without the cable. Away from home, an Apple Shortcut you build from the steps in the app saves a tiny check-in (battery, charging, Wi-Fi) to your own iCloud Drive, and Kakusei shows it. Needs Apple's free **Apple Devices** app (or iTunes) for the USB driver; Kakusei links to it if it's missing.
 
 ![iPhone check-up (sample data)](docs/iphone.png)
@@ -91,7 +105,7 @@ How it stays safe: the password is stored only as an Argon2id hash. The rules fi
 
 ![Family controls history (sample data)](docs/family.png)
 
-**Ask Kakusei.** A built-in assistant powered by Claude, an AI made by Anthropic. Ask in your own words ("Why is my PC lagging in games?", "Has my PC crashed this week?", "Is my PC secure?", "How are my devices doing?") and it runs Kakusei's own checks to answer: a scan, the network check, storage, crashes and errors, installed apps, the security check, your devices and the change history. Every finding has an **Ask about this** link, and the Admin and Devices pages have Ask buttons too.
+**Ask Kakusei.** A built-in assistant powered by Claude, an AI made by Anthropic. Ask in your own words ("Why is my PC lagging in games?", "Has my PC crashed this week?", "Is my PC secure?", "How are my devices doing?") and it runs Kakusei's own checks to answer: a scan, the network check, the route check, your VPNs, storage, crashes and errors, installed apps, the security check, your devices and the change history. Every finding has an **Ask about this** link, and the Admin and Devices pages have Ask buttons too.
 
 **Explain something in plain English**: paste code, a script, a command someone sent you or an error message, and it says what it does, step by step, and whether it's safe to run.
 
@@ -192,7 +206,7 @@ crates/kakusei-core/     Rust scanner (no UI). Fully unit-tested.
   src/apps.rs            Background apps Kakusei can close (and open again on undo)
   src/optimize.rs        Optimize everything: the checklist and running it in a safe order
   src/diskmap.rs         "What's using space" folder sizes
-  src/network/           Network lag check (pings, route, adapter and Wi-Fi details)
+  src/network/           Network lag check (pings, adapter and Wi-Fi details), route check (trace.rs), VPNs (vpn.rs)
   src/phone/             iPhone: pairing and read-only scan over usbmuxd (device.rs), findings (mod.rs), iCloud check-ins
   src/family/            Family controls: browser policies (policy.rs), admin-approved apply (windows.rs), history viewer
   src/assistant/         Ask Kakusei: Claude API client (streaming, tool use), read-only tools (tools.rs)
@@ -265,7 +279,7 @@ UI tests: `npm run test:e2e` builds the preview, starts it on port 4173 and runs
 1. **Diagnose before fixing.** Every recommendation comes with the evidence that triggered it.
 2. **Never guess.** If something couldn't be read, the rule stays silent rather than inventing a problem.
 3. **Honest advice.** No placebo tweaks. Trade-offs (like Memory Integrity) are explained, not hidden.
-4. **Everything reversible.** Every setting Kakusei changes is logged with its previous value and can be undone, and closed apps can be opened again. Cleanups keep their files for 3 days so they can be undone too. Only emptying the Recycle Bin, freeing kept files early and cleaning with "keep" turned off are permanent, and each of those says so before it runs. Cleanup only touches caches and leftovers that apps recreate, always shows the size first, and sends anything you might want back (old downloads) to the Recycle Bin.
+4. **Everything reversible.** Every setting Kakusei changes is logged with its previous value and can be undone, closed apps can be opened again, and a VPN switched on or off is switched back. Cleanups keep their files for 3 days so they can be undone too. Only emptying the Recycle Bin, freeing kept files early and cleaning with "keep" turned off are permanent, and each of those says so before it runs. Cleanup only touches caches and leftovers that apps recreate, always shows the size first, and sends anything you might want back (old downloads) to the Recycle Bin.
 5. **Ask first.** Nothing changes without a click on a button that says what it does. Ask Kakusei can read but never change anything.
 6. **Light.** The scanner itself should never be a background hog.
 
@@ -276,7 +290,7 @@ UI tests: `npm run test:e2e` builds the preview, starts it on port 4173 and runs
 - **v0.3** iPhone check-up over USB and Wi-Fi, network lag check, Family controls with an admin password, report files ✅
 - **v0.4** Ask Kakusei (AI assistant that explains your PC and code in plain English), Admin page (security check, crashes and errors, installed apps), My devices with a device key and opt-in location sharing ✅
 - **v0.5** Roblox: game admin panel (bans, player data, live servers, announcements), the Kakusei Luau library for Rojo projects, Roblox lag fixer ✅
-- **v0.6** Optimize everything (one checklist, one click, undo all), close background apps to free RAM, cleanups undoable for 3 days, more cleanup (Discord, Steam, Epic, Windows web cache), mouse acceleration, animations, transparency and Storage Sense tweaks, RAM explained (Windows vs your apps, RAM Windows can't use), hardware limits don't cost points ✅
+- **v0.6** Optimize everything (one checklist, one click, undo all), close background apps to free RAM, cleanups undoable for 3 days, more cleanup (Discord, Steam, Epic, Windows web cache), mouse acceleration, animations, transparency and Storage Sense tweaks, RAM explained (Windows vs your apps, RAM Windows can't use), hardware limits don't cost points, Sticky Keys pop-ups and End task tweaks, route check (where lag starts, and whether a gaming VPN could help), VPN card (ping with and without, connect Windows VPNs) ✅
 - **v0.7** Game profiles: when a game starts, apply fixes (power mode, pause updates/OneDrive, close background apps) and revert them when it exits, all logged and undoable
 - **v0.8** FPS / frame-time capture (PresentMon), before/after benchmark comparison, temperatures and throttling detection
 - **Later** Per-game recommendations, comparing saved reports, community-shared results

@@ -991,3 +991,49 @@ input[type="password"]:focus-visible, input[type="search"]:focus-visible, .site-
 .ram-split { margin: -6px 0 12px; }
 .ram-legend { margin: 0; font-size: 11.5px; }
 .ram-lost { margin: 6px 0 0; font-size: 11.5px; color: var(--warning); }
+
+/* ---------------------------------------------------------------- route check and VPN */
+.network-tools { display: grid; gap: 16px; margin-top: 16px; }
+.route-card .site-input input { max-width: 440px; }
+.route-result { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.route-verdict { font-size: 17px; margin: 0 0 6px; letter-spacing: -0.01em; }
+.route-verdict.spot-home, .route-verdict.spot-provider, .route-verdict.spot-vpnServer { color: var(--warning); }
+.route-verdict.spot-distance { color: var(--info); }
+.route-verdict.spot-nowhere { color: var(--good); }
+.route-detail { margin: 0 0 14px; font-size: 13.5px; }
+.route-parts { margin-bottom: 14px; }
+.route-bar { display: flex; gap: 3px; height: 10px; margin-bottom: 12px; }
+.route-bar span { border-radius: 4px; min-width: 6px; }
+.zone-home { background: var(--good); }
+.zone-provider { background: var(--warning); }
+.zone-vpn { background: #b48cff; }
+.zone-internet { background: var(--info); }
+.route-legend { display: flex; flex-wrap: wrap; gap: 22px; }
+.route-legend .stat strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+.route-legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; }
+.route-vpn { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 9px; background: var(--surface-2); margin-bottom: 12px; }
+.route-vpn p { margin: 0; font-size: 13px; }
+.route-vpn .pill { flex: none; margin-top: 1px; }
+.vpn-cantHelp .pill { color: var(--warning); background: rgba(255, 181, 71, 0.12); }
+.vpn-mightHelp .pill { color: var(--info); background: rgba(90, 169, 255, 0.12); }
+.vpn-notNeeded .pill { color: var(--good); }
+.vpn-compare.faster-noVpn h3 { color: var(--info); }
+.vpn-notNeeded .pill { background: rgba(61, 220, 151, 0.12); }
+.vpn-compare .pill { color: var(--accent-2); background: var(--surface); }
+.route-hops summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.route-hops table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.route-hops th { text-align: left; font-weight: 600; color: var(--faint); padding: 4px 8px 4px 0; }
+.route-hops td { padding: 4px 8px 4px 0; border-top: 1px solid var(--border); }
+.vpn-card h4 .linkish { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+.vpn-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.vpn-list li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
+.vpn-list li:first-child { border-top: 0; }
+.vpn-list li > div { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vpn-list .sub { font-size: 12.5px; }
+.vpn-compare { padding: 12px 14px; border-radius: 10px; background: var(--surface-2); }
+.vpn-compare h3 { font-size: 15px; margin: 0 0 4px; }
+.vpn-compare p { margin: 0 0 10px; font-size: 13px; }
+.vpn-compare p:last-child { margin-bottom: 0; }
+.vpn-compare .stat strong { font-size: 18px; }
+.vpn-compare.faster-vpn h3 { color: var(--good); }
+.vpn-compare.faster-same h3 { color: var(--text); }

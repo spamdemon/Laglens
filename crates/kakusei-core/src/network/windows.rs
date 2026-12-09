@@ -1,6 +1,6 @@
 //! Windows side of the network check: ICMP ping (works without admin rights),
-//! which adapter carries internet traffic, and Wi-Fi signal details.
-//! All of it only reads.
+//! route hops, which adapter carries internet traffic, VPN adapters and Wi-Fi
+//! signal details. All of it only reads.
 
 use std::ffi::c_void;
 use std::net::{IpAddr, Ipv4Addr};
@@ -12,7 +12,8 @@ use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_BUFFER_OVERFLOW, HAN
 use windows::Win32::NetworkManagement::IpHelper::{
     GetAdaptersAddresses, GetBestRoute2, IcmpCloseHandle, IcmpCreateFile, IcmpSendEcho, GAA_FLAG_INCLUDE_GATEWAYS,
     GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, ICMP_ECHO_REPLY, IF_TYPE_ETHERNET_CSMACD,
-    IF_TYPE_IEEE80211, IP_ADAPTER_ADDRESSES_LH, MIB_IPFORWARD_ROW2,
+    IF_TYPE_IEEE80211, IP_ADAPTER_ADDRESSES_LH, IP_OPTION_INFORMATION, IP_SUCCESS, IP_TTL_EXPIRED_TRANSIT,
+    MIB_IPFORWARD_ROW2,
 };
 use windows::Win32::NetworkManagement::WiFi::{
     dot11_BSS_type_any, wlan_interface_state_connected, wlan_intf_opcode_current_connection, WlanCloseHandle,
@@ -22,6 +23,43 @@ use windows::Win32::NetworkManagement::WiFi::{
 use windows::Win32::Networking::WinSock::{AF_INET, AF_UNSPEC, SOCKADDR_INET};
 
 use super::{LinkInfo, LinkKind, Route, WifiInfo};
+
+/// One probe of a route check: an echo that may only live for `ttl` hops.
+/// Returns who answered (a router on the way, or the target itself), the time,
+/// and whether it was the target. None = nobody answered within `timeout`.
+pub(crate) fn hop_probe(target: Ipv4Addr, ttl: u8, timeout: Duration) -> Option<(Ipv4Addr, f32, bool)> {
+    let payload = [0x4bu8; 32];
+    let mut reply = vec![0u64; (std::mem::size_of::<ICMP_ECHO_REPLY>() + payload.len() + 64) / 8 + 1];
+    let options = IP_OPTION_INFORMATION { Ttl: ttl, ..Default::default() };
+    // SAFETY: handle is checked; buffers and options outlive the call and their sizes are passed in.
+    unsafe {
+        let h = IcmpCreateFile().ok()?;
+        let start = Instant::now();
+        // A router's "time exceeded" answer can come back with a return value
+        // of 0, so the reply buffer is read either way (it stays zeroed when
+        // nothing answered).
+        let _ = IcmpSendEcho(
+            h,
+            u32::from_ne_bytes(target.octets()),
+            payload.as_ptr() as *const c_void,
+            payload.len() as u16,
+            Some(&options),
+            reply.as_mut_ptr() as *mut c_void,
+            (reply.len() * 8) as u32,
+            timeout.as_millis() as u32,
+        );
+        let elapsed = start.elapsed().as_secs_f32() * 1000.0;
+        let _ = IcmpCloseHandle(h);
+        let r = &*(reply.as_ptr() as *const ICMP_ECHO_REPLY);
+        if r.Address == 0 || (r.Status != IP_SUCCESS && r.Status != IP_TTL_EXPIRED_TRANSIT) {
+            return None;
+        }
+        let from = Ipv4Addr::from(r.Address.to_ne_bytes());
+        let rtt = r.RoundTripTime as f32;
+        let ms = if rtt < 2.0 { elapsed.min(rtt + 1.0) } else { rtt };
+        Some((from, ms, r.Status == IP_SUCCESS))
+    }
+}
 
 /// One ICMP echo, like `ping -n 1`. None = no answer within `timeout`.
 pub(crate) fn icmp_ping(ip: IpAddr, timeout: Duration) -> Option<f32> {
@@ -81,7 +119,17 @@ fn best_route() -> Option<(Option<Ipv4Addr>, u32)> {
     }
 }
 
-fn adapter(if_index: u32) -> Option<LinkInfo> {
+/// One network adapter, as GetAdaptersAddresses lists it.
+pub(crate) struct Adapter {
+    pub index: u32,
+    pub name: String,
+    pub description: String,
+    pub if_type: u32,
+    pub up: bool,
+    speed: u64,
+}
+
+fn all_adapters() -> Vec<Adapter> {
     let flags = GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
     let mut size: u32 = 32 * 1024;
     let mut buf: Vec<u64>;
@@ -103,42 +151,54 @@ fn adapter(if_index: u32) -> Option<LinkInfo> {
             continue;
         }
         if r != 0 {
-            return None;
+            return vec![];
         }
         break;
     }
+    let mut out = Vec::new();
     let mut p = buf.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
     while !p.is_null() {
         // SAFETY: p walks the list Windows wrote into buf, which is still alive.
         let a = unsafe { &*p };
-        let index = unsafe { a.Anonymous1.Anonymous.IfIndex };
-        if index == if_index {
-            let name = unsafe { a.FriendlyName.to_string() }.unwrap_or_default();
-            let desc = unsafe { a.Description.to_string() }.unwrap_or_default();
-            let kind = classify(a.IfType, &name, &desc);
-            let speed = a.ReceiveLinkSpeed.max(a.TransmitLinkSpeed);
-            let (wifi, hidden) = if kind == LinkKind::Wifi { wifi_details() } else { (None, false) };
-            return Some(LinkInfo {
-                kind,
-                adapter: if name.is_empty() { desc } else { name },
-                speed_mbps: (speed > 0 && speed != u64::MAX).then_some(speed / 1_000_000),
-                wifi,
-                wifi_details_hidden: hidden,
-            });
-        }
+        out.push(Adapter {
+            index: unsafe { a.Anonymous1.Anonymous.IfIndex },
+            name: unsafe { a.FriendlyName.to_string() }.unwrap_or_default(),
+            description: unsafe { a.Description.to_string() }.unwrap_or_default(),
+            if_type: a.IfType,
+            up: a.OperStatus.0 == 1, // IfOperStatusUp
+            speed: a.ReceiveLinkSpeed.max(a.TransmitLinkSpeed),
+        });
         p = a.Next;
     }
-    None
+    out
+}
+
+fn adapter(if_index: u32) -> Option<LinkInfo> {
+    let a = all_adapters().into_iter().find(|a| a.index == if_index)?;
+    let kind = classify(a.if_type, &a.name, &a.description);
+    let (wifi, hidden) = if kind == LinkKind::Wifi { wifi_details() } else { (None, false) };
+    Some(LinkInfo {
+        kind,
+        adapter: if a.name.is_empty() { a.description } else { a.name },
+        speed_mbps: (a.speed > 0 && a.speed != u64::MAX).then_some(a.speed / 1_000_000),
+        wifi,
+        wifi_details_hidden: hidden,
+    })
+}
+
+/// Adapters that belong to a VPN (connected or not), by name or type.
+pub(crate) fn vpn_adapters() -> Vec<Adapter> {
+    let broadband = super::vpn::broadband_names();
+    all_adapters()
+        .into_iter()
+        .filter(|a| super::vpn::is_vpn_adapter(a.if_type, &a.name, &a.description) && !broadband.contains(&a.name))
+        .collect()
 }
 
 fn classify(if_type: u32, name: &str, desc: &str) -> LinkKind {
-    const VPN: [&str; 11] = [
-        "vpn", "wireguard", "tap-windows", "openvpn", "nordlynx", "proton", "mullvad", "tunnel", "fortinet", "anyconnect",
-        "wintun",
-    ];
-    let text = format!("{name} {desc}").to_ascii_lowercase();
-    // 23 = PPP, 53 = virtual, 131 = tunnel.
-    if VPN.iter().any(|k| text.contains(k)) || matches!(if_type, 23 | 53 | 131) {
+    // 53 = virtual: some VPNs use it for their adapter.
+    let vpn = super::vpn::is_vpn_adapter(if_type, name, desc) || (if_type == 53 && !super::vpn::is_system_tunnel(name, desc));
+    if vpn && !super::vpn::broadband_names().iter().any(|b| b == name) {
         LinkKind::Vpn
     } else if if_type == IF_TYPE_IEEE80211 {
         LinkKind::Wifi

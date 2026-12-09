@@ -37,6 +37,8 @@ pub enum Shortcut {
     Firewall,
     InstalledApps,
     RemoteDesktop,
+    /// Windows' VPN connections (Settings → Network & internet → VPN).
+    VpnSettings,
 }
 
 impl Shortcut {
@@ -68,6 +70,7 @@ impl Shortcut {
             Shortcut::Firewall => "windowsdefender://network",
             Shortcut::InstalledApps => "ms-settings:appsfeatures",
             Shortcut::RemoteDesktop => "ms-settings:remotedesktop",
+            Shortcut::VpnSettings => "ms-settings:network-vpn",
         }
     }
 
@@ -97,6 +100,7 @@ impl Shortcut {
             Shortcut::Firewall => "Open firewall settings",
             Shortcut::InstalledApps => "Open installed apps",
             Shortcut::RemoteDesktop => "Open Remote Desktop settings",
+            Shortcut::VpnSettings => "Open VPN settings",
         }
     }
 

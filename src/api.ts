@@ -31,6 +31,8 @@ import type {
   FamilyStatus,
   HistoryResult,
   NetworkReport,
+  RouteReport,
+  VpnStatus,
   PhoneProgress,
   PhoneReport,
   PhoneStatus,
@@ -148,6 +150,16 @@ export const phoneCheckins = (): Promise<CheckIns> => (isDesktop ? call("phone_c
 // ---------------------------------------------------------------- network
 
 export const networkCheck = (): Promise<NetworkReport> => (isDesktop ? call("network_check") : demo().then((d) => d.networkCheck()));
+
+/** Where the lag starts on the way to `target` (a host or IPv4 address; empty = Cloudflare). */
+export const routeCheck = (target: string): Promise<RouteReport> =>
+  isDesktop ? call("route_check", { target: target.trim() || null }) : demo().then((d) => d.routeCheck(target));
+
+export const vpnStatus = (): Promise<VpnStatus> => (isDesktop ? call("vpn_status") : demo().then((d) => d.vpnStatus()));
+
+/** Connects or disconnects one of Windows' own VPN connections; logged in Changes. */
+export const vpnSwitch = (name: string, on: boolean): Promise<ChangeRecord> =>
+  isDesktop ? call("vpn_switch", { name, on }) : demo().then((d) => d.vpnSwitch(name, on));
 
 // ---------------------------------------------------------------- reports
 

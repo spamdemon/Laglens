@@ -1,0 +1,71 @@
+{
+  "scannedAtUnix": 1796600000,
+  "target": "game.example.com",
+  "address": "203.0.113.9",
+  "hops": [
+    {
+      "n": 1,
+      "address": "192.168.1.1",
+      "ms": 4.0,
+      "zone": "home"
+    },
+    {
+      "n": 2,
+      "address": "100.64.0.1",
+      "ms": 11.0,
+      "zone": "provider"
+    },
+    {
+      "n": 3,
+      "address": null,
+      "ms": null,
+      "zone": "provider"
+    },
+    {
+      "n": 4,
+      "address": "68.86.90.25",
+      "ms": 14.0,
+      "zone": "provider"
+    },
+    {
+      "n": 5,
+      "address": "68.86.85.130",
+      "ms": 47.0,
+      "zone": "internet"
+    },
+    {
+      "n": 6,
+      "address": "4.69.219.62",
+      "ms": 19.0,
+      "zone": "internet"
+    },
+    {
+      "n": 7,
+      "address": "4.68.62.118",
+      "ms": 88.0,
+      "zone": "internet"
+    },
+    {
+      "n": 8,
+      "address": "203.0.113.40",
+      "ms": 95.0,
+      "zone": "internet"
+    },
+    {
+      "n": 9,
+      "address": "203.0.113.9",
+      "ms": 97.0,
+      "zone": "internet"
+    }
+  ],
+  "reached": true,
+  "viaVpn": false,
+  "homeMs": 4.0,
+  "providerMs": 14.0,
+  "totalMs": 97.0,
+  "spot": "distance",
+  "title": "Most of the 97 ms is the trip to game.example.com",
+  "detail": "Your home network and provider take 14 ms together; the rest of the way adds 83 ms. That's distance, or a long way round.",
+  "vpn": "mightHelp",
+  "vpnDetail": "A gaming VPN might help if your provider takes a long way round to this server; it can't make the server closer. Try one with a free trial, run this check again with it on, and compare."
+}

@@ -4,7 +4,9 @@ import type { Finding, NetworkReport, PingStats } from "../types";
 import { ScoreRing } from "../components/ScoreRing";
 import { FindingCard } from "../components/FindingCard";
 import { PingChart } from "../components/PingChart";
-import { errMsg } from "../format";
+import { RouteCard } from "../components/RouteCard";
+import { VpnCard } from "../components/VpnCard";
+import { errMsg, lossPct } from "../format";
 
 type State = { kind: "idle" } | { kind: "running" } | { kind: "done"; report: NetworkReport } | { kind: "error"; message: string };
 
@@ -13,6 +15,8 @@ const ms = (v: number) => `${v < 10 ? v.toFixed(1) : Math.round(v)} ms`;
 export function NetworkPage({ notify, onAsk }: { notify: (m: string) => void; onAsk?: (f: Finding) => void }) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const [saving, setSaving] = useState(false);
+  /** Goes up after each check, so the VPN card picks up the new numbers. */
+  const [checks, setChecks] = useState(0);
   const report = state.kind === "done" ? state.report : null;
 
   async function run() {
@@ -21,6 +25,8 @@ export function NetworkPage({ notify, onAsk }: { notify: (m: string) => void; on
       setState({ kind: "done", report: await networkCheck() });
     } catch (e) {
       setState({ kind: "error", message: errMsg(e) });
+    } finally {
+      setChecks((n) => n + 1);
     }
   }
 
@@ -124,6 +130,11 @@ export function NetworkPage({ notify, onAsk }: { notify: (m: string) => void; on
           </div>
         </>
       )}
+
+      <div className="network-tools">
+        <RouteCard />
+        <VpnCard version={checks} notify={notify} />
+      </div>
     </div>
   );
 }
@@ -162,7 +173,7 @@ function Stat({ label, stats }: { label: string; stats: PingStats }) {
       <strong>{lost ? "No reply" : ms(stats.avgMs)}</strong>
       {!lost && (
         <span className="sub">
-          ±{ms(stats.jitterMs)} jitter{stats.lossPercent > 0 ? ` · ${Math.round(stats.lossPercent)}% lost` : ""}
+          ±{ms(stats.jitterMs)} jitter{stats.lossPercent > 0 ? ` · ${lossPct(stats.lossPercent)} lost` : ""}
         </span>
       )}
     </div>

@@ -58,7 +58,17 @@ pub enum SystemSetting {
     MouseAcceleration,
     /// Settings → Accessibility → Visual effects → Animation effects: [1] or [0].
     Animations,
+    /// The flags of Sticky Keys, Filter Keys and Toggle Keys, in that order.
+    /// Bit 0x4 is each one's keyboard shortcut (Shift five times, holding
+    /// right Shift, holding Num Lock); bit 0x1 is the feature itself.
+    KeyShortcuts,
 }
+
+/// The keyboard-shortcut bit in each of `SystemSetting::KeyShortcuts`' flags.
+pub const KEY_SHORTCUT_BIT: i32 = 0x4;
+/// The "feature is on" bit in each of them.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const KEY_FEATURE_ON_BIT: i32 = 0x1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DisplayMode {

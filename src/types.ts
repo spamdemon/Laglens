@@ -41,7 +41,8 @@ export type ShortcutId =
   | "windowsSecurity"
   | "firewall"
   | "installedApps"
-  | "remoteDesktop";
+  | "remoteDesktop"
+  | "vpnSettings";
 
 export type FixRequest =
   | { type: "enableGameMode" }
@@ -55,7 +56,9 @@ export type FixRequest =
   | { type: "disableMouseAcceleration" }
   | { type: "turnOffAnimations" }
   | { type: "turnOffTransparency" }
-  | { type: "turnOnStorageSense" };
+  | { type: "turnOnStorageSense" }
+  | { type: "turnOffKeyShortcuts" }
+  | { type: "turnOnEndTask" };
 
 export type Action =
   | { kind: "fix"; request: FixRequest; label: string; explain: string }
@@ -177,6 +180,10 @@ export interface Tweaks {
   animations: boolean | null;
   transparency: boolean | null;
   storageSense: boolean | null;
+  keyShortcuts?: boolean | null;
+  keyFeaturesInUse?: boolean | null;
+  /** null: this Windows doesn't have it. */
+  endTask?: boolean | null;
 }
 
 export interface RobloxPc {
@@ -514,6 +521,54 @@ export interface NetworkReport {
   dnsMs: number | null;
   /** Connection time to Roblox; null when not checked. */
   roblox?: PingStats | null;
+}
+
+export type RouteZone = "home" | "provider" | "vpn" | "internet";
+
+export interface RouteHop {
+  n: number;
+  /** Null = this hop doesn't answer route checks (common, and harmless). */
+  address: string | null;
+  ms: number | null;
+  zone: RouteZone;
+}
+
+export interface RouteReport {
+  scannedAtUnix: number;
+  target: string;
+  address: string;
+  hops: RouteHop[];
+  reached: boolean;
+  viaVpn: boolean;
+  homeMs: number | null;
+  providerMs: number | null;
+  totalMs: number | null;
+  spot: "home" | "provider" | "distance" | "vpnServer" | "nowhere" | "unknown";
+  title: string;
+  detail: string;
+  vpn: "cantHelp" | "mightHelp" | "notNeeded" | "compare" | "unknown";
+  vpnDetail: string;
+}
+
+export interface PingSummary {
+  atUnix: number;
+  via: string;
+  pingMs: number;
+  jitterMs: number;
+  lossPercent: number;
+  robloxMs?: number | null;
+}
+
+export interface VpnStatus {
+  /** Windows' own VPN connections; Kakusei can switch these. */
+  connections: { name: string; connected: boolean }[];
+  /** VPN apps' adapters; switched in their own app. */
+  apps: { name: string; adapter: string; connected: boolean }[];
+  /** What carries the traffic right now, when it's a VPN. */
+  active: string | null;
+  withVpn: PingSummary | null;
+  withoutVpn: PingSummary | null;
+  comparison: { faster: "vpn" | "noVpn" | "same"; differenceMs: number; title: string; detail: string } | null;
 }
 
 export type ReportKind = "pc" | "phone" | "network";

@@ -54,8 +54,10 @@ fn installed_memory() -> Option<u64> {
 }
 
 fn tweaks() -> Tweaks {
-    use crate::fixes::{PERSONALIZE_KEY, STORAGE_POLICY_KEY};
-    use crate::platform::{get_system_setting, hkcu_read, SystemSetting};
+    use crate::fixes::{END_TASK_KEY, PERSONALIZE_KEY, STORAGE_POLICY_KEY};
+    use crate::platform::{get_system_setting, hkcu_read, SystemSetting, KEY_FEATURE_ON_BIT, KEY_SHORTCUT_BIT};
+    let keys = get_system_setting(SystemSetting::KeyShortcuts);
+    let build: u32 = sysinfo::System::kernel_version().and_then(|k| k.trim().parse().ok()).unwrap_or(0);
     let dword = |path: &str, name: &str| {
         hkcu_read(path, name).filter(|v| v.vtype == 4 && v.bytes.len() >= 4).map(|v| u32::from_le_bytes([v.bytes[0], v.bytes[1], v.bytes[2], v.bytes[3]]))
     };
@@ -65,6 +67,10 @@ fn tweaks() -> Tweaks {
         // Both default to on / off when Windows never wrote them.
         transparency: Some(dword(PERSONALIZE_KEY, "EnableTransparency").is_none_or(|v| v != 0)),
         storage_sense: Some(dword(STORAGE_POLICY_KEY, "01").is_some_and(|v| v != 0)),
+        key_shortcuts: keys.as_ref().map(|k| k.iter().any(|f| f & KEY_SHORTCUT_BIT != 0)),
+        key_features_in_use: keys.as_ref().map(|k| k.iter().any(|f| f & KEY_FEATURE_ON_BIT != 0)),
+        // Windows 11 23H2 (build 22631) added it; off unless turned on.
+        end_task: (build >= 22631).then(|| dword(END_TASK_KEY, "TaskbarEndTask").is_some_and(|v| v != 0)),
     }
 }
 

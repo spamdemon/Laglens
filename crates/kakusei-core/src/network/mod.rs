@@ -5,6 +5,8 @@
 //! the problem; a fast router ping with a slow internet ping means it's the
 //! provider. Read-only: nothing on the PC or the router is changed.
 
+pub mod trace;
+pub mod vpn;
 #[cfg(windows)]
 mod windows;
 
@@ -147,7 +149,9 @@ pub fn check() -> NetworkReport {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let roblox = roblox.join().ok();
     let r = report_for(method, route.link, router, results, dns_ms, now, started.elapsed().as_millis() as u64);
-    with_roblox(r, roblox)
+    let r = with_roblox(r, roblox);
+    vpn::remember(&r);
+    r
 }
 
 /// How long opening a connection to Roblox takes (DNS failure counts as
@@ -375,6 +379,11 @@ fn ms(v: f32) -> String {
     if v < 1.0 { "under 1 ms".into() } else { format!("{v:.0} ms") }
 }
 
+/// "2.5%", "3%": one decimal only when there is one, the same as the app shows.
+pub(crate) fn pct(v: f32) -> String {
+    if (v - v.round()).abs() < 0.05 { format!("{v:.0}%") } else { format!("{v:.1}%") }
+}
+
 pub fn analyze(r: &NetworkReport) -> Vec<Finding> {
     let mut out = Vec::new();
     let answered: Vec<&PingStats> = r.internet.iter().filter(|p| p.received > 0).collect();
@@ -387,7 +396,7 @@ pub fn analyze(r: &NetworkReport) -> Vec<Finding> {
             "Your router answers in {} on average (it should be under 5 ms), jumping by {} between pings{}.",
             ms(p.avg_ms),
             ms(p.jitter_ms),
-            if p.loss_percent > 0.0 { format!(", and {:.0}% of pings were lost", p.loss_percent) } else { String::new() }
+            if p.loss_percent > 0.0 { format!(", and {} of pings were lost", pct(p.loss_percent)) } else { String::new() }
         );
         let f = if wifi {
             Finding::new("network.local", Severity::Warning, Category::Network, "Your Wi-Fi is adding lag")
@@ -464,7 +473,7 @@ fn internet(r: &NetworkReport, answered: &[&PingStats], router: Option<&PingStat
     if loss >= 1.0 {
         let sev = if loss >= 5.0 { Severity::Critical } else { Severity::Warning };
         out.push(
-            Finding::new("network.loss", sev, Category::Network, format!("{loss:.0}% packet loss"))
+            Finding::new("network.loss", sev, Category::Network, format!("{} packet loss", pct(loss)))
                 .detail(format!(
                     "Some pings never came back. In games that's rubber-banding, teleporting players and shots that don't register.{blame}"
                 ))
@@ -514,8 +523,11 @@ fn link_rules(link: &LinkInfo, local_bad: bool, out: &mut Vec<Finding>) {
     match link.kind {
         LinkKind::Vpn => out.push(
             Finding::new("network.vpn", Severity::Info, Category::Network, "Your traffic goes through a VPN")
-                .detail(format!("{} carries your connection. VPNs add distance, and so ping.", link.adapter))
-                .fix("Turn the VPN off while gaming unless you need it."),
+                .detail(format!(
+                    "{} carries your connection. A VPN adds a stop on the way, which usually adds ping; sometimes it finds a shorter route.",
+                    vpn::app_name(&link.adapter, "").unwrap_or(&link.adapter)
+                ))
+                .fix("Check again with the VPN off: the VPN card on this page then shows which way is faster for you."),
         ),
         LinkKind::Ethernet => {
             if let Some(s) = link.speed_mbps.filter(|s| *s > 0 && *s <= 100) {
@@ -589,6 +601,14 @@ mod tests {
             wifi: Some(WifiInfo { rssi_dbm: Some(rssi), band: Some(band.into()), ..Default::default() }),
             wifi_details_hidden: false,
         })
+    }
+
+    #[test]
+    fn loss_reads_the_same_everywhere() {
+        assert_eq!(pct(2.5), "2.5%");
+        assert_eq!(pct(5.0), "5%");
+        let r = sample_report();
+        assert!(r.findings.iter().any(|f| f.title == "2.5% packet loss"), "{:?}", r.findings.iter().map(|f| &f.title).collect::<Vec<_>>());
     }
 
     #[test]

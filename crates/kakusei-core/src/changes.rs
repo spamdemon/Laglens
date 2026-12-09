@@ -93,6 +93,9 @@ pub enum UndoData {
     /// A Windows setting changed through SystemParametersInfo, as it was before.
     #[serde(rename_all = "camelCase")]
     SystemSetting { setting: platform::SystemSetting, previous: Vec<i32> },
+    /// One of Windows' own VPN connections, and whether it was connected before.
+    #[serde(rename_all = "camelCase")]
+    VpnConnection { name: String, connected: bool },
 }
 
 impl UndoData {
@@ -125,6 +128,7 @@ impl UndoData {
             UndoData::CleanupHolding { batch } => crate::holding::restore(batch).map(|_| ()),
             UndoData::ReopenApp { app, exe } => crate::apps::reopen(app, exe),
             UndoData::SystemSetting { setting, previous } => platform::set_system_setting(*setting, previous),
+            UndoData::VpnConnection { name, connected } => crate::network::vpn::restore(name, *connected),
         }
     }
 

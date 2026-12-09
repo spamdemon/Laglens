@@ -4,6 +4,8 @@
 //!   kakusei-cli --json     scan this PC, print the full report as JSON
 //!   kakusei-cli --demo     use built-in sample data instead of scanning
 //!   kakusei-cli network    check ping, jitter and packet loss (about 5 s)
+//!   kakusei-cli route [host]  where on the way to a server the lag starts
+//!   kakusei-cli vpn        the VPNs on this PC, and ping with and without one
 //!   kakusei-cli phone      check a connected iPhone (read-only)
 //!   kakusei-cli phone pair show "Trust This Computer?" on the iPhone
 //!   kakusei-cli devices    list the devices tracked with your device key
@@ -22,13 +24,15 @@ use kakusei_core::{analyze::fmt_bytes, network, phone, report_for, sample, scan,
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("Usage: kakusei-cli [network | phone [pair] | devices | admin] [--json] [--demo] [--media]");
+        println!("Usage: kakusei-cli [network | route [host] | vpn | phone [pair] | devices | admin] [--json] [--demo] [--media]");
         return;
     }
     let json = args.iter().any(|a| a == "--json");
     let demo = args.iter().any(|a| a == "--demo");
     match args.first().map(String::as_str) {
         Some("network") => return network_cmd(json, demo),
+        Some("route") => std::process::exit(route_cmd(&args, json, demo)),
+        Some("vpn") => return vpn_cmd(json, demo),
         Some("devices") => return devices_cmd(json, demo),
         Some("admin") => std::process::exit(admin_cmd(json, demo)),
         Some("roblox") => std::process::exit(roblox_cmd(json, demo)),
@@ -234,6 +238,71 @@ fn network_cmd(json: bool, demo: bool) {
     }
     println!();
     print_findings(&r.findings);
+}
+
+fn route_cmd(args: &[String], json: bool, demo: bool) -> i32 {
+    let host = args.get(1).filter(|a| !a.starts_with("--")).map(String::as_str);
+    let r = if demo {
+        if args.iter().any(|a| a == "--vpn") {
+            network::trace::sample_via_vpn(host.unwrap_or("Cloudflare"))
+        } else {
+            host.map(network::trace::sample_far).unwrap_or_else(network::trace::sample_report)
+        }
+    } else {
+        if !json {
+            eprintln!("Kakusei {}: following the route to {}…", kakusei_core::VERSION, host.unwrap_or("Cloudflare"));
+        }
+        match network::trace::check(host) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("{e}");
+                return 1;
+            }
+        }
+    };
+    if json {
+        println!("{}", serde_json::to_string_pretty(&r).expect("report serialises"));
+        return 0;
+    }
+    println!();
+    for h in &r.hops {
+        println!(
+            "  {:>2}  {:<16} {:>8}  {:?}",
+            h.n,
+            h.address.as_deref().unwrap_or("*"),
+            h.ms.map(|m| format!("{m:.0} ms")).unwrap_or_else(|| "-".into()),
+            h.zone
+        );
+    }
+    println!();
+    println!("  {}", r.title);
+    println!("  {}", r.detail);
+    if !r.vpn_detail.is_empty() {
+        println!("  {}", r.vpn_detail);
+    }
+    0
+}
+
+fn vpn_cmd(json: bool, demo: bool) {
+    let s = if demo { network::vpn::sample_status() } else { network::vpn::status() };
+    if json {
+        println!("{}", serde_json::to_string_pretty(&s).expect("status serialises"));
+        return;
+    }
+    println!();
+    if s.connections.is_empty() && s.apps.is_empty() {
+        println!("  No VPN found on this PC.");
+    }
+    for c in &s.connections {
+        println!("  {:<24} Windows VPN  {}", c.name, if c.connected { "connected" } else { "off" });
+    }
+    for a in &s.apps {
+        println!("  {:<24} app          {}", a.name, if a.connected { "connected" } else { "off" });
+    }
+    match &s.comparison {
+        Some(c) => println!("\n  {}\n  {}", c.title, c.detail),
+        None => println!("\n  Run `kakusei-cli network` with the VPN on and off to compare."),
+    }
 }
 
 fn phone_cmd(args: &[String], json: bool, demo: bool) -> i32 {

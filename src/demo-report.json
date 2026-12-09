@@ -5,7 +5,7 @@
   "counts": {
     "critical": 1,
     "warning": 7,
-    "info": 6,
+    "info": 8,
     "good": 2
   },
   "findings": [
@@ -211,6 +211,24 @@
       "hardware": false
     },
     {
+      "id": "tweak.key-shortcuts",
+      "severity": "info",
+      "category": "gaming",
+      "title": "Sticky Keys pop-ups can interrupt your games",
+      "detail": "Pressing Shift five times, or holding Shift or Num Lock for a few seconds, opens an accessibility pop-up that pulls you out of your game. Turning off just these shortcuts stops that; Sticky Keys and Filter Keys stay available in Settings if you ever need them.",
+      "fix": null,
+      "shortcut": null,
+      "action": {
+        "kind": "fix",
+        "request": {
+          "type": "turnOffKeyShortcuts"
+        },
+        "label": "Turn off the pop-ups",
+        "explain": "Turns off the keyboard shortcuts for Sticky Keys, Filter Keys and Toggle Keys (Settings → Accessibility → Keyboard). The features themselves stay available there."
+      },
+      "hardware": false
+    },
+    {
       "id": "windows.uptime",
       "severity": "info",
       "category": "windows",
@@ -233,6 +251,24 @@
         "label": "Open Core isolation"
       },
       "action": null,
+      "hardware": false
+    },
+    {
+      "id": "tweak.end-task",
+      "severity": "info",
+      "category": "windows",
+      "title": "End task isn't in the taskbar menu",
+      "detail": "Windows 11 can add End task to the menu you get by right-clicking an app on the taskbar, so a frozen game closes in two clicks, without opening Task Manager.",
+      "fix": null,
+      "shortcut": null,
+      "action": {
+        "kind": "fix",
+        "request": {
+          "type": "turnOnEndTask"
+        },
+        "label": "Turn on End task",
+        "explain": "Turns on End task (Settings → System → For developers). Like Task Manager, it closes the app straight away, so only use it on an app that's stuck."
+      },
       "hardware": false
     },
     {
@@ -575,7 +611,10 @@
       "mouseAcceleration": true,
       "animations": true,
       "transparency": true,
-      "storageSense": false
+      "storageSense": false,
+      "keyShortcuts": true,
+      "keyFeaturesInUse": false,
+      "endTask": false
     },
     "collectionErrors": []
   },

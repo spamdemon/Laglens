@@ -1,0 +1,47 @@
+{
+  "scannedAtUnix": 1796600000,
+  "target": "Cloudflare",
+  "address": "1.1.1.1",
+  "hops": [
+    {
+      "n": 1,
+      "address": "10.8.0.1",
+      "ms": 24.0,
+      "zone": "vpn"
+    },
+    {
+      "n": 2,
+      "address": "185.159.157.1",
+      "ms": 27.0,
+      "zone": "internet"
+    },
+    {
+      "n": 3,
+      "address": null,
+      "ms": null,
+      "zone": "internet"
+    },
+    {
+      "n": 4,
+      "address": "172.71.180.2",
+      "ms": 54.0,
+      "zone": "internet"
+    },
+    {
+      "n": 5,
+      "address": "1.1.1.1",
+      "ms": 52.0,
+      "zone": "internet"
+    }
+  ],
+  "reached": true,
+  "viaVpn": true,
+  "homeMs": 24.0,
+  "providerMs": null,
+  "totalMs": 52.0,
+  "spot": "nowhere",
+  "title": "Through the VPN: 52 ms to Cloudflare",
+  "detail": "Your traffic goes through a VPN, so its server is the first stop: 24 ms to get there, 52 ms to reach Cloudflare in total. Your home network and provider are inside that first step.",
+  "vpn": "compare",
+  "vpnDetail": "Run Check connection with the VPN on and off, and Kakusei shows which is faster."
+}

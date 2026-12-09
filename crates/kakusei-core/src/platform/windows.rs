@@ -356,6 +356,53 @@ pub fn get_system_setting(s: SystemSetting) -> Option<Vec<i32>> {
                 .ok()?;
             Some(vec![on.0])
         }
+        SystemSetting::KeyShortcuts => {
+            let mut out = Vec::with_capacity(3);
+            for k in ACCESS_KEYS {
+                out.push(k.get()?[1] as i32);
+            }
+            Some(out)
+        }
+    }
+}
+
+/// Sticky Keys, Filter Keys and Toggle Keys: each a struct that starts with
+/// its size and its flags (Filter Keys has four timing fields after them,
+/// which are read and written back unchanged).
+#[derive(Clone, Copy)]
+struct AccessKeys {
+    get: u32,
+    set: u32,
+    /// The struct's size in u32s.
+    words: usize,
+}
+
+const ACCESS_KEYS: [AccessKeys; 3] = [
+    AccessKeys { get: 0x003A, set: 0x003B, words: 2 }, // SPI_GET/SETSTICKYKEYS, STICKYKEYS
+    AccessKeys { get: 0x0032, set: 0x0033, words: 6 }, // SPI_GET/SETFILTERKEYS, FILTERKEYS
+    AccessKeys { get: 0x0034, set: 0x0035, words: 2 }, // SPI_GET/SETTOGGLEKEYS, TOGGLEKEYS
+];
+
+impl AccessKeys {
+    fn get(self) -> Option<[u32; 6]> {
+        use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SYSTEM_PARAMETERS_INFO_ACTION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
+        let mut v = [0u32; 6];
+        v[0] = (self.words * 4) as u32;
+        // SAFETY: v holds at least `words` u32s, and cbSize says how many.
+        unsafe {
+            SystemParametersInfoW(SYSTEM_PARAMETERS_INFO_ACTION(self.get), v[0], Some(v.as_mut_ptr().cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0))
+        }
+        .ok()?;
+        Some(v)
+    }
+
+    fn set_flags(self, flags: u32) -> Result<(), String> {
+        use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SYSTEM_PARAMETERS_INFO_ACTION};
+        let mut v = self.get().ok_or("Couldn't read the keyboard accessibility settings.")?;
+        v[1] = flags;
+        // SAFETY: as in get(); only the flags changed.
+        unsafe { SystemParametersInfoW(SYSTEM_PARAMETERS_INFO_ACTION(self.set), v[0], Some(v.as_mut_ptr().cast()), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) }
+            .map_err(|e| format!("Windows didn't accept the setting: {e}"))
     }
 }
 
@@ -374,6 +421,15 @@ pub fn set_system_setting(s: SystemSetting, value: &[i32]) -> Result<(), String>
             let on = usize::from(value.first().copied().unwrap_or(1) != 0);
             // SAFETY: SPI_SETCLIENTAREAANIMATION takes the BOOL itself as pvParam.
             unsafe { SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, Some(on as *mut core::ffi::c_void), flags) }
+        }
+        SystemSetting::KeyShortcuts => {
+            if value.len() != 3 {
+                return Err("Bad keyboard setting".into());
+            }
+            for (k, f) in ACCESS_KEYS.iter().zip(value) {
+                k.set_flags(*f as u32)?;
+            }
+            return Ok(());
         }
     };
     r.map_err(|e| format!("Windows didn't accept the setting: {e}"))

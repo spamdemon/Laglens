@@ -14,6 +14,8 @@ const GAME_BAR_KEY: &str = r"Software\Microsoft\GameBar";
 const GAME_DVR_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\GameDVR";
 pub const PERSONALIZE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 pub const STORAGE_POLICY_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy";
+/// Windows 11 23H2+: Settings → System → For developers → End task.
+pub const END_TASK_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings";
 
 /// A change the UI can ask for. Deliberately a closed list: the UI can't
 /// name arbitrary registry keys, files or commands.
@@ -42,6 +44,11 @@ pub enum FixRequest {
     TurnOffTransparency,
     /// Storage Sense on: Windows clears temporary files by itself.
     TurnOnStorageSense,
+    /// The Sticky / Filter / Toggle Keys keyboard shortcuts off (the
+    /// features themselves stay available in Settings).
+    TurnOffKeyShortcuts,
+    /// "End task" in the taskbar's right-click menu (Windows 11 23H2+).
+    TurnOnEndTask,
 }
 
 /// What a finding offers the user, beyond reading about it.
@@ -89,14 +96,14 @@ pub fn apply(req: &FixRequest) -> Result<Vec<ChangeRecord>, String> {
         FixRequest::CloseApps { ids } => crate::apps::close(ids)?,
         FixRequest::DisableMouseAcceleration => vec![set_system(
             SystemSetting::MouseAcceleration,
-            vec![0, 0, 0],
+            |_| vec![0, 0, 0],
             "Turned off mouse acceleration",
             "The same hand movement now always moves the pointer the same distance. Same as Mouse settings → Enhance pointer precision.",
             "Mouse acceleration is already off.",
         )?],
         FixRequest::TurnOffAnimations => vec![set_system(
             SystemSetting::Animations,
-            vec![0],
+            |_| vec![0],
             "Turned off window animations",
             "Same as Settings → Accessibility → Visual effects → Animation effects.",
             "Animations are already off.",
@@ -123,21 +130,44 @@ pub fn apply(req: &FixRequest) -> Result<Vec<ChangeRecord>, String> {
             rec.detail = Some("Windows now clears temporary files by itself. Change what it removes in Settings → System → Storage → Storage Sense.".into());
             vec![rec]
         }
+        FixRequest::TurnOffKeyShortcuts => vec![set_system(
+            SystemSetting::KeyShortcuts,
+            |now| now.iter().map(|f| f & !platform::KEY_SHORTCUT_BIT).collect(),
+            "Turned off the Sticky Keys and Filter Keys pop-ups",
+            "Pressing Shift five times, or holding Shift or Num Lock, no longer opens a pop-up over your game. The features themselves are still in Settings → Accessibility → Keyboard.",
+            "Those keyboard shortcuts are already off.",
+        )?],
+        FixRequest::TurnOnEndTask => {
+            let mut rec = set_hkcu(
+                END_TASK_KEY,
+                "TaskbarEndTask",
+                RawRegValue::dword(1),
+                "Turned on End task in the taskbar",
+                "End task is already on.",
+            )?;
+            platform::notify_setting_change("TraySettings");
+            rec.detail = Some("Right-click a frozen app or game on the taskbar and choose End task. Same as Settings → System → For developers → End task.".into());
+            vec![rec]
+        }
     };
     changes::record(applied)
 }
 
+/// Changes a SystemParametersInfo setting to `value(current)`, keeping the
+/// current value for undo.
 fn set_system(
     setting: SystemSetting,
-    value: Vec<i32>,
+    value: impl FnOnce(&[i32]) -> Vec<i32>,
     title: &str,
     detail: &str,
     already: &str,
 ) -> Result<ChangeRecord, String> {
     let previous = platform::get_system_setting(setting).ok_or("Couldn't read the current setting.")?;
+    let value = value(&previous);
     let on = |v: &[i32]| match setting {
         SystemSetting::MouseAcceleration => v.get(2).is_some_and(|a| *a != 0),
         SystemSetting::Animations => v.first().is_some_and(|a| *a != 0),
+        SystemSetting::KeyShortcuts => v.iter().any(|f| f & platform::KEY_SHORTCUT_BIT != 0),
     };
     if on(&previous) == on(&value) {
         return Err(already.into());

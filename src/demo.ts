@@ -4,6 +4,10 @@
 import demoReport from "./demo-report.json";
 import demoPhone from "./demo-phone.json";
 import demoNetwork from "./demo-network.json";
+import demoRoute from "./demo-route.json";
+import demoRouteFar from "./demo-route-far.json";
+import demoRouteVpn from "./demo-route-vpn.json";
+import demoVpn from "./demo-vpn.json";
 import demoDevices from "./demo-devices.json";
 import demoAdmin from "./demo-admin.json";
 import demoRoblox from "./demo-roblox.json";
@@ -41,6 +45,9 @@ import type {
   FamilyStatus,
   HistoryResult,
   NetworkReport,
+  PingStats,
+  RouteReport,
+  VpnStatus,
   PhoneProgress,
   PhoneReport,
   PhoneStatus,
@@ -177,6 +184,8 @@ const FIX_INFO: Record<Exclude<FixRequest["type"], "closeApps">, [string, string
   turnOffAnimations: ["tweak.animations", "Turned off window animations"],
   turnOffTransparency: ["tweak.transparency", "Turned off transparency effects"],
   turnOnStorageSense: ["tweak.storage-sense", "Turned on Storage Sense"],
+  turnOffKeyShortcuts: ["tweak.key-shortcuts", "Turned off the Sticky Keys and Filter Keys pop-ups"],
+  turnOnEndTask: ["tweak.end-task", "Turned on End task in the taskbar"],
 };
 
 function log(title: string, detail: string | null, findingId: string, onUndo?: () => void, undo = true): DemoChange {
@@ -463,6 +472,8 @@ export async function optimizePlan(): Promise<OptimizePlan> {
     const tip =
       a.request.type === "turnOffAnimations" ||
       a.request.type === "turnOffTransparency" ||
+      a.request.type === "turnOffKeyShortcuts" ||
+      a.request.type === "turnOnEndTask" ||
       (a.request.type === "setBestPerformanceMode" && !hasBattery);
     items.push({
       step: { type: "fix", request: a.request },
@@ -686,9 +697,88 @@ export async function phoneCheckins(): Promise<CheckIns> {
 
 // ---------------------------------------------------------------- network
 
+/** Windows VPN connections switched on in the preview. */
+const vpnOn = new Set<string>();
+const vpnState = structuredClone(demoVpn) as unknown as VpnStatus;
+/** What a VPN adds to ping in the preview (the sample's with/without gap). */
+const VPN_EXTRA_MS = 21;
+
 export async function networkCheck(): Promise<NetworkReport> {
   await wait(4500);
-  return { ...(structuredClone(demoNetwork) as unknown as NetworkReport), scannedAtUnix: Math.floor(Date.now() / 1000) };
+  const r = { ...(structuredClone(demoNetwork) as unknown as NetworkReport), scannedAtUnix: nowUnix() };
+  const vpn = [...vpnOn][0];
+  if (!vpn) {
+    vpnState.withoutVpn = { ...vpnState.withoutVpn!, atUnix: r.scannedAtUnix };
+    return r;
+  }
+  // Through the demo VPN: the same line, a stop further away.
+  r.link = { kind: "vpn", adapter: vpn, speedMbps: null, wifi: null, wifiDetailsHidden: false };
+  const shift = (p: PingStats): PingStats => ({
+    ...p,
+    minMs: p.minMs + VPN_EXTRA_MS,
+    avgMs: p.avgMs + VPN_EXTRA_MS,
+    maxMs: p.maxMs + VPN_EXTRA_MS,
+    samples: p.samples.map((v) => (v === null ? null : v + VPN_EXTRA_MS)),
+  });
+  r.internet = r.internet.map(shift);
+  r.findings = [
+    {
+      id: "network.vpn",
+      severity: "info",
+      category: "network",
+      title: "Your traffic goes through a VPN",
+      detail: `${vpn} carries your connection. A VPN adds a stop on the way, which usually adds ping; sometimes it finds a shorter route.`,
+      fix: "Check again with the VPN off: the VPN card on this page then shows which way is faster for you.",
+      action: null,
+      shortcut: null,
+    } as Finding,
+    ...r.findings.filter((f) => !f.id.startsWith("network.wifi")),
+  ];
+  const best = Math.min(...r.internet.map((p) => p.avgMs));
+  vpnState.withVpn = { ...vpnState.withVpn!, atUnix: r.scannedAtUnix, via: vpn, pingMs: best };
+  return r;
+}
+
+export async function routeCheck(target: string): Promise<RouteReport> {
+  await wait(2500);
+  const t = target.trim();
+  const ip = /^\d{1,3}(\.\d{1,3}){3}$/.test(t);
+  const host = /^(?=.{1,253}$)([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z0-9-]{1,63}$/.test(t);
+  if (t && !ip && !host) throw new Error("Enter a server name (like play.example.com) or an IPv4 address (like 1.1.1.1).");
+  // With a demo VPN on, the route starts at the VPN server; otherwise the
+  // sample route to Cloudflare, or the far-away game server under the typed name.
+  const [base, sampleName] = vpnOn.size
+    ? [demoRouteVpn, "Cloudflare"]
+    : t
+      ? [demoRouteFar, "game.example.com"]
+      : [demoRoute, "Cloudflare"];
+  const r = structuredClone(base) as unknown as RouteReport;
+  if (!t) return { ...r, scannedAtUnix: nowUnix() };
+  const swap = (text: string) => text.split(sampleName).join(t);
+  return { ...r, scannedAtUnix: nowUnix(), target: t, address: ip ? t : "203.0.113.9", title: swap(r.title), detail: swap(r.detail) };
+}
+
+export async function vpnStatus(): Promise<VpnStatus> {
+  await wait(250);
+  const active = [...vpnOn][0] ?? null;
+  return {
+    ...structuredClone(vpnState),
+    connections: vpnState.connections.map((c) => ({ ...c, connected: vpnOn.has(c.name) })),
+    active,
+  };
+}
+
+export async function vpnSwitch(name: string, on: boolean): Promise<ChangeRecord> {
+  await wait(1200);
+  if (!vpnState.connections.some((c) => c.name === name)) {
+    throw new Error(`There's no VPN connection called "${name}" in Windows' VPN settings.`);
+  }
+  if (vpnOn.has(name) === on) throw new Error(`"${name}" is already ${on ? "connected" : "disconnected"}.`);
+  const set = (v: boolean) => (v ? vpnOn.add(name) : vpnOn.delete(name));
+  set(on);
+  return on
+    ? log(`Connected the VPN "${name}"`, "Undo disconnects it again.", "", () => set(false))
+    : log(`Disconnected the VPN "${name}"`, "Undo connects it again with the sign-in Windows saved.", "", () => set(true));
 }
 
 export async function saveReport(kind: ReportKind, label: string): Promise<string> {

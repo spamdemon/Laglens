@@ -200,7 +200,8 @@ test("optimize everything runs the checklist and undo all puts it back", async (
   expect(count).toBeGreaterThan(5);
 
   await done.getByRole("button", { name: "Undo all of it" }).click();
-  await expect(dialog(page, "Undone")).toContainText("The cleanup stays done");
+  // The preview takes 0.3 s per change, one after another (19 here).
+  await expect(dialog(page, "Undone")).toContainText("The cleanup stays done", { timeout: 15_000 });
   await expect(toast(page)).toHaveText("Undone: everything is back the way it was.");
   await shot(page, info, "optimize undone");
   await dialog(page, "Undone").getByRole("button", { name: "Done" }).click();

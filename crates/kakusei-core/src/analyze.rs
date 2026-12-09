@@ -1094,6 +1094,42 @@ fn tweaks(s: &SystemSnapshot, out: &mut Vec<Finding>) {
                 ),
         );
     }
+    // Only the shortcuts, and never for someone who uses the features.
+    if t.key_shortcuts == Some(true) && t.key_features_in_use != Some(true) {
+        out.push(
+            Finding::new("tweak.key-shortcuts", Severity::Info, Category::Gaming, "Sticky Keys pop-ups can interrupt your games")
+                .detail(
+                    "Pressing Shift five times, or holding Shift or Num Lock for a few seconds, opens an accessibility \
+                     pop-up that pulls you out of your game. Turning off just these shortcuts stops that; Sticky Keys and \
+                     Filter Keys stay available in Settings if you ever need them.",
+                )
+                .action_if(
+                    win,
+                    Action::Fix {
+                        request: FixRequest::TurnOffKeyShortcuts,
+                        label: "Turn off the pop-ups".into(),
+                        explain: "Turns off the keyboard shortcuts for Sticky Keys, Filter Keys and Toggle Keys (Settings → Accessibility → Keyboard). The features themselves stay available there.".into(),
+                    },
+                ),
+        );
+    }
+    if t.end_task == Some(false) {
+        out.push(
+            Finding::new("tweak.end-task", Severity::Info, Category::Windows, "End task isn't in the taskbar menu")
+                .detail(
+                    "Windows 11 can add End task to the menu you get by right-clicking an app on the taskbar, so a frozen \
+                     game closes in two clicks, without opening Task Manager.",
+                )
+                .action_if(
+                    win,
+                    Action::Fix {
+                        request: FixRequest::TurnOnEndTask,
+                        label: "Turn on End task".into(),
+                        explain: "Turns on End task (Settings → System → For developers). Like Task Manager, it closes the app straight away, so only use it on an app that's stuck.".into(),
+                    },
+                ),
+        );
+    }
 }
 
 // ------------------------------------------------------------------ helpers
@@ -1465,11 +1501,26 @@ mod tests {
 
     #[test]
     fn tweaks_are_tips_and_only_nag_low_end_pcs_about_looks() {
-        let t = Tweaks { mouse_acceleration: Some(true), animations: Some(true), transparency: Some(true), storage_sense: Some(false) };
+        let t = Tweaks {
+            mouse_acceleration: Some(true),
+            animations: Some(true),
+            transparency: Some(true),
+            storage_sense: Some(false),
+            key_shortcuts: Some(true),
+            key_features_in_use: Some(false),
+            end_task: Some(false),
+        };
         let mut low = small_pc(1.0, 0.5);
         low.tweaks = Some(t.clone());
         let f = analyze(&low);
-        for id in ["tweak.mouse-acceleration", "tweak.animations", "tweak.transparency", "tweak.storage-sense"] {
+        for id in [
+            "tweak.mouse-acceleration",
+            "tweak.animations",
+            "tweak.transparency",
+            "tweak.storage-sense",
+            "tweak.key-shortcuts",
+            "tweak.end-task",
+        ] {
             let x = find(&f, id);
             assert_eq!(x.severity, Severity::Info, "{id}");
             assert!(matches!(x.action, Some(Action::Fix { .. })), "{id}");
@@ -1479,6 +1530,23 @@ mod tests {
         let ids: Vec<String> = analyze(&high).into_iter().map(|f| f.id).collect();
         assert!(ids.contains(&"tweak.mouse-acceleration".into()));
         assert!(!ids.contains(&"tweak.animations".into()) && !ids.contains(&"tweak.transparency".into()), "{ids:?}");
+    }
+
+    #[test]
+    fn key_shortcut_and_end_task_tips_respect_the_user() {
+        let ids = |t: Tweaks| {
+            let mut s = sample_snapshot();
+            s.tweaks = Some(t);
+            analyze(&s).into_iter().map(|f| f.id).collect::<Vec<_>>()
+        };
+        // Someone who uses Sticky Keys keeps the shortcut.
+        let uses = ids(Tweaks { key_shortcuts: Some(true), key_features_in_use: Some(true), ..Default::default() });
+        assert!(!uses.contains(&"tweak.key-shortcuts".into()), "{uses:?}");
+        // Unknown or already off: nothing to say.
+        assert!(!ids(Tweaks { key_shortcuts: None, ..Default::default() }).contains(&"tweak.key-shortcuts".into()));
+        // End task: None means this Windows doesn't have it.
+        assert!(!ids(Tweaks { end_task: None, ..Default::default() }).contains(&"tweak.end-task".into()));
+        assert!(!ids(Tweaks { end_task: Some(true), ..Default::default() }).contains(&"tweak.end-task".into()));
     }
 
     #[test]

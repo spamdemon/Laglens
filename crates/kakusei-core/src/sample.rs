@@ -144,6 +144,9 @@ pub fn sample_snapshot() -> SystemSnapshot {
             animations: Some(true),
             transparency: Some(true),
             storage_sense: Some(false),
+            key_shortcuts: Some(true),
+            key_features_in_use: Some(false),
+            end_task: Some(false),
         }),
         collection_errors: vec![],
     }

@@ -271,6 +271,15 @@ pub struct Tweaks {
     pub transparency: Option<bool>,
     /// Windows clears temporary files by itself.
     pub storage_sense: Option<bool>,
+    /// Any of the Sticky / Filter / Toggle Keys pop-up shortcuts is on.
+    #[serde(default)]
+    pub key_shortcuts: Option<bool>,
+    /// Sticky, Filter or Toggle Keys itself is on: someone uses them.
+    #[serde(default)]
+    pub key_features_in_use: Option<bool>,
+    /// "End task" in the taskbar menu. None: this Windows doesn't have it.
+    #[serde(default)]
+    pub end_task: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

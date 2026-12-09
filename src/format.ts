@@ -45,3 +45,8 @@ export function untilDay(unix: number): string {
   const days = (unix * 1000 - Date.now()) / 86400000;
   return days < 6.5 ? d.toLocaleDateString(undefined, { weekday: "long" }) : d.toLocaleDateString();
 }
+
+/** Packet loss as the Rust side words it: "2.5%", "3%". */
+export function lossPct(v: number): string {
+  return Math.abs(v - Math.round(v)) < 0.05 ? `${Math.round(v)}%` : `${v.toFixed(1)}%`;
+}

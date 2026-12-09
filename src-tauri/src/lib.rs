@@ -12,7 +12,7 @@ use kakusei_core::cleanup::{self, CleanupRequest, CleanupResult, CleanupScan};
 use kakusei_core::diskmap::{self, AnalysisRoot, DiskProgress, DiskReport};
 use kakusei_core::family::{self, history::HistoryResult, FamilySettings, FamilyStatus};
 use kakusei_core::fixes::{self, FixRequest};
-use kakusei_core::network::{self, NetworkReport};
+use kakusei_core::network::{self, trace::RouteReport, vpn::VpnStatus, NetworkReport};
 use kakusei_core::phone::checkin::{self, CheckIns};
 use kakusei_core::phone::{device, PhoneProgress, PhoneReport, PhoneStatus};
 use kakusei_core::reports::{self, ReportKind};
@@ -227,6 +227,25 @@ async fn phone_checkins() -> Result<CheckIns, String> {
 #[tauri::command]
 async fn network_check() -> Result<NetworkReport, String> {
     blocking(|| Ok(network::check())).await
+}
+
+/// Where on the way to a server the lag starts (about 3 seconds).
+/// `target` is a host name or IPv4 address; none = Cloudflare.
+#[tauri::command]
+async fn route_check(target: Option<String>) -> Result<RouteReport, String> {
+    blocking(move || network::trace::check(target.as_deref())).await
+}
+
+/// The VPNs on this PC and how ping compares with and without one.
+#[tauri::command]
+async fn vpn_status() -> Result<VpnStatus, String> {
+    blocking(|| Ok(network::vpn::status())).await
+}
+
+/// Connects or disconnects one of Windows' own VPN connections (logged, undoable).
+#[tauri::command]
+async fn vpn_switch(name: String, on: bool) -> Result<ChangeRecord, String> {
+    blocking(move || network::vpn::switch(&name, on)).await
 }
 
 // ---------------------------------------------------------------- reports
@@ -641,6 +660,9 @@ pub fn run() {
             phone_set_wifi,
             phone_checkins,
             network_check,
+            route_check,
+            vpn_status,
+            vpn_switch,
             save_report,
             family_status,
             family_unlock,

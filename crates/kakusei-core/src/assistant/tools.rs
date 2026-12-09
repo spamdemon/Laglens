@@ -48,6 +48,31 @@ const DEFS: &[Def] = &[
         schema: no_input,
     },
     Def {
+        name: "check_route",
+        label: "Following the route to a server",
+        description: "Follows the route to a server (about 3 seconds, like tracert) and returns how many ms each part \
+                      of the way adds: the home network, the internet provider's first hops and the rest of the way; \
+                      where the lag starts; and whether a gaming VPN could help (it can't when the lag is at home or \
+                      at the provider). Without `server` it checks Cloudflare (1.1.1.1). Use for \"where does my lag \
+                      come from\" or \"would a VPN lower my ping\".",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": { "server": { "type": "string", "description": "A server's host name or IPv4 address, if the user gave one. Leave out for Cloudflare." } },
+                "additionalProperties": false
+            })
+        },
+    },
+    Def {
+        name: "vpn_overview",
+        label: "Looking at your VPN",
+        description: "Returns the VPNs on this PC (Windows VPN connections, and VPN apps by name), which are connected, \
+                      whether a VPN carries the traffic right now, and ping from the last network check with a VPN and \
+                      without one, with which is faster. Read-only. The user switches Windows VPN connections on the \
+                      Network page; VPN apps in their own app.",
+        schema: no_input,
+    },
+    Def {
         name: "storage_overview",
         label: "Looking at storage",
         description: "Returns each drive's size and free space, and how much space each of Kakusei's clean-up \
@@ -157,6 +182,15 @@ impl ToolRunner for KakuseiTools {
             "scan_pc" => compact_scan(&crate::scan()),
             "optimization_plan" => plan_for_claude(&crate::optimize::plan_now()),
             "check_network" => compact_network(&crate::network::check()),
+            "check_route" => {
+                let server = match input.get("server") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::String(s)) => Some(s.clone()),
+                    Some(_) => return Err("`server` must be text.".into()),
+                };
+                route_for_claude(&crate::network::trace::check(server.as_deref())?)
+            }
+            "vpn_overview" => vpn_for_claude(&crate::network::vpn::status()),
             "storage_overview" => storage(),
             "list_devices" => devices_for_claude(crate::devices::dashboard()),
             "recent_problems" => to_json(&crate::admin::recent_problems(days(&input)?)?),
@@ -285,6 +319,48 @@ pub(crate) fn compact_network(r: &crate::network::NetworkReport) -> Value {
     slim_findings(&mut v);
     strip_keys(&mut v, &["samples", "scannedAtUnix", "scanDurationMs", "appVersion"]);
     v
+}
+
+/// The route check for Claude: the time each part adds and the verdict.
+/// The hops' addresses stay out (they can point to the user's provider and area).
+pub(crate) fn route_for_claude(r: &crate::network::trace::RouteReport) -> Value {
+    json!({
+        "target": r.target,
+        "reached": r.reached,
+        "viaVpn": r.via_vpn,
+        "hops": r.hops.len(),
+        "hopsAnswering": r.hops.iter().filter(|h| h.ms.is_some()).count(),
+        "homeMs": r.home_ms,
+        "providerMs": r.provider_ms,
+        "totalMs": r.total_ms,
+        "lagStartsAt": r.spot,
+        "title": r.title,
+        "detail": r.detail,
+        "vpn": r.vpn,
+        "vpnDetail": r.vpn_detail,
+    })
+}
+
+/// VPNs for Claude: app names (products) and counts. The names of Windows VPN
+/// connections are the user's own (often a workplace), so they stay out.
+pub(crate) fn vpn_for_claude(s: &crate::network::vpn::VpnStatus) -> Value {
+    let summary = |p: &Option<crate::network::vpn::PingSummary>| {
+        p.as_ref().map(|p| {
+            json!({ "atUnix": p.at_unix, "pingMs": p.ping_ms, "jitterMs": p.jitter_ms, "lossPercent": p.loss_percent, "robloxMs": p.roblox_ms })
+        })
+    };
+    let active = s.active.as_ref().map(|a| {
+        if s.connections.iter().any(|c| &c.name == a) { "a Windows VPN connection".to_string() } else { a.clone() }
+    });
+    json!({
+        "windowsVpnConnections": s.connections.len(),
+        "windowsVpnConnected": s.connections.iter().filter(|c| c.connected).count(),
+        "vpnApps": s.apps.iter().map(|a| json!({ "name": a.name, "connected": a.connected })).collect::<Vec<_>>(),
+        "trafficGoesThrough": active,
+        "lastCheckWithVpn": summary(&s.with_vpn),
+        "lastCheckWithoutVpn": summary(&s.without_vpn),
+        "comparison": s.comparison,
+    })
 }
 
 /// The device list without exact locations: those stay on the Devices page
@@ -439,6 +515,22 @@ fn storage() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn route_and_vpn_for_claude_leave_out_addresses_and_connection_names() {
+        let r = route_for_claude(&crate::network::trace::sample_report());
+        let text = r.to_string();
+        assert!(!text.contains("192.168.1.1") && !text.contains("68.86."), "{text}");
+        assert_eq!(r["providerMs"], json!(14.0));
+        assert_eq!(r["lagStartsAt"], json!("nowhere"));
+
+        let mut s = crate::network::vpn::sample_status();
+        s.connections[0].connected = true;
+        s.active = Some(s.connections[0].name.clone());
+        let v = vpn_for_claude(&s).to_string();
+        assert!(!v.contains("Work VPN"), "{v}");
+        assert!(v.contains("Proton VPN") && v.contains("a Windows VPN connection") && v.contains("The VPN adds 21 ms"), "{v}");
+    }
 
     #[test]
     fn change_history_for_claude_leaves_out_undo_data() {
