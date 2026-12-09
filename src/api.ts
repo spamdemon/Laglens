@@ -331,3 +331,11 @@ export const robloxUninstallLibrary = (): Promise<LibraryAction> =>
 
 export const robloxLibrarySource = (side: LibrarySide, name: string): Promise<string> =>
   isDesktop ? call("roblox_library_source", { side, name }) : demo().then((d) => d.robloxLibrarySource(side, name));
+
+// ---------------------------------------------------------------- diagnostics
+
+/** Opens the diagnostics form on Kakusei's GitHub page with `title` filled in.
+ *  The report itself goes through the clipboard: the user pastes it and
+ *  presses Submit on GitHub. The browser preview opens nothing (sample data). */
+export const sendDiagnostics = (title: string): Promise<void> =>
+  isDesktop ? call("send_diagnostics", { title }) : demo().then((d) => d.sendDiagnostics(title));

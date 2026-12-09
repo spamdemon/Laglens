@@ -1,0 +1,23 @@
+name: Diagnostics report
+description: Sent from Kakusei's "Send to the developer" button. Paste the report Kakusei copied for you.
+title: "[Diagnostics] "
+labels: ["diagnostics"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sending this: it shows what to fix in Kakusei next.
+        **This issue is public.** Kakusei left out user names, folder paths, e-mail and network addresses, and Wi-Fi and VPN names. Read it through before you submit.
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: Kakusei copied it for you. Click in the box and press Ctrl+V.
+      placeholder: Press Ctrl+V to paste the report.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? (optional)
+      description: What were you doing, what went wrong, or what would you like Kakusei to do?

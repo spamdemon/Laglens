@@ -11,6 +11,7 @@ import { KeepChangesDialog } from "./components/KeepChangesDialog";
 import { StartupPicker } from "./components/StartupPicker";
 import { AppsPicker } from "./components/AppsPicker";
 import { OptimizeDialog } from "./components/OptimizeDialog";
+import { SendDiagnosticsDialog, copyClaudeReport } from "./components/SendDiagnosticsDialog";
 import { CleanupPage } from "./pages/CleanupPage";
 import { ChangesPage } from "./pages/ChangesPage";
 import { NetworkPage } from "./pages/NetworkPage";
@@ -92,6 +93,7 @@ export default function App() {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [applying, setApplying] = useState(false);
   const [optimizing, setOptimizing] = useState(false);
+  const [sending, setSending] = useState(false);
   /** Finished scans this session, so dialogs can tell a fresh score from a stale one. */
   const [scans, setScans] = useState(0);
   const [changesKey, setChangesKey] = useState(0);
@@ -227,8 +229,8 @@ export default function App() {
 
   async function copyReport(report: ScanReport) {
     try {
-      await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
-      notify("Report copied. Paste it when asking for help.");
+      await copyClaudeReport(report);
+      notify("Report copied. Paste it into Claude to ask what to do, or to keep working on Kakusei.");
     } catch {
       notify("Couldn't access the clipboard.");
     }
@@ -266,7 +268,10 @@ export default function App() {
         <header className="topbar">
           <div className="topbar-actions">
             <button className="btn ghost" onClick={() => copyReport(report)}>
-              Copy report
+              Copy report for Claude
+            </button>
+            <button className="btn ghost" onClick={() => setSending(true)}>
+              Send to the developer
             </button>
             <button className="btn ghost" onClick={() => saveScan(report)} disabled={saving}>
               {saving ? "Saving…" : "Save report"}
@@ -435,6 +440,8 @@ export default function App() {
           }}
         />
       )}
+
+      {sending && report && <SendDiagnosticsDialog scan={report} notify={notify} onClose={() => setSending(false)} />}
 
       {dialog?.kind === "keep" && (
         <KeepChangesDialog

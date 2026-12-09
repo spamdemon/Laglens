@@ -11,6 +11,7 @@ pub mod changes;
 pub mod cleanup;
 pub mod collect;
 pub mod devices;
+pub mod diagnostics;
 pub mod diskmap;
 pub mod family;
 pub mod fixes;

@@ -1037,3 +1037,14 @@ input[type="password"]:focus-visible, input[type="search"]:focus-visible, .site-
 .vpn-compare .stat strong { font-size: 18px; }
 .vpn-compare.faster-vpn h3 { color: var(--good); }
 .vpn-compare.faster-same h3 { color: var(--text); }
+
+/* ---------------------------------------------------------------- send diagnostics */
+
+.send-preview pre { max-height: 38vh; }
+.send-preview pre code { white-space: pre-wrap; word-break: break-word; }
+.send-steps ol { margin: 4px 0 12px; padding-left: 22px; line-height: 1.7; }
+.modal-body .small { font-size: 12.5px; margin: 0 0 8px; }
+kbd {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; padding: 1px 6px;
+  border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; background: var(--surface-2);
+}

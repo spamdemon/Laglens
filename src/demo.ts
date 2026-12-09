@@ -788,6 +788,15 @@ export async function saveReport(kind: ReportKind, label: string): Promise<strin
   return `C:\\Users\\you\\Documents\\Kakusei Reports\\${prefix}-${slug}-${new Date().toISOString().slice(0, 10)}.kakusei`;
 }
 
+// ---------------------------------------------------------------- diagnostics
+
+/** The preview doesn't open GitHub: its report is sample data, and a real
+ *  issue made from it would only add noise to the weekly summary. */
+export async function sendDiagnostics(title: string): Promise<void> {
+  await wait(150);
+  if (!title.trim()) throw new Error("The report needs a title.");
+}
+
 // ---------------------------------------------------------------- family
 // Preview only: the password is kept in memory, nothing is hashed or applied.
 

@@ -167,6 +167,14 @@ Ask Kakusei knows about your game too ("Why is my Roblox game lagging?") and can
 
 **Report files.** Save any scan (PC, iPhone or network) as a small `.kakusei` file in Documents\Kakusei Reports, to keep, compare later or send to someone helping you.
 
+**Copy report for Claude.** The button at the top of a scan copies the whole scan as a Markdown report written for Claude (or any AI chat): the score, every finding with its id, what Kakusei saw and how to fix it, this PC's hardware, the busiest apps, startup apps, the settings Kakusei checks, the last network checks and the recent changes. Paste it into Claude to ask what to fix first, or to work on Kakusei itself. User names in folder paths, e-mail addresses and network addresses are left out.
+
+**Send to the developer.** Sends the same report to Kakusei's developer as an issue on this GitHub repository, so the next version fixes what actually goes wrong on people's PCs. The window shows exactly what will be sent, warns that the issue is **public**, then copies the report and opens the repository's diagnostics form with the title filled in; you paste the report into its **Report** box, add what happened if you like, and submit it. It needs a free GitHub account, and nothing is sent until you submit the form. On top of the report, the issue carries a small block of numbers and finding ids (no free text) that the weekly summary reads. The browser preview doesn't open GitHub, because its report is sample data.
+
+**Weekly diagnostics summary** (for the developer). Every Monday a GitHub Action (`.github/workflows/diagnostics-weekly.yml`) reads the week's diagnostics issues and posts one summary issue, labelled `diagnostics-weekly`, written for Claude to read and work from: how many reports from how many people, versions and Windows versions, scores, the commonest problems and how often each shows up, problems Kakusei has no button for yet, reports where Kakusei couldn't read something, the PCs (RAM, hard disks, laptops, ping), and what people wrote, quoted as they wrote it. Weeks without reports post nothing. Run it by hand from Actions → Weekly diagnostics → Run workflow (it can look further back than a week), or locally with `GH_TOKEN=... REPO=owner/name DRY_RUN=1 node scripts/weekly-diagnostics.mjs`. Reports are public issues anyone can open, so the summary treats them as untrusted: it checks each block's shape, and shows free text so it can't mention people, link or format. (GitHub pauses scheduled workflows in a repository with no activity for 60 days; re-enable it on the Actions tab.)
+
+![Send to the developer (sample data)](docs/diagnostics.png)
+
 ## What the scan checks
 
 | Area | Check |
@@ -216,14 +224,17 @@ crates/kakusei-core/     Rust scanner (no UI). Fully unit-tested.
   roblox-lib/            The Kakusei Luau library (server/, client/) and its tests (tests/spec.luau, run by cargo test)
   src/secret.rs          Secrets saved with Windows DPAPI (API key, device key)
   src/reports.rs         .kakusei report files
+  src/diagnostics.rs     The link to the diagnostics form for "Send to the developer"
   src/platform/          The only code that writes to Windows (registry, power, display, Recycle Bin, closing apps)
   src/sample.rs          Fake "laggy gaming PC" used for tests and UI preview
   src/bin/kakusei-cli.rs Command-line version
 src-tauri/               Desktop app shell (Tauri 2): commands for the UI, self-updater
 scripts/release.mjs      Version bump commit for a new release
-src/                     React + TypeScript UI
+scripts/weekly-diagnostics.mjs  The weekly diagnostics summary (tests: npm run test:scripts)
+src/                     React + TypeScript UI (src/diagnostics.ts writes the report for Claude and the developer)
 e2e/                     UI tests (Playwright) against the browser preview's sample data
-.github/workflows/       build.yml: tests, UI tests and a test installer on every push; release.yml: signed release once a new version passes on main
+.github/workflows/       build.yml: tests, UI tests and a test installer on every push; release.yml: signed release once a new version passes on main; diagnostics-weekly.yml: the weekly summary
+.github/ISSUE_TEMPLATE/  diagnostics.yml: the form "Send to the developer" opens
 ```
 
 ## Getting the app

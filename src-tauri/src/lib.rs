@@ -248,6 +248,15 @@ async fn vpn_switch(name: String, on: bool) -> Result<ChangeRecord, String> {
     blocking(move || network::vpn::switch(&name, on)).await
 }
 
+// ---------------------------------------------------------------- diagnostics
+
+/// Opens Kakusei's diagnostics form on GitHub with `title` filled in. The UI
+/// has already copied the report for the user to paste.
+#[tauri::command]
+fn send_diagnostics(title: String) -> Result<(), String> {
+    kakusei_core::diagnostics::open_issue(&title)
+}
+
 // ---------------------------------------------------------------- reports
 
 /// Saves a scan as a compact .kakusei file and returns its path.
@@ -664,6 +673,7 @@ pub fn run() {
             vpn_status,
             vpn_switch,
             save_report,
+            send_diagnostics,
             family_status,
             family_unlock,
             family_turn_on,

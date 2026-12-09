@@ -1,0 +1,38 @@
+name: Weekly diagnostics
+
+# Every Monday: rolls the last week's diagnostics reports (issues people sent
+# with Kakusei's "Send to the developer" button, labelled "diagnostics") into
+# one summary issue labelled "diagnostics-weekly", written for Claude to read.
+# Weeks without reports post nothing. By hand: Actions → Weekly diagnostics →
+# Run workflow (it can look further back than 7 days).
+on:
+  schedule:
+    - cron: "23 9 * * 1"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: How many days back to look
+        default: "7"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: diagnostics-weekly
+  cancel-in-progress: false
+
+jobs:
+  summary:
+    name: Post the weekly summary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/weekly-diagnostics.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DAYS: ${{ inputs.days || '7' }}

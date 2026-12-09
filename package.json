@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "demo-data": "cargo run -q -p kakusei-core --bin kakusei-cli -- --demo --json > src/demo-report.json && cargo run -q -p kakusei-core --bin kakusei-cli -- phone --demo --json > src/demo-phone.json && cargo run -q -p kakusei-core --bin kakusei-cli -- network --demo --json > src/demo-network.json && cargo run -q -p kakusei-core --bin kakusei-cli -- route --demo --json > src/demo-route.json && cargo run -q -p kakusei-core --bin kakusei-cli -- route game.example.com --demo --json > src/demo-route-far.json && cargo run -q -p kakusei-core --bin kakusei-cli -- route --demo --vpn --json > src/demo-route-vpn.json && cargo run -q -p kakusei-core --bin kakusei-cli -- vpn --demo --json > src/demo-vpn.json && cargo run -q -p kakusei-core --bin kakusei-cli -- devices --demo --json > src/demo-devices.json && cargo run -q -p kakusei-core --bin kakusei-cli -- admin --demo --json > src/demo-admin.json && cargo run -q -p kakusei-core --bin kakusei-cli -- roblox --demo --json > src/demo-roblox.json",
     "tauri": "tauri",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:scripts": "node --test \"scripts/*.test.mjs\""
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
