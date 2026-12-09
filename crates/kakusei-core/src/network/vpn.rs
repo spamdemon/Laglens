@@ -143,6 +143,17 @@ fn history_path() -> std::path::PathBuf {
     changes::data_dir().join("network-history.json")
 }
 
+/// The last connection check with a VPN and without one.
+pub(crate) struct LastChecks {
+    pub with_vpn: Option<PingSummary>,
+    pub without_vpn: Option<PingSummary>,
+}
+
+pub(crate) fn last_checks() -> LastChecks {
+    let h = load_history();
+    LastChecks { with_vpn: h.with_vpn, without_vpn: h.without_vpn }
+}
+
 fn load_history() -> History {
     std::fs::read_to_string(history_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }

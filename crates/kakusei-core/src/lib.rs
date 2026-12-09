@@ -19,6 +19,7 @@ pub mod holding;
 pub mod network;
 pub mod optimize;
 pub mod phone;
+pub mod playstation;
 pub mod reports;
 pub mod roblox;
 pub(crate) mod platform;

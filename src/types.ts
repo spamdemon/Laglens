@@ -42,7 +42,10 @@ export type ShortcutId =
   | "firewall"
   | "installedApps"
   | "remoteDesktop"
-  | "vpnSettings";
+  | "vpnSettings"
+  | "bluetoothSettings"
+  | "psRemotePlay"
+  | "dualSensePairing";
 
 export type FixRequest =
   | { type: "enableGameMode" }
@@ -969,4 +972,43 @@ export interface LibraryAction {
 export interface SavedEntry {
   view: EntryView;
   change: ChangeRecord;
+}
+
+// ---------------------------------------------------------------- playstation
+
+export type PadModel = "dualSense" | "dualSenseEdge" | "dualShock4";
+export type PadConnection = "usb" | "bluetooth";
+
+export interface PadBattery {
+  percent: number;
+  charging: boolean;
+  full: boolean;
+}
+
+export interface Controller {
+  model: PadModel;
+  connection: PadConnection;
+  battery: PadBattery | null;
+  readable: boolean;
+  note: string | null;
+}
+
+export type StickVerdict = "centred" | "slightlyOff" | "drifting";
+
+export interface StickTest {
+  controller: PadModel;
+  samples: number;
+  touched: boolean;
+  sticks: { name: string; offsetPercent: number; wobblePercent: number; verdict: StickVerdict; detail: string }[];
+  triggers: { name: string; restPercent: number; ok: boolean }[];
+  title: string;
+  detail: string;
+}
+
+export type CheckState = "good" | "warning" | "unknown";
+
+export interface RemotePlayStatus {
+  app: { version: string | null } | null;
+  checks: { id: string; state: CheckState; title: string; detail: string }[];
+  title: string;
 }

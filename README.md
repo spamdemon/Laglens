@@ -87,6 +87,15 @@ Leave the box empty to check Cloudflare (1.1.1.1), or type a game server's name 
 
 ![Route check and VPN card (sample data)](docs/route.png)
 
+**PlayStation.** For a PS5 or PS4 controller on this PC, and for playing your PS5 on this PC. All read-only: Kakusei reads what the controller sends anyway, and never installs a driver, pairs anything or changes the controller.
+
+- **Controllers**: every DualSense, DualSense Edge and DualShock 4 connected by USB or Bluetooth, with its battery and whether it's charging. (Over Bluetooth a controller only reports its battery once a game or Steam asks for it; the card says so.) No controller? It shows how to pair one: hold **Create** and **PS** until the light bar flashes twice, then Settings → Bluetooth & devices → Add device.
+- **Test the sticks**: put the controller down and Kakusei listens to it for 3 seconds. It shows how far each stick rests from the centre ("Rests 16% to the right of the centre") and whether that's centred, slightly off (game dead zones hide it) or drifting (games move on their own: raise the dead zone in the game, or have the stick repaired), and whether a trigger reads as pressed at rest. If you touch it during the test, it asks you to test again.
+- **Using it in PC games**: many games support the DualSense directly, and Steam Input makes it work in every Steam game. Kakusei doesn't suggest DS4Windows or its ViGEmBus driver for Xbox emulation: both are no longer maintained.
+- **PS Remote Play**: checks this PC against Sony's requirements and advice: PS Remote Play installed, Windows 10 (64-bit) or 11, a 7th generation Intel Core processor or later (Sony lists no others, so other processors show as "Check"), a cable rather than Wi-Fi (2.4 GHz Wi-Fi is flagged), a steady connection (from the last connection check), the controller connected, and Sony's speeds (5 Mbps up and down at least, 15 for the best picture; Kakusei doesn't measure speed). **Open PS Remote Play** opens Sony's app, or **Get PS Remote Play** links to Sony's page. It also lists what to turn on on the PS5.
+
+![PlayStation page (sample data)](docs/playstation.png)
+
 **iPhone.** Plug an iPhone into the PC, tap **Trust** on the phone, and Kakusei reads its storage, battery health and charge cycles, biggest apps (and how much data each keeps), crash reports from the last 30 days, and optionally how much space photos and videos use. It's read-only: nothing on the phone is changed, deleted or uploaded, and it only works with a phone that's unlocked and has trusted this PC. Turn on **Wi-Fi sync** to scan it over your home Wi-Fi without the cable. Away from home, an Apple Shortcut you build from the steps in the app saves a tiny check-in (battery, charging, Wi-Fi) to your own iCloud Drive, and Kakusei shows it. Needs Apple's free **Apple Devices** app (or iTunes) for the USB driver; Kakusei links to it if it's missing.
 
 ![iPhone check-up (sample data)](docs/iphone.png)
@@ -105,7 +114,7 @@ How it stays safe: the password is stored only as an Argon2id hash. The rules fi
 
 ![Family controls history (sample data)](docs/family.png)
 
-**Ask Kakusei.** A built-in assistant powered by Claude, an AI made by Anthropic. Ask in your own words ("Why is my PC lagging in games?", "Has my PC crashed this week?", "Is my PC secure?", "How are my devices doing?") and it runs Kakusei's own checks to answer: a scan, the network check, the route check, your VPNs, storage, crashes and errors, installed apps, the security check, your devices and the change history. Every finding has an **Ask about this** link, and the Admin and Devices pages have Ask buttons too.
+**Ask Kakusei.** A built-in assistant powered by Claude, an AI made by Anthropic. Ask in your own words ("Why is my PC lagging in games?", "Has my PC crashed this week?", "Is my PC secure?", "How are my devices doing?") and it runs Kakusei's own checks to answer: a scan, the network check, the route check, your VPNs, your PlayStation controller and PS Remote Play, storage, crashes and errors, installed apps, the security check, your devices and the change history. Every finding has an **Ask about this** link, and the Admin and Devices pages have Ask buttons too.
 
 **Explain something in plain English**: paste code, a script, a command someone sent you or an error message, and it says what it does, step by step, and whether it's safe to run.
 
@@ -220,6 +229,7 @@ crates/kakusei-core/     Rust scanner (no UI). Fully unit-tested.
   src/assistant/         Ask Kakusei: Claude API client (streaming, tool use), read-only tools (tools.rs)
   src/admin/             Security check, crashes and errors (event logs), installed apps
   src/devices/           My devices: device key and encryption (key.rs), check-ins, location (location.rs), scheduled task (task.rs)
+  src/playstation/       PlayStation controllers (HID reports, battery, stick test) and PS Remote Play readiness
   src/roblox/            Roblox: Open Cloud client (cloud.rs), game admin (mod.rs), library installer (library.rs), Roblox on this PC (pc.rs)
   roblox-lib/            The Kakusei Luau library (server/, client/) and its tests (tests/spec.luau, run by cargo test)
   src/secret.rs          Secrets saved with Windows DPAPI (API key, device key)

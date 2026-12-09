@@ -64,6 +64,16 @@ const DEFS: &[Def] = &[
         },
     },
     Def {
+        name: "playstation_overview",
+        label: "Looking at your PlayStation controller",
+        description: "Returns the PlayStation controllers connected to this PC (DualSense, DualSense Edge, DualShock 4: \
+                      USB or Bluetooth, battery when it can be read) and whether this PC is ready for PS Remote Play \
+                      (app installed, Windows, processor, connection, steadiness, controller), each check with a state and \
+                      advice. Read-only. The stick drift test runs on the PlayStation page, because the controller must \
+                      lie untouched while it listens.",
+        schema: no_input,
+    },
+    Def {
         name: "vpn_overview",
         label: "Looking at your VPN",
         description: "Returns the VPNs on this PC (Windows VPN connections, and VPN apps by name), which are connected, \
@@ -191,6 +201,10 @@ impl ToolRunner for KakuseiTools {
                 route_for_claude(&crate::network::trace::check(server.as_deref())?)
             }
             "vpn_overview" => vpn_for_claude(&crate::network::vpn::status()),
+            "playstation_overview" => json!({
+                "controllers": crate::playstation::controllers(),
+                "remotePlay": crate::playstation::remote_play(),
+            }),
             "storage_overview" => storage(),
             "list_devices" => devices_for_claude(crate::devices::dashboard()),
             "recent_problems" => to_json(&crate::admin::recent_problems(days(&input)?)?),

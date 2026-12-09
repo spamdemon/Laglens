@@ -1,5 +1,8 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
+  Controller,
+  RemotePlayStatus,
+  StickTest,
   BanRequest,
   BanView,
   EntryList,
@@ -339,3 +342,17 @@ export const robloxLibrarySource = (side: LibrarySide, name: string): Promise<st
  *  presses Submit on GitHub. The browser preview opens nothing (sample data). */
 export const sendDiagnostics = (title: string): Promise<void> =>
   isDesktop ? call("send_diagnostics", { title }) : demo().then((d) => d.sendDiagnostics(title));
+
+// ---------------------------------------------------------------- playstation
+
+export const psControllers = (): Promise<Controller[]> => (isDesktop ? call("ps_controllers") : demo().then((d) => d.psControllers()));
+
+/** Listens to a controller for 3 seconds while nobody touches it. Read-only. */
+export const psStickTest = (index: number): Promise<StickTest> =>
+  isDesktop ? call("ps_stick_test", { index }) : demo().then((d) => d.psStickTest(index));
+
+export const psRemotePlay = (): Promise<RemotePlayStatus> => (isDesktop ? call("ps_remote_play") : demo().then((d) => d.psRemotePlay()));
+
+/** Opens Sony's PS Remote Play app. The browser preview opens nothing. */
+export const psOpenRemotePlay = (): Promise<void> =>
+  isDesktop ? call("ps_open_remote_play") : demo().then((d) => d.psOpenRemotePlay());

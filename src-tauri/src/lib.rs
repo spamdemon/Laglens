@@ -248,6 +248,32 @@ async fn vpn_switch(name: String, on: bool) -> Result<ChangeRecord, String> {
     blocking(move || network::vpn::switch(&name, on)).await
 }
 
+// ---------------------------------------------------------------- playstation
+
+/// PlayStation controllers connected to this PC, with their battery.
+#[tauri::command]
+async fn ps_controllers() -> Result<Vec<kakusei_core::playstation::Controller>, String> {
+    blocking(|| Ok(kakusei_core::playstation::controllers())).await
+}
+
+/// Listens to a controller for a few seconds to see if a stick drifts (read-only).
+#[tauri::command]
+async fn ps_stick_test(index: usize) -> Result<kakusei_core::playstation::StickTest, String> {
+    blocking(move || kakusei_core::playstation::stick_test(index)).await
+}
+
+/// Is this PC ready for PS Remote Play?
+#[tauri::command]
+async fn ps_remote_play() -> Result<kakusei_core::playstation::RemotePlayStatus, String> {
+    blocking(|| Ok(kakusei_core::playstation::remote_play())).await
+}
+
+/// Opens Sony's PS Remote Play app (the one Windows lists as installed).
+#[tauri::command]
+fn ps_open_remote_play() -> Result<(), String> {
+    kakusei_core::playstation::open_remote_play()
+}
+
 // ---------------------------------------------------------------- diagnostics
 
 /// Opens Kakusei's diagnostics form on GitHub with `title` filled in. The UI
@@ -674,6 +700,10 @@ pub fn run() {
             vpn_switch,
             save_report,
             send_diagnostics,
+            ps_controllers,
+            ps_stick_test,
+            ps_remote_play,
+            ps_open_remote_play,
             family_status,
             family_unlock,
             family_turn_on,

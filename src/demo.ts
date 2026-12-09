@@ -8,10 +8,15 @@ import demoRoute from "./demo-route.json";
 import demoRouteFar from "./demo-route-far.json";
 import demoRouteVpn from "./demo-route-vpn.json";
 import demoVpn from "./demo-vpn.json";
+import demoPlaystation from "./demo-playstation.json";
+import demoPsTest from "./demo-ps-test.json";
 import demoDevices from "./demo-devices.json";
 import demoAdmin from "./demo-admin.json";
 import demoRoblox from "./demo-roblox.json";
 import type {
+  Controller,
+  RemotePlayStatus,
+  StickTest,
   BanRequest,
   BanView,
   EntryList,
@@ -786,6 +791,29 @@ export async function saveReport(kind: ReportKind, label: string): Promise<strin
   const prefix = { pc: "PC", phone: "iPhone", network: "Network" }[kind];
   const slug = label.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "report";
   return `C:\\Users\\you\\Documents\\Kakusei Reports\\${prefix}-${slug}-${new Date().toISOString().slice(0, 10)}.kakusei`;
+}
+
+// ---------------------------------------------------------------- playstation
+// The sample DualSense over Bluetooth; its left stick drifts to the right.
+
+export async function psControllers(): Promise<Controller[]> {
+  await wait(300);
+  return structuredClone(demoPlaystation.controllers as Controller[]);
+}
+
+export async function psStickTest(index: number): Promise<StickTest> {
+  await wait(1500);
+  if (!demoPlaystation.controllers[index]) throw new Error("That controller isn't connected any more.");
+  return structuredClone(demoPsTest as StickTest);
+}
+
+export async function psRemotePlay(): Promise<RemotePlayStatus> {
+  await wait(400);
+  return structuredClone(demoPlaystation.remotePlay as RemotePlayStatus);
+}
+
+export async function psOpenRemotePlay(): Promise<void> {
+  await wait(150);
 }
 
 // ---------------------------------------------------------------- diagnostics

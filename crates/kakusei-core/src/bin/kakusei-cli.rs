@@ -6,6 +6,8 @@
 //!   kakusei-cli network    check ping, jitter and packet loss (about 5 s)
 //!   kakusei-cli route [host]  where on the way to a server the lag starts
 //!   kakusei-cli vpn        the VPNs on this PC, and ping with and without one
+//!   kakusei-cli playstation  PlayStation controllers and PS Remote Play readiness
+//!   kakusei-cli playstation test  stick drift test on the first controller (3 s)
 //!   kakusei-cli phone      check a connected iPhone (read-only)
 //!   kakusei-cli phone pair show "Trust This Computer?" on the iPhone
 //!   kakusei-cli devices    list the devices tracked with your device key
@@ -24,7 +26,7 @@ use kakusei_core::{analyze::fmt_bytes, network, phone, report_for, sample, scan,
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("Usage: kakusei-cli [network | route [host] | vpn | phone [pair] | devices | admin] [--json] [--demo] [--media]");
+        println!("Usage: kakusei-cli [network | route [host] | vpn | playstation [test] | phone [pair] | devices | admin] [--json] [--demo] [--media]");
         return;
     }
     let json = args.iter().any(|a| a == "--json");
@@ -33,6 +35,7 @@ fn main() {
         Some("network") => return network_cmd(json, demo),
         Some("route") => std::process::exit(route_cmd(&args, json, demo)),
         Some("vpn") => return vpn_cmd(json, demo),
+        Some("playstation") => std::process::exit(playstation_cmd(&args, json, demo)),
         Some("devices") => return devices_cmd(json, demo),
         Some("admin") => std::process::exit(admin_cmd(json, demo)),
         Some("roblox") => std::process::exit(roblox_cmd(json, demo)),
@@ -303,6 +306,49 @@ fn vpn_cmd(json: bool, demo: bool) {
         Some(c) => println!("\n  {}\n  {}", c.title, c.detail),
         None => println!("\n  Run `kakusei-cli network` with the VPN on and off to compare."),
     }
+}
+
+fn playstation_cmd(args: &[String], json: bool, demo: bool) -> i32 {
+    use kakusei_core::playstation as ps;
+    if args.get(1).map(String::as_str) == Some("test") {
+        let t = if demo { ps::sample_test(0) } else { ps::stick_test(0) };
+        return match t {
+            Ok(t) if json => {
+                println!("{}", serde_json::to_string_pretty(&t).expect("test serialises"));
+                0
+            }
+            Ok(t) => {
+                println!("\n  {}\n  {}", t.title, t.detail);
+                for s in &t.sticks {
+                    println!("  {:<12} {:>5.1}% off centre  {}", s.name, s.offset_percent, s.detail);
+                }
+                0
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                1
+            }
+        };
+    }
+    let (pads, remote) = if demo { (ps::sample_controllers(), ps::sample_remote_play()) } else { (ps::controllers(), ps::remote_play()) };
+    if json {
+        let v = serde_json::json!({ "controllers": pads, "remotePlay": remote });
+        println!("{}", serde_json::to_string_pretty(&v).expect("status serialises"));
+        return 0;
+    }
+    println!();
+    if pads.is_empty() {
+        println!("  No PlayStation controller connected.");
+    }
+    for p in &pads {
+        let battery = p.battery.map(|b| format!("{}%{}", b.percent, if b.charging { ", charging" } else { "" })).unwrap_or_else(|| "battery unknown".into());
+        println!("  {:<16} {:?}  {battery}", p.model.name(), p.connection);
+    }
+    println!("\n  {}", remote.title);
+    for c in &remote.checks {
+        println!("  [{:?}] {}", c.state, c.title);
+    }
+    0
 }
 
 fn phone_cmd(args: &[String], json: bool, demo: bool) -> i32 {

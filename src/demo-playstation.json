@@ -1,0 +1,65 @@
+{
+  "controllers": [
+    {
+      "battery": {
+        "charging": false,
+        "full": false,
+        "percent": 65
+      },
+      "connection": "bluetooth",
+      "model": "dualSense",
+      "note": null,
+      "readable": true
+    }
+  ],
+  "remotePlay": {
+    "app": {
+      "version": "8.5.0"
+    },
+    "checks": [
+      {
+        "detail": "Open it, sign in with your PlayStation account and pick your PS5.",
+        "id": "app",
+        "state": "good",
+        "title": "PS Remote Play 8.5.0 is installed"
+      },
+      {
+        "detail": "Sony supports Windows 10 (64-bit) and Windows 11.",
+        "id": "windows",
+        "state": "good",
+        "title": "Windows 11 Home 24H2 is supported"
+      },
+      {
+        "detail": "AMD Ryzen 5 5600X 6-Core Processor: Sony's list only names Intel Core processors (7th generation or later), so Kakusei can't say. Try it: if the picture stutters, lower the resolution in PS Remote Play's settings.",
+        "id": "cpu",
+        "state": "unknown",
+        "title": "Sony only lists Intel processors"
+      },
+      {
+        "detail": "2.4 GHz is the slowest, busiest Wi-Fi band. Sony recommends a cable; otherwise move this PC to your router's 5 GHz network.",
+        "id": "connection",
+        "state": "warning",
+        "title": "On 2.4 GHz Wi-Fi"
+      },
+      {
+        "detail": "The last connection check lost 2.5% of pings and jumped by 25 ms. Remote Play shows that as a blurry or frozen picture: see the Network page for why.",
+        "id": "steady",
+        "state": "warning",
+        "title": "Your connection isn't steady"
+      },
+      {
+        "detail": "Kakusei doesn't measure speed. Sony asks for at least 5 Mbps up and down, and 15 Mbps for the best results; away from home, your home connection's upload speed counts too. If the picture is blurry, lower the resolution in PS Remote Play's settings.",
+        "id": "speed",
+        "state": "unknown",
+        "title": "Speed: at least 5 Mbps, 15 for the best picture"
+      },
+      {
+        "detail": "Sony's guide connects the controller with a USB cable; use one if PS Remote Play doesn't see it.",
+        "id": "controller",
+        "state": "good",
+        "title": "DualSense connected over Bluetooth"
+      }
+    ],
+    "title": "2 things to sort out for PS Remote Play"
+  }
+}

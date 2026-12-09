@@ -39,6 +39,12 @@ pub enum Shortcut {
     RemoteDesktop,
     /// Windows' VPN connections (Settings → Network & internet → VPN).
     VpnSettings,
+    /// Settings → Bluetooth & devices, where a controller is paired.
+    BluetoothSettings,
+    /// Sony's PS Remote Play page for PC, with the download.
+    PsRemotePlay,
+    /// Sony's guide to pairing a DualSense with a PC.
+    DualSensePairing,
 }
 
 impl Shortcut {
@@ -71,6 +77,9 @@ impl Shortcut {
             Shortcut::InstalledApps => "ms-settings:appsfeatures",
             Shortcut::RemoteDesktop => "ms-settings:remotedesktop",
             Shortcut::VpnSettings => "ms-settings:network-vpn",
+            Shortcut::BluetoothSettings => "ms-settings:bluetooth",
+            Shortcut::PsRemotePlay => "https://www.playstation.com/support/games/playstation-remote-play-on-pc-and-mac/",
+            Shortcut::DualSensePairing => "https://www.playstation.com/support/hardware/pair-dualsense-controller-bluetooth/",
         }
     }
 
@@ -101,6 +110,9 @@ impl Shortcut {
             Shortcut::InstalledApps => "Open installed apps",
             Shortcut::RemoteDesktop => "Open Remote Desktop settings",
             Shortcut::VpnSettings => "Open VPN settings",
+            Shortcut::BluetoothSettings => "Open Bluetooth settings",
+            Shortcut::PsRemotePlay => "Get PS Remote Play",
+            Shortcut::DualSensePairing => "Sony's pairing guide",
         }
     }
 

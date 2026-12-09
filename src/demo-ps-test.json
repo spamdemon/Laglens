@@ -1,0 +1,35 @@
+{
+  "controller": "dualSense",
+  "samples": 300,
+  "touched": false,
+  "sticks": [
+    {
+      "name": "Left stick",
+      "offsetPercent": 16.4,
+      "wobblePercent": 2.9,
+      "verdict": "drifting",
+      "detail": "Rests 16% to the right of the centre, so games can move on their own. Raise the dead zone in the game's controller settings; if it gets worse, the stick needs repairing."
+    },
+    {
+      "name": "Right stick",
+      "offsetPercent": 0.4,
+      "wobblePercent": 0.0,
+      "verdict": "centred",
+      "detail": "Rests in the centre (0% off)."
+    }
+  ],
+  "triggers": [
+    {
+      "name": "L2",
+      "restPercent": 0.0,
+      "ok": true
+    },
+    {
+      "name": "R2",
+      "restPercent": 0.8,
+      "ok": true
+    }
+  ],
+  "title": "The left stick is drifting",
+  "detail": "Drift is wear inside the stick. Raising the dead zone in a game hides it; repairing or replacing the stick fixes it."
+}
