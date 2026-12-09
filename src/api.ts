@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
+  RetroStatus,
   GameId,
   GameStatus,
   Controller,
@@ -368,3 +369,26 @@ export const gameSettings = (): Promise<GameStatus[]> => (isDesktop ? call("game
  *  Logged in Changes with the old values for undo. */
 export const gameSettingsApply = (game: GameId, ids: string[]): Promise<ChangeRecord> =>
   isDesktop ? call("game_settings_apply", { game, ids }) : demo().then((d) => d.gameSettingsApply(game, ids));
+
+// ---------------------------------------------------------------- retro games
+
+export const retroStatus = (): Promise<RetroStatus> => (isDesktop ? call("retro_status") : demo().then((d) => d.retroStatus()));
+
+/** Windows' own folder picker; null when cancelled. */
+export const retroPickLibrary = (): Promise<RetroStatus | null> =>
+  isDesktop ? call("retro_pick_library") : demo().then((d) => d.retroPickLibrary());
+
+export const retroForgetLibrary = (): Promise<RetroStatus> =>
+  isDesktop ? call("retro_forget_library") : demo().then((d) => d.retroForgetLibrary());
+
+/** Windows' own file picker for an emulator's program; null when cancelled
+ *  (and in the browser preview, which has no file picker). */
+export const retroAddEmulator = (): Promise<{ status: RetroStatus; message: string } | null> =>
+  isDesktop ? call("retro_add_emulator") : demo().then((d) => d.retroAddEmulator());
+
+/** Starts a game from the games folder; returns what started ("uCity in mGBA").
+ *  The browser preview starts nothing. */
+export const retroPlay = (id: string): Promise<string> => (isDesktop ? call("retro_play", { id }) : demo().then((d) => d.retroPlay(id)));
+
+export const retroOpenGbStudio = (): Promise<void> =>
+  isDesktop ? call("retro_open_gb_studio") : demo().then((d) => d.retroOpenGbStudio());

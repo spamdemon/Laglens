@@ -84,6 +84,16 @@ const DEFS: &[Def] = &[
         schema: no_input,
     },
     Def {
+        name: "retro_games",
+        label: "Looking at your retro games",
+        description: "Returns the user's retro games: the systems in their games folder with game titles and which \
+                      emulator plays them, what's missing (an emulator, a RetroArch core, a BIOS from their own console), \
+                      the emulators found on this PC (RetroArch, mGBA, melonDS, DuckStation, PCSX2, PPSSPP, Dolphin) and \
+                      whether GB Studio is installed. Read-only; no file paths. The user plays games and chooses the \
+                      folder on the Retro games page.",
+        schema: no_input,
+    },
+    Def {
         name: "vpn_overview",
         label: "Looking at your VPN",
         description: "Returns the VPNs on this PC (Windows VPN connections, and VPN apps by name), which are connected, \
@@ -216,6 +226,7 @@ impl ToolRunner for KakuseiTools {
                 "remotePlay": crate::playstation::remote_play(),
             }),
             "game_settings" => to_json(&crate::games::statuses()),
+            "retro_games" => retro_for_claude(&crate::retro::status()),
             "storage_overview" => storage(),
             "list_devices" => devices_for_claude(crate::devices::dashboard()),
             "recent_problems" => to_json(&crate::admin::recent_problems(days(&input)?)?),
@@ -537,6 +548,33 @@ fn storage() -> Value {
     json!({ "drives": drives, "cleanup": cleanup })
 }
 
+/// The retro games page without file paths: the games folder's place and
+/// the games' paths in it stay on the PC.
+fn retro_for_claude(s: &crate::retro::RetroStatus) -> Value {
+    json!({
+        "title": s.title,
+        "detail": s.detail,
+        "gamesFolderChosen": s.library.is_some(),
+        "unplacedFiles": s.library.as_ref().map(|l| l.unknown.len()).unwrap_or(0),
+        "systems": s.systems.iter().map(|sys| json!({
+            "system": sys.name,
+            "games": sys.games.len(),
+            "titles": sys.games.iter().take(30).map(|g| &g.title).collect::<Vec<_>>(),
+            "playsWith": sys.plays_with,
+            "getEmulator": sys.get.as_ref().map(|g| &g.name),
+            "notes": sys.notes,
+        })).collect::<Vec<_>>(),
+        "emulators": s.emulators.iter().map(|e| json!({
+            "name": e.name,
+            "found": e.found,
+            "version": e.version,
+            "plays": e.systems,
+            "note": e.note,
+        })).collect::<Vec<_>>(),
+        "gbStudioInstalled": s.gb_studio.installed,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -562,6 +600,15 @@ mod tests {
         let text = to_json(&crate::games::sample_statuses()).to_string();
         assert!(text.contains("Epic's competitive settings guide") && text.contains("Maximum Frame Rate"), "{text}");
         assert!(!text.contains("AppData") && !text.contains("GameUserSettings") && !text.contains("GlobalBasicSettings"), "{text}");
+    }
+
+    #[test]
+    fn retro_games_for_claude_leave_out_paths() {
+        let v = retro_for_claude(&crate::retro::sample_status());
+        let text = v.to_string();
+        assert!(text.contains("Tobu Tobu Girl Deluxe") && text.contains("mGBA") && text.contains("Core Downloader"), "{text}");
+        assert!(!text.contains("D:\\\\Games") && !text.contains("Retro\\\\") && !text.contains(".gbc") && !text.contains("Program Files"), "{text}");
+        assert_eq!(v["gamesFolderChosen"], json!(true));
     }
 
     #[test]

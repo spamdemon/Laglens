@@ -22,6 +22,7 @@ pub mod optimize;
 pub mod phone;
 pub mod playstation;
 pub mod reports;
+pub mod retro;
 pub mod roblox;
 pub(crate) mod platform;
 pub mod sample;

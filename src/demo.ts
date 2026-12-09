@@ -12,10 +12,13 @@ import demoPlaystation from "./demo-playstation.json";
 import demoPsTest from "./demo-ps-test.json";
 import demoGames from "./demo-games.json";
 import demoGames165 from "./demo-games-165.json";
+import demoRetro from "./demo-retro.json";
+import demoRetroEmpty from "./demo-retro-empty.json";
 import demoDevices from "./demo-devices.json";
 import demoAdmin from "./demo-admin.json";
 import demoRoblox from "./demo-roblox.json";
 import type {
+  RetroStatus,
   GameId,
   GameStatus,
   Controller,
@@ -882,6 +885,53 @@ export async function gameSettingsApply(game: GameId, ids: string[]): Promise<Ch
     }
     retitle(g);
   });
+}
+
+// ---------------------------------------------------------------- retro games
+// The sample games folder is homebrew; mGBA and RetroArch (with a Game Boy and
+// a SNES core) are installed. Nothing is ever started in the preview.
+
+let retroFolder = false;
+
+const retroNow = () => structuredClone((retroFolder ? demoRetro : demoRetroEmpty) as RetroStatus);
+
+export async function retroStatus(): Promise<RetroStatus> {
+  await wait(300);
+  return retroNow();
+}
+
+export async function retroPickLibrary(): Promise<RetroStatus | null> {
+  await wait(200);
+  retroFolder = true;
+  return retroNow();
+}
+
+export async function retroForgetLibrary(): Promise<RetroStatus> {
+  await wait(150);
+  retroFolder = false;
+  return retroNow();
+}
+
+export async function retroAddEmulator(): Promise<null> {
+  await wait(100);
+  return null;
+}
+
+export async function retroPlay(id: string): Promise<string> {
+  await wait(200);
+  const s = demoRetro as RetroStatus;
+  for (const sys of s.systems) {
+    const g = sys.games.find((x) => x.id === id);
+    if (!g) continue;
+    if (!g.playsWith) throw new Error(`No emulator on this PC plays ${sys.name} games yet.`);
+    return `${g.title} in ${g.playsWith}`;
+  }
+  throw new Error("That game isn't in your games folder any more. Press Check again.");
+}
+
+export async function retroOpenGbStudio(): Promise<void> {
+  await wait(100);
+  throw new Error("GB Studio isn't installed. Get it from its page first.");
 }
 
 // ---------------------------------------------------------------- diagnostics

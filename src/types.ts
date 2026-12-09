@@ -48,7 +48,17 @@ export type ShortcutId =
   | "dualSensePairing"
   | "epicFortniteGuide"
   | "proSettingsFortnite"
-  | "robloxFramerate";
+  | "robloxFramerate"
+  | "retroArchDownload"
+  | "mgbaDownload"
+  | "melonDsDownload"
+  | "duckStationDownload"
+  | "pcsx2Download"
+  | "ppssppDownload"
+  | "dolphinDownload"
+  | "gbStudio"
+  | "homebrewHub"
+  | "itchGbStudio";
 
 export type FixRequest =
   | { type: "enableGameMode" }
@@ -1049,6 +1059,64 @@ export interface GameStatus {
   readOnly: boolean;
   items: GameSettingItem[];
   manual: GameManualStep[];
+  title: string;
+  detail: string;
+}
+
+// ---------------------------------------------------------------- retro games
+
+export type RetroSystem =
+  | "gameBoy"
+  | "gameBoyColor"
+  | "gameBoyAdvance"
+  | "nes"
+  | "snes"
+  | "n64"
+  | "ds"
+  | "megaDrive"
+  | "masterSystem"
+  | "gameGear"
+  | "ps1"
+  | "ps2"
+  | "psp"
+  | "gameCube"
+  | "wii";
+
+export type EmulatorId = "retroArch" | "mgba" | "melonDs" | "duckStation" | "pcsx2" | "ppsspp" | "dolphin";
+
+export interface RetroGame {
+  /** Its path inside the games folder; what Play is given. */
+  id: string;
+  title: string;
+  sizeBytes: number;
+  playsWith: string | null;
+  note: string | null;
+}
+
+export interface RetroSystemView {
+  system: RetroSystem;
+  name: string;
+  games: RetroGame[];
+  playsWith: string | null;
+  get: { id: EmulatorId; name: string } | null;
+  notes: string[];
+}
+
+export interface EmulatorView {
+  id: EmulatorId;
+  name: string;
+  found: boolean;
+  foundBy: "installed" | "folder" | "picked" | null;
+  version: string | null;
+  systems: string[];
+  note: string | null;
+}
+
+export interface RetroStatus {
+  library: { path: string; name: string; games: number; unknown: string[]; truncated: boolean; missing: boolean } | null;
+  systems: RetroSystemView[];
+  emulators: EmulatorView[];
+  gbStudio: { installed: boolean; version: string | null };
   title: string;
   detail: string;
 }

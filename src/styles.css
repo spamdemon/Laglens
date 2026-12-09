@@ -1094,3 +1094,26 @@ kbd {
 .game-table tr.matches td:nth-child(3) { color: var(--muted); }
 .games-page .link { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .games-page .check-list .pill { min-width: 96px; text-transform: none; letter-spacing: 0; }
+
+/* ---------------------------------------------------------------- retro games */
+
+.retro-page h5 { margin: 0; font-size: 14px; }
+.retro-page .small-text { font-size: 13px; margin: 0 0 10px; }
+.retro-page .ps-verdict { margin-bottom: 2px; }
+.retro-folder { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 6px; font-size: 13.5px; }
+.retro-folder code { background: var(--surface-2); padding: 3px 8px; border-radius: 6px; }
+.retro-system { border-top: 1px solid var(--border); padding: 12px 0 2px; margin-top: 10px; }
+.retro-system-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.retro-system-head .btn, .retro-system-head .tag { margin-left: auto; }
+.retro-note { display: block; color: var(--warning); font-size: 13px; margin: 6px 0 0; }
+.retro-games { list-style: none; margin: 6px 0 0; padding: 0; }
+.retro-games li { display: flex; align-items: center; gap: 12px; padding: 6px 0; font-size: 13.5px; }
+.retro-games li > div { flex: 1; }
+.retro-games li + li { border-top: 1px dashed var(--border); }
+.retro-page .check-list li { align-items: center; }
+.retro-page .check-list li > div { flex: 1; }
+.retro-page .check-list .pill { min-width: 84px; }
+.retro-page .row-actions { align-items: center; }
+.retro-page .steps code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+.retro-page .check-list .ver { color: var(--faint); font-size: 12px; font-weight: 400; margin-left: 8px; }
+.retro-page section > h5 { margin: 16px 0 0; }

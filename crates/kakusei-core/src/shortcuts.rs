@@ -51,6 +51,26 @@ pub enum Shortcut {
     ProSettingsFortnite,
     /// Roblox's announcement of its Maximum Frame Rate setting.
     RobloxFramerate,
+    /// RetroArch's download page.
+    RetroArchDownload,
+    /// mGBA's download page (Game Boy, Game Boy Color, Game Boy Advance).
+    MgbaDownload,
+    /// melonDS's releases (Nintendo DS).
+    MelonDsDownload,
+    /// DuckStation's releases (PlayStation).
+    DuckStationDownload,
+    /// PCSX2's download page (PlayStation 2).
+    Pcsx2Download,
+    /// PPSSPP's download page (PSP).
+    PpssppDownload,
+    /// Dolphin's download page (GameCube, Wii).
+    DolphinDownload,
+    /// GB Studio's download page: make Game Boy games without code.
+    GbStudio,
+    /// Homebrew Hub: Game Boy homebrew shared by the people who made it.
+    HomebrewHub,
+    /// Free games made with GB Studio on itch.io.
+    ItchGbStudio,
 }
 
 impl Shortcut {
@@ -91,6 +111,16 @@ impl Shortcut {
             }
             Shortcut::ProSettingsFortnite => "https://prosettings.net/guides/fortnite-options/",
             Shortcut::RobloxFramerate => "https://devforum.roblox.com/t/introducing-the-maximum-framerate-setting/2995965",
+            Shortcut::RetroArchDownload => "https://www.retroarch.com/?page=platforms",
+            Shortcut::MgbaDownload => "https://mgba.io/downloads.html",
+            Shortcut::MelonDsDownload => "https://github.com/melonDS-emu/melonDS/releases",
+            Shortcut::DuckStationDownload => "https://github.com/stenzek/duckstation/releases",
+            Shortcut::Pcsx2Download => "https://pcsx2.net/downloads",
+            Shortcut::PpssppDownload => "https://www.ppsspp.org/download/",
+            Shortcut::DolphinDownload => "https://dolphin-emu.org/download/",
+            Shortcut::GbStudio => "https://chrismaltby.itch.io/gb-studio",
+            Shortcut::HomebrewHub => "https://hh.gbdev.io/",
+            Shortcut::ItchGbStudio => "https://itch.io/games/free/made-with-gb-studio",
         }
     }
 
@@ -127,6 +157,16 @@ impl Shortcut {
             Shortcut::EpicFortniteGuide => "Epic's competitive settings guide",
             Shortcut::ProSettingsFortnite => "ProSettings' Fortnite guide",
             Shortcut::RobloxFramerate => "Roblox's frame rate announcement",
+            Shortcut::RetroArchDownload => "Get RetroArch",
+            Shortcut::MgbaDownload => "Get mGBA",
+            Shortcut::MelonDsDownload => "Get melonDS",
+            Shortcut::DuckStationDownload => "Get DuckStation",
+            Shortcut::Pcsx2Download => "Get PCSX2",
+            Shortcut::PpssppDownload => "Get PPSSPP",
+            Shortcut::DolphinDownload => "Get Dolphin",
+            Shortcut::GbStudio => "Get GB Studio",
+            Shortcut::HomebrewHub => "Homebrew Hub",
+            Shortcut::ItchGbStudio => "Free GB Studio games on itch.io",
         }
     }
 

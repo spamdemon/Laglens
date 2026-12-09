@@ -1,0 +1,191 @@
+{
+  "library": {
+    "path": "D:\\Games\\Retro",
+    "name": "D:\\Games\\Retro",
+    "games": 7,
+    "unknown": [
+      "backup.7z"
+    ],
+    "truncated": false,
+    "missing": false
+  },
+  "systems": [
+    {
+      "system": "gameBoy",
+      "name": "Game Boy",
+      "games": [
+        {
+          "id": "Game Boy/My First Game.gb",
+          "title": "My First Game",
+          "sizeBytes": 524288,
+          "playsWith": "mGBA",
+          "note": null
+        },
+        {
+          "id": "Game Boy/uCity.gb",
+          "title": "uCity",
+          "sizeBytes": 1048576,
+          "playsWith": "mGBA",
+          "note": null
+        }
+      ],
+      "playsWith": "mGBA",
+      "get": null,
+      "notes": []
+    },
+    {
+      "system": "gameBoyColor",
+      "name": "Game Boy Color",
+      "games": [
+        {
+          "id": "Game Boy Color/Infinity.gbc",
+          "title": "Infinity",
+          "sizeBytes": 4194304,
+          "playsWith": "mGBA",
+          "note": null
+        },
+        {
+          "id": "Game Boy Color/Tobu Tobu Girl Deluxe.gbc",
+          "title": "Tobu Tobu Girl Deluxe",
+          "sizeBytes": 1048576,
+          "playsWith": "mGBA",
+          "note": null
+        }
+      ],
+      "playsWith": "mGBA",
+      "get": null,
+      "notes": []
+    },
+    {
+      "system": "gameBoyAdvance",
+      "name": "Game Boy Advance",
+      "games": [
+        {
+          "id": "GBA/Goodboy Galaxy (Demo).gba",
+          "title": "Goodboy Galaxy (Demo)",
+          "sizeBytes": 16777216,
+          "playsWith": "mGBA",
+          "note": null
+        }
+      ],
+      "playsWith": "mGBA",
+      "get": null,
+      "notes": []
+    },
+    {
+      "system": "nes",
+      "name": "NES",
+      "games": [
+        {
+          "id": "NES/Alter Ego.nes",
+          "title": "Alter Ego",
+          "sizeBytes": 40976,
+          "playsWith": null,
+          "note": null
+        },
+        {
+          "id": "NES/Micro Mages.nes",
+          "title": "Micro Mages",
+          "sizeBytes": 40976,
+          "playsWith": null,
+          "note": null
+        }
+      ],
+      "playsWith": null,
+      "get": null,
+      "notes": [
+        "RetroArch can play these once it has a NES core: in RetroArch, Main Menu → Online Updater → Core Downloader → Nintendo - NES / Famicom (Mesen)."
+      ]
+    }
+  ],
+  "emulators": [
+    {
+      "id": "mgba",
+      "name": "mGBA",
+      "found": true,
+      "foundBy": "installed",
+      "version": "0.10.5",
+      "systems": [
+        "Game Boy",
+        "Game Boy Color",
+        "Game Boy Advance"
+      ],
+      "note": null
+    },
+    {
+      "id": "melonDs",
+      "name": "melonDS",
+      "found": false,
+      "foundBy": null,
+      "version": null,
+      "systems": [
+        "Nintendo DS"
+      ],
+      "note": null
+    },
+    {
+      "id": "duckStation",
+      "name": "DuckStation",
+      "found": false,
+      "foundBy": null,
+      "version": null,
+      "systems": [
+        "PlayStation"
+      ],
+      "note": "Needs a BIOS from your own PlayStation."
+    },
+    {
+      "id": "pcsx2",
+      "name": "PCSX2",
+      "found": false,
+      "foundBy": null,
+      "version": null,
+      "systems": [
+        "PlayStation 2"
+      ],
+      "note": "Needs a BIOS from your own PlayStation 2."
+    },
+    {
+      "id": "ppsspp",
+      "name": "PPSSPP",
+      "found": false,
+      "foundBy": null,
+      "version": null,
+      "systems": [
+        "PSP"
+      ],
+      "note": null
+    },
+    {
+      "id": "dolphin",
+      "name": "Dolphin",
+      "found": false,
+      "foundBy": null,
+      "version": null,
+      "systems": [
+        "GameCube",
+        "Wii"
+      ],
+      "note": null
+    },
+    {
+      "id": "retroArch",
+      "name": "RetroArch",
+      "found": true,
+      "foundBy": "installed",
+      "version": "1.21.0",
+      "systems": [
+        "Game Boy",
+        "Game Boy Color",
+        "Super NES"
+      ],
+      "note": null
+    }
+  ],
+  "gbStudio": {
+    "installed": false,
+    "version": null
+  },
+  "title": "5 of 7 games ready to play",
+  "detail": "The rest need an emulator (or a RetroArch core): each system below says which to get."
+}

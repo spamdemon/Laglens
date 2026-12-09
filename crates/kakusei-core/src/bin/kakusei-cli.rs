@@ -9,6 +9,7 @@
 //!   kakusei-cli playstation  PlayStation controllers and PS Remote Play readiness
 //!   kakusei-cli playstation test  stick drift test on the first controller (3 s)
 //!   kakusei-cli games      Fortnite's and Roblox's settings next to the pro-style ones (read-only)
+//!   kakusei-cli retro      your games folder, the emulators on this PC and GB Studio (read-only)
 //!   kakusei-cli phone      check a connected iPhone (read-only)
 //!   kakusei-cli phone pair show "Trust This Computer?" on the iPhone
 //!   kakusei-cli devices    list the devices tracked with your device key
@@ -27,7 +28,7 @@ use kakusei_core::{analyze::fmt_bytes, network, phone, report_for, sample, scan,
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("Usage: kakusei-cli [network | route [host] | vpn | playstation [test] | games | phone [pair] | devices | admin] [--json] [--demo] [--media]");
+        println!("Usage: kakusei-cli [network | route [host] | vpn | playstation [test] | games | retro | phone [pair] | devices | admin] [--json] [--demo] [--media]");
         return;
     }
     let json = args.iter().any(|a| a == "--json");
@@ -38,6 +39,7 @@ fn main() {
         Some("vpn") => return vpn_cmd(json, demo),
         Some("playstation") => std::process::exit(playstation_cmd(&args, json, demo)),
         Some("games") => return games_cmd(&args, json, demo),
+        Some("retro") => return retro_cmd(&args, json, demo),
         Some("devices") => return devices_cmd(json, demo),
         Some("admin") => std::process::exit(admin_cmd(json, demo)),
         Some("roblox") => std::process::exit(roblox_cmd(json, demo)),
@@ -373,6 +375,38 @@ fn games_cmd(args: &[String], json: bool, demo: bool) {
             println!("    in the game: {} → {} ({})", m.label, m.value, m.source.label);
         }
     }
+}
+
+fn retro_cmd(args: &[String], json: bool, demo: bool) {
+    use kakusei_core::retro;
+    // `--empty` with --demo: the sample before a games folder is chosen.
+    let s = match (demo, args.iter().any(|a| a == "--empty")) {
+        (true, true) => retro::sample_status_empty(),
+        (true, false) => retro::sample_status(),
+        _ => retro::status(),
+    };
+    if json {
+        println!("{}", serde_json::to_string_pretty(&s).expect("status serialises"));
+        return;
+    }
+    println!("\n  {}\n  {}", s.title, s.detail);
+    for sys in &s.systems {
+        let with = sys.plays_with.clone().unwrap_or_else(|| "no emulator yet".into());
+        let n = sys.games.len();
+        println!("\n  {} ({n} game{}, plays with {with})", sys.name, if n == 1 { "" } else { "s" });
+        for g in &sys.games {
+            println!("    {}", g.title);
+        }
+        for n in &sys.notes {
+            println!("    note: {n}");
+        }
+    }
+    println!();
+    for e in &s.emulators {
+        let state = if e.found { format!("found{}", e.version.as_ref().map(|v| format!(" ({v})")).unwrap_or_default()) } else { "not found".into() };
+        println!("  {:<12} {state:<16} {}", e.name, e.systems.join(", "));
+    }
+    println!("  {:<12} {}", "GB Studio", if s.gb_studio.installed { "installed" } else { "not installed" });
 }
 
 fn phone_cmd(args: &[String], json: bool, demo: bool) -> i32 {

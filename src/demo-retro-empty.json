@@ -1,0 +1,94 @@
+{
+  "library": null,
+  "systems": [],
+  "emulators": [
+    {
+      "id": "mgba",
+      "name": "mGBA",
+      "found": true,
+      "foundBy": "installed",
+      "version": "0.10.5",
+      "systems": [
+        "Game Boy",
+        "Game Boy Color",
+        "Game Boy Advance"
+      ],
+      "note": null
+    },
+    {
+      "id": "melonDs",
+      "name": "melonDS",
+      "found": false,
+      "foundBy": null,
+      "version": null,
+      "systems": [
+        "Nintendo DS"
+      ],
+      "note": null
+    },
+    {
+      "id": "duckStation",
+      "name": "DuckStation",
+      "found": false,
+      "foundBy": null,
+      "version": null,
+      "systems": [
+        "PlayStation"
+      ],
+      "note": "Needs a BIOS from your own PlayStation."
+    },
+    {
+      "id": "pcsx2",
+      "name": "PCSX2",
+      "found": false,
+      "foundBy": null,
+      "version": null,
+      "systems": [
+        "PlayStation 2"
+      ],
+      "note": "Needs a BIOS from your own PlayStation 2."
+    },
+    {
+      "id": "ppsspp",
+      "name": "PPSSPP",
+      "found": false,
+      "foundBy": null,
+      "version": null,
+      "systems": [
+        "PSP"
+      ],
+      "note": null
+    },
+    {
+      "id": "dolphin",
+      "name": "Dolphin",
+      "found": false,
+      "foundBy": null,
+      "version": null,
+      "systems": [
+        "GameCube",
+        "Wii"
+      ],
+      "note": null
+    },
+    {
+      "id": "retroArch",
+      "name": "RetroArch",
+      "found": true,
+      "foundBy": "installed",
+      "version": "1.21.0",
+      "systems": [
+        "Game Boy",
+        "Game Boy Color",
+        "Super NES"
+      ],
+      "note": null
+    }
+  ],
+  "gbStudio": {
+    "installed": false,
+    "version": null
+  },
+  "title": "Choose your games folder",
+  "detail": "Point Kakusei at the folder with your own game files: ROMs and disc images you copied from games you own, or homebrew made to share. Kakusei never downloads games."
+}

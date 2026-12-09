@@ -23,6 +23,7 @@ import { AdminPage } from "./pages/AdminPage";
 import { RobloxPage } from "./pages/RobloxPage";
 import { PlayStationPage } from "./pages/PlayStationPage";
 import { GameSettingsPage } from "./pages/GameSettingsPage";
+import { RetroPage } from "./pages/RetroPage";
 import { getVersion } from "@tauri-apps/api/app";
 
 type State =
@@ -31,7 +32,7 @@ type State =
   | { kind: "done"; report: ScanReport }
   | { kind: "error"; message: string };
 
-type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "roblox" | "devices" | "phone" | "family" | "changes";
+type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes";
 
 const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
   { group: null, items: [{ id: "ask", label: "Ask Kakusei" }] },
@@ -49,6 +50,7 @@ const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
     items: [
       { id: "games", label: "Game settings" },
       { id: "playstation", label: "PlayStation" },
+      { id: "retro", label: "Retro games" },
     ],
   },
   { group: "Roblox", items: [{ id: "roblox", label: "My game" }] },
@@ -355,6 +357,11 @@ export default function App() {
         {visited.has("games") && (
           <div hidden={page !== "games"}>
             <GameSettingsPage notify={notify} onChanged={changed} refreshKey={changesKey} />
+          </div>
+        )}
+        {visited.has("retro") && (
+          <div hidden={page !== "retro"}>
+            <RetroPage notify={notify} />
           </div>
         )}
         {visited.has("playstation") && (

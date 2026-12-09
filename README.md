@@ -104,6 +104,15 @@ Leave the box empty to check Cloudflare (1.1.1.1), or type a game server's name 
 
 ![Game settings page (sample data)](docs/game-settings.png)
 
+**Retro games.** Play your own game files in emulators you install, and make your own Game Boy games. Kakusei never downloads games, BIOS files or emulators: it's for games you copied from cartridges and discs you own, and homebrew that its makers share.
+
+- **Your games**: choose the folder with your game files and Kakusei lists them by system (Game Boy, Game Boy Color and Advance, NES, SNES, N64, DS, Mega Drive, Master System, Game Gear, PlayStation, PS2, PSP, GameCube and Wii), each with a **Play** button that starts it in the emulator that plays it. Reading the folder is read-only: file names and sizes, the first file name inside a `.zip`, and a few bytes of a disc image's header to tell a PS2 disc from a PSP or PS1 one (or a GameCube disc from a Wii one). Files it can't place are listed, with a tip to put them in a folder named after the system.
+- **Emulators**: finds RetroArch, mGBA, melonDS, DuckStation, PCSX2, PPSSPP and Dolphin when they're installed or sit in your Desktop, Downloads, Documents or games folder, with **Add an emulator…** for one somewhere else (Kakusei only accepts those seven). Each missing one links to its official site. Play uses the system's own emulator first and RetroArch second, with the right core; if RetroArch lacks the core it says where to get it (Online Updater → Core Downloader). PlayStation and PS2 emulators need a BIOS copied from your own console, and the page says so.
+- **Make your own games**: GB Studio, a free app for making Game Boy games without code: **Get GB Studio** (or **Open GB Studio** once it's installed), how to start, and how an exported `.gb` shows up in your games to play in mGBA. Plus links to Homebrew Hub and to free GB Studio games on itch.io, shared by the people who made them.
+- **Nothing changes on your PC**: Kakusei only remembers which folder you chose and which emulator programs you added (in its own `retro.json`). **Forget it** forgets the folder; your files stay where they are.
+
+![Retro games page (sample data)](docs/retro.png)
+
 **iPhone.** Plug an iPhone into the PC, tap **Trust** on the phone, and Kakusei reads its storage, battery health and charge cycles, biggest apps (and how much data each keeps), crash reports from the last 30 days, and optionally how much space photos and videos use. It's read-only: nothing on the phone is changed, deleted or uploaded, and it only works with a phone that's unlocked and has trusted this PC. Turn on **Wi-Fi sync** to scan it over your home Wi-Fi without the cable. Away from home, an Apple Shortcut you build from the steps in the app saves a tiny check-in (battery, charging, Wi-Fi) to your own iCloud Drive, and Kakusei shows it. Needs Apple's free **Apple Devices** app (or iTunes) for the USB driver; Kakusei links to it if it's missing.
 
 ![iPhone check-up (sample data)](docs/iphone.png)
@@ -122,7 +131,7 @@ How it stays safe: the password is stored only as an Argon2id hash. The rules fi
 
 ![Family controls history (sample data)](docs/family.png)
 
-**Ask Kakusei.** A built-in assistant powered by Claude, an AI made by Anthropic. Ask in your own words ("Why is my PC lagging in games?", "Has my PC crashed this week?", "Is my PC secure?", "How are my devices doing?") and it runs Kakusei's own checks to answer: a scan, the network check, the route check, your VPNs, your PlayStation controller and PS Remote Play, your Fortnite and Roblox settings, storage, crashes and errors, installed apps, the security check, your devices and the change history. Every finding has an **Ask about this** link, and the Admin and Devices pages have Ask buttons too.
+**Ask Kakusei.** A built-in assistant powered by Claude, an AI made by Anthropic. Ask in your own words ("Why is my PC lagging in games?", "Has my PC crashed this week?", "Is my PC secure?", "How are my devices doing?") and it runs Kakusei's own checks to answer: a scan, the network check, the route check, your VPNs, your PlayStation controller and PS Remote Play, your Fortnite and Roblox settings, your retro games and emulators, storage, crashes and errors, installed apps, the security check, your devices and the change history. Every finding has an **Ask about this** link, and the Admin and Devices pages have Ask buttons too.
 
 **Explain something in plain English**: paste code, a script, a command someone sent you or an error message, and it says what it does, step by step, and whether it's safe to run.
 
@@ -239,6 +248,7 @@ crates/kakusei-core/     Rust scanner (no UI). Fully unit-tested.
   src/devices/           My devices: device key and encryption (key.rs), check-ins, location (location.rs), scheduled task (task.rs)
   src/playstation/       PlayStation controllers (HID reports, battery, stick test) and PS Remote Play readiness
   src/games.rs           Game settings: Fortnite's and Roblox's own settings files, pro-style values and their sources
+  src/retro/             Retro games: reading the games folder (mod.rs), emulators and GB Studio Windows lists as installed (windows.rs)
   src/roblox/            Roblox: Open Cloud client (cloud.rs), game admin (mod.rs), library installer (library.rs), Roblox on this PC (pc.rs)
   roblox-lib/            The Kakusei Luau library (server/, client/) and its tests (tests/spec.luau, run by cargo test)
   src/secret.rs          Secrets saved with Windows DPAPI (API key, device key)

@@ -288,6 +288,68 @@ async fn game_settings_apply(game: kakusei_core::games::Game, ids: Vec<String>) 
     blocking(move || kakusei_core::games::apply(game, &ids)).await
 }
 
+// ---------------------------------------------------------------- retro games
+
+/// Your games folder, the emulators on this PC and GB Studio (read-only).
+#[tauri::command]
+async fn retro_status() -> Result<kakusei_core::retro::RetroStatus, String> {
+    blocking(|| Ok(kakusei_core::retro::status())).await
+}
+
+/// Asks for the games folder with Windows' own folder picker.
+#[tauri::command]
+async fn retro_pick_library(app: tauri::AppHandle) -> Result<Option<kakusei_core::retro::RetroStatus>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Choose the folder with your game files").blocking_pick_folder()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(folder) = picked else { return Ok(None) };
+    let path = folder.into_path().map_err(|e| format!("Couldn't use that folder: {e}"))?;
+    blocking(move || kakusei_core::retro::choose_library(&path.to_string_lossy())).await.map(Some)
+}
+
+/// Forgets the games folder (its files aren't touched).
+#[tauri::command]
+async fn retro_forget_library() -> Result<kakusei_core::retro::RetroStatus, String> {
+    blocking(kakusei_core::retro::forget_library).await
+}
+
+#[derive(serde::Serialize)]
+struct AddedEmulator {
+    status: kakusei_core::retro::RetroStatus,
+    message: String,
+}
+
+/// Asks for an emulator's program with Windows' own file picker; Kakusei
+/// only accepts the emulators it knows.
+#[tauri::command]
+async fn retro_add_emulator(app: tauri::AppHandle) -> Result<Option<AddedEmulator>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Choose the emulator's program").add_filter("Programs", &["exe"]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    blocking(move || kakusei_core::retro::add_emulator(&path.to_string_lossy()))
+        .await
+        .map(|(status, message)| Some(AddedEmulator { status, message }))
+}
+
+/// Starts a game from the games folder in the emulator that plays it.
+#[tauri::command]
+async fn retro_play(id: String) -> Result<String, String> {
+    blocking(move || kakusei_core::retro::play(&id)).await
+}
+
+#[tauri::command]
+fn retro_open_gb_studio() -> Result<(), String> {
+    kakusei_core::retro::open_gb_studio()
+}
+
 // ---------------------------------------------------------------- diagnostics
 
 /// Opens Kakusei's diagnostics form on GitHub with `title` filled in. The UI
@@ -720,6 +782,12 @@ pub fn run() {
             ps_open_remote_play,
             game_settings,
             game_settings_apply,
+            retro_status,
+            retro_pick_library,
+            retro_forget_library,
+            retro_add_emulator,
+            retro_play,
+            retro_open_gb_studio,
             family_status,
             family_unlock,
             family_turn_on,
