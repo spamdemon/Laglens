@@ -403,6 +403,93 @@ async fn retro_set_cheats(
     blocking(move || kakusei_core::retro::cheats::save(&password, &id, &cheats)).await
 }
 
+/// Asks for a libretro core file (a .dll the user already has) for Kakusei's window.
+#[tauri::command]
+async fn retro_add_core(app: tauri::AppHandle) -> Result<Option<AddedEmulator>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Choose a libretro core file").add_filter("libretro cores", &["dll"]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    blocking(move || kakusei_core::retro::add_emulator(&path.to_string_lossy()))
+        .await
+        .map(|(status, message)| Some(AddedEmulator { status, message }))
+}
+
+// ---------------------------------------------------------------- Pokémon saves
+
+/// The party in a Pokémon game's save. Only reads.
+#[tauri::command]
+async fn pokemon_save(id: String) -> Result<kakusei_core::retro::pokemon::PokemonSave, String> {
+    blocking(move || kakusei_core::retro::pokemon::view(&id)).await
+}
+
+/// The species, moves, items and natures the editor offers for a game.
+#[tauri::command]
+async fn pokemon_catalog(id: String) -> Result<kakusei_core::retro::pokemon::Catalog, String> {
+    blocking(move || kakusei_core::retro::pokemon::catalog_for(&id)).await
+}
+
+/// Changes one party Pokémon. Needs the admin password; logged with undo.
+#[tauri::command]
+async fn pokemon_edit(
+    password: String,
+    id: String,
+    slot: usize,
+    edit: kakusei_core::retro::pokemon::MonEdit,
+) -> Result<kakusei_core::retro::pokemon::PokemonSave, String> {
+    blocking(move || kakusei_core::retro::pokemon::edit(&password, &id, slot, &edit)).await
+}
+
+/// Adds a Pokémon to the party. Needs the admin password; logged with undo.
+#[tauri::command]
+async fn pokemon_add(
+    password: String,
+    id: String,
+    edit: kakusei_core::retro::pokemon::MonEdit,
+) -> Result<kakusei_core::retro::pokemon::PokemonSave, String> {
+    blocking(move || kakusei_core::retro::pokemon::add(&password, &id, &edit)).await
+}
+
+/// Replaces a game's save with a file the user picks. Needs the admin
+/// password (checked before the picker opens); logged with undo.
+#[tauri::command]
+async fn pokemon_import(
+    app: tauri::AppHandle,
+    password: String,
+    id: String,
+) -> Result<Option<kakusei_core::retro::pokemon::PokemonSave>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let check = password.clone();
+    blocking(move || kakusei_core::family::check_admin(&check)).await?;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Choose the save to import").add_filter("Game saves", &["sav", "srm"]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    blocking(move || kakusei_core::retro::pokemon::import(&password, &id, &path.to_string_lossy())).await.map(Some)
+}
+
+/// Saves a copy of a game's save where the user picks.
+#[tauri::command]
+async fn pokemon_export(app: tauri::AppHandle, id: String, name: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let file_name = format!("{}.sav", name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-"));
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Save a copy of the save").set_file_name(&file_name).add_filter("Game saves", &["sav", "srm"]).blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    blocking(move || kakusei_core::retro::pokemon::export(&id, &path.to_string_lossy())).await.map(Some)
+}
+
 // ---------------------------------------------------------------- diagnostics
 
 /// Opens Kakusei's diagnostics form on GitHub with `title` filled in. The UI
@@ -849,6 +936,13 @@ pub fn run() {
             retro_play_window,
             retro_cheats,
             retro_set_cheats,
+            retro_add_core,
+            pokemon_save,
+            pokemon_catalog,
+            pokemon_edit,
+            pokemon_add,
+            pokemon_import,
+            pokemon_export,
             family_status,
             family_unlock,
             family_turn_on,

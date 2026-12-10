@@ -99,6 +99,11 @@ pub enum UndoData {
     /// Values Kakusei changed in a game's own settings file, as they were before.
     #[serde(rename_all = "camelCase")]
     GameSettings { game: crate::games::Game, values: Vec<crate::games::GameValue> },
+    /// A game save Kakusei changed (the Pokémon editor): where the copy from
+    /// before is (`None`: there was no save), and a hash of what Kakusei
+    /// wrote, so undo can tell if the game has saved since.
+    #[serde(rename_all = "camelCase")]
+    GameSave { save: String, backup: Option<String>, after_sha: String },
 }
 
 impl UndoData {
@@ -133,6 +138,7 @@ impl UndoData {
             UndoData::SystemSetting { setting, previous } => platform::set_system_setting(*setting, previous),
             UndoData::VpnConnection { name, connected } => crate::network::vpn::restore(name, *connected),
             UndoData::GameSettings { game, values } => crate::games::restore(*game, values),
+            UndoData::GameSave { save, backup, after_sha } => crate::retro::pokemon::restore(save, backup.as_deref(), after_sha),
         }
     }
 
@@ -140,6 +146,7 @@ impl UndoData {
     fn still_possible(&self) -> bool {
         match self {
             UndoData::CleanupHolding { batch } => crate::holding::exists(batch),
+            UndoData::GameSave { backup, .. } => crate::retro::pokemon::backup_exists(backup.as_deref()),
             _ => true,
         }
     }

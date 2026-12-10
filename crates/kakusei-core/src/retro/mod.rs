@@ -21,6 +21,7 @@ use crate::shortcuts::Shortcut;
 
 pub mod cheats;
 pub mod player;
+pub mod pokemon;
 #[cfg(windows)]
 mod windows;
 
@@ -799,6 +800,8 @@ pub struct GameView {
     pub window: bool,
     /// Cheats that are on for it (the list itself needs the admin password).
     pub cheats_on: usize,
+    /// A Pokémon game the save editor knows.
+    pub pokemon: Option<pokemon::Game>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -866,6 +869,8 @@ pub struct WindowFacts {
     pub cores: Vec<PathBuf>,
     /// Game id → cheats that are on.
     pub cheats_on: std::collections::BTreeMap<String, usize>,
+    /// Game id → the Pokémon game it is (from its header).
+    pub pokemon: std::collections::BTreeMap<String, pokemon::Game>,
 }
 
 /// The emulator Play uses for a game: the system's own emulator first, then RetroArch.
@@ -928,6 +933,7 @@ pub fn status_from(library: Option<(String, Option<Library>)>, emus: &[FoundEmul
                         note,
                         window: window_core.is_some() && !g.zipped,
                         cheats_on: window.cheats_on.get(&g.rel).copied().unwrap_or(0),
+                        pokemon: window.pokemon.get(&g.rel).copied(),
                     }
                 })
                 .collect();
@@ -1027,7 +1033,19 @@ pub fn status() -> RetroStatus {
         (p, lib)
     });
     let ra = emus.iter().find(|e| e.id == EmulatorId::RetroArch).map(|e| e.exe.clone());
-    let window = WindowFacts { cores: player::core_files(&cfg, ra.as_deref()), cheats_on: cheats::on_counts() };
+    // Pokémon games, from the header of each Game Boy and GBA game.
+    let pokemon = library
+        .as_ref()
+        .and_then(|(root, lib)| lib.as_ref().map(|l| (root, l)))
+        .map(|(root, lib)| {
+            lib.games
+                .iter()
+                .filter(|g| !g.zipped && matches!(g.system, System::GameBoy | System::GameBoyColor | System::GameBoyAdvance))
+                .filter_map(|g| game_file(Path::new(root), &g.rel).ok().and_then(|f| pokemon::Game::of_file(&f)).map(|p| (g.rel.clone(), p)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let window = WindowFacts { cores: player::core_files(&cfg, ra.as_deref()), cheats_on: cheats::on_counts(), pokemon };
     let mut s = status_from(library, &emus, gb_studio().map(|(v, _)| v), &window);
     s.admin_password = matches!(crate::family::load(), Ok(Some(_)));
     s
@@ -1140,6 +1158,7 @@ pub fn sample_status() -> RetroStatus {
             g("Game Boy Color/Tobu Tobu Girl Deluxe.gbc", System::GameBoyColor, 1_048_576),
             g("Game Boy Color/Infinity.gbc", System::GameBoyColor, 4_194_304),
             g("GBA/Goodboy Galaxy (Demo).gba", System::GameBoyAdvance, 16_777_216),
+            g("GBA/Pokemon Emerald.gba", System::GameBoyAdvance, 16_777_216),
             g("NES/Micro Mages.nes", System::Nes, 40_976),
             g("NES/Alter Ego.nes", System::Nes, 40_976),
         ],
@@ -1166,6 +1185,7 @@ pub fn sample_status() -> RetroStatus {
     let window = WindowFacts {
         cores: vec![core("gambatte"), core("mgba"), core("snes9x")],
         cheats_on: [("GBA/Goodboy Galaxy (Demo).gba".to_string(), 2)].into_iter().collect(),
+        pokemon: [("GBA/Pokemon Emerald.gba".to_string(), pokemon::Game::Emerald)].into_iter().collect(),
     };
     let mut s = status_from(Some((r"D:\Games\Retro".into(), Some(lib))), &emus, None, &window);
     s.admin_password = true;
@@ -1332,7 +1352,7 @@ mod tests {
     #[test]
     fn sample_page() {
         let s = sample_status();
-        assert_eq!(s.title, "5 of 7 games ready to play");
+        assert_eq!(s.title, "6 of 8 games ready to play");
         let by = |n: &str| s.systems.iter().find(|x| x.name == n).unwrap();
         assert_eq!(by("Game Boy").plays_with.as_deref(), Some("mGBA"), "the system's own emulator before RetroArch");
         assert_eq!(by("Game Boy").games[0].title, "My First Game", "sorted by title");
@@ -1347,6 +1367,9 @@ mod tests {
         assert_eq!(by("Game Boy Advance").window_core.as_deref(), Some("mgba"));
         assert!(by("Game Boy Advance").games[0].window);
         assert_eq!(by("Game Boy Advance").games[0].cheats_on, 2);
+        let emerald = &by("Game Boy Advance").games[1];
+        assert_eq!((emerald.title.as_str(), emerald.pokemon), ("Pokemon Emerald", Some(pokemon::Game::Emerald)));
+        assert_eq!(by("Game Boy Advance").games[0].pokemon, None);
         assert!(nes.window_plays && nes.window_core.is_none() && !nes.games[0].window);
         assert!(s.admin_password);
         assert!(s.emulators.iter().find(|e| e.id == EmulatorId::DuckStation).is_some_and(|e| !e.found));

@@ -488,6 +488,9 @@ pub struct Ticket {
     pub system_dir: PathBuf,
     /// The cheat codes that are on, in the core's form.
     pub cheats: Vec<String>,
+    /// Written while the game is open, so the save editor can tell.
+    #[serde(default)]
+    pub lock: Option<PathBuf>,
 }
 
 impl Ticket {
@@ -502,6 +505,41 @@ impl Ticket {
 /// Where the player writes why it stopped, for Kakusei to show.
 pub fn error_file(ticket: &Path) -> PathBuf {
     ticket.with_extension("error")
+}
+
+/// The save file Kakusei's window (and mGBA) use for a game: `<game>.sav`.
+pub(crate) fn save_path(game: &Path) -> PathBuf {
+    game.with_extension("sav")
+}
+
+/// What Kakusei's window writes while a game is open.
+#[derive(Serialize, Deserialize)]
+struct OpenLock {
+    pid: u32,
+    save: PathBuf,
+}
+
+fn locks_dir() -> PathBuf {
+    data_dir().join("player").join("open")
+}
+
+/// The game with this save is open in Kakusei's window right now.
+pub(crate) fn is_open(save: &Path) -> bool {
+    let Ok(list) = fs::read_dir(locks_dir()) else { return false };
+    let same = |a: &Path| a == save || matches!((a.canonicalize(), save.canonicalize()), (Ok(x), Ok(y)) if x == y);
+    let mut sys = sysinfo::System::new();
+    for f in list.flatten() {
+        let Some(lock) = fs::read(f.path()).ok().and_then(|t| serde_json::from_slice::<OpenLock>(&t).ok()) else { continue };
+        let pid = sysinfo::Pid::from_u32(lock.pid);
+        sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
+        let alive = sys.process(pid).is_some_and(|p| p.name().to_string_lossy().to_lowercase().contains("kakusei"));
+        if !alive {
+            let _ = fs::remove_file(f.path()); // left by a window that crashed
+        } else if same(&lock.save) {
+            return true;
+        }
+    }
+    false
 }
 
 /// A short, file-name-safe name for a game id (quick-save file names).
@@ -578,11 +616,12 @@ pub fn prepare(id: &str) -> Result<(PathBuf, String), String> {
     let ticket = Ticket {
         title: title.clone(),
         core,
-        save: file.with_extension("sav"),
+        save: save_path(&file),
         state: dir.join("states").join(format!("{}.state", key_of(id))),
         system_dir: dir.join("system"),
         game: file,
         cheats: super::cheats::codes_on(id),
+        lock: Some(locks_dir().join(format!("{}.json", key_of(id)))),
     };
     let path = dir.join(format!("ticket-{}.json", uuid::Uuid::new_v4().simple()));
     fs::write(&path, serde_json::to_vec(&ticket).unwrap_or_default()).map_err(|e| format!("Couldn't get the player ready: {e}"))?;
@@ -606,6 +645,7 @@ pub struct Session {
     _game: Vec<u8>,
     _paths: (CString, Option<CString>),
     _lib: Option<libloading::Library>,
+    lock: Option<PathBuf>,
 }
 
 impl Session {
@@ -709,7 +749,14 @@ impl Session {
             _game: game,
             _paths: (path, None),
             _lib: lib,
+            lock: None,
         };
+        if let Some(lock) = &t.lock {
+            let open = OpenLock { pid: std::process::id(), save: t.save.clone() };
+            if lock.parent().is_some_and(|d| fs::create_dir_all(d).is_ok()) && fs::write(lock, serde_json::to_vec(&open).unwrap_or_default()).is_ok() {
+                s.lock = Some(lock.clone());
+            }
+        }
         s.load_save();
         s.apply_cheats(&t.cheats);
         Ok(s)
@@ -845,6 +892,9 @@ impl Drop for Session {
             (self.api.deinit)();
         }
         *front() = None;
+        if let Some(lock) = &self.lock {
+            let _ = fs::remove_file(lock);
+        }
     }
 }
 
@@ -1074,6 +1124,26 @@ mod tests {
     }
 
     #[test]
+    fn knows_when_a_game_is_open_in_the_window() {
+        crate::changes::tests::with_temp_data_dir(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let save = dir.path().join("game.sav");
+            assert!(!is_open(&save));
+            fs::create_dir_all(locks_dir()).unwrap();
+            // This test runs as kakusei_core-…, a Kakusei process that's alive.
+            let mine = OpenLock { pid: std::process::id(), save: save.clone() };
+            fs::write(locks_dir().join("a.json"), serde_json::to_vec(&mine).unwrap()).unwrap();
+            assert!(is_open(&save));
+            assert!(!is_open(&dir.path().join("other.sav")));
+            // A lock left by a window that's gone is cleared.
+            let gone = OpenLock { pid: u32::MAX - 1, save: save.clone() };
+            fs::write(locks_dir().join("a.json"), serde_json::to_vec(&gone).unwrap()).unwrap();
+            assert!(!is_open(&save));
+            assert!(!locks_dir().join("a.json").exists());
+        });
+    }
+
+    #[test]
     fn a_core_runs_with_its_save_cheats_buttons_picture_and_sound() {
         let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
@@ -1091,6 +1161,7 @@ mod tests {
             state: dir.path().join("q.state"),
             system_dir: dir.path().to_path_buf(),
             cheats: vec!["01FF16D0+01FF17D0".into()],
+            lock: None,
         };
         let mut s = Session::start(test_api(), None, &t).unwrap();
         assert_eq!(s.core_name, "Test core");
@@ -1138,6 +1209,7 @@ mod tests {
             state: dir.path().join("q.state"),
             system_dir: dir.path().to_path_buf(),
             cheats: vec![],
+            lock: None,
         };
         let e = Session::start(test_api(), None, &t).err().unwrap();
         assert!(e.contains("Test core core couldn't start"), "{e}");
