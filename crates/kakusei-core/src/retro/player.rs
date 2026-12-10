@@ -491,6 +491,9 @@ pub struct Ticket {
     /// Written while the game is open, so the save editor can tell.
     #[serde(default)]
     pub lock: Option<PathBuf>,
+    /// Patches to apply in memory, in order (Kakusei's own copies).
+    #[serde(default)]
+    pub patches: Vec<PathBuf>,
 }
 
 impl Ticket {
@@ -613,15 +616,25 @@ pub fn prepare(id: &str) -> Result<(PathBuf, String), String> {
     fs::create_dir_all(dir.join("states")).map_err(|e| format!("Couldn't get the player ready: {e}"))?;
     let _ = fs::create_dir_all(dir.join("system"));
     let title = title_of(&file);
+    // A patched game saves (and quick-saves) apart from the unpatched one.
+    let patches = super::patches::on_for(id);
+    let names: Vec<String> = patches.iter().map(|(n, _)| n.clone()).collect();
+    let (save, state_key) = if patches.is_empty() {
+        (save_path(&file), key_of(id))
+    } else {
+        let files: Vec<String> = patches.iter().map(|(_, f)| f.to_string_lossy().to_string()).collect();
+        (super::patches::save_path(&file, &names), format!("{}-{}", key_of(id), key_of(&files.join("|"))))
+    };
     let ticket = Ticket {
-        title: title.clone(),
+        title: if names.is_empty() { title.clone() } else { format!("{title} [{}]", names.join(" + ")) },
         core,
-        save: save_path(&file),
-        state: dir.join("states").join(format!("{}.state", key_of(id))),
+        save,
+        state: dir.join("states").join(format!("{state_key}.state")),
         system_dir: dir.join("system"),
         game: file,
         cheats: super::cheats::codes_on(id),
-        lock: Some(locks_dir().join(format!("{}.json", key_of(id)))),
+        lock: Some(locks_dir().join(format!("{state_key}.json"))),
+        patches: patches.into_iter().map(|(_, f)| f).collect(),
     };
     let path = dir.join(format!("ticket-{}.json", uuid::Uuid::new_v4().simple()));
     fs::write(&path, serde_json::to_vec(&ticket).unwrap_or_default()).map_err(|e| format!("Couldn't get the player ready: {e}"))?;
@@ -708,14 +721,20 @@ impl Session {
         let core_name = text(info.library_name);
         let core_version = text(info.library_version);
         let path = CString::new(t.game.to_string_lossy().as_bytes()).map_err(|_| fail("The game's path has a character the core can't take.".into()))?;
+        if info.need_fullpath && !t.patches.is_empty() {
+            unsafe { (api.deinit)() };
+            return Err(fail(format!(
+                "The {core_name} core opens the game from its file, so it can't play it with patches. Turn the patches off, or use another core."
+            )));
+        }
         let game = if info.need_fullpath {
             Vec::new()
         } else {
-            match fs::read(&t.game) {
+            match fs::read(&t.game).map_err(|e| format!("Couldn't read the game: {e}")).and_then(|g| super::patches::apply_all(g, &t.patches)) {
                 Ok(d) => d,
                 Err(e) => {
                     unsafe { (api.deinit)() };
-                    return Err(fail(format!("Couldn't read the game: {e}")));
+                    return Err(fail(e));
                 }
             }
         };
@@ -1162,6 +1181,7 @@ mod tests {
             system_dir: dir.path().to_path_buf(),
             cheats: vec!["01FF16D0+01FF17D0".into()],
             lock: None,
+            patches: Vec::new(),
         };
         let mut s = Session::start(test_api(), None, &t).unwrap();
         assert_eq!(s.core_name, "Test core");
@@ -1210,6 +1230,7 @@ mod tests {
             system_dir: dir.path().to_path_buf(),
             cheats: vec![],
             lock: None,
+            patches: Vec::new(),
         };
         let e = Session::start(test_api(), None, &t).err().unwrap();
         assert!(e.contains("Test core core couldn't start"), "{e}");

@@ -14,7 +14,7 @@ import {
 import type { EmulatorId, RetroGame, RetroStatus, RetroSystemView, ShortcutId } from "../types";
 import { bytes, errMsg } from "../format";
 import { Modal } from "../components/Modal";
-import { AdminUnlock, CheatsDialog, PokemonDialog } from "../components/RetroDialogs";
+import { AdminUnlock, CheatsDialog, ModsDialog, PokemonDialog } from "../components/RetroDialogs";
 
 /** ROMs are often a few KB: "40 KB", "16 MB", "1.4 GB". */
 const size = (b: number) => (b < 1024 ** 2 ? `${Math.max(1, Math.round(b / 1024))} KB` : bytes(b));
@@ -33,8 +33,8 @@ const DOWNLOAD: Record<EmulatorId, ShortcutId> = {
 const IDLE_LOCK_MS = 10 * 60 * 1000;
 
 type Dialog =
-  | { kind: "unlockCheats"; game: RetroGame; system: RetroSystemView }
-  | { kind: "cheats"; game: RetroGame; system: RetroSystemView }
+  | { kind: "unlock"; then: "cheats" | "mods"; game: RetroGame; system: RetroSystemView }
+  | { kind: "cheats" | "mods"; game: RetroGame; system: RetroSystemView }
   | { kind: "pokemon"; game: RetroGame };
 
 /** Kakusei's window: keyboard keys, as [what, key]. */
@@ -149,8 +149,8 @@ export function RetroPage(props: {
     notify(isDesktop ? `Starting ${what}…` : `In the browser preview nothing starts. The desktop app starts ${what}.`);
   const play = (id: string) => run(() => retroPlay(id), started);
   const playWindow = (id: string) => run(() => retroPlayWindow(id), started);
-  const cheats = (game: RetroGame, system: RetroSystemView) =>
-    setDialog(password ? { kind: "cheats", game, system } : { kind: "unlockCheats", game, system });
+  const locked = (then: "cheats" | "mods", game: RetroGame, system: RetroSystemView) =>
+    setDialog(password ? { kind: then, game, system } : { kind: "unlock", then, game, system });
   const shortcut = (id: ShortcutId) => run(() => openShortcut(id));
 
   return (
@@ -220,7 +220,7 @@ export function RetroPage(props: {
               ))}
               {sys.windowPlays && !sys.windowCore && (
                 <p className="retro-note">
-                  Kakusei's window can play these too, with cheats, once it has a {sys.name} core: get one in RetroArch, or add a core
+                  Kakusei's window can play these too, with cheats and mods, once it has a {sys.name} core: get one in RetroArch, or add a core
                   file below.
                 </p>
               )}
@@ -232,6 +232,7 @@ export function RetroPage(props: {
                       <span className="sub">
                         {size(g.sizeBytes)}
                         {g.cheatsOn > 0 && ` · ${g.cheatsOn} cheat${g.cheatsOn === 1 ? "" : "s"} on`}
+                        {g.patchesOn > 0 && ` · ${g.patchesOn} patch${g.patchesOn === 1 ? "" : "es"} on`}
                       </span>
                       {g.note && <span className="retro-note">{g.note}</span>}
                     </div>
@@ -242,17 +243,22 @@ export function RetroPage(props: {
                         </button>
                       )}
                       {sys.windowPlays && (sys.windowCore || g.cheatsOn > 0) && (
-                        <button className="btn small ghost" onClick={() => cheats(g, sys)} disabled={busy} aria-label={`Cheats for ${g.title}`}>
+                        <button className="btn small ghost" onClick={() => locked("cheats", g, sys)} disabled={busy} aria-label={`Cheats for ${g.title}`}>
                           Cheats{g.cheatsOn > 0 ? ` (${g.cheatsOn})` : ""}
                         </button>
                       )}
-                      {g.window && g.playsWith && (
+                      {sys.windowPlays && (sys.windowCore || g.patchesOn > 0) && (
+                        <button className="btn small ghost" onClick={() => locked("mods", g, sys)} disabled={busy} aria-label={`Mods for ${g.title}`}>
+                          Mods{g.patchesOn > 0 ? ` (${g.patchesOn})` : ""}
+                        </button>
+                      )}
+                      {g.window && g.playsWith && !s.windowOnly && (
                         <button
                           className="btn small ghost"
                           onClick={() => play(g.id)}
                           disabled={busy}
                           aria-label={`Play ${g.title} in ${g.playsWith}`}
-                          title={`Play in ${g.playsWith} (cheats don't work there)`}
+                          title={`Play in ${g.playsWith} (cheats and mods don't work there)`}
                         >
                           In {g.playsWith}
                         </button>
@@ -328,7 +334,7 @@ export function RetroPage(props: {
         <section className="card panel" aria-labelledby="retro-window-title">
           <h4 id="retro-window-title">Kakusei's window</h4>
           <p className="muted small-text">
-            Kakusei plays Game Boy, Game Boy Color, Game Boy Advance, NES, SNES and Sega games in its own window, with cheats, using
+            Kakusei plays Game Boy, Game Boy Color, Game Boy Advance, NES, SNES and Sega games in its own window, with cheats and mods, using
             the libretro cores RetroArch already downloaded (Kakusei doesn't download any). It saves where mGBA does, next to the
             game, so your save works in both. Xbox controllers work too.
           </p>
@@ -348,9 +354,10 @@ export function RetroPage(props: {
             </button>
             <span className="muted small-text">Have a core somewhere RetroArch isn't? Pick its file (like mgba_libretro.dll).</span>
           </div>
-          <h5>Cheats and saves</h5>
+          <h5>Cheats, mods and saves</h5>
           <p className="muted small-text">
-            Cheats and changes to saves are locked with Kakusei's admin password, the one Family controls use.{" "}
+            Cheats, mods (patch files you add to a game) and changes to saves are locked with Kakusei's admin password, the one
+            Family controls use.{" "}
             {password ? (
               <>
                 Unlocked now.{" "}
@@ -370,12 +377,18 @@ export function RetroPage(props: {
               </>
             )}
           </p>
+          {s.windowOnly && (
+            <p className="muted small-text">
+              Family controls keep these games in Kakusei's window: Play doesn't open them in other emulators, so only the cheats
+              and mods you add are used.
+            </p>
+          )}
         </section>
       )}
 
-      {dialog?.kind === "unlockCheats" && (
+      {dialog?.kind === "unlock" && (
         <Modal
-          title={`Cheats for ${dialog.game.title}`}
+          title={`${dialog.then === "cheats" ? "Cheats" : "Mods"} for ${dialog.game.title}`}
           onClose={() => setDialog(null)}
           footer={
             <button className="btn ghost" onClick={() => setDialog(null)}>
@@ -385,14 +398,14 @@ export function RetroPage(props: {
         >
           <AdminUnlock
             hasPassword={s?.adminPassword ?? false}
-            what="Cheats"
+            what={dialog.then === "cheats" ? "Cheats" : "Mods"}
             onOpenFamily={() => {
               setDialog(null);
               props.onOpenFamily();
             }}
             onUnlock={(pw) => {
               setPassword(pw);
-              setDialog({ kind: "cheats", game: dialog.game, system: dialog.system });
+              setDialog({ kind: dialog.then, game: dialog.game, system: dialog.system });
             }}
           />
         </Modal>
@@ -406,6 +419,9 @@ export function RetroPage(props: {
           onClose={() => setDialog(null)}
           onSaved={load}
         />
+      )}
+      {dialog?.kind === "mods" && password && (
+        <ModsDialog game={dialog.game} password={password} notify={notify} onClose={() => setDialog(null)} onChanged={load} />
       )}
       {dialog?.kind === "pokemon" && (
         <PokemonDialog

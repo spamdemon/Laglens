@@ -53,6 +53,11 @@ pub struct FamilySettings {
     pub block_extensions: bool,
     /// Also block the sites for every other browser and app, through the hosts file.
     pub block_in_all_apps: bool,
+    /// Games Kakusei's window can play open only there (not in other
+    /// emulators from the Retro page), so only the cheats and mods the admin
+    /// added are used. Kakusei's own rule: nothing outside it changes.
+    #[serde(default)]
+    pub retro_window_only: bool,
 }
 
 impl Default for FamilySettings {
@@ -70,6 +75,7 @@ impl Default for FamilySettings {
             block_popups: true,
             block_extensions: false,
             block_in_all_apps: true,
+            retro_window_only: false,
         }
     }
 }

@@ -66,7 +66,7 @@ test("choose the games folder, play a game, and see what's missing", async ({ pa
   );
   // No NES core: no Play and no Cheats, and the page says how to get one.
   await expect(page.getByRole("button", { name: "Cheats for Micro Mages" })).toHaveCount(0);
-  await expect(system(page, "NES")).toContainText("Kakusei's window can play these too, with cheats, once it has a NES core");
+  await expect(system(page, "NES")).toContainText("Kakusei's window can play these too, with cheats and mods, once it has a NES core");
 
   await games.getByRole("button", { name: "Forget it" }).click();
   await expect(games.locator(".ps-verdict")).toHaveText("Choose your games folder");
@@ -173,6 +173,68 @@ test("cheats are locked with the admin password", async ({ page }, info) => {
   await nav(page, "Retro games");
   await goodboy.click();
   await expect(dialog(page).getByLabel("Admin password")).toBeVisible();
+});
+
+test("mods: patch files, locked with the admin password, and the window-only rule", async ({ page }, info) => {
+  await chooseFolder(page);
+  const goodboy = page.getByRole("button", { name: "Mods for Goodboy Galaxy (Demo)" });
+  await expect(goodboy).toHaveText("Mods (1)");
+  await expect(page.locator(".retro-games li").filter({ hasText: "Goodboy Galaxy (Demo)" })).toContainText("2 cheats on · 1 patch on");
+  await expect(page.getByRole("button", { name: "Play Goodboy Galaxy (Demo) in mGBA" })).toBeVisible();
+
+  // Family controls with the rule on: games Kakusei's window plays stay in it.
+  await nav(page, "Family");
+  const pw = page.locator(".pw-grid input[type=password]");
+  await pw.nth(0).fill("letmein22");
+  await pw.nth(1).fill("letmein22");
+  await page.getByRole("switch", { name: /^Retro games only in Kakusei's window/ }).check();
+  await shot(page, info, "family rule for retro games");
+  await page.getByRole("button", { name: "Turn on Family controls" }).click();
+  await expect(page.locator(".toast")).toContainText("Family controls are on");
+  await expect(page.getByRole("switch", { name: /^Retro games only in Kakusei's window/ })).toBeChecked();
+
+  await nav(page, "Retro games");
+  await expect(page.getByRole("button", { name: "Play Goodboy Galaxy (Demo) in mGBA" })).toHaveCount(0);
+  await expect(section(page, "Kakusei's window")).toContainText("Family controls keep these games in Kakusei's window");
+
+  await goodboy.click();
+  await expect(dialog(page).getByRole("heading")).toHaveText("Mods for Goodboy Galaxy (Demo)");
+  await unlock(page, "letmein22");
+  const patch = (name: string) => dialog(page).getByRole("listitem", { name });
+  await expect(patch("Brighter colors")).toContainText("IPS · 3 KB · IPS files don't say which game they're for");
+  await expect(dialog(page).locator("code")).toHaveText("Goodboy Galaxy (Demo) [Brighter colors].sav");
+
+  // Add one (the preview "picks" a made-up file), move it up, turn the other off, remove it.
+  await dialog(page).getByRole("button", { name: "Add a patch file…" }).click();
+  await expect(page.locator(".toast")).toHaveText(
+    "Added Hard mode v1.2 to Goodboy Galaxy (Demo). It's on: it changes the game the next time it opens in Kakusei's window.",
+  );
+  await expect(patch("Hard mode v1.2")).toContainText("BPS · 48 KB · made for this game (checked)");
+  await expect(dialog(page).locator("code")).toHaveText("Goodboy Galaxy (Demo) [Brighter colors + Hard mode v1.2].sav");
+  await expect(goodboy).toHaveText("Mods (2)");
+  await shot(page, info, "mods two patches");
+  await dialog(page).getByRole("button", { name: "Move Hard mode v1.2 up" }).click();
+  await expect(dialog(page).locator(".patch-list strong")).toHaveText(["Hard mode v1.2", "Brighter colors"]);
+  await expect(dialog(page).getByRole("button", { name: "Move Hard mode v1.2 up" })).toBeDisabled();
+  await patch("Brighter colors").getByRole("checkbox").uncheck();
+  await expect(dialog(page).locator("code")).toHaveText("Goodboy Galaxy (Demo) [Hard mode v1.2].sav");
+  await expect(goodboy).toHaveText("Mods (1)");
+  await dialog(page).getByRole("button", { name: "Remove Brighter colors" }).click();
+  await expect(page.locator(".toast")).toHaveText(
+    "Removed Brighter colors from Goodboy Galaxy (Demo). Your own copy of the patch file is still where it was.",
+  );
+  await expect(dialog(page).locator(".patch-list strong")).toHaveText(["Hard mode v1.2"]);
+  await dialog(page).getByRole("button", { name: "Done" }).click();
+  await expect(page.locator(".retro-games li").filter({ hasText: "Goodboy Galaxy (Demo)" })).toContainText("1 patch on");
+
+  // A Pokémon game: the save editor keeps to the save without patches.
+  await page.getByRole("button", { name: "Mods for Pokemon Emerald" }).click();
+  await expect(dialog(page)).toContainText("No patches yet.");
+  await dialog(page).getByRole("button", { name: "Add a patch file…" }).click();
+  await expect(patch("New sprites")).toContainText("UPS · 206 KB · made for this game (checked)");
+  await expect(dialog(page)).toContainText("Pokemon Emerald [New sprites].sav next to it");
+  await expect(dialog(page)).toContainText("The Party editor changes the save of the game without patches.");
+  await shot(page, info, "mods on a Pokemon game");
 });
 
 test("Pokémon party: read it, change it with the password, undo in Changes", async ({ page }, info) => {

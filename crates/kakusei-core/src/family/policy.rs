@@ -323,6 +323,8 @@ mod tests {
             block_popups: false,
             block_extensions: false,
             block_in_all_apps: false,
+            // Kakusei's own rule: no browser policy for it.
+            retro_window_only: true,
         };
         assert!(values(&s).is_empty());
     }

@@ -600,9 +600,11 @@ fn retro_for_claude(s: &crate::retro::RetroStatus) -> Value {
             "kakuseisWindowHasCore": sys.window_core.is_some(),
             "playInKakuseisWindow": sys.games.iter().filter(|g| g.window).take(30).map(|g| &g.title).collect::<Vec<_>>(),
             "cheatsOn": sys.games.iter().filter(|g| g.cheats_on > 0).map(|g| json!({ "game": g.title, "cheats": g.cheats_on })).collect::<Vec<_>>(),
+            "patchesOn": sys.games.iter().filter(|g| g.patches_on > 0).map(|g| json!({ "game": g.title, "patches": g.patches_on })).collect::<Vec<_>>(),
             "pokemonGames": sys.games.iter().filter(|g| g.pokemon.is_some()).map(|g| &g.title).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
         "adminPasswordSet": s.admin_password,
+        "familyControlsKeepGamesInKakuseisWindow": s.window_only,
         "emulators": s.emulators.iter().map(|e| json!({
             "name": e.name,
             "found": e.found,
@@ -704,6 +706,8 @@ mod tests {
         let gba = v["systems"].as_array().unwrap().iter().find(|s| s["system"] == "Game Boy Advance").unwrap();
         assert_eq!(gba["pokemonGames"], json!(["Pokemon Emerald"]));
         assert_eq!(gba["kakuseisWindow"], json!(true));
+        assert_eq!(gba["patchesOn"], json!([{ "game": "Goodboy Galaxy (Demo)", "patches": 1 }]));
+        assert_eq!(v["familyControlsKeepGamesInKakuseisWindow"], json!(false));
         assert!(!text.contains("82000") && !text.contains("lines"), "no cheat codes: {text}");
     }
 

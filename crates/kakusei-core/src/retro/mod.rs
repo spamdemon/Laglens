@@ -20,6 +20,7 @@ use crate::changes::data_dir;
 use crate::shortcuts::Shortcut;
 
 pub mod cheats;
+pub mod patches;
 pub mod player;
 pub mod pokemon;
 #[cfg(windows)]
@@ -800,6 +801,8 @@ pub struct GameView {
     pub window: bool,
     /// Cheats that are on for it (the list itself needs the admin password).
     pub cheats_on: usize,
+    /// Patches that are on for it (the list itself needs the admin password).
+    pub patches_on: usize,
     /// A Pokémon game the save editor knows.
     pub pokemon: Option<pokemon::Game>,
 }
@@ -858,6 +861,9 @@ pub struct RetroStatus {
     /// There's an admin password (Family controls are on), so cheats and save
     /// editing can be unlocked.
     pub admin_password: bool,
+    /// Family controls keep the games Kakusei's window can play in it: Play
+    /// doesn't open them in other emulators.
+    pub window_only: bool,
     pub title: String,
     pub detail: String,
 }
@@ -869,6 +875,8 @@ pub struct WindowFacts {
     pub cores: Vec<PathBuf>,
     /// Game id → cheats that are on.
     pub cheats_on: std::collections::BTreeMap<String, usize>,
+    /// Game id → patches that are on.
+    pub patches_on: std::collections::BTreeMap<String, usize>,
     /// Game id → the Pokémon game it is (from its header).
     pub pokemon: std::collections::BTreeMap<String, pokemon::Game>,
 }
@@ -933,6 +941,7 @@ pub fn status_from(library: Option<(String, Option<Library>)>, emus: &[FoundEmul
                         note,
                         window: window_core.is_some() && !g.zipped,
                         cheats_on: window.cheats_on.get(&g.rel).copied().unwrap_or(0),
+                        patches_on: window.patches_on.get(&g.rel).copied().unwrap_or(0),
                         pokemon: window.pokemon.get(&g.rel).copied(),
                     }
                 })
@@ -1019,6 +1028,7 @@ pub fn status_from(library: Option<(String, Option<Library>)>, emus: &[FoundEmul
         emulators,
         gb_studio: GbStudioView { installed: gb.is_some(), version: gb.flatten() },
         admin_password: false,
+        window_only: false,
         title,
         detail,
     }
@@ -1045,10 +1055,45 @@ pub fn status() -> RetroStatus {
                 .collect()
         })
         .unwrap_or_default();
-    let window = WindowFacts { cores: player::core_files(&cfg, ra.as_deref()), cheats_on: cheats::on_counts(), pokemon };
+    let window = WindowFacts {
+        cores: player::core_files(&cfg, ra.as_deref()),
+        cheats_on: cheats::on_counts(),
+        patches_on: patches::on_counts(),
+        pokemon,
+    };
     let mut s = status_from(library, &emus, gb_studio().map(|(v, _)| v), &window);
-    s.admin_password = matches!(crate::family::load(), Ok(Some(_)));
+    let family = crate::family::load().ok().flatten();
+    s.admin_password = family.is_some();
+    s.window_only = family.is_some_and(|f| f.settings.retro_window_only);
     s
+}
+
+/// Family controls' rule: the games Kakusei's window can play only open there.
+fn window_only() -> bool {
+    crate::family::load().ok().flatten().is_some_and(|f| f.settings.retro_window_only)
+}
+
+/// Why Play may not open a game in another emulator: Family controls keep
+/// the systems Kakusei's window plays in it.
+fn kept_in_window(system: System, rule: bool, has_core: bool, zipped: bool) -> Result<(), String> {
+    if !rule || !system.window_plays() {
+        return Ok(());
+    }
+    let what = if zipped {
+        "Kakusei's window can't open .zip files yet: unzip the game first.".to_string()
+    } else if !has_core {
+        format!(
+            "Kakusei's window needs a {} core first: get one in RetroArch (Online Updater → Core Downloader → {}), or add a core file.",
+            system.name(),
+            system.core_download_name()
+        )
+    } else {
+        "Press Play to open it there.".to_string()
+    };
+    Err(format!(
+        "Family controls keep {} games in Kakusei's window, so only the cheats and mods added there are used. {what}",
+        system.name()
+    ))
 }
 
 // ---------------------------------------------------------------- play
@@ -1105,6 +1150,12 @@ fn game_file(root: &Path, id: &str) -> Result<PathBuf, String> {
     Ok(file)
 }
 
+/// The game file for `id` in the games folder.
+pub(crate) fn game_path(id: &str) -> Result<PathBuf, String> {
+    let root = load_config().library.ok_or("Choose your games folder first.")?;
+    game_file(Path::new(&root), id)
+}
+
 /// Which system a game in the games folder is for.
 pub(crate) fn game_system(id: &str) -> Result<System, String> {
     let root = load_config().library.ok_or("Choose your games folder first.")?;
@@ -1129,6 +1180,11 @@ pub fn play(id: &str) -> Result<String, String> {
         _ => return Err("Kakusei doesn't recognise that file as a game.".into()),
     };
     let emus = find_emulators(&cfg);
+    if window_only() {
+        let ra = emus.iter().find(|e| e.id == EmulatorId::RetroArch).map(|e| e.exe.as_path());
+        let has_core = player::core_for(&player::core_files(&cfg, ra), system).is_some();
+        kept_in_window(system, true, has_core, zipped)?;
+    }
     let emu = pick(&emus, system, zipped).ok_or_else(|| format!("No emulator on this PC plays {} games yet.", system.name()))?;
     let args = command_for(emu, system, &file)?;
     std::process::Command::new(&emu.exe)
@@ -1185,6 +1241,7 @@ pub fn sample_status() -> RetroStatus {
     let window = WindowFacts {
         cores: vec![core("gambatte"), core("mgba"), core("snes9x")],
         cheats_on: [("GBA/Goodboy Galaxy (Demo).gba".to_string(), 2)].into_iter().collect(),
+        patches_on: [("GBA/Goodboy Galaxy (Demo).gba".to_string(), 1)].into_iter().collect(),
         pokemon: [("GBA/Pokemon Emerald.gba".to_string(), pokemon::Game::Emerald)].into_iter().collect(),
     };
     let mut s = status_from(Some((r"D:\Games\Retro".into(), Some(lib))), &emus, None, &window);
@@ -1347,6 +1404,20 @@ mod tests {
         assert!(args[1].to_string_lossy().replace('\\', "/").ends_with("mycores/gambatte_libretro.dll"), "{args:?}");
         let dolphin = FoundEmulator { id: EmulatorId::Dolphin, exe, version: None, found_by: FoundBy::Picked, cores: vec![] };
         assert_eq!(command_for(&dolphin, System::Wii, Path::new("w.rvz")).unwrap(), vec!["-e", "w.rvz"]);
+    }
+
+    #[test]
+    fn family_controls_keep_window_games_in_the_window() {
+        // Off, or a system the window doesn't play: other emulators are fine.
+        assert!(kept_in_window(System::GameBoyAdvance, false, true, false).is_ok());
+        assert!(kept_in_window(System::Ps2, true, false, false).is_ok());
+        // On: Play in mGBA is refused, with what to do instead.
+        let e = kept_in_window(System::GameBoyAdvance, true, true, false).unwrap_err();
+        assert!(e.starts_with("Family controls keep Game Boy Advance games in Kakusei's window") && e.ends_with("Press Play to open it there."), "{e}");
+        let e = kept_in_window(System::Nes, true, false, false).unwrap_err();
+        assert!(e.contains("needs a NES core first"), "{e}");
+        let e = kept_in_window(System::GameBoy, true, true, true).unwrap_err();
+        assert!(e.contains("unzip the game first"), "{e}");
     }
 
     #[test]

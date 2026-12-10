@@ -21,6 +21,8 @@ import demoRoblox from "./demo-roblox.json";
 import type {
   Cheat,
   CheatInput,
+  Patch,
+  PatchState,
   PokemonCatalog,
   PokemonEdit,
   PokemonMon,
@@ -912,10 +914,27 @@ const retroCheatStore = new Map<string, Cheat[]>([
   ],
 ]);
 
+/** Patches by game id. The sample has one on for Goodboy Galaxy (made up). */
+const retroPatchStore = new Map<string, Patch[]>([
+  ["GBA/Goodboy Galaxy (Demo).gba", [{ id: "p1", name: "Brighter colors", format: "IPS", sizeBytes: 3_214, on: true, checked: false }]],
+]);
+/** The files the preview "picks", in turn, when a patch is added (made up). */
+const DEMO_PATCH_FILES: Omit<Patch, "id" | "on">[] = [
+  { name: "Hard mode v1.2", format: "BPS", sizeBytes: 48_920, checked: true },
+  { name: "New sprites", format: "UPS", sizeBytes: 211_455, checked: true },
+  { name: "Fast text", format: "IPS", sizeBytes: 812, checked: false },
+];
+let demoPatchPick = 0;
+
 function retroNow(): RetroStatus {
   const s = structuredClone((retroFolder ? demoRetro : demoRetroEmpty) as RetroStatus);
   s.adminPassword = family !== null;
-  for (const sys of s.systems) for (const g of sys.games) g.cheatsOn = (retroCheatStore.get(g.id) ?? []).filter((c) => c.on).length;
+  s.windowOnly = family?.settings.retroWindowOnly ?? false;
+  for (const sys of s.systems)
+    for (const g of sys.games) {
+      g.cheatsOn = (retroCheatStore.get(g.id) ?? []).filter((c) => c.on).length;
+      g.patchesOn = (retroPatchStore.get(g.id) ?? []).filter((p) => p.on).length;
+    }
   return s;
 }
 
@@ -965,6 +984,12 @@ export async function retroAddCore(): Promise<null> {
 export async function retroPlay(id: string): Promise<string> {
   await wait(200);
   const { sys, g } = retroGame(id);
+  if (family?.settings.retroWindowOnly && sys.windowPlays) {
+    const what = g.window
+      ? "Press Play to open it there."
+      : `Kakusei's window needs a ${sys.name} core first: get one in RetroArch (Online Updater → Core Downloader), or add a core file.`;
+    throw new Error(`Family controls keep ${sys.name} games in Kakusei's window, so only the cheats and mods added there are used. ${what}`);
+  }
   if (!g.playsWith) throw new Error(`No emulator on this PC plays ${sys.name} games yet.`);
   return `${g.title} in ${g.playsWith}`;
 }
@@ -1023,6 +1048,40 @@ export async function retroSetCheats(password: string, id: string, inputs: Cheat
   if (out.length) retroCheatStore.set(id, out);
   else retroCheatStore.delete(id);
   return structuredClone(out);
+}
+
+export async function retroPatches(password: string, id: string): Promise<Patch[]> {
+  await wait(150);
+  checkAdmin(password);
+  return structuredClone(retroPatchStore.get(id) ?? []);
+}
+
+export async function retroAddPatch(password: string, id: string): Promise<Patch[] | null> {
+  await wait(250);
+  checkAdmin(password);
+  const { sys } = retroGame(id);
+  if (!sys.windowPlays) throw new Error(`Patches work in Kakusei's window, which doesn't play ${sys.name} games.`);
+  const list = retroPatchStore.get(id) ?? [];
+  if (list.length >= 10) throw new Error("A game can have up to 10 patches. Remove one first.");
+  const file = DEMO_PATCH_FILES[demoPatchPick++ % DEMO_PATCH_FILES.length];
+  const next = [...list, { ...file, id: `p${Date.now()}${demoPatchPick}`, on: true }];
+  retroPatchStore.set(id, next);
+  return structuredClone(next);
+}
+
+export async function retroSetPatches(password: string, id: string, states: PatchState[]): Promise<Patch[]> {
+  await wait(150);
+  checkAdmin(password);
+  const old = retroPatchStore.get(id) ?? [];
+  const next = states.map((st) => {
+    const p = old.find((x) => x.id === st.id);
+    if (!p) throw new Error("That patch isn't on the list any more. Open Mods again.");
+    return { ...p, on: st.on };
+  });
+  if (new Set(next.map((p) => p.id)).size !== next.length) throw new Error("A patch is on the list twice.");
+  if (next.length) retroPatchStore.set(id, next);
+  else retroPatchStore.delete(id);
+  return structuredClone(next);
 }
 
 // Pokémon saves: an Emerald party made by the real editor (demo-pokemon.json).

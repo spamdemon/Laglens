@@ -22,6 +22,7 @@
           "note": null,
           "window": true,
           "cheatsOn": 0,
+          "patchesOn": 0,
           "pokemon": null
         },
         {
@@ -32,6 +33,7 @@
           "note": null,
           "window": true,
           "cheatsOn": 0,
+          "patchesOn": 0,
           "pokemon": null
         }
       ],
@@ -53,6 +55,7 @@
           "note": null,
           "window": true,
           "cheatsOn": 0,
+          "patchesOn": 0,
           "pokemon": null
         },
         {
@@ -63,6 +66,7 @@
           "note": null,
           "window": true,
           "cheatsOn": 0,
+          "patchesOn": 0,
           "pokemon": null
         }
       ],
@@ -84,6 +88,7 @@
           "note": null,
           "window": true,
           "cheatsOn": 2,
+          "patchesOn": 1,
           "pokemon": null
         },
         {
@@ -94,6 +99,7 @@
           "note": null,
           "window": true,
           "cheatsOn": 0,
+          "patchesOn": 0,
           "pokemon": "emerald"
         }
       ],
@@ -115,6 +121,7 @@
           "note": null,
           "window": false,
           "cheatsOn": 0,
+          "patchesOn": 0,
           "pokemon": null
         },
         {
@@ -125,6 +132,7 @@
           "note": null,
           "window": false,
           "cheatsOn": 0,
+          "patchesOn": 0,
           "pokemon": null
         }
       ],
@@ -227,6 +235,7 @@
     "version": null
   },
   "adminPassword": true,
+  "windowOnly": false,
   "title": "6 of 8 games ready to play",
   "detail": "The rest need an emulator (or a RetroArch core): each system below says which to get."
 }

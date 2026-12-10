@@ -8,10 +8,13 @@ import {
   pokemonExport,
   pokemonImport,
   pokemonSave,
+  retroAddPatch,
   retroCheats,
+  retroPatches,
   retroSetCheats,
+  retroSetPatches,
 } from "../api";
-import type { CheatInput, PokemonCatalog, PokemonEdit, PokemonMon, PokemonSave, RetroGame, RetroSystemView } from "../types";
+import type { CheatInput, Patch, PatchState, PokemonCatalog, PokemonEdit, PokemonMon, PokemonSave, RetroGame, RetroSystemView } from "../types";
 import { errMsg } from "../format";
 import { Modal } from "./Modal";
 
@@ -73,6 +76,163 @@ export function AdminUnlock(props: { hasPassword: boolean; what: string; onUnloc
       </div>
       {error && <p className="form-error">{error}</p>}
     </form>
+  );
+}
+
+/** Where a patched game saves (the same name Kakusei's window uses). */
+function patchedSaveName(gameId: string, names: string[]) {
+  const file = gameId.split(/[\\/]/).pop() ?? gameId;
+  const stem = file.includes(".") ? file.slice(0, file.lastIndexOf(".")) : file;
+  const clean = [...names.join(" + ")]
+    .map((c) => (/\p{Cc}/u.test(c) || '<>:"/\\|?*'.includes(c) ? "_" : c))
+    .join("")
+    .trim()
+    .replace(/\.+$/, "");
+  return `${stem} [${[...clean].slice(0, 60).join("")}].sav`;
+}
+
+const kb = (n: number) => (n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+
+/**
+ * A game's mods: patch files (IPS, UPS, BPS) the user has, applied in order
+ * when the game opens in Kakusei's window. Needs the admin password. Every
+ * change is saved at once (and checked: the patches that are on have to fit
+ * together).
+ */
+export function ModsDialog(props: {
+  game: RetroGame;
+  password: string;
+  onClose: () => void;
+  onChanged: () => void;
+  notify: (m: string) => void;
+}) {
+  const { game, password } = props;
+  const [list, setList] = useState<Patch[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    retroPatches(password, game.id)
+      .then(setList)
+      .catch((e) => setError(errMsg(e)));
+  }, [password, game.id]);
+
+  async function run(job: () => Promise<Patch[] | null>, done?: (l: Patch[]) => string, shown?: Patch[]) {
+    const before = list;
+    // Show the change straight away; put the list back if it's refused.
+    if (shown) setList(shown);
+    setBusy(true);
+    setError(null);
+    try {
+      const l = await job();
+      if (l) {
+        setList(l);
+        props.onChanged();
+        if (done) props.notify(done(l));
+      }
+    } catch (e) {
+      if (shown) setList(before);
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const states = (l: Patch[]): PatchState[] => l.map((p) => ({ id: p.id, on: p.on }));
+  const change = (next: PatchState[], done?: (l: Patch[]) => string) =>
+    run(
+      () => retroSetPatches(password, game.id, next),
+      done,
+      list ? next.map((st) => ({ ...list.find((p) => p.id === st.id)!, on: st.on })) : undefined,
+    );
+  const toggle = (l: Patch[], i: number, on: boolean) => change(states(l).map((p, j) => (j === i ? { ...p, on } : p)));
+  const move = (l: Patch[], i: number, by: number) => {
+    const next = states(l);
+    const [p] = next.splice(i, 1);
+    next.splice(i + by, 0, p);
+    change(next);
+  };
+  const remove = (l: Patch[], i: number) =>
+    change(
+      states(l).filter((_, j) => j !== i),
+      () => `Removed ${l[i].name} from ${game.title}. Your own copy of the patch file is still where it was.`,
+    );
+  const add = () =>
+    run(
+      () => retroAddPatch(password, game.id),
+      (l) => `Added ${l[l.length - 1].name} to ${game.title}. It's on: it changes the game the next time it opens in Kakusei's window.`,
+    );
+
+  const on = list?.filter((p) => p.on) ?? [];
+
+  return (
+    <Modal
+      title={`Mods for ${game.title}`}
+      wide
+      busy={busy}
+      onClose={props.onClose}
+      footer={
+        <>
+          <button className="btn" onClick={add} disabled={busy || list === null || list.length >= 10}>
+            Add a patch file…
+          </button>
+          <button className="btn primary" onClick={props.onClose} disabled={busy}>
+            Done
+          </button>
+        </>
+      }
+    >
+      <p className="muted small-text">
+        Patches you have (IPS, UPS or BPS files: a translation, a fix, new sprites, new Pokémon or Poké Balls in a ROM hack) change
+        the game each time it opens in Kakusei's window. Your game file stays as it is, and Kakusei keeps its own copy of each patch.
+        They go on top to bottom. Kakusei doesn't download patches: use ones you made or were given.
+      </p>
+      {list === null && !error && <p className="muted">Loading the mods…</p>}
+      {list && list.length === 0 && <p className="muted">No patches yet.</p>}
+      {list && list.length > 0 && (
+        <ol className="patch-list">
+          {list.map((p, i) => (
+            <li key={p.id} aria-label={p.name}>
+              <div>
+                <strong>{p.name}</strong>
+                <span className="sub">
+                  {p.format} · {kb(p.sizeBytes)} ·{" "}
+                  {p.checked ? "made for this game (checked)" : "IPS files don't say which game they're for"}
+                </span>
+              </div>
+              <div className="patch-actions">
+                <label className="cheat-on">
+                  <input type="checkbox" checked={p.on} disabled={busy} onChange={(e) => toggle(list, i, e.target.checked)} /> On
+                </label>
+                <button className="btn small ghost" onClick={() => move(list, i, -1)} disabled={busy || i === 0} aria-label={`Move ${p.name} up`}>
+                  ↑
+                </button>
+                <button
+                  className="btn small ghost"
+                  onClick={() => move(list, i, 1)}
+                  disabled={busy || i === list.length - 1}
+                  aria-label={`Move ${p.name} down`}
+                >
+                  ↓
+                </button>
+                <button className="btn small ghost" onClick={() => remove(list, i)} disabled={busy} aria-label={`Remove ${p.name}`}>
+                  Remove
+                </button>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      {on.length > 0 && (
+        <p className="muted small-text">
+          With {on.length === 1 ? "this patch" : "these patches"} on, the game saves to <code>{patchedSaveName(game.id, on.map((p) => p.name))}</code>{" "}
+          next to it, so the save of the game without patches stays as it is.
+          {game.pokemon && " The Party editor changes the save of the game without patches."}
+        </p>
+      )}
+      {list && list.length >= 10 && <p className="muted small-text">A game can have up to 10 patches.</p>}
+      {error && <p className="form-error">{error}</p>}
+    </Modal>
   );
 }
 

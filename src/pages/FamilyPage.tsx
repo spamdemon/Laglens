@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS: FamilySettings = {
   blockPopups: true,
   blockExtensions: false,
   blockInAllApps: true,
+  retroWindowOnly: false,
 };
 
 /** Unlocked views lock again after this long without a click or key press. */
@@ -488,6 +489,7 @@ function RuleSummary({ s }: { s: FamilySettings }) {
   ].filter(Boolean);
   if (perms.length) items.push(["Sites can't use", perms.join(", ")]);
   if (s.blockExtensions) items.push(["Browser extensions", "Turned off"]);
+  if (s.retroWindowOnly) items.push(["Retro games", "Only in Kakusei's window, with the cheats and mods you add"]);
   if (items.length === 0) return <p className="panel-text muted">No rules are switched on.</p>;
   return (
     <dl className="kv wide rule-summary">
@@ -710,6 +712,15 @@ function RulesForm(props: { value: FamilySettings; onChange: (s: FamilySettings)
           onChange={(c) => set("blockExtensions", c)}
           label="Turn off browser extensions"
           help="Blocks new ones and switches off ones already installed (VPN and proxy extensions can get around blocks)."
+        />
+      </fieldset>
+      <fieldset disabled={disabled}>
+        <legend>Games</legend>
+        <Toggle
+          checked={v.retroWindowOnly}
+          onChange={(c) => set("retroWindowOnly", c)}
+          label="Retro games only in Kakusei's window"
+          help="Games Kakusei's window plays (Game Boy, GBA, NES, SNES, Sega) don't open in other emulators from the Retro games page, so only the cheats and mods you add are used. An emulator opened on its own still has its own cheat menu: Kakusei can't change other apps."
         />
       </fieldset>
       {!props.status.firefoxInstalled && <p className="fineprint">Firefox isn't installed. If it's added later, Save again so it gets the rules too.</p>}

@@ -2,6 +2,8 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   Cheat,
   CheatInput,
+  Patch,
+  PatchState,
   PokemonCatalog,
   PokemonEdit,
   PokemonSave,
@@ -413,6 +415,18 @@ export const retroCheats = (password: string, id: string): Promise<Cheat[]> =>
 /** Replaces a game's cheats. Needs the admin password. */
 export const retroSetCheats = (password: string, id: string, cheats: CheatInput[]): Promise<Cheat[]> =>
   isDesktop ? call("retro_set_cheats", { password, id, cheats }) : demo().then((d) => d.retroSetCheats(password, id, cheats));
+
+/** A game's patches. Needs the admin password. */
+export const retroPatches = (password: string, id: string): Promise<Patch[]> =>
+  isDesktop ? call("retro_patches", { password, id }) : demo().then((d) => d.retroPatches(password, id));
+
+/** Adds a patch file the user picks. Null = no file picked. */
+export const retroAddPatch = (password: string, id: string): Promise<Patch[] | null> =>
+  isDesktop ? call("retro_add_patch", { password, id }) : demo().then((d) => d.retroAddPatch(password, id));
+
+/** Orders, turns on or off, and removes (left out) a game's patches. */
+export const retroSetPatches = (password: string, id: string, patches: PatchState[]): Promise<Patch[]> =>
+  isDesktop ? call("retro_set_patches", { password, id, patches }) : demo().then((d) => d.retroSetPatches(password, id, patches));
 
 // ---------------------------------------------------------------- Pokémon saves
 

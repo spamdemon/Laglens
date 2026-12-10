@@ -37,6 +37,8 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 # Kakusei's player window: loads a libretro core the user already has.
 libloading = "0.8"
+# Patches (UPS, BPS) say which game they're for with a CRC-32.
+crc32fast = "1"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

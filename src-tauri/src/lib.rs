@@ -419,6 +419,43 @@ async fn retro_add_core(app: tauri::AppHandle) -> Result<Option<AddedEmulator>, 
         .map(|(status, message)| Some(AddedEmulator { status, message }))
 }
 
+/// A game's patches. Needs the admin password.
+#[tauri::command]
+async fn retro_patches(password: String, id: String) -> Result<Vec<kakusei_core::retro::patches::Patch>, String> {
+    blocking(move || kakusei_core::retro::patches::list(&password, &id)).await
+}
+
+/// Asks for an IPS, UPS or BPS file the user has and adds it to a game.
+/// Checks the admin password before showing the picker.
+#[tauri::command]
+async fn retro_add_patch(
+    app: tauri::AppHandle,
+    password: String,
+    id: String,
+) -> Result<Option<Vec<kakusei_core::retro::patches::Patch>>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let check = password.clone();
+    blocking(move || kakusei_core::family::check_admin(&check)).await?;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Choose a patch file").add_filter("Patches", &["ips", "ups", "bps"]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    blocking(move || kakusei_core::retro::patches::add(&password, &id, &path)).await.map(Some)
+}
+
+/// Orders a game's patches, turns them on or off, removes the ones left out.
+#[tauri::command]
+async fn retro_set_patches(
+    password: String,
+    id: String,
+    patches: Vec<kakusei_core::retro::patches::PatchState>,
+) -> Result<Vec<kakusei_core::retro::patches::Patch>, String> {
+    blocking(move || kakusei_core::retro::patches::set(&password, &id, &patches)).await
+}
+
 // ---------------------------------------------------------------- Pokémon saves
 
 /// The party in a Pokémon game's save. Only reads.
@@ -937,6 +974,9 @@ pub fn run() {
             retro_cheats,
             retro_set_cheats,
             retro_add_core,
+            retro_patches,
+            retro_add_patch,
+            retro_set_patches,
             pokemon_save,
             pokemon_catalog,
             pokemon_edit,

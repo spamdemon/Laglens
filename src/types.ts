@@ -605,6 +605,8 @@ export interface FamilySettings {
   blockPopups: boolean;
   blockExtensions: boolean;
   blockInAllApps: boolean;
+  /** Retro games Kakusei's window can play open only there (Kakusei's own rule). */
+  retroWindowOnly: boolean;
 }
 
 export interface FamilyStatus {
@@ -1095,6 +1097,8 @@ export interface RetroGame {
   window: boolean;
   /** Cheats that are on for it (the list itself needs the admin password). */
   cheatsOn: number;
+  /** Patches that are on for it (the list itself needs the admin password). */
+  patchesOn: number;
   /** A Pokémon game the save editor knows. */
   pokemon: PokemonGame | null;
 }
@@ -1129,6 +1133,8 @@ export interface RetroStatus {
   gbStudio: { installed: boolean; version: string | null };
   /** There's an admin password, so cheats and save editing can be unlocked. */
   adminPassword: boolean;
+  /** Family controls keep the games Kakusei's window plays in it. */
+  windowOnly: boolean;
   title: string;
   detail: string;
 }
@@ -1140,6 +1146,24 @@ export interface Cheat {
   on: boolean;
   /** "GameShark", "Game Genie", … */
   kind: string;
+}
+
+/** A patch file (IPS, UPS or BPS) the user added to a game. */
+export interface Patch {
+  id: string;
+  /** From the file's name. */
+  name: string;
+  format: "IPS" | "UPS" | "BPS";
+  sizeBytes: number;
+  on: boolean;
+  /** The file says which game it's for, and it's this one (UPS and BPS). */
+  checked: boolean;
+}
+
+/** The patch list as the page sends it back: order, on or off; left out = removed. */
+export interface PatchState {
+  id: string;
+  on: boolean;
 }
 
 /** What the cheats editor sends: the code as typed, one per line. */
