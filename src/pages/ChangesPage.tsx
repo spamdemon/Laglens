@@ -44,9 +44,9 @@ export function ChangesPage(props: { notify: (m: string) => void; onChanged: () 
         <div>
           <h1>Changes</h1>
           <p className="muted">
-            Everything Kakusei has changed on this PC and in your Roblox game. Settings can be put back exactly as they
-            were, and closed apps opened again. A cleanup can be undone for 3 days if you kept its files; downloads you
-            removed are in the Recycle Bin.
+            Everything Kakusei has changed on this PC, in your game saves and in your Roblox game. Settings can be put back
+            exactly as they were, and closed apps opened again. A cleanup can be undone for 3 days if you kept its files;
+            downloads you removed are in the Recycle Bin. A save goes back to how it was until the game saves again.
           </p>
         </div>
       </div>

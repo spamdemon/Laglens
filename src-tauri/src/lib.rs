@@ -375,14 +375,14 @@ async fn retro_play_window(id: String) -> Result<String, String> {
                     let _ = std::fs::remove_file(&ticket);
                     return Err(msg);
                 }
-                Ok(Some(_)) => return Ok(format!("{title} in Kakusei")),
+                Ok(Some(_)) => return Ok(format!("{title} in Kakusei's window")),
                 Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
                 Err(_) => break,
             }
         }
         // Reap it when it closes.
         std::thread::spawn(move || child.wait());
-        Ok(format!("{title} in Kakusei"))
+        Ok(format!("{title} in Kakusei's window"))
     })
     .await
 }

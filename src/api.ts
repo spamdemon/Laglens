@@ -1,5 +1,10 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
+  Cheat,
+  CheatInput,
+  PokemonCatalog,
+  PokemonEdit,
+  PokemonSave,
   RetroStatus,
   GameId,
   GameStatus,
@@ -392,3 +397,44 @@ export const retroPlay = (id: string): Promise<string> => (isDesktop ? call("ret
 
 export const retroOpenGbStudio = (): Promise<void> =>
   isDesktop ? call("retro_open_gb_studio") : demo().then((d) => d.retroOpenGbStudio());
+
+/** Plays a game in Kakusei's own window (with its cheats). Returns what started. */
+export const retroPlayWindow = (id: string): Promise<string> =>
+  isDesktop ? call("retro_play_window", { id }) : demo().then((d) => d.retroPlayWindow(id));
+
+/** A libretro core file the user already has, for Kakusei's window. Null = no file picked. */
+export const retroAddCore = (): Promise<{ status: RetroStatus; message: string } | null> =>
+  isDesktop ? call("retro_add_core") : demo().then((d) => d.retroAddCore());
+
+/** A game's cheats. Needs the admin password. */
+export const retroCheats = (password: string, id: string): Promise<Cheat[]> =>
+  isDesktop ? call("retro_cheats", { password, id }) : demo().then((d) => d.retroCheats(password, id));
+
+/** Replaces a game's cheats. Needs the admin password. */
+export const retroSetCheats = (password: string, id: string, cheats: CheatInput[]): Promise<Cheat[]> =>
+  isDesktop ? call("retro_set_cheats", { password, id, cheats }) : demo().then((d) => d.retroSetCheats(password, id, cheats));
+
+// ---------------------------------------------------------------- Pokémon saves
+
+/** The party in a Pokémon game's save. Only reads. */
+export const pokemonSave = (id: string): Promise<PokemonSave> =>
+  isDesktop ? call("pokemon_save", { id }) : demo().then((d) => d.pokemonSave(id));
+
+export const pokemonCatalog = (id: string): Promise<PokemonCatalog> =>
+  isDesktop ? call("pokemon_catalog", { id }) : demo().then((d) => d.pokemonCatalog(id));
+
+/** Changes one party Pokémon. Needs the admin password; undoable in Changes. */
+export const pokemonEdit = (password: string, id: string, slot: number, edit: PokemonEdit): Promise<PokemonSave> =>
+  isDesktop ? call("pokemon_edit", { password, id, slot, edit }) : demo().then((d) => d.pokemonEdit(password, id, slot, edit));
+
+/** Adds a Pokémon to the party. Needs the admin password; undoable in Changes. */
+export const pokemonAdd = (password: string, id: string, edit: PokemonEdit): Promise<PokemonSave> =>
+  isDesktop ? call("pokemon_add", { password, id, edit }) : demo().then((d) => d.pokemonAdd(password, id, edit));
+
+/** Replaces the save with a file the user picks. Null = no file picked. */
+export const pokemonImport = (password: string, id: string): Promise<PokemonSave | null> =>
+  isDesktop ? call("pokemon_import", { password, id }) : demo().then((d) => d.pokemonImport(password, id));
+
+/** Saves a copy of the save where the user picks. Null = cancelled. */
+export const pokemonExport = (id: string, name: string): Promise<string | null> =>
+  isDesktop ? call("pokemon_export", { id, name }) : demo().then((d) => d.pokemonExport(id, name));

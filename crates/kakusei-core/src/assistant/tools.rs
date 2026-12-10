@@ -89,9 +89,28 @@ const DEFS: &[Def] = &[
         description: "Returns the user's retro games: the systems in their games folder with game titles and which \
                       emulator plays them, what's missing (an emulator, a RetroArch core, a BIOS from their own console), \
                       the emulators found on this PC (RetroArch, mGBA, melonDS, DuckStation, PCSX2, PPSSPP, Dolphin) and \
-                      whether GB Studio is installed. Read-only; no file paths. The user plays games and chooses the \
-                      folder on the Retro games page.",
+                      whether GB Studio is installed. Also which games play in Kakusei's own window (it has cheats), \
+                      how many cheats are on for each (never the codes), and which are Pokémon games whose party \
+                      pokemon_party can read. Read-only; no file paths. The user plays games and chooses the folder on \
+                      the Retro games page.",
         schema: no_input,
+    },
+    Def {
+        name: "pokemon_party",
+        label: "Looking at your Pokémon party",
+        description: "Reads the party from the save of one of the user's Pokémon games (Red, Blue, Yellow, Ruby, \
+                      Sapphire, Emerald, FireRed, LeafGreen) in their games folder: each Pokémon's species, nickname, \
+                      level, moves, stats, IVs and EVs (DVs and stat experience in Red/Blue/Yellow), and in the Game Boy \
+                      Advance games its nature, held item and whether it's shiny. Read-only; no trainer name, ID or file \
+                      paths. Without `game` it reads the only Pokémon game there is, or lists them. The user changes \
+                      the party on the Retro games page with the admin password.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": { "game": { "type": "string", "description": "The game's title as retro_games lists it, like \"Pokemon Emerald\". Leave out when there's only one." } },
+                "additionalProperties": false
+            })
+        },
     },
     Def {
         name: "vpn_overview",
@@ -227,6 +246,20 @@ impl ToolRunner for KakuseiTools {
             }),
             "game_settings" => to_json(&crate::games::statuses()),
             "retro_games" => retro_for_claude(&crate::retro::status()),
+            "pokemon_party" => {
+                let wanted = match input.get("game") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::String(t)) => Some(t.trim().to_string()),
+                    Some(_) => return Err("`game` must be a game's title.".into()),
+                };
+                let status = crate::retro::status();
+                let games: Vec<&crate::retro::GameView> =
+                    status.systems.iter().flat_map(|s| s.games.iter()).filter(|g| g.pokemon.is_some()).collect();
+                match pick_pokemon_game(&games, wanted.as_deref()) {
+                    Ok(g) => party_for_claude(&crate::retro::pokemon::view(&g.id)?),
+                    Err(v) => v,
+                }
+            }
             "storage_overview" => storage(),
             "list_devices" => devices_for_claude(crate::devices::dashboard()),
             "recent_problems" => to_json(&crate::admin::recent_problems(days(&input)?)?),
@@ -563,7 +596,13 @@ fn retro_for_claude(s: &crate::retro::RetroStatus) -> Value {
             "playsWith": sys.plays_with,
             "getEmulator": sys.get.as_ref().map(|g| &g.name),
             "notes": sys.notes,
+            "kakuseisWindow": sys.window_plays,
+            "kakuseisWindowHasCore": sys.window_core.is_some(),
+            "playInKakuseisWindow": sys.games.iter().filter(|g| g.window).take(30).map(|g| &g.title).collect::<Vec<_>>(),
+            "cheatsOn": sys.games.iter().filter(|g| g.cheats_on > 0).map(|g| json!({ "game": g.title, "cheats": g.cheats_on })).collect::<Vec<_>>(),
+            "pokemonGames": sys.games.iter().filter(|g| g.pokemon.is_some()).map(|g| &g.title).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
+        "adminPasswordSet": s.admin_password,
         "emulators": s.emulators.iter().map(|e| json!({
             "name": e.name,
             "found": e.found,
@@ -572,6 +611,58 @@ fn retro_for_claude(s: &crate::retro::RetroStatus) -> Value {
             "note": e.note,
         })).collect::<Vec<_>>(),
         "gbStudioInstalled": s.gb_studio.installed,
+    })
+}
+
+/// The Pokémon game `wanted` names (or the only one), or what to say instead.
+fn pick_pokemon_game<'a>(games: &[&'a crate::retro::GameView], wanted: Option<&str>) -> Result<&'a crate::retro::GameView, Value> {
+    let titles: Vec<&str> = games.iter().map(|g| g.title.as_str()).collect();
+    let key = |t: &str| t.to_lowercase().replace('é', "e");
+    let found = match wanted {
+        Some(w) if !w.is_empty() => games.iter().find(|g| key(&g.title) == key(w)).or_else(|| games.iter().find(|g| key(&g.title).contains(&key(w)))),
+        _ if games.len() == 1 => games.first(),
+        _ => None,
+    };
+    found.copied().ok_or_else(|| {
+        if games.is_empty() {
+            json!({ "pokemonGames": titles, "note": "There are no Pokémon games Kakusei can read in the games folder (it reads Red, Blue, Yellow, Ruby, Sapphire, Emerald, FireRed and LeafGreen, unzipped)." })
+        } else {
+            json!({ "pokemonGames": titles, "note": "Say which game with `game`." })
+        }
+    })
+}
+
+/// A save's party without the trainer's name and ID or any path.
+fn party_for_claude(s: &crate::retro::pokemon::PokemonSave) -> Value {
+    let gen3 = s.generation == 3;
+    json!({
+        "game": s.game_name,
+        "saveFound": s.save_found,
+        "problem": s.problem,
+        "openNow": s.busy.is_some(),
+        "party": s.party.as_ref().map(|p| p.mons.iter().map(|m| {
+            let mut v = json!({
+                "nickname": m.nickname,
+                "species": m.species_name,
+                "level": m.level,
+                "egg": m.egg,
+                "readable": m.editable || m.egg,
+                "moves": m.moves.iter().map(|x| json!({ "name": x.name, "pp": x.pp, "maxPp": x.max_pp })).collect::<Vec<_>>(),
+                "stats": m.stats.iter().map(|st| json!({
+                    "stat": st.name,
+                    "value": st.value,
+                    if gen3 { "iv" } else { "dv" }: st.iv,
+                    if gen3 { "ev" } else { "statExp" }: st.ev,
+                })).collect::<Vec<_>>(),
+            });
+            if gen3 {
+                v["nature"] = json!(m.nature);
+                v["heldItem"] = json!(m.item_name);
+                v["shiny"] = json!(m.shiny);
+                v["gender"] = json!(m.gender);
+            }
+            v
+        }).collect::<Vec<_>>()),
     })
 }
 
@@ -609,6 +700,34 @@ mod tests {
         assert!(text.contains("Tobu Tobu Girl Deluxe") && text.contains("mGBA") && text.contains("Core Downloader"), "{text}");
         assert!(!text.contains("D:\\\\Games") && !text.contains("Retro\\\\") && !text.contains(".gbc") && !text.contains("Program Files"), "{text}");
         assert_eq!(v["gamesFolderChosen"], json!(true));
+        let gba = v["systems"].as_array().unwrap().iter().find(|s| s["system"] == "Game Boy Advance").unwrap();
+        assert_eq!(gba["pokemonGames"], json!(["Pokemon Emerald"]));
+        assert_eq!(gba["kakuseisWindow"], json!(true));
+        assert!(!text.contains("82000") && !text.contains("lines"), "no cheat codes: {text}");
+    }
+
+    #[test]
+    fn pokemon_party_for_claude_leaves_out_the_trainer() {
+        let sample = crate::retro::pokemon::sample();
+        let v = party_for_claude(&sample.save);
+        let text = v.to_string();
+        assert!(!text.contains("MAY") && !text.contains("24369") && !text.contains(".gba") && !text.contains(".sav"), "{text}");
+        assert_eq!(v["game"], json!("Pokémon Emerald"));
+        let mons = v["party"].as_array().unwrap();
+        assert_eq!(mons.len(), 4);
+        assert_eq!(mons[0]["species"], json!("Swampert"));
+        assert_eq!(mons[0]["nature"], json!("Adamant"));
+        assert_eq!(mons[0]["heldItem"], json!("Leftovers"));
+        assert_eq!(mons[0]["stats"][0], json!({ "stat": "HP", "value": 134, "iv": mons[0]["stats"][0]["iv"], "ev": 12 }));
+        assert_eq!(mons[3]["shiny"], json!(true));
+
+        let status = crate::retro::sample_status();
+        let games: Vec<&crate::retro::GameView> = status.systems.iter().flat_map(|s| s.games.iter()).filter(|g| g.pokemon.is_some()).collect();
+        assert_eq!(pick_pokemon_game(&games, None).unwrap().title, "Pokemon Emerald");
+        assert_eq!(pick_pokemon_game(&games, Some("pokémon emerald")).unwrap().title, "Pokemon Emerald");
+        assert_eq!(pick_pokemon_game(&games, Some("emerald")).unwrap().title, "Pokemon Emerald");
+        assert_eq!(pick_pokemon_game(&games, Some("Red")).unwrap_err()["pokemonGames"], json!(["Pokemon Emerald"]));
+        assert!(pick_pokemon_game(&[], None).unwrap_err()["note"].as_str().unwrap().contains("no Pokémon games"));
     }
 
     #[test]

@@ -1,7 +1,20 @@
 import { useEffect, useState } from "react";
-import { isDesktop, openShortcut, retroAddEmulator, retroForgetLibrary, retroOpenGbStudio, retroPickLibrary, retroPlay, retroStatus } from "../api";
-import type { EmulatorId, RetroStatus, ShortcutId } from "../types";
+import {
+  isDesktop,
+  openShortcut,
+  retroAddCore,
+  retroAddEmulator,
+  retroForgetLibrary,
+  retroOpenGbStudio,
+  retroPickLibrary,
+  retroPlay,
+  retroPlayWindow,
+  retroStatus,
+} from "../api";
+import type { EmulatorId, RetroGame, RetroStatus, RetroSystemView, ShortcutId } from "../types";
 import { bytes, errMsg } from "../format";
+import { Modal } from "../components/Modal";
+import { AdminUnlock, CheatsDialog, PokemonDialog } from "../components/RetroDialogs";
 
 /** ROMs are often a few KB: "40 KB", "16 MB", "1.4 GB". */
 const size = (b: number) => (b < 1024 ** 2 ? `${Math.max(1, Math.round(b / 1024))} KB` : bytes(b));
@@ -16,16 +29,47 @@ const DOWNLOAD: Record<EmulatorId, ShortcutId> = {
   dolphin: "dolphinDownload",
 };
 
+/** The admin password stays unlocked this long without a click or key press. */
+const IDLE_LOCK_MS = 10 * 60 * 1000;
+
+type Dialog =
+  | { kind: "unlockCheats"; game: RetroGame; system: RetroSystemView }
+  | { kind: "cheats"; game: RetroGame; system: RetroSystemView }
+  | { kind: "pokemon"; game: RetroGame };
+
+/** Kakusei's window: keyboard keys, as [what, key]. */
+const KEYS: [string, string][] = [
+  ["D-pad", "Arrow keys"],
+  ["A / B", "X / Z"],
+  ["X / Y (SNES)", "S / A"],
+  ["L / R", "Q / W"],
+  ["Start / Select", "Enter / Backspace"],
+  ["Fast forward (hold)", "Space"],
+  ["Pause", "P"],
+  ["Quick save / load", "F5 / F8"],
+  ["Full screen", "F11 (Esc leaves it)"],
+];
+
 /**
  * Retro games: play your own game files (copied from games you own, or
  * homebrew) in emulators you install, and make your own Game Boy games with
  * GB Studio. Kakusei never downloads games, BIOS files or emulators.
  */
-export function RetroPage({ notify }: { notify: (m: string) => void }) {
+export function RetroPage(props: {
+  notify: (m: string) => void;
+  /** The page is on screen; leaving it locks the admin password again. */
+  active: boolean;
+  /** A change was logged (a save edit): the Changes page should reload. */
+  onLogged: () => void;
+  onOpenFamily: () => void;
+}) {
+  const { notify, active } = props;
   const [s, setS] = useState<RetroStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [password, setPassword] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
 
   async function load() {
     setLoading(true);
@@ -39,9 +83,32 @@ export function RetroPage({ notify }: { notify: (m: string) => void }) {
     }
   }
 
+  // Coming back reloads (Family controls may have set the password meanwhile);
+  // leaving locks it.
   useEffect(() => {
-    load();
-  }, []);
+    if (active) load();
+    else {
+      setPassword(null);
+      setDialog(null);
+    }
+  }, [active]);
+
+  // Lock after a while without activity.
+  useEffect(() => {
+    if (!password) return;
+    let t = window.setTimeout(() => setPassword(null), IDLE_LOCK_MS);
+    const poke = () => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => setPassword(null), IDLE_LOCK_MS);
+    };
+    window.addEventListener("pointerdown", poke);
+    window.addEventListener("keydown", poke);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("pointerdown", poke);
+      window.removeEventListener("keydown", poke);
+    };
+  }, [password]);
 
   async function run<T>(f: () => Promise<T>, done?: (v: T) => void) {
     setBusy(true);
@@ -67,11 +134,23 @@ export function RetroPage({ notify }: { notify: (m: string) => void }) {
         );
       }
     });
-  const play = (id: string) =>
-    run(
-      () => retroPlay(id),
-      (what) => notify(isDesktop ? `Starting ${what}…` : `In the browser preview nothing starts. The desktop app starts ${what}.`),
-    );
+  const addCore = () =>
+    run(retroAddCore, (v) => {
+      if (v) {
+        setS(v.status);
+        notify(v.message);
+      } else if (!isDesktop) {
+        notify(
+          "In the browser preview there's no file picker. The desktop app opens Windows' own for a libretro core file (like mgba_libretro.dll).",
+        );
+      }
+    });
+  const started = (what: string) =>
+    notify(isDesktop ? `Starting ${what}…` : `In the browser preview nothing starts. The desktop app starts ${what}.`);
+  const play = (id: string) => run(() => retroPlay(id), started);
+  const playWindow = (id: string) => run(() => retroPlayWindow(id), started);
+  const cheats = (game: RetroGame, system: RetroSystemView) =>
+    setDialog(password ? { kind: "cheats", game, system } : { kind: "unlockCheats", game, system });
   const shortcut = (id: ShortcutId) => run(() => openShortcut(id));
 
   return (
@@ -139,23 +218,55 @@ export function RetroPage({ notify }: { notify: (m: string) => void }) {
                   {n}
                 </p>
               ))}
+              {sys.windowPlays && !sys.windowCore && (
+                <p className="retro-note">
+                  Kakusei's window can play these too, with cheats, once it has a {sys.name} core: get one in RetroArch, or add a core
+                  file below.
+                </p>
+              )}
               <ul className="retro-games">
                 {sys.games.map((g) => (
                   <li key={g.id}>
                     <div>
                       <strong>{g.title}</strong>
-                      <span className="sub">{size(g.sizeBytes)}</span>
+                      <span className="sub">
+                        {size(g.sizeBytes)}
+                        {g.cheatsOn > 0 && ` · ${g.cheatsOn} cheat${g.cheatsOn === 1 ? "" : "s"} on`}
+                      </span>
                       {g.note && <span className="retro-note">{g.note}</span>}
                     </div>
-                    <button
-                      className={`btn small ${g.playsWith ? "primary" : ""}`}
-                      onClick={() => play(g.id)}
-                      disabled={busy || !g.playsWith}
-                      aria-label={`Play ${g.title}`}
-                      title={g.playsWith ? `Play in ${g.playsWith}` : "No emulator on this PC plays it yet"}
-                    >
-                      Play
-                    </button>
+                    <div className="retro-game-actions">
+                      {g.pokemon && (
+                        <button className="btn small" onClick={() => setDialog({ kind: "pokemon", game: g })} disabled={busy} aria-label={`Pokémon party in ${g.title}`}>
+                          Party
+                        </button>
+                      )}
+                      {sys.windowPlays && (sys.windowCore || g.cheatsOn > 0) && (
+                        <button className="btn small ghost" onClick={() => cheats(g, sys)} disabled={busy} aria-label={`Cheats for ${g.title}`}>
+                          Cheats{g.cheatsOn > 0 ? ` (${g.cheatsOn})` : ""}
+                        </button>
+                      )}
+                      {g.window && g.playsWith && (
+                        <button
+                          className="btn small ghost"
+                          onClick={() => play(g.id)}
+                          disabled={busy}
+                          aria-label={`Play ${g.title} in ${g.playsWith}`}
+                          title={`Play in ${g.playsWith} (cheats don't work there)`}
+                        >
+                          In {g.playsWith}
+                        </button>
+                      )}
+                      <button
+                        className={`btn small ${g.window || g.playsWith ? "primary" : ""}`}
+                        onClick={() => (g.window ? playWindow(g.id) : play(g.id))}
+                        disabled={busy || (!g.window && !g.playsWith)}
+                        aria-label={`Play ${g.title}`}
+                        title={g.window ? "Play in Kakusei's window" : g.playsWith ? `Play in ${g.playsWith}` : "No emulator on this PC plays it yet"}
+                      >
+                        Play
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -211,6 +322,105 @@ export function RetroPage({ notify }: { notify: (m: string) => void }) {
             <span className="muted small-text">Have one Kakusei didn't find, like a copy you unzipped somewhere else? Pick its program.</span>
           </div>
         </section>
+      )}
+
+      {s && (
+        <section className="card panel" aria-labelledby="retro-window-title">
+          <h4 id="retro-window-title">Kakusei's window</h4>
+          <p className="muted small-text">
+            Kakusei plays Game Boy, Game Boy Color, Game Boy Advance, NES, SNES and Sega games in its own window, with cheats, using
+            the libretro cores RetroArch already downloaded (Kakusei doesn't download any). It saves where mGBA does, next to the
+            game, so your save works in both. Xbox controllers work too.
+          </p>
+          <table className="retro-keys">
+            <tbody>
+              {KEYS.map(([what, key]) => (
+                <tr key={what}>
+                  <th scope="row">{what}</th>
+                  <td>{key}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="row-actions">
+            <button className="btn" onClick={addCore} disabled={busy}>
+              Add a core file…
+            </button>
+            <span className="muted small-text">Have a core somewhere RetroArch isn't? Pick its file (like mgba_libretro.dll).</span>
+          </div>
+          <h5>Cheats and saves</h5>
+          <p className="muted small-text">
+            Cheats and changes to saves are locked with Kakusei's admin password, the one Family controls use.{" "}
+            {password ? (
+              <>
+                Unlocked now.{" "}
+                <button className="linkish" onClick={() => setPassword(null)}>
+                  Lock
+                </button>
+              </>
+            ) : s.adminPassword ? (
+              "You'll be asked for it."
+            ) : (
+              <>
+                There isn't one yet.{" "}
+                <button className="linkish" onClick={props.onOpenFamily}>
+                  Turn on Family controls
+                </button>{" "}
+                to set one.
+              </>
+            )}
+          </p>
+        </section>
+      )}
+
+      {dialog?.kind === "unlockCheats" && (
+        <Modal
+          title={`Cheats for ${dialog.game.title}`}
+          onClose={() => setDialog(null)}
+          footer={
+            <button className="btn ghost" onClick={() => setDialog(null)}>
+              Cancel
+            </button>
+          }
+        >
+          <AdminUnlock
+            hasPassword={s?.adminPassword ?? false}
+            what="Cheats"
+            onOpenFamily={() => {
+              setDialog(null);
+              props.onOpenFamily();
+            }}
+            onUnlock={(pw) => {
+              setPassword(pw);
+              setDialog({ kind: "cheats", game: dialog.game, system: dialog.system });
+            }}
+          />
+        </Modal>
+      )}
+      {dialog?.kind === "cheats" && password && (
+        <CheatsDialog
+          game={dialog.game}
+          system={dialog.system}
+          password={password}
+          notify={notify}
+          onClose={() => setDialog(null)}
+          onSaved={load}
+        />
+      )}
+      {dialog?.kind === "pokemon" && (
+        <PokemonDialog
+          game={dialog.game}
+          password={password}
+          hasPassword={s?.adminPassword ?? false}
+          onUnlock={setPassword}
+          onOpenFamily={() => {
+            setDialog(null);
+            props.onOpenFamily();
+          }}
+          notify={notify}
+          onClose={() => setDialog(null)}
+          onChanged={props.onLogged}
+        />
       )}
 
       {s && (

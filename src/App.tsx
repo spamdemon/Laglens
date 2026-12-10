@@ -361,7 +361,7 @@ export default function App() {
         )}
         {visited.has("retro") && (
           <div hidden={page !== "retro"}>
-            <RetroPage notify={notify} />
+            <RetroPage notify={notify} active={page === "retro"} onLogged={logged} onOpenFamily={() => go("family")} />
           </div>
         )}
         {visited.has("playstation") && (

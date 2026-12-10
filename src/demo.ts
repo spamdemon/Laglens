@@ -14,10 +14,17 @@ import demoGames from "./demo-games.json";
 import demoGames165 from "./demo-games-165.json";
 import demoRetro from "./demo-retro.json";
 import demoRetroEmpty from "./demo-retro-empty.json";
+import demoPokemon from "./demo-pokemon.json";
 import demoDevices from "./demo-devices.json";
 import demoAdmin from "./demo-admin.json";
 import demoRoblox from "./demo-roblox.json";
 import type {
+  Cheat,
+  CheatInput,
+  PokemonCatalog,
+  PokemonEdit,
+  PokemonMon,
+  PokemonSave,
   RetroStatus,
   GameId,
   GameStatus,
@@ -893,7 +900,40 @@ export async function gameSettingsApply(game: GameId, ids: string[]): Promise<Ch
 
 let retroFolder = false;
 
-const retroNow = () => structuredClone((retroFolder ? demoRetro : demoRetroEmpty) as RetroStatus);
+/** Cheats by game id. The sample has two on for Goodboy Galaxy (made-up codes). */
+const retroCheatStore = new Map<string, Cheat[]>([
+  [
+    "GBA/Goodboy Galaxy (Demo).gba",
+    [
+      { name: "Infinite health", lines: ["3E2A41C8 0A6B12F0"], on: true, kind: "GameShark / Action Replay" },
+      { name: "Max coins", lines: ["82025B34 03E7"], on: true, kind: "CodeBreaker" },
+      { name: "Moon jump", lines: ["7A1C33E0 19F2B800"], on: false, kind: "GameShark / Action Replay" },
+    ],
+  ],
+]);
+
+function retroNow(): RetroStatus {
+  const s = structuredClone((retroFolder ? demoRetro : demoRetroEmpty) as RetroStatus);
+  s.adminPassword = family !== null;
+  for (const sys of s.systems) for (const g of sys.games) g.cheatsOn = (retroCheatStore.get(g.id) ?? []).filter((c) => c.on).length;
+  return s;
+}
+
+function retroGame(id: string) {
+  for (const sys of (demoRetro as RetroStatus).systems) {
+    const g = sys.games.find((x) => x.id === id);
+    if (g) return { sys, g };
+  }
+  throw new Error("That game isn't in your games folder any more. Press Check again.");
+}
+
+const NO_ADMIN_PASSWORD =
+  "This is locked with Kakusei's admin password, and there isn't one yet. Set one by turning on Family controls (every rule can stay off).";
+
+function checkAdmin(pw: string) {
+  if (!family) throw new Error(NO_ADMIN_PASSWORD);
+  checkPassword(pw);
+}
 
 export async function retroStatus(): Promise<RetroStatus> {
   await wait(300);
@@ -917,16 +957,276 @@ export async function retroAddEmulator(): Promise<null> {
   return null;
 }
 
+export async function retroAddCore(): Promise<null> {
+  await wait(100);
+  return null;
+}
+
 export async function retroPlay(id: string): Promise<string> {
   await wait(200);
-  const s = demoRetro as RetroStatus;
-  for (const sys of s.systems) {
-    const g = sys.games.find((x) => x.id === id);
-    if (!g) continue;
-    if (!g.playsWith) throw new Error(`No emulator on this PC plays ${sys.name} games yet.`);
-    return `${g.title} in ${g.playsWith}`;
+  const { sys, g } = retroGame(id);
+  if (!g.playsWith) throw new Error(`No emulator on this PC plays ${sys.name} games yet.`);
+  return `${g.title} in ${g.playsWith}`;
+}
+
+export async function retroPlayWindow(id: string): Promise<string> {
+  await wait(200);
+  const { sys, g } = retroGame(id);
+  if (!sys.windowPlays) throw new Error(`Kakusei's window doesn't play ${sys.name} games. Play it in ${sys.playsWith ?? "an emulator"} instead.`);
+  if (!g.window) throw new Error(`Kakusei's window needs a ${sys.name} core. Get one in RetroArch (Online Updater → Core Downloader), or add a core file.`);
+  return `${g.title} in Kakusei's window`;
+}
+
+/** Cheat lines the way Kakusei cleans them up (Game Boy, GBA; others loosely). */
+function cheatLine(system: string, name: string, raw: string): [string, string] {
+  const flat = raw.trim().toUpperCase().replace(/[\s-]/g, "");
+  const hex = /^[0-9A-F]+$/.test(flat);
+  const bad = (hint: string) => new Error(`"${raw.trim()}" isn't a ${name} code. ${hint}`);
+  if (system === "gameBoy" || system === "gameBoyColor") {
+    if (hex && flat.length === 8) return [flat, "GameShark"];
+    if (hex && flat.length === 6) return [`${flat.slice(0, 3)}-${flat.slice(3)}`, "Game Genie"];
+    if (hex && flat.length === 9) return [`${flat.slice(0, 3)}-${flat.slice(3, 6)}-${flat.slice(6)}`, "Game Genie"];
+    throw bad("GameShark codes are 8 characters (01xxxxxx), Game Genie codes look like 123-456-789.");
   }
-  throw new Error("That game isn't in your games folder any more. Press Check again.");
+  if (system === "gameBoyAdvance") {
+    if (hex && flat.length === 16) return [`${flat.slice(0, 8)} ${flat.slice(8)}`, "GameShark / Action Replay"];
+    if (hex && flat.length === 12) return [`${flat.slice(0, 8)} ${flat.slice(8)}`, "CodeBreaker"];
+    throw bad("GameShark and Action Replay codes are 8 + 8 characters, CodeBreaker codes 8 + 4.");
+  }
+  if (/^[0-9A-Z:]{6,12}$/.test(flat)) return [flat, "Game Genie"];
+  throw bad("Check the code and try again.");
+}
+
+export async function retroCheats(password: string, id: string): Promise<Cheat[]> {
+  await wait(150);
+  checkAdmin(password);
+  return structuredClone(retroCheatStore.get(id) ?? []);
+}
+
+export async function retroSetCheats(password: string, id: string, inputs: CheatInput[]): Promise<Cheat[]> {
+  await wait(200);
+  checkAdmin(password);
+  const { sys } = retroGame(id);
+  if (!sys.windowPlays) throw new Error(`Kakusei's window doesn't play ${sys.name} games, so it can't use cheats for them.`);
+  if (inputs.length > 100) throw new Error("That's more than 100 cheats for one game.");
+  const out: Cheat[] = inputs.map((c) => {
+    const name = c.name.trim();
+    if (!name) throw new Error("Give each cheat a name.");
+    if (name.length > 60) throw new Error(`"${name.slice(0, 20)}…" is too long a name (60 characters at most).`);
+    const lines = c.code.split(/[\n+]/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) throw new Error(`"${name}" has no code.`);
+    const done = lines.map((l) => cheatLine(sys.system, sys.name, l));
+    const kinds = new Set(done.map(([, k]) => k));
+    if (kinds.size > 1) throw new Error(`"${name}" mixes ${[...kinds].join(" and ")} codes. Make one cheat for each.`);
+    return { name, lines: done.map(([l]) => l), on: c.on, kind: done[0][1] };
+  });
+  if (out.length) retroCheatStore.set(id, out);
+  else retroCheatStore.delete(id);
+  return structuredClone(out);
+}
+
+// Pokémon saves: an Emerald party made by the real editor (demo-pokemon.json).
+
+const POKEMON_ID = "GBA/Pokemon Emerald.gba";
+let pokemonParty = structuredClone(demoPokemon.save.party) as NonNullable<PokemonSave["party"]>;
+const pokemonCat = demoPokemon.catalog as PokemonCatalog;
+const NATURES = pokemonCat.natures.map((n) => n.name);
+
+function pokemonNow(): PokemonSave {
+  return { ...(structuredClone(demoPokemon.save) as PokemonSave), party: structuredClone(pokemonParty), adminPassword: family !== null };
+}
+
+function pokemonCheck(id: string) {
+  if (id !== POKEMON_ID) throw new Error("Kakusei's Pokémon editor works with the English and European releases of Pokémon Red, Blue, Yellow, Ruby, Sapphire, Emerald, FireRed and LeafGreen. It doesn't recognise this game.");
+}
+
+const defaultName = (dex: number) => pokemonCat.species.find((s) => s.id === dex)!.name.toUpperCase().replace("’", "'");
+const sameName = (a: string, b: string) => {
+  const norm = (x: string) => x.replace(/[ .]/g, "").replace("’", "'").toUpperCase();
+  return norm(a) === norm(b);
+};
+
+/** The game's stat formula (pokeemerald's CalculateMonStats). */
+function pokemonStats(m: PokemonMon, natureName: string) {
+  const base = demoPokemon.base[m.species];
+  const ivs = m.stats.map((s) => s.iv);
+  const evs = m.stats.map((s) => s.ev);
+  const nature = NATURES.indexOf(natureName);
+  const up = Math.floor(nature / 5) + 1;
+  const down = (nature % 5) + 1;
+  const calc = (i: number) => 2 * base[i] + ivs[i] + Math.floor(evs[i] / 4);
+  m.stats.forEach((s, i) => {
+    if (i === 0) {
+      s.value = m.species === 292 ? 1 : Math.floor((calc(0) * m.level) / 100) + m.level + 10;
+      return;
+    }
+    let n = Math.floor((calc(i) * m.level) / 100) + 5;
+    if (up !== down && i === up) n = Math.floor((n * 110) / 100);
+    if (up !== down && i === down) n = Math.floor((n * 90) / 100);
+    s.value = n;
+  });
+  m.hp = m.stats[0].value;
+}
+
+function applyPokemon(m: PokemonMon, e: PokemonEdit): string[] {
+  const said: string[] = [];
+  const level = e.level ?? m.level;
+  if (level < 1 || level > 100) throw new Error("Levels go from 1 to 100.");
+  if (e.species !== undefined && !pokemonCat.species.some((s) => s.id === e.species)) throw new Error("Pick a Pokémon from the list.");
+  if (e.moves) {
+    const mv = e.moves.filter((x) => x);
+    if (!mv.length || mv.length > 4) throw new Error("A Pokémon needs 1 to 4 moves.");
+    if (new Set(mv).size !== mv.length) throw new Error("A Pokémon can't know the same move twice.");
+  }
+  if (e.ivs && (e.ivs.length !== 6 || e.ivs.some((v) => v < 0 || v > 31))) throw new Error("IVs are 6 numbers from 0 to 31.");
+  if (e.evs) {
+    if (e.evs.length !== 6 || e.evs.some((v) => v < 0 || v > 255)) throw new Error("EVs are 6 numbers from 0 to 255.");
+    if (e.evs.reduce((a, b) => a + b, 0) > 510) throw new Error("EVs can add up to 510 at most.");
+  }
+  const nick = e.nickname?.trim();
+  if (nick && (nick.length > 10 || !/^[A-Za-z0-9 .,!?\-'’♂♀/éÀ-ÿ]+$/.test(nick))) {
+    throw new Error(nick.length > 10 ? "Names can be 10 letters at most." : `“${[...nick].find((c) => !/[A-Za-z0-9 .,!?\-'’♂♀/éÀ-ÿ]/.test(c))}” can't be used in a name in this game.`);
+  }
+  const wasDefault = sameName(m.nickname, defaultName(m.species));
+  if (e.species !== undefined && e.species !== m.species) {
+    said.push(`${m.speciesName} → ${pokemonCat.species.find((s) => s.id === e.species)!.name}`);
+    m.species = e.species;
+    m.speciesName = pokemonCat.species.find((s) => s.id === e.species)!.name;
+    if (wasDefault && e.nickname === undefined) m.nickname = defaultName(m.species);
+  }
+  if (level !== m.level) said.push(`level ${m.level} → ${level}`);
+  m.level = level;
+  if (e.nickname !== undefined) {
+    const n = nick || defaultName(m.species);
+    if (nick && n !== m.nickname) said.push(`nickname ${n}`);
+    m.nickname = n;
+  }
+  if (e.moves) {
+    m.moves = e.moves
+      .filter((x) => x)
+      .map((id) => ({ id, name: pokemonCat.moves.find((x) => x.id === id)!.name, pp: demoPokemon.pp[id], maxPp: demoPokemon.pp[id] }));
+    said.push(`moves ${m.moves.map((x) => x.name).join(", ")}`);
+  }
+  if (e.ivs) {
+    m.stats.forEach((s, i) => (s.iv = e.ivs![i]));
+    said.push("IVs");
+  }
+  if (e.evs) {
+    m.stats.forEach((s, i) => (s.ev = e.evs![i]));
+    said.push("EVs");
+  }
+  if (e.item !== undefined && e.item !== (m.item ?? 0)) {
+    const it = pokemonCat.items.find((x) => x.id === e.item);
+    if (e.item && !it) throw new Error("Pick a held item from the list.");
+    m.item = e.item || null;
+    m.itemName = it?.name ?? null;
+    said.push(it ? `holds ${it.name}` : "holds nothing");
+  }
+  if (e.nature !== undefined && NATURES[e.nature] !== m.nature) {
+    m.nature = NATURES[e.nature];
+    said.push(`${m.nature} nature`);
+  }
+  if (e.shiny !== undefined && e.shiny !== m.shiny) {
+    m.shiny = e.shiny;
+    said.push(e.shiny ? "shiny" : "not shiny");
+  }
+  m.moves.forEach((x) => (x.pp = x.maxPp));
+  pokemonStats(m, m.nature!);
+  return said;
+}
+
+const sentence = (said: string[]) => {
+  const s = said.join(", ");
+  return s ? s[0].toUpperCase() + s.slice(1) + "." : "Healed it.";
+};
+
+/** Logs a save change. Like the app, undo refuses once the save changed again. */
+function pokemonLog(title: string, detail: string, before: typeof pokemonParty) {
+  const after = JSON.stringify(pokemonParty);
+  log(title, detail, "", () => {
+    if (JSON.stringify(pokemonParty) !== after) {
+      throw new Error(
+        "The save has changed since (the game saved, or a newer change in this list), so undoing this would throw away newer progress. Undo the newer changes first, or leave it as it is.",
+      );
+    }
+    pokemonParty = before;
+  });
+}
+
+export async function pokemonSave(id: string): Promise<PokemonSave> {
+  await wait(150);
+  pokemonCheck(id);
+  return pokemonNow();
+}
+
+export async function pokemonCatalog(id: string): Promise<PokemonCatalog> {
+  await wait(80);
+  pokemonCheck(id);
+  return structuredClone(pokemonCat);
+}
+
+export async function pokemonEdit(password: string, id: string, slot: number, edit: PokemonEdit): Promise<PokemonSave> {
+  await wait(250);
+  checkAdmin(password);
+  pokemonCheck(id);
+  const before = structuredClone(pokemonParty);
+  const next = structuredClone(pokemonParty);
+  const m = next.mons[slot];
+  if (!m) throw new Error("That Pokémon isn't in the party any more. Press Check again.");
+  const name = m.nickname;
+  const said = applyPokemon(m, edit);
+  pokemonParty = next;
+  pokemonLog(`Changed ${name} in Pokémon Emerald`, sentence(said), before);
+  return pokemonNow();
+}
+
+export async function pokemonAdd(password: string, id: string, edit: PokemonEdit): Promise<PokemonSave> {
+  await wait(250);
+  checkAdmin(password);
+  pokemonCheck(id);
+  if (pokemonParty.mons.length >= 6) throw new Error("The party is full (6 Pokémon). Put one in the PC in the game first.");
+  if (edit.species === undefined) throw new Error("Pick which Pokémon to add.");
+  const sp = pokemonCat.species.find((s) => s.id === edit.species);
+  if (!sp) throw new Error("Pick a Pokémon from the list.");
+  const before = structuredClone(pokemonParty);
+  const next = structuredClone(pokemonParty);
+  const level = edit.level ?? 5;
+  // The preview has no learnsets: a new Pokémon starts with Tackle and Growl.
+  const m: PokemonMon = {
+    slot: next.mons.length,
+    species: sp.id,
+    speciesName: sp.name,
+    nickname: defaultName(sp.id),
+    level,
+    hp: 0,
+    egg: false,
+    moves: [33, 45].map((mv) => ({ id: mv, name: pokemonCat.moves.find((x) => x.id === mv)!.name, pp: demoPokemon.pp[mv], maxPp: demoPokemon.pp[mv] })),
+    stats: pokemonCat.stats.map((name) => ({ name, value: 0, iv: 31, ev: 0, ivFixed: false })),
+    item: null,
+    itemName: null,
+    nature: NATURES[(sp.id * 7) % 25],
+    shiny: false,
+    gender: null,
+    editable: true,
+  };
+  applyPokemon(m, { ...edit, species: undefined, level: undefined });
+  next.mons.push(m);
+  pokemonParty = next;
+  pokemonLog(`Added ${sp.name} to the party in Pokémon Emerald`, `Level ${level}.`, before);
+  return pokemonNow();
+}
+
+export async function pokemonImport(password: string, id: string): Promise<null> {
+  await wait(100);
+  checkAdmin(password);
+  pokemonCheck(id);
+  return null;
+}
+
+export async function pokemonExport(id: string, _name: string): Promise<null> {
+  await wait(100);
+  pokemonCheck(id);
+  return null;
 }
 
 export async function retroOpenGbStudio(): Promise<void> {

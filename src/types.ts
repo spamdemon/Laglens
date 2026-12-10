@@ -1091,6 +1091,12 @@ export interface RetroGame {
   sizeBytes: number;
   playsWith: string | null;
   note: string | null;
+  /** Kakusei's own window can play it (a core is here and it isn't zipped). */
+  window: boolean;
+  /** Cheats that are on for it (the list itself needs the admin password). */
+  cheatsOn: number;
+  /** A Pokémon game the save editor knows. */
+  pokemon: PokemonGame | null;
 }
 
 export interface RetroSystemView {
@@ -1100,6 +1106,10 @@ export interface RetroSystemView {
   playsWith: string | null;
   get: { id: EmulatorId; name: string } | null;
   notes: string[];
+  /** Kakusei's window plays this system. */
+  windowPlays: boolean;
+  /** The core Kakusei's window uses for it ("mgba"), if there is one. */
+  windowCore: string | null;
 }
 
 export interface EmulatorView {
@@ -1117,6 +1127,115 @@ export interface RetroStatus {
   systems: RetroSystemView[];
   emulators: EmulatorView[];
   gbStudio: { installed: boolean; version: string | null };
+  /** There's an admin password, so cheats and save editing can be unlocked. */
+  adminPassword: boolean;
   title: string;
   detail: string;
+}
+
+/** One cheat: a name and its code lines, cleaned up. */
+export interface Cheat {
+  name: string;
+  lines: string[];
+  on: boolean;
+  /** "GameShark", "Game Genie", … */
+  kind: string;
+}
+
+/** What the cheats editor sends: the code as typed, one per line. */
+export interface CheatInput {
+  name: string;
+  code: string;
+  on: boolean;
+}
+
+// ---------------------------------------------------------------- Pokémon saves
+
+export type PokemonGame = "red" | "blue" | "yellow" | "ruby" | "sapphire" | "emerald" | "fireRed" | "leafGreen";
+
+export interface PokemonStat {
+  name: string;
+  value: number;
+  /** IV (Game Boy Advance) or DV (Red/Blue/Yellow). */
+  iv: number;
+  /** EV (Game Boy Advance) or stat experience (Red/Blue/Yellow). */
+  ev: number;
+  /** Worked out from the others (HP's DV in Red/Blue/Yellow). */
+  ivFixed: boolean;
+}
+
+export interface PokemonMove {
+  id: number;
+  name: string;
+  pp: number;
+  maxPp: number;
+}
+
+export interface PokemonMon {
+  slot: number;
+  /** National Pokédex number (0 = unknown). */
+  species: number;
+  speciesName: string;
+  nickname: string;
+  level: number;
+  hp: number;
+  egg: boolean;
+  moves: PokemonMove[];
+  stats: PokemonStat[];
+  item: number | null;
+  itemName: string | null;
+  nature: string | null;
+  shiny: boolean | null;
+  gender: string | null;
+  editable: boolean;
+}
+
+export interface PokemonParty {
+  trainer: string;
+  trainerId: number;
+  mons: PokemonMon[];
+}
+
+export interface PokemonSave {
+  id: string;
+  game: PokemonGame;
+  gameName: string;
+  generation: 1 | 3;
+  saveFound: boolean;
+  party: PokemonParty | null;
+  /** Why the save can't be read, if it can't. */
+  problem: string | null;
+  /** Why it can't be changed right now (the game is open). */
+  busy: string | null;
+  adminPassword: boolean;
+}
+
+/** What to change; fields left out stay as they are. */
+export interface PokemonEdit {
+  species?: number;
+  nickname?: string;
+  level?: number;
+  moves?: number[];
+  ivs?: number[];
+  evs?: number[];
+  item?: number;
+  nature?: number;
+  shiny?: boolean;
+}
+
+export interface PokemonNamed {
+  id: number;
+  name: string;
+}
+
+export interface PokemonCatalog {
+  generation: 1 | 3;
+  species: PokemonNamed[];
+  moves: PokemonNamed[];
+  items: PokemonNamed[];
+  natures: PokemonNamed[];
+  stats: string[];
+  maxIv: number;
+  maxEv: number;
+  maxEvTotal: number | null;
 }

@@ -1114,6 +1114,59 @@ kbd {
 .retro-page .check-list li > div { flex: 1; }
 .retro-page .check-list .pill { min-width: 84px; }
 .retro-page .row-actions { align-items: center; }
+.retro-games li > .retro-game-actions { flex: none; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.retro-keys { border-collapse: collapse; font-size: 13px; margin: 4px 0 12px; }
+.retro-keys th { text-align: left; font-weight: 500; color: var(--muted); padding: 3px 18px 3px 0; }
+.retro-keys td { padding: 3px 0; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; }
+.retro-page .panel h5 + .small-text { margin-top: 4px; }
+.retro-page .panel .row-actions + h5 { margin-top: 14px; }
+
+/* Retro dialogs: admin unlock, cheats, Pokémon party */
+.retro-lock { margin: 4px 0 10px; }
+.retro-lock p { margin: 0 0 10px; }
+.notice.retro-lock { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 13.5px; }
+.modal.wide:has(.mon-list, .mon-form) { max-width: 760px; }
+.modal-body input[type="text"], .modal-body input:not([type]), .modal-body input[type="number"], .modal-body textarea {
+  font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px; min-width: 0;
+}
+.modal-body input:focus-visible, .modal-body textarea:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+.modal-body input:disabled { opacity: 0.6; }
+.cheat-list { list-style: none; margin: 4px 0 10px; padding: 0; }
+.cheat-list li { padding: 10px 0; border-top: 1px solid var(--border); }
+.cheat-list li:first-child { border-top: 0; }
+.cheat-head { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
+.cheat-name { flex: 1; }
+.cheat-on { display: flex; align-items: center; gap: 6px; font-size: 13.5px; white-space: nowrap; }
+.cheat-code { display: block; width: 100%; resize: vertical; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace !important; font-size: 12.5px !important; text-transform: uppercase; }
+.mon-list { list-style: none; margin: 6px 0 10px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mon { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-2); min-width: 0; }
+.mon-head { display: flex; align-items: flex-start; gap: 10px; }
+.mon-head > div { flex: 1; min-width: 0; }
+.mon-head .sub { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.mon-shiny { color: #ffd28a; }
+.mon-moves { font-size: 12.5px; margin: 8px 0 6px; color: var(--text); }
+.mon-stats { width: 100%; border-collapse: collapse; font-size: 12px; text-align: center; }
+.mon-stats th { font-weight: 500; color: var(--muted); padding: 2px 0; font-size: 11px; }
+.mon-stats td { font-variant-numeric: tabular-nums; font-weight: 600; }
+.mon-form fieldset { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px 10px; margin: 12px 0 0; min-width: 0; }
+.mon-form legend { font-size: 12px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 600; padding: 0 4px; }
+.mon-form legend .small-text { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.mon-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
+.mon-grid label, .mon-form .mon-check { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+.mon-grid select, .mon-grid input:not([type="checkbox"]) { width: 100%; color: var(--text); }
+.mon-form .mon-check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 13.5px; padding-top: 18px; }
+.mon-moves-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mon-moves-grid select { width: 100%; }
+.mon-stat-edit { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.mon-stat-edit th { font-weight: 500; color: var(--muted); text-align: left; padding: 3px 6px 3px 0; white-space: nowrap; }
+.mon-stat-edit td { padding: 3px 4px 3px 0; }
+.mon-stat-edit input { width: 100%; text-align: right; padding: 5px 6px !important; font-variant-numeric: tabular-nums; }
+.mon-form .row-actions { display: flex; justify-content: flex-end; gap: 8px; margin: 10px 0 8px; }
+.mon-form > p.small-text { margin: 10px 0 0; }
+@media (max-width: 760px) {
+  .mon-list { grid-template-columns: 1fr; }
+  .mon-grid { grid-template-columns: 1fr 1fr; }
+}
 .retro-page .steps code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
 .retro-page .check-list .ver { color: var(--faint); font-size: 12px; font-weight: 400; margin-left: 8px; }
 .retro-page section > h5 { margin: 16px 0 0; }

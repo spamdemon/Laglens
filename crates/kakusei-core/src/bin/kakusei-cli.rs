@@ -379,6 +379,11 @@ fn games_cmd(args: &[String], json: bool, demo: bool) {
 
 fn retro_cmd(args: &[String], json: bool, demo: bool) {
     use kakusei_core::retro;
+    // `--pokemon` with --demo: the save editor's sample (an Emerald party).
+    if demo && args.iter().any(|a| a == "--pokemon") {
+        println!("{}", serde_json::to_string_pretty(&retro::pokemon::sample()).expect("sample serialises"));
+        return;
+    }
     // `--empty` with --demo: the sample before a games folder is chosen.
     let s = match (demo, args.iter().any(|a| a == "--empty")) {
         (true, true) => retro::sample_status_empty(),

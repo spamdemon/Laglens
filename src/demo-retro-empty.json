@@ -80,6 +80,7 @@
       "systems": [
         "Game Boy",
         "Game Boy Color",
+        "Game Boy Advance",
         "Super NES"
       ],
       "note": null
@@ -89,6 +90,7 @@
     "installed": false,
     "version": null
   },
+  "adminPassword": true,
   "title": "Choose your games folder",
   "detail": "Point Kakusei at the folder with your own game files: ROMs and disc images you copied from games you own, or homebrew made to share. Kakusei never downloads games."
 }

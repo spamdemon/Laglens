@@ -2,7 +2,7 @@
   "library": {
     "path": "D:\\Games\\Retro",
     "name": "D:\\Games\\Retro",
-    "games": 7,
+    "games": 8,
     "unknown": [
       "backup.7z"
     ],
@@ -19,19 +19,27 @@
           "title": "My First Game",
           "sizeBytes": 524288,
           "playsWith": "mGBA",
-          "note": null
+          "note": null,
+          "window": true,
+          "cheatsOn": 0,
+          "pokemon": null
         },
         {
           "id": "Game Boy/uCity.gb",
           "title": "uCity",
           "sizeBytes": 1048576,
           "playsWith": "mGBA",
-          "note": null
+          "note": null,
+          "window": true,
+          "cheatsOn": 0,
+          "pokemon": null
         }
       ],
       "playsWith": "mGBA",
       "get": null,
-      "notes": []
+      "notes": [],
+      "windowPlays": true,
+      "windowCore": "gambatte"
     },
     {
       "system": "gameBoyColor",
@@ -42,19 +50,27 @@
           "title": "Infinity",
           "sizeBytes": 4194304,
           "playsWith": "mGBA",
-          "note": null
+          "note": null,
+          "window": true,
+          "cheatsOn": 0,
+          "pokemon": null
         },
         {
           "id": "Game Boy Color/Tobu Tobu Girl Deluxe.gbc",
           "title": "Tobu Tobu Girl Deluxe",
           "sizeBytes": 1048576,
           "playsWith": "mGBA",
-          "note": null
+          "note": null,
+          "window": true,
+          "cheatsOn": 0,
+          "pokemon": null
         }
       ],
       "playsWith": "mGBA",
       "get": null,
-      "notes": []
+      "notes": [],
+      "windowPlays": true,
+      "windowCore": "gambatte"
     },
     {
       "system": "gameBoyAdvance",
@@ -65,12 +81,27 @@
           "title": "Goodboy Galaxy (Demo)",
           "sizeBytes": 16777216,
           "playsWith": "mGBA",
-          "note": null
+          "note": null,
+          "window": true,
+          "cheatsOn": 2,
+          "pokemon": null
+        },
+        {
+          "id": "GBA/Pokemon Emerald.gba",
+          "title": "Pokemon Emerald",
+          "sizeBytes": 16777216,
+          "playsWith": "mGBA",
+          "note": null,
+          "window": true,
+          "cheatsOn": 0,
+          "pokemon": "emerald"
         }
       ],
       "playsWith": "mGBA",
       "get": null,
-      "notes": []
+      "notes": [],
+      "windowPlays": true,
+      "windowCore": "mgba"
     },
     {
       "system": "nes",
@@ -81,21 +112,29 @@
           "title": "Alter Ego",
           "sizeBytes": 40976,
           "playsWith": null,
-          "note": null
+          "note": null,
+          "window": false,
+          "cheatsOn": 0,
+          "pokemon": null
         },
         {
           "id": "NES/Micro Mages.nes",
           "title": "Micro Mages",
           "sizeBytes": 40976,
           "playsWith": null,
-          "note": null
+          "note": null,
+          "window": false,
+          "cheatsOn": 0,
+          "pokemon": null
         }
       ],
       "playsWith": null,
       "get": null,
       "notes": [
         "RetroArch can play these once it has a NES core: in RetroArch, Main Menu → Online Updater → Core Downloader → Nintendo - NES / Famicom (Mesen)."
-      ]
+      ],
+      "windowPlays": true,
+      "windowCore": null
     }
   ],
   "emulators": [
@@ -177,6 +216,7 @@
       "systems": [
         "Game Boy",
         "Game Boy Color",
+        "Game Boy Advance",
         "Super NES"
       ],
       "note": null
@@ -186,6 +226,7 @@
     "installed": false,
     "version": null
   },
-  "title": "5 of 7 games ready to play",
+  "adminPassword": true,
+  "title": "6 of 8 games ready to play",
   "detail": "The rest need an emulator (or a RetroArch core): each system below says which to get."
 }

@@ -1,6 +1,8 @@
-// v0.7 Retro games against the browser preview's sample PC: a games folder
-// of homebrew, mGBA and RetroArch (with a Game Boy and a SNES core but no NES
-// core) installed, and GB Studio not installed. Nothing starts in the preview.
+// Retro games against the browser preview's sample PC: a games folder of
+// homebrew and a Pokémon Emerald save, mGBA and RetroArch (with Game Boy, GBA
+// and SNES cores but no NES core) installed, and GB Studio not installed.
+// Nothing starts in the preview. Cheats and save changes need the admin
+// password, which the preview only has once Family controls are on.
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 let consoleErrors: string[] = [];
@@ -38,11 +40,11 @@ test("choose the games folder, play a game, and see what's missing", async ({ pa
   await expect(emus.getByLabel("mGBA").locator(".pill")).toHaveText("Found");
   await expect(emus.getByLabel("DuckStation").locator(".pill")).toHaveText("Not found");
   await expect(emus.getByLabel("DuckStation")).toContainText("Needs a BIOS from your own PlayStation.");
-  await expect(emus.getByLabel("RetroArch")).toContainText("Game Boy, Game Boy Color, Super NES");
+  await expect(emus.getByLabel("RetroArch")).toContainText("Game Boy, Game Boy Color, Game Boy Advance, Super NES");
   await shot(page, info, "retro empty");
 
   await games.getByRole("button", { name: "Choose games folder" }).click();
-  await expect(games.locator(".ps-verdict")).toHaveText("5 of 7 games ready to play");
+  await expect(games.locator(".ps-verdict")).toHaveText("6 of 8 games ready to play");
   await expect(games.locator(".retro-folder code")).toHaveText("D:\\Games\\Retro");
   await expect(system(page, "Game Boy").locator(".tag")).toHaveText("Plays with mGBA");
   await expect(system(page, "Game Boy").locator(".retro-games strong")).toHaveText(["My First Game", "uCity"]);
@@ -53,10 +55,18 @@ test("choose the games folder, play a game, and see what's missing", async ({ pa
   await expect(games).toContainText("Kakusei couldn't tell which system this is for: backup.7z.");
   await shot(page, info, "retro folder chosen");
 
-  await page.getByRole("button", { name: "Play Tobu Tobu Girl Deluxe" }).click();
+  // Play opens Kakusei's window when it has a core; the emulator is one click away.
+  await page.getByRole("button", { name: "Play Tobu Tobu Girl Deluxe", exact: true }).click();
+  await expect(page.locator(".toast")).toHaveText(
+    "In the browser preview nothing starts. The desktop app starts Tobu Tobu Girl Deluxe in Kakusei's window.",
+  );
+  await page.getByRole("button", { name: "Play Tobu Tobu Girl Deluxe in mGBA" }).click();
   await expect(page.locator(".toast")).toHaveText(
     "In the browser preview nothing starts. The desktop app starts Tobu Tobu Girl Deluxe in mGBA.",
   );
+  // No NES core: no Play and no Cheats, and the page says how to get one.
+  await expect(page.getByRole("button", { name: "Cheats for Micro Mages" })).toHaveCount(0);
+  await expect(system(page, "NES")).toContainText("Kakusei's window can play these too, with cheats, once it has a NES core");
 
   await games.getByRole("button", { name: "Forget it" }).click();
   await expect(games.locator(".ps-verdict")).toHaveText("Choose your games folder");
@@ -73,4 +83,158 @@ test("make your own games: GB Studio and homebrew links", async ({ page }, info)
   await section(page, "Emulators").getByRole("button", { name: "Add an emulator…" }).click();
   await expect(page.locator(".toast")).toContainText("In the browser preview there's no file picker.");
   await shot(page, info, "retro make your own");
+});
+
+// ---------------------------------------------------------------- v0.8
+
+async function chooseFolder(page: Page) {
+  await nav(page, "Retro games");
+  await section(page, "Your games").getByRole("button", { name: "Choose games folder" }).click();
+  await expect(section(page, "Your games").locator(".ps-verdict")).toHaveText("6 of 8 games ready to play");
+}
+
+/** Turns Family controls on in the preview, which sets the admin password. */
+async function setAdminPassword(page: Page, password: string) {
+  await nav(page, "Family");
+  const pw = page.locator(".pw-grid input[type=password]");
+  await pw.nth(0).fill(password);
+  await pw.nth(1).fill(password);
+  await page.getByRole("button", { name: "Turn on Family controls" }).click();
+  await expect(page.locator(".toast")).toContainText("Family controls are on");
+}
+
+const dialog = (page: Page) => page.getByRole("dialog");
+
+async function unlock(page: Page, password: string) {
+  await dialog(page).getByLabel("Admin password").fill(password);
+  await dialog(page).getByRole("button", { name: "Unlock" }).click();
+}
+
+test("Kakusei's window: keys, cores, and the lock", async ({ page }, info) => {
+  await nav(page, "Retro games");
+  const win = section(page, "Kakusei's window");
+  await expect(win).toContainText("using the libretro cores RetroArch already downloaded (Kakusei doesn't download any)");
+  await expect(win.locator(".retro-keys tr").filter({ hasText: "Quick save / load" })).toContainText("F5 / F8");
+  await expect(win).toContainText("There isn't one yet.");
+  await win.getByRole("button", { name: "Add a core file…" }).click();
+  await expect(page.locator(".toast")).toContainText("a libretro core file (like mgba_libretro.dll)");
+  await win.getByRole("button", { name: "Turn on Family controls" }).click();
+  await expect(page.getByRole("heading", { name: "Family controls", exact: true })).toBeVisible();
+  await shot(page, info, "retro window section");
+});
+
+test("cheats are locked with the admin password", async ({ page }, info) => {
+  await chooseFolder(page);
+  const goodboy = page.getByRole("button", { name: "Cheats for Goodboy Galaxy (Demo)" });
+  await expect(goodboy).toHaveText("Cheats (2)");
+  await expect(page.locator(".retro-games li").filter({ hasText: "Goodboy Galaxy (Demo)" })).toContainText("2 cheats on");
+
+  // No admin password yet: the dialog says how to get one.
+  await goodboy.click();
+  await expect(dialog(page)).toContainText("there isn't one yet");
+  await shot(page, info, "cheats without a password");
+  await dialog(page).getByRole("button", { name: "Open Family controls" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await setAdminPassword(page, "letmein22");
+
+  await nav(page, "Retro games");
+  await goodboy.click();
+  await unlock(page, "wrong one");
+  await expect(dialog(page).locator(".form-error")).toHaveText("That's not the admin password.");
+  await unlock(page, "letmein22");
+  await expect(dialog(page).getByRole("heading")).toHaveText("Cheats for Goodboy Galaxy (Demo)");
+  await expect(dialog(page).getByLabel("Cheat name")).toHaveCount(3);
+  await expect(dialog(page)).toContainText("Cheats only work in Kakusei's window");
+
+  // A bad code is refused with what's wrong, and nothing is saved.
+  await dialog(page).getByRole("button", { name: "Add a cheat" }).click();
+  const added = dialog(page).getByRole("listitem", { name: "Cheat 4" });
+  await added.getByLabel("Cheat name").fill("All badges");
+  await added.getByLabel("Code").fill("1234");
+  await dialog(page).getByRole("button", { name: "Save cheats" }).click();
+  await expect(dialog(page).locator(".form-error")).toHaveText(
+    '"1234" isn\'t a Game Boy Advance code. GameShark and Action Replay codes are 8 + 8 characters, CodeBreaker codes 8 + 4.',
+  );
+  await shot(page, info, "cheats bad code");
+  await added.getByLabel("Code").fill("82000abc 0063");
+  await dialog(page).getByRole("button", { name: "Save cheats" }).click();
+  await expect(page.locator(".toast")).toHaveText(
+    "Saved 4 cheats for Goodboy Galaxy (Demo) (3 on). They work when you play it in Kakusei's window.",
+  );
+  await expect(goodboy).toHaveText("Cheats (3)");
+
+  // Still unlocked on this page: the list opens straight away, cleaned up.
+  await goodboy.click();
+  await expect(dialog(page).getByRole("listitem", { name: "Cheat 4" }).getByLabel("Code")).toHaveValue("82000ABC 0063");
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+
+  // Leaving the page locks it again.
+  await nav(page, "Scan");
+  await nav(page, "Retro games");
+  await goodboy.click();
+  await expect(dialog(page).getByLabel("Admin password")).toBeVisible();
+});
+
+test("Pokémon party: read it, change it with the password, undo in Changes", async ({ page }, info) => {
+  await setAdminPassword(page, "letmein22");
+  await chooseFolder(page);
+  await page.getByRole("button", { name: "Pokémon party in Pokemon Emerald" }).click();
+  await expect(dialog(page).getByRole("heading")).toHaveText("Pokémon Emerald: your party");
+  await expect(dialog(page)).toContainText("Trainer MAY · ID 24369 · 4 of 6 in the party");
+  const swampert = dialog(page).getByRole("listitem", { name: "SWAMPERT" });
+  await expect(swampert).toContainText("Lv. 38 · ♂ · Adamant · holds Leftovers");
+  await expect(swampert.locator(".mon-stats td")).toHaveText(["134", "114", "81", "55", "73", "85"]);
+  await expect(dialog(page).getByRole("listitem", { name: "Cumulus" })).toContainText("Altaria · Lv. 35");
+  await shot(page, info, "pokemon party");
+
+  // Changing it asks for the admin password first.
+  await swampert.getByRole("button", { name: "Edit SWAMPERT" }).click();
+  await unlock(page, "letmein22");
+  const form = dialog(page).getByRole("form", { name: "Edit SWAMPERT" });
+  await expect(form.getByLabel("Level")).toHaveValue("38");
+  await form.getByLabel("Level").fill("50");
+  await form.getByLabel("Nature").selectOption({ label: "Jolly" });
+  await form.getByLabel("Attack EV").fill("252");
+  await expect(form).toContainText("EVs: 332 of 510");
+  await shot(page, info, "pokemon edit");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.locator(".toast")).toHaveText("Changed SWAMPERT. Undo it in Changes.");
+  // Stats worked out the way the game does: level 50, Jolly (+Speed −Sp. Atk).
+  await expect(swampert).toContainText("Lv. 50 · ♂ · Jolly · holds Leftovers");
+  await expect(swampert.locator(".mon-stats td")).toHaveText(["173", "162", "105", "79", "96", "111"]);
+
+  // Too many EVs can't be saved.
+  await dialog(page).getByRole("button", { name: "Edit Sparky" }).click();
+  const sparky = dialog(page).getByRole("form", { name: "Edit Sparky" });
+  await sparky.getByLabel("Speed EV").fill("255");
+  await sparky.getByLabel("Sp. Atk EV").fill("255");
+  await expect(sparky.locator(".form-error")).toContainText("of 510");
+  await expect(sparky.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await sparky.getByRole("button", { name: "Back" }).click();
+
+  await dialog(page).getByRole("button", { name: "Add a Pokémon" }).click();
+  const add = dialog(page).getByRole("form", { name: "Add a Pokémon" });
+  await add.getByLabel("Pokémon", { exact: true }).selectOption({ label: "#151 Mew" });
+  await add.getByLabel("Level").fill("30");
+  await add.getByRole("button", { name: "Add to party" }).click();
+  await expect(page.locator(".toast")).toHaveText("Added Mew to the party. Undo it in Changes.");
+  await expect(dialog(page)).toContainText("5 of 6 in the party");
+  await dialog(page).getByRole("button", { name: "Done" }).click();
+
+  await nav(page, "Changes");
+  const list = page.locator(".change-list li");
+  await expect(list.nth(0)).toContainText("Added Mew to the party in Pokémon Emerald");
+  await expect(list.nth(1)).toContainText("Changed SWAMPERT in Pokémon Emerald");
+  await expect(list.nth(1)).toContainText("Level 38 → 50, EVs, Jolly nature.");
+  // The older change can't be undone while a newer one sits on top of it.
+  await list.nth(1).getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".toast")).toContainText("The save has changed since");
+  await list.nth(0).getByRole("button", { name: "Undo" }).click();
+  await list.nth(1).getByRole("button", { name: "Undo" }).click();
+  await shot(page, info, "pokemon undone");
+
+  await nav(page, "Retro games");
+  await page.getByRole("button", { name: "Pokémon party in Pokemon Emerald" }).click();
+  await expect(dialog(page)).toContainText("4 of 6 in the party");
+  await expect(dialog(page).getByRole("listitem", { name: "SWAMPERT" })).toContainText("Lv. 38 · ♂ · Adamant");
 });

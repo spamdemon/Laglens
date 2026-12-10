@@ -11,7 +11,7 @@
         "kind": "desktop",
         "os": "Windows 11 Home 24H2",
         "appVersion": "0.7.0",
-        "atUnix": 1796789338,
+        "atUnix": 1796917716,
         "intervalMinutes": 30,
         "uptimeSecs": 12000,
         "cpu": "Intel Core i7-12700K",
@@ -47,7 +47,7 @@
         "kind": "laptop",
         "os": "Windows 11 Home 24H2",
         "appVersion": "0.7.0",
-        "atUnix": 1796788438,
+        "atUnix": 1796916816,
         "intervalMinutes": 30,
         "uptimeSecs": 12000,
         "cpu": "AMD Ryzen 7 5800H",
@@ -67,7 +67,7 @@
           "lat": 47.60672,
           "lon": -122.33256,
           "accuracyM": 28.0,
-          "atUnix": 1796788398,
+          "atUnix": 1796916776,
           "source": "wifi"
         },
         "sharing": {
@@ -98,7 +98,7 @@
         "kind": "desktop",
         "os": "Windows 11 Home 24H2",
         "appVersion": "0.3.0",
-        "atUnix": 1796523178,
+        "atUnix": 1796651556,
         "intervalMinutes": 30,
         "uptimeSecs": 12000,
         "cpu": "Intel Core i5-10400",
@@ -144,7 +144,7 @@
       "batteryPercent": 81,
       "charging": false,
       "wifi": "Home",
-      "atUnix": 1796786578,
+      "atUnix": 1796914956,
       "file": "checkin.json"
     }
   ],

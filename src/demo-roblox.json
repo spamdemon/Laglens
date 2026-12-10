@@ -55,7 +55,7 @@
       "etag": "\"0x8DD1A2B3C4D5E6F\"",
       "id": "Player_2201558901",
       "revisionId": "08DD1A2B3C4D5E6F.0000000003.08DD1A2B3C4D5E6F.01",
-      "updated": "2026-12-09T04:12:18Z",
+      "updated": "2026-12-10T15:51:57Z",
       "users": [
         2201558901
       ],
@@ -74,11 +74,11 @@
         },
         "lock": {
           "jobId": "5b0f2c1e-9a7d-4c3f-8f11-2d6a9e7b1c40",
-          "time": 1796789538
+          "time": 1796917917
         },
         "meta": {
           "firstJoin": 1741970000,
-          "lastSave": 1796789538,
+          "lastSave": 1796917917,
           "saves": 312
         },
         "version": 3

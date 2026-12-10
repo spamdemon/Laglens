@@ -71,7 +71,7 @@
         "eventId": 41,
         "example": "The system has rebooted without cleanly shutting down first.",
         "explain": "Windows lost power or froze and had to restart: a crash, a power cut, or holding the power button. Several of these point to overheating, a weak power supply or a driver problem.",
-        "lastUnix": 1796616778,
+        "lastUnix": 1796745157,
         "severity": "critical",
         "source": "Microsoft-Windows-Kernel-Power",
         "title": "Shut down without warning"
@@ -81,7 +81,7 @@
         "eventId": 1000,
         "example": "Faulting application name: FortniteClient-Win64-Shipping.exe, version: 4.5.0.0",
         "explain": "This app closed unexpectedly.",
-        "lastUnix": 1796782378,
+        "lastUnix": 1796910757,
         "severity": "warning",
         "source": "Application Error",
         "title": "App crashed: FortniteClient-Win64-Shipping.exe"
@@ -91,7 +91,7 @@
         "eventId": 4101,
         "example": "Display driver nvlddmkm stopped responding and has successfully recovered.",
         "explain": "The graphics driver stopped responding and Windows restarted it (the screen may have flickered or gone black). Update or reinstall the graphics driver; check GPU temperatures.",
-        "lastUnix": 1796778778,
+        "lastUnix": 1796907157,
         "severity": "warning",
         "source": "Display",
         "title": "Graphics driver crashed"
@@ -101,7 +101,7 @@
         "eventId": 1014,
         "example": "Name resolution for the name example.com timed out after none of the configured DNS servers responded.",
         "explain": "Looking up a website's address took too long: a brief internet or router hiccup.",
-        "lastUnix": 1796771578,
+        "lastUnix": 1796899957,
         "severity": "info",
         "source": "Microsoft-Windows-DNS-Client",
         "title": "Internet name lookups timed out"
@@ -111,7 +111,7 @@
         "eventId": 10016,
         "example": "The application-specific permission settings do not grant Local Activation permission",
         "explain": "A routine message Windows logs constantly. Safe to ignore.",
-        "lastUnix": 1796788978,
+        "lastUnix": 1796917357,
         "severity": "good",
         "source": "Microsoft-Windows-DistributedCOM",
         "title": "Windows permission notice (harmless)"

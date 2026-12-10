@@ -380,6 +380,65 @@ pub fn catalog(game: Game) -> Catalog {
     }
 }
 
+/// The browser preview's sample: an Emerald party made with the same code
+/// that edits real saves, the catalog, and base stats and PP (so the preview
+/// can work out stats and PP after an edit).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sample {
+    pub save: PokemonSave,
+    pub catalog: Catalog,
+    pub base: Vec<[u8; 6]>,
+    /// Base PP by move id.
+    pub pp: Vec<u8>,
+}
+
+/// A sample party member: dex number, level, nickname, moves, IVs, item,
+/// nature, shiny.
+type SampleMon = (u16, u8, &'static str, [u16; 4], [u8; 6], u16, u8, bool);
+
+pub fn sample() -> Sample {
+    let game = Game::Emerald;
+    let mut b = gen3::blank(game, "MAY", 0x0D2C_5F31);
+    let mut rng = Rng(2026);
+    let party: [SampleMon; 4] = [
+        (260, 38, "", [57, 341, 182, 58], [24, 31, 18, 9, 27, 30], 200, 3, false),
+        (25, 24, "Sparky", [85, 98, 86, 21], [31, 12, 20, 31, 28, 15], 0, 10, false),
+        (282, 33, "", [94, 104, 347, 100], [11, 4, 25, 22, 31, 26], 0, 15, false),
+        (334, 35, "Cumulus", [337, 225, 219, 63], [20, 26, 30, 17, 8, 22], 0, 2, true),
+    ];
+    for (dex, level, nick, moves, ivs, item, nature, shiny) in party {
+        let _ = add_bytes(game, &mut b, &MonEdit { species: Some(dex), level: Some(level), ..Default::default() }, &mut rng);
+        let slot = read_bytes(game, &b).map(|p| p.mons.len().saturating_sub(1)).unwrap_or(0);
+        let e = MonEdit {
+            nickname: (!nick.is_empty()).then(|| nick.to_string()),
+            moves: Some(moves.to_vec()),
+            ivs: Some(ivs.to_vec()),
+            evs: Some(vec![12, 40, 8, 20, 30, 10]),
+            item: Some(item),
+            nature: Some(nature),
+            shiny: Some(shiny),
+            ..Default::default()
+        };
+        let _ = edit_bytes(game, &mut b, slot, &e, &mut rng);
+    }
+    let party = read_bytes(game, &b).ok();
+    let save = PokemonSave {
+        id: "GBA/Pokemon Emerald.gba".into(),
+        game,
+        game_name: game.name().into(),
+        generation: 3,
+        save_found: true,
+        party,
+        problem: None,
+        busy: None,
+        admin_password: true,
+    };
+    let mut base = vec![[0u8; 6]];
+    base.extend(data::GEN3.iter().map(|s| s.base));
+    Sample { save, catalog: catalog(game), base, pp: data::PP3.to_vec() }
+}
+
 // ---------------------------------------------------------------- files
 
 /// The game and its save for a game in the games folder.
@@ -552,7 +611,8 @@ pub fn export(id: &str, to: &str) -> Result<String, String> {
     Ok(format!("Saved a copy of the {} save.", game.name()))
 }
 
-/// Undo: puts the save back as it was, unless the game has saved since.
+/// Undo: puts the save back as it was, unless it has changed since (the game
+/// saved, or a newer change from Kakusei).
 pub(crate) fn restore(save: &str, backup: Option<&str>, after_sha: &str) -> Result<(), String> {
     let save = Path::new(save);
     if let Some(why) = busy(save) {
@@ -560,7 +620,7 @@ pub(crate) fn restore(save: &str, backup: Option<&str>, after_sha: &str) -> Resu
     }
     match fs::read(save) {
         Ok(now) if sha_hex(&now) != after_sha => {
-            return Err("The game has saved since this change, so undoing it would throw away newer progress. Kakusei left the save as it is.".into());
+            return Err("The save has changed since (the game saved, or a newer change in this list), so undoing this would throw away newer progress. Undo the newer changes first, or leave it as it is.".into());
         }
         Err(_) if backup.is_some() => return Err("The save isn't there any more, so there's nothing to undo.".into()),
         _ => {}
@@ -628,6 +688,17 @@ mod tests {
     }
 
     #[test]
+    fn the_preview_sample_is_a_real_party() {
+        let s = sample();
+        let p = s.save.party.unwrap();
+        assert_eq!(p.mons.iter().map(|m| m.nickname.as_str()).collect::<Vec<_>>(), ["SWAMPERT", "Sparky", "GARDEVOIR", "Cumulus"]);
+        assert_eq!(p.mons[0].item_name.as_deref(), Some("Leftovers"));
+        assert_eq!(p.mons[3].shiny, Some(true));
+        assert_eq!(p.mons[1].moves[0].name, "Thunderbolt");
+        assert_eq!(s.base.len(), 387);
+    }
+
+    #[test]
     fn edits_are_logged_and_undo_puts_the_save_back() {
         with_temp_data_dir(|| {
             let dir = tempfile::tempdir().unwrap();
@@ -652,7 +723,7 @@ mod tests {
             let mut played = fs::read(&save).unwrap();
             played[0x10] ^= 1;
             fs::write(&save, &played).unwrap();
-            assert!(changes::undo(&id).unwrap_err().contains("saved since"));
+            assert!(changes::undo(&id).unwrap_err().contains("changed since"));
             assert_eq!(fs::read(&save).unwrap(), played);
 
             // Nothing is changed (or logged) when the edit is refused.

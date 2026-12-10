@@ -587,6 +587,33 @@ pub fn add(game: Game, b: &mut [u8], e: &MonEdit, rng: &mut Rng) -> Result<(Stri
     Ok((SPECIES_NAMES[dex as usize].to_string(), said))
 }
 
+/// A save with a trainer and an empty party, as a game would write it: an
+/// older save in slot A, the current one in slot B with its sections rotated.
+/// For tests and the browser preview's sample.
+pub fn blank(game: Game, trainer: &str, ot: u32) -> Vec<u8> {
+    let mut b = vec![0xFFu8; SAVE_SIZE];
+    let frlg = matches!(game, Game::FireRed | Game::LeafGreen);
+    for (base, counter, rot) in [(0, 4u32, 0usize), (SLOT, 5u32, 3usize)] {
+        for i in 0..14 {
+            let off = base + i * SECTION;
+            let id = (i + rot) % 14;
+            b[off..off + SECTION].fill(0);
+            if id == 0 {
+                b[off..off + 8].copy_from_slice(&encode(trainer, 8).unwrap_or_else(|_| vec![EOS; 8]));
+                b[off + 8] = 1;
+                put32(&mut b, off + 0x0A, ot);
+                put32(&mut b, off + 0xAC, if frlg { 1 } else { 0xDEAD_BEEF });
+            }
+            put16(&mut b, off + 0xFF4, id as u16);
+            put32(&mut b, off + 0xFF8, SIGNATURE);
+            put32(&mut b, off + 0xFFC, counter);
+            let sum = checksum(&b[off..off + SIZES[id]]);
+            put16(&mut b, off + 0xFF6, sum);
+        }
+    }
+    b
+}
+
 /// Checks that `b` is a save of `game` the editor can read.
 pub fn check(game: Game, b: &[u8]) -> Result<(), String> {
     read(game, b).map(|_| ())
@@ -596,42 +623,12 @@ pub fn check(game: Game, b: &[u8]) -> Result<(), String> {
 pub mod tests {
     use super::*;
 
-    /// A save with an Emerald-style trainer and party, in slot B, sections rotated.
+    /// A save with a trainer and party, in slot B, sections rotated.
     pub fn sample(game: Game, party: &[(u16, u8)]) -> Vec<u8> {
-        let mut b = vec![0xFFu8; SAVE_SIZE];
+        let mut b = blank(game, "MAY", 0x1234_5678);
         let mut rng = Rng(7);
-        let frlg = matches!(game, Game::FireRed | Game::LeafGreen);
-        // Slot A: an older save, slot B: the current one (rotated by 3).
-        for (base, counter, rot) in [(0, 4u32, 0usize), (SLOT, 5u32, 3usize)] {
-            for i in 0..14 {
-                let off = base + i * SECTION;
-                let id = (i + rot) % 14;
-                b[off..off + SECTION].fill(0);
-                if id == 0 {
-                    b[off..off + 8].copy_from_slice(&encode("MAY", 8).unwrap());
-                    b[off + 8] = 1;
-                    put32(&mut b, off + 0x0A, 0x1234_5678);
-                    put32(&mut b, off + 0xAC, if frlg { 1 } else { 0xDEAD_BEEF });
-                }
-                put16(&mut b, off + 0xFF4, id as u16);
-                put32(&mut b, off + 0xFF8, SIGNATURE);
-                put32(&mut b, off + 0xFFC, counter);
-            }
-            let s = Slot { sections: std::array::from_fn(|id| base + ((id + 14 - rot) % 14) * SECTION), counter };
-            if counter == 5 {
-                let at = s.sections[1] + party_at(game);
-                for (i, &(dex, level)) in party.iter().enumerate() {
-                    let mut m = fresh(game, &b, &s, dex, level, 2, &mut rng).unwrap();
-                    apply(&mut m, &MonEdit::default(), &mut rng).unwrap();
-                    b[at + 4 + i * MON..at + 4 + (i + 1) * MON].copy_from_slice(&m);
-                }
-                b[at] = party.len() as u8;
-            }
-            for off in s.sections {
-                let id = get16(&b, off + 0xFF4) as usize;
-                let sum = checksum(&b[off..off + SIZES[id]]);
-                put16(&mut b, off + 0xFF6, sum);
-            }
+        for &(dex, level) in party {
+            add(game, &mut b, &MonEdit { species: Some(dex), level: Some(level), ..Default::default() }, &mut rng).unwrap();
         }
         b
     }
