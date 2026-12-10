@@ -19,6 +19,8 @@ use serde::{Deserialize, Serialize};
 use crate::changes::data_dir;
 use crate::shortcuts::Shortcut;
 
+pub mod cheats;
+pub mod player;
 #[cfg(windows)]
 mod windows;
 
@@ -683,6 +685,9 @@ pub struct Config {
     /// Emulator programs the user picked.
     #[serde(default)]
     pub picked: Vec<String>,
+    /// libretro core files the user picked, for Kakusei's window.
+    #[serde(default)]
+    pub cores: Vec<String>,
 }
 
 fn config_path() -> PathBuf {
@@ -727,10 +732,14 @@ pub fn forget_library() -> Result<RetroStatus, String> {
 pub fn add_emulator(path: &str) -> Result<(RetroStatus, String), String> {
     let p = Path::new(path);
     let file = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    if file.to_ascii_lowercase().ends_with(player::CORE_SUFFIX) {
+        return add_core(p, &file);
+    }
     let id = EmulatorId::of_program(&file).ok_or_else(|| {
         format!(
-            "{file} isn't one of the emulators Kakusei knows: {}.",
-            EmulatorId::ALL.iter().map(|e| e.name()).collect::<Vec<_>>().join(", ")
+            "{file} isn't one of the emulators Kakusei knows ({}), or a libretro core file (name{}).",
+            EmulatorId::ALL.iter().map(|e| e.name()).collect::<Vec<_>>().join(", "),
+            player::CORE_SUFFIX
         )
     })?;
     if !p.is_file() {
@@ -742,6 +751,23 @@ pub fn add_emulator(path: &str) -> Result<(RetroStatus, String), String> {
     c.picked.push(p.to_string_lossy().to_string());
     save_config(&c)?;
     Ok((status(), format!("Added {}.", id.name())))
+}
+
+/// Adds a libretro core file for Kakusei's window, if it's for a system the window plays.
+fn add_core(p: &Path, file: &str) -> Result<(RetroStatus, String), String> {
+    let name = player::core_name(p);
+    let systems: Vec<&str> = System::ALL.into_iter().filter(|s| s.window_plays() && s.cores().contains(&name.as_str())).map(|s| s.name()).collect();
+    if systems.is_empty() {
+        return Err(format!("{file} isn't a core Kakusei's window uses. It uses cores for Game Boy, NES, SNES and Sega games, like mgba{}.", player::CORE_SUFFIX));
+    }
+    if !p.is_file() {
+        return Err("That file doesn't exist any more.".into());
+    }
+    let mut c = load_config();
+    c.cores.retain(|q| player::core_name(Path::new(q)) != name);
+    c.cores.push(p.to_string_lossy().to_string());
+    save_config(&c)?;
+    Ok((status(), format!("Added the {name} core: Kakusei's window can play {} games with it.", systems.join(", "))))
 }
 
 // ---------------------------------------------------------------- status
@@ -769,6 +795,10 @@ pub struct GameView {
     /// The emulator Play uses, if one can play it.
     pub plays_with: Option<String>,
     pub note: Option<String>,
+    /// Kakusei's own window can play it (a core is here and it isn't zipped).
+    pub window: bool,
+    /// Cheats that are on for it (the list itself needs the admin password).
+    pub cheats_on: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -783,6 +813,10 @@ pub struct SystemView {
     pub get: Option<EmulatorRef>,
     /// What to do or know: a missing RetroArch core, a BIOS.
     pub notes: Vec<String>,
+    /// Kakusei's window plays this system (it has no 3D).
+    pub window_plays: bool,
+    /// The core Kakusei's window uses for it ("mgba"), if there is one.
+    pub window_core: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -818,8 +852,20 @@ pub struct RetroStatus {
     pub systems: Vec<SystemView>,
     pub emulators: Vec<EmulatorView>,
     pub gb_studio: GbStudioView,
+    /// There's an admin password (Family controls are on), so cheats and save
+    /// editing can be unlocked.
+    pub admin_password: bool,
     pub title: String,
     pub detail: String,
+}
+
+/// What Kakusei's window has to work with.
+#[derive(Debug, Clone, Default)]
+pub struct WindowFacts {
+    /// Core files: picked by the user and in RetroArch's cores folder.
+    pub cores: Vec<PathBuf>,
+    /// Game id → cheats that are on.
+    pub cheats_on: std::collections::BTreeMap<String, usize>,
 }
 
 /// The emulator Play uses for a game: the system's own emulator first, then RetroArch.
@@ -836,7 +882,7 @@ fn plays_label(e: &FoundEmulator, s: System) -> String {
 }
 
 /// Builds the page from what was found; `library` is the games folder and what's in it.
-pub fn status_from(library: Option<(String, Option<Library>)>, emus: &[FoundEmulator], gb: Option<Option<String>>) -> RetroStatus {
+pub fn status_from(library: Option<(String, Option<Library>)>, emus: &[FoundEmulator], gb: Option<Option<String>>, window: &WindowFacts) -> RetroStatus {
     let retroarch = emus.iter().find(|e| e.id == EmulatorId::RetroArch);
     let mut systems: Vec<SystemView> = Vec::new();
     let mut lib_view = None;
@@ -850,6 +896,7 @@ pub fn status_from(library: Option<(String, Option<Library>)>, emus: &[FoundEmul
                 continue;
             }
             let main = pick(emus, s, false);
+            let window_core = player::core_for(&window.cores, s).map(|c| player::core_name(&c));
             let mut notes = Vec::new();
             if main.is_none() {
                 if let (Some(ra), false) = (retroarch, s.cores().is_empty()) {
@@ -873,7 +920,15 @@ pub fn status_from(library: Option<(String, Option<Library>)>, emus: &[FoundEmul
                         (None, true, Some(m)) => Some(format!("Unzip it first: {} can't open .zip files.", m.id.name())),
                         _ => None,
                     };
-                    GameView { id: g.rel.clone(), title: g.title.clone(), size_bytes: g.size, plays_with: e.map(|e| plays_label(e, s)), note }
+                    GameView {
+                        id: g.rel.clone(),
+                        title: g.title.clone(),
+                        size_bytes: g.size,
+                        plays_with: e.map(|e| plays_label(e, s)),
+                        note,
+                        window: window_core.is_some() && !g.zipped,
+                        cheats_on: window.cheats_on.get(&g.rel).copied().unwrap_or(0),
+                    }
                 })
                 .collect();
             // The emulator to get, unless it's here and only lacks a core.
@@ -881,7 +936,16 @@ pub fn status_from(library: Option<(String, Option<Library>)>, emus: &[FoundEmul
                 let id = s.suggested();
                 EmulatorRef { id, name: id.name().into() }
             });
-            systems.push(SystemView { system: s, name: s.name().into(), games: views, plays_with: main.map(|e| plays_label(e, s)), get, notes });
+            systems.push(SystemView {
+                system: s,
+                name: s.name().into(),
+                games: views,
+                plays_with: main.map(|e| plays_label(e, s)),
+                get,
+                notes,
+                window_plays: s.window_plays(),
+                window_core,
+            });
         }
         lib_view = Some(LibraryView {
             path: path.clone(),
@@ -923,7 +987,7 @@ pub fn status_from(library: Option<(String, Option<Library>)>, emus: &[FoundEmul
         .collect();
 
     let total: usize = systems.iter().map(|s| s.games.len()).sum();
-    let playable: usize = systems.iter().flat_map(|s| &s.games).filter(|g| g.plays_with.is_some()).count();
+    let playable: usize = systems.iter().flat_map(|s| &s.games).filter(|g| g.plays_with.is_some() || g.window).count();
     let (title, detail) = match &lib_view {
         None => (
             "Choose your games folder".to_string(),
@@ -948,6 +1012,7 @@ pub fn status_from(library: Option<(String, Option<Library>)>, emus: &[FoundEmul
         systems,
         emulators,
         gb_studio: GbStudioView { installed: gb.is_some(), version: gb.flatten() },
+        admin_password: false,
         title,
         detail,
     }
@@ -961,7 +1026,11 @@ pub fn status() -> RetroStatus {
         let lib = path.is_dir().then(|| scan_library(path));
         (p, lib)
     });
-    status_from(library, &emus, gb_studio().map(|(v, _)| v))
+    let ra = emus.iter().find(|e| e.id == EmulatorId::RetroArch).map(|e| e.exe.clone());
+    let window = WindowFacts { cores: player::core_files(&cfg, ra.as_deref()), cheats_on: cheats::on_counts() };
+    let mut s = status_from(library, &emus, gb_studio().map(|(v, _)| v), &window);
+    s.admin_password = matches!(crate::family::load(), Ok(Some(_)));
+    s
 }
 
 // ---------------------------------------------------------------- play
@@ -1016,6 +1085,17 @@ fn game_file(root: &Path, id: &str) -> Result<PathBuf, String> {
     }
     // Emulators get the plain path: some can't open Windows' \\?\ form.
     Ok(file)
+}
+
+/// Which system a game in the games folder is for.
+pub(crate) fn game_system(id: &str) -> Result<System, String> {
+    let root = load_config().library.ok_or("Choose your games folder first.")?;
+    let file = game_file(Path::new(&root), id)?;
+    let folders: Vec<String> = id.split('/').map(str::to_string).collect();
+    match recognise(&file, &folders[..folders.len() - 1]) {
+        Kind::Game { system, .. } => Ok(system),
+        _ => Err("Kakusei doesn't recognise that file as a game.".into()),
+    }
 }
 
 /// Starts a game from the games folder in the emulator that plays it.
@@ -1079,16 +1159,23 @@ pub fn sample_status() -> RetroStatus {
             exe: PathBuf::from(r"C:\RetroArch-Win64\retroarch.exe"),
             version: Some("1.21.0".into()),
             found_by: FoundBy::Installed,
-            cores: vec!["gambatte".into(), "snes9x".into()],
+            cores: vec!["gambatte".into(), "mgba".into(), "snes9x".into()],
         },
     ];
-    status_from(Some((r"D:\Games\Retro".into(), Some(lib))), &emus, None)
+    let core = |c: &str| PathBuf::from(format!(r"C:\RetroArch-Win64\cores\{c}{}", player::CORE_SUFFIX));
+    let window = WindowFacts {
+        cores: vec![core("gambatte"), core("mgba"), core("snes9x")],
+        cheats_on: [("GBA/Goodboy Galaxy (Demo).gba".to_string(), 2)].into_iter().collect(),
+    };
+    let mut s = status_from(Some((r"D:\Games\Retro".into(), Some(lib))), &emus, None, &window);
+    s.admin_password = true;
+    s
 }
 
 /// The sample before a games folder is chosen.
 pub fn sample_status_empty() -> RetroStatus {
     let mut s = sample_status();
-    let fresh = status_from(None, &[], None);
+    let fresh = status_from(None, &[], None, &WindowFacts::default());
     s.library = None;
     s.systems = Vec::new();
     s.title = fresh.title;
@@ -1254,7 +1341,14 @@ mod tests {
         assert!(nes.get.is_none(), "RetroArch is here; it only lacks a core");
         assert!(nes.notes[0].contains("Nintendo - NES / Famicom (Mesen)"), "{:?}", nes.notes);
         let ra = s.emulators.iter().find(|e| e.id == EmulatorId::RetroArch).unwrap();
-        assert_eq!(ra.systems, vec!["Game Boy", "Game Boy Color", "Super NES"]);
+        assert_eq!(ra.systems, vec!["Game Boy", "Game Boy Color", "Game Boy Advance", "Super NES"]);
+        // Kakusei's window: RetroArch's cores, nothing for NES.
+        assert_eq!(by("Game Boy").window_core.as_deref(), Some("gambatte"));
+        assert_eq!(by("Game Boy Advance").window_core.as_deref(), Some("mgba"));
+        assert!(by("Game Boy Advance").games[0].window);
+        assert_eq!(by("Game Boy Advance").games[0].cheats_on, 2);
+        assert!(nes.window_plays && nes.window_core.is_none() && !nes.games[0].window);
+        assert!(s.admin_password);
         assert!(s.emulators.iter().find(|e| e.id == EmulatorId::DuckStation).is_some_and(|e| !e.found));
         assert!(!s.gb_studio.installed);
         assert_eq!(s.library.as_ref().unwrap().unknown, vec!["backup.7z"]);

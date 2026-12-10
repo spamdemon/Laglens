@@ -441,6 +441,17 @@ pub fn turn_on(password: &str, settings: &FamilySettings) -> Result<FamilyStatus
     Ok(status())
 }
 
+/// What features locked with the admin password say when there isn't one yet.
+pub const NO_ADMIN_PASSWORD: &str =
+    "This is locked with Kakusei's admin password, and there isn't one yet. Set one by turning on Family controls (every rule can stay off).";
+
+/// Checks the admin password for the other things it locks (cheats, save
+/// editing). Same slow-down after wrong tries as unlocking Family controls.
+pub fn check_admin(password: &str) -> Result<(), String> {
+    let cfg = load()?.ok_or(NO_ADMIN_PASSWORD)?;
+    verify_password(&cfg, password)
+}
+
 fn existing(password: &str) -> Result<FamilyConfig, String> {
     let cfg = load()?.ok_or("Family controls aren't on.")?;
     verify_password(&cfg, password)?;

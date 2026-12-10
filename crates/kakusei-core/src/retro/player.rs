@@ -1,0 +1,1198 @@
+//! Kakusei's own player window: plays a game from the games folder with a
+//! libretro emulator core that's already on this PC (one from RetroArch's
+//! cores folder, or a core file the user picked).
+//!
+//! - Kakusei bundles no emulator and downloads none: the core is the user's.
+//! - The player is its own process (`kakusei --player <ticket>`), so a core
+//!   that crashes takes only the player down, never Kakusei.
+//! - Saves go next to the game as `<game>.sav`, the file mGBA uses too, so a
+//!   game can move between the two. Quick saves (F5/F8) stay in Kakusei's
+//!   data folder.
+//! - Cheats that are on (see `cheats`) are handed to the core at the start.
+//!
+//! This file is the part that can be tested anywhere: loading the core,
+//! answering its questions, frames, sound, buttons, saves. The window, the
+//! sound device and the keyboard live in the app (`src-tauri/src/player.rs`).
+
+use std::collections::HashMap;
+use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+
+use serde::{Deserialize, Serialize};
+
+use super::{game_file, load_config, recognise, retroarch_core_dir, title_of, Config, EmulatorId, Kind, System};
+use crate::changes::data_dir;
+
+/// Core file names end with this ("mgba_libretro.dll").
+#[cfg(windows)]
+pub const CORE_SUFFIX: &str = "_libretro.dll";
+#[cfg(not(windows))]
+pub const CORE_SUFFIX: &str = "_libretro.so";
+
+/// The largest game file the window loads into memory.
+const MAX_GAME: u64 = 128 * 1024 * 1024;
+
+impl System {
+    /// Whether Kakusei's window plays it. Only systems whose cores draw
+    /// without a graphics card API (the window has no 3D).
+    pub fn window_plays(self) -> bool {
+        matches!(
+            self,
+            System::GameBoy
+                | System::GameBoyColor
+                | System::GameBoyAdvance
+                | System::Nes
+                | System::Snes
+                | System::MegaDrive
+                | System::MasterSystem
+                | System::GameGear
+        )
+    }
+}
+
+// ---------------------------------------------------------------- buttons
+
+/// Button bits, numbered like libretro's joypad ids.
+pub mod button {
+    pub const B: u16 = 1 << 0;
+    pub const Y: u16 = 1 << 1;
+    pub const SELECT: u16 = 1 << 2;
+    pub const START: u16 = 1 << 3;
+    pub const UP: u16 = 1 << 4;
+    pub const DOWN: u16 = 1 << 5;
+    pub const LEFT: u16 = 1 << 6;
+    pub const RIGHT: u16 = 1 << 7;
+    pub const A: u16 = 1 << 8;
+    pub const X: u16 = 1 << 9;
+    pub const L: u16 = 1 << 10;
+    pub const R: u16 = 1 << 11;
+}
+
+/// An Xbox-style controller's buttons (XInput) as Nintendo buttons, by
+/// position: the bottom face button is B, the right one A. The left stick
+/// works as the D-pad.
+pub fn xinput_buttons(w: u16, lx: i16, ly: i16) -> u16 {
+    const DEAD: i16 = 12_000;
+    let map: [(u16, u16); 12] = [
+        (0x0001, button::UP),
+        (0x0002, button::DOWN),
+        (0x0004, button::LEFT),
+        (0x0008, button::RIGHT),
+        (0x0010, button::START),
+        (0x0020, button::SELECT),
+        (0x0100, button::L),
+        (0x0200, button::R),
+        (0x1000, button::B),
+        (0x2000, button::A),
+        (0x4000, button::Y),
+        (0x8000, button::X),
+    ];
+    let mut b = map.iter().filter(|(x, _)| w & x != 0).fold(0, |acc, (_, n)| acc | n);
+    if lx < -DEAD {
+        b |= button::LEFT;
+    }
+    if lx > DEAD {
+        b |= button::RIGHT;
+    }
+    if ly > DEAD {
+        b |= button::UP;
+    }
+    if ly < -DEAD {
+        b |= button::DOWN;
+    }
+    b
+}
+
+/// The buttons held on every connected Xbox-style controller.
+#[cfg(windows)]
+pub fn controller_buttons() -> u16 {
+    use windows::Win32::UI::Input::XboxController::{XInputGetState, XINPUT_STATE};
+    let mut b = 0;
+    for i in 0..4u32 {
+        let mut s = XINPUT_STATE::default();
+        // SAFETY: `s` is a valid XINPUT_STATE for the call to fill.
+        if unsafe { XInputGetState(i, &mut s) } == 0 {
+            let g = s.Gamepad;
+            b |= xinput_buttons(g.wButtons.0, g.sThumbLX, g.sThumbLY);
+        }
+    }
+    b
+}
+
+#[cfg(not(windows))]
+pub fn controller_buttons() -> u16 {
+    0
+}
+
+// ---------------------------------------------------------------- libretro
+
+#[repr(C)]
+struct SystemInfo {
+    library_name: *const c_char,
+    library_version: *const c_char,
+    valid_extensions: *const c_char,
+    need_fullpath: bool,
+    block_extract: bool,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Geometry {
+    pub base_width: c_uint,
+    pub base_height: c_uint,
+    pub max_width: c_uint,
+    pub max_height: c_uint,
+    pub aspect_ratio: f32,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Timing {
+    pub fps: f64,
+    pub sample_rate: f64,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct AvInfo {
+    pub geometry: Geometry,
+    pub timing: Timing,
+}
+
+#[repr(C)]
+struct GameInfo {
+    path: *const c_char,
+    data: *const c_void,
+    size: usize,
+    meta: *const c_char,
+}
+
+#[repr(C)]
+struct Variable {
+    key: *const c_char,
+    value: *const c_char,
+}
+
+#[repr(C)]
+struct Message {
+    msg: *const c_char,
+    frames: c_uint,
+}
+
+type EnvFn = extern "C" fn(c_uint, *mut c_void) -> bool;
+type VideoFn = extern "C" fn(*const c_void, c_uint, c_uint, usize);
+type SampleFn = extern "C" fn(i16, i16);
+type BatchFn = extern "C" fn(*const i16, usize) -> usize;
+type PollFn = extern "C" fn();
+type StateFn = extern "C" fn(c_uint, c_uint, c_uint, c_uint) -> i16;
+
+/// The core's functions.
+#[derive(Clone, Copy)]
+pub(crate) struct Api {
+    init: unsafe extern "C" fn(),
+    deinit: unsafe extern "C" fn(),
+    api_version: unsafe extern "C" fn() -> c_uint,
+    get_system_info: unsafe extern "C" fn(*mut SystemInfo),
+    get_system_av_info: unsafe extern "C" fn(*mut AvInfo),
+    set_environment: unsafe extern "C" fn(EnvFn),
+    set_video_refresh: unsafe extern "C" fn(VideoFn),
+    set_audio_sample: unsafe extern "C" fn(SampleFn),
+    set_audio_sample_batch: unsafe extern "C" fn(BatchFn),
+    set_input_poll: unsafe extern "C" fn(PollFn),
+    set_input_state: unsafe extern "C" fn(StateFn),
+    set_controller_port_device: unsafe extern "C" fn(c_uint, c_uint),
+    reset: unsafe extern "C" fn(),
+    run: unsafe extern "C" fn(),
+    serialize_size: unsafe extern "C" fn() -> usize,
+    serialize: unsafe extern "C" fn(*mut c_void, usize) -> bool,
+    unserialize: unsafe extern "C" fn(*const c_void, usize) -> bool,
+    cheat_reset: unsafe extern "C" fn(),
+    cheat_set: unsafe extern "C" fn(c_uint, bool, *const c_char),
+    load_game: unsafe extern "C" fn(*const GameInfo) -> bool,
+    unload_game: unsafe extern "C" fn(),
+    get_memory_data: unsafe extern "C" fn(c_uint) -> *mut c_void,
+    get_memory_size: unsafe extern "C" fn(c_uint) -> usize,
+}
+
+impl Api {
+    /// Looks up every function in a core file.
+    ///
+    /// # Safety
+    /// Loading a library runs its start-up code; only call it on a core file
+    /// Kakusei found or the user picked.
+    unsafe fn load(path: &Path) -> Result<(libloading::Library, Api), String> {
+        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let lib = libloading::Library::new(path).map_err(|e| format!("Couldn't open the core {name}: {e}"))?;
+        macro_rules! sym {
+            ($s:literal) => {
+                *lib.get(concat!($s, "\0").as_bytes()).map_err(|_| format!("{name} isn't a libretro core (no {}).", $s))?
+            };
+        }
+        let api = Api {
+            init: sym!("retro_init"),
+            deinit: sym!("retro_deinit"),
+            api_version: sym!("retro_api_version"),
+            get_system_info: sym!("retro_get_system_info"),
+            get_system_av_info: sym!("retro_get_system_av_info"),
+            set_environment: sym!("retro_set_environment"),
+            set_video_refresh: sym!("retro_set_video_refresh"),
+            set_audio_sample: sym!("retro_set_audio_sample"),
+            set_audio_sample_batch: sym!("retro_set_audio_sample_batch"),
+            set_input_poll: sym!("retro_set_input_poll"),
+            set_input_state: sym!("retro_set_input_state"),
+            set_controller_port_device: sym!("retro_set_controller_port_device"),
+            reset: sym!("retro_reset"),
+            run: sym!("retro_run"),
+            serialize_size: sym!("retro_serialize_size"),
+            serialize: sym!("retro_serialize"),
+            unserialize: sym!("retro_unserialize"),
+            cheat_reset: sym!("retro_cheat_reset"),
+            cheat_set: sym!("retro_cheat_set"),
+            load_game: sym!("retro_load_game"),
+            unload_game: sym!("retro_unload_game"),
+            get_memory_data: sym!("retro_get_memory_data"),
+            get_memory_size: sym!("retro_get_memory_size"),
+        };
+        Ok((lib, api))
+    }
+}
+
+// libretro constants (libretro.h).
+const DEVICE_JOYPAD: c_uint = 1;
+const JOYPAD_MASK: c_uint = 256;
+const MEMORY_SAVE_RAM: c_uint = 0;
+const FORMAT_0RGB1555: c_int = 0;
+const FORMAT_XRGB8888: c_int = 1;
+const FORMAT_RGB565: c_int = 2;
+
+// ---------------------------------------------------------------- frontend state
+
+/// What the core's callbacks read and write. libretro callbacks carry no
+/// context, so there's one per process (the player runs one game).
+struct Front {
+    format: c_int,
+    frame: Vec<u32>,
+    width: u32,
+    height: u32,
+    audio: Vec<i16>,
+    buttons: u16,
+    system_dir: CString,
+    save_dir: CString,
+    variables: HashMap<String, CString>,
+    av: Option<AvInfo>,
+    shutdown: bool,
+    message: Option<String>,
+}
+
+static FRONT: Mutex<Option<Front>> = Mutex::new(None);
+
+fn front() -> MutexGuard<'static, Option<Front>> {
+    FRONT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn with<R>(f: impl FnOnce(&mut Front) -> R) -> Option<R> {
+    front().as_mut().map(f)
+}
+
+/// The default of each option a core lists ("Description; first|second").
+fn option_defaults(vars: &[(String, String)]) -> HashMap<String, CString> {
+    vars.iter()
+        .filter_map(|(k, v)| {
+            let choices = v.split_once("; ").map(|(_, c)| c)?;
+            let first = choices.split('|').next()?;
+            Some((k.clone(), CString::new(first).ok()?))
+        })
+        .collect()
+}
+
+/// Converts one frame to 0x00RRGGBB pixels.
+fn convert(format: c_int, data: &[u8], width: usize, height: usize, pitch: usize, out: &mut Vec<u32>) {
+    out.clear();
+    out.reserve(width * height);
+    for y in 0..height {
+        let row = &data[y * pitch..];
+        for x in 0..width {
+            let px = match format {
+                FORMAT_XRGB8888 => u32::from_le_bytes([row[x * 4], row[x * 4 + 1], row[x * 4 + 2], row[x * 4 + 3]]) & 0x00FF_FFFF,
+                FORMAT_RGB565 => {
+                    let p = u16::from_le_bytes([row[x * 2], row[x * 2 + 1]]) as u32;
+                    let (r, g, b) = ((p >> 11) & 0x1F, (p >> 5) & 0x3F, p & 0x1F);
+                    ((r << 3 | r >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (b << 3 | b >> 2)
+                }
+                _ => {
+                    let p = u16::from_le_bytes([row[x * 2], row[x * 2 + 1]]) as u32;
+                    let (r, g, b) = ((p >> 10) & 0x1F, (p >> 5) & 0x1F, p & 0x1F);
+                    ((r << 3 | r >> 2) << 16) | ((g << 3 | g >> 2) << 8) | (b << 3 | b >> 2)
+                }
+            };
+            out.push(px);
+        }
+    }
+}
+
+extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
+    // Strip the "experimental" and "private" flags.
+    let cmd = cmd & 0xFFFF;
+    let mut guard = front();
+    let Some(f) = guard.as_mut() else { return false };
+    // SAFETY (whole match): libretro.h defines what `data` points to for each
+    // command; every write below matches that type, after a null check.
+    unsafe {
+        match cmd {
+            // GET_CAN_DUPE: a frame can repeat by passing no pixels.
+            3 if !data.is_null() => *(data as *mut bool) = true,
+            // SET_MESSAGE
+            6 if !data.is_null() => {
+                let m = &*(data as *const Message);
+                if !m.msg.is_null() {
+                    f.message = Some(CStr::from_ptr(m.msg).to_string_lossy().into_owned());
+                }
+            }
+            // SHUTDOWN
+            7 => f.shutdown = true,
+            // SET_PERFORMANCE_LEVEL, SET_INPUT_DESCRIPTORS, SET_SUPPORT_NO_GAME,
+            // SET_CONTROLLER_INFO, SET_MEMORY_MAPS: noted, nothing to do.
+            8 | 11 | 18 | 35 | 36 => {}
+            // GET_SYSTEM_DIRECTORY, GET_SAVE_DIRECTORY
+            9 if !data.is_null() => *(data as *mut *const c_char) = f.system_dir.as_ptr(),
+            31 if !data.is_null() => *(data as *mut *const c_char) = f.save_dir.as_ptr(),
+            // SET_PIXEL_FORMAT
+            10 if !data.is_null() => {
+                let fmt = *(data as *const c_int);
+                if !matches!(fmt, FORMAT_0RGB1555 | FORMAT_XRGB8888 | FORMAT_RGB565) {
+                    return false;
+                }
+                f.format = fmt;
+            }
+            // GET_VARIABLE: the option's default, from SET_VARIABLES.
+            15 if !data.is_null() => {
+                let v = &mut *(data as *mut Variable);
+                v.value = std::ptr::null();
+                if v.key.is_null() {
+                    return false;
+                }
+                let key = CStr::from_ptr(v.key).to_string_lossy();
+                match f.variables.get(key.as_ref()) {
+                    Some(val) => v.value = val.as_ptr(),
+                    None => return false,
+                }
+            }
+            // SET_VARIABLES: an array ending with a null key.
+            16 if !data.is_null() => {
+                let mut list = Vec::new();
+                let mut p = data as *const Variable;
+                while !(*p).key.is_null() {
+                    let k = CStr::from_ptr((*p).key).to_string_lossy().into_owned();
+                    let v = if (*p).value.is_null() { String::new() } else { CStr::from_ptr((*p).value).to_string_lossy().into_owned() };
+                    list.push((k, v));
+                    p = p.add(1);
+                }
+                f.variables = option_defaults(&list);
+            }
+            // GET_VARIABLE_UPDATE: options never change.
+            17 if !data.is_null() => *(data as *mut bool) = false,
+            // SET_SYSTEM_AV_INFO, SET_GEOMETRY
+            32 if !data.is_null() => f.av = Some(*(data as *const AvInfo)),
+            37 if !data.is_null() => {
+                let g = *(data as *const Geometry);
+                let mut av = f.av.unwrap_or_default();
+                av.geometry.base_width = g.base_width;
+                av.geometry.base_height = g.base_height;
+                av.geometry.aspect_ratio = g.aspect_ratio;
+                f.av = Some(av);
+            }
+            // GET_LANGUAGE: English.
+            39 if !data.is_null() => *(data as *mut c_uint) = 0,
+            // GET_AUDIO_VIDEO_ENABLE: both.
+            47 if !data.is_null() => *(data as *mut c_int) = 3,
+            // GET_INPUT_BITMASKS
+            51 => {}
+            // GET_CORE_OPTIONS_VERSION: 0, so cores list options with SET_VARIABLES.
+            52 if !data.is_null() => *(data as *mut c_uint) = 0,
+            // GET_MESSAGE_INTERFACE_VERSION
+            59 if !data.is_null() => *(data as *mut c_uint) = 0,
+            // GET_INPUT_MAX_USERS
+            61 if !data.is_null() => *(data as *mut c_uint) = 1,
+            _ => return false,
+        }
+    }
+    true
+}
+
+extern "C" fn video_refresh(data: *const c_void, width: c_uint, height: c_uint, pitch: usize) {
+    if data.is_null() || width == 0 || height == 0 {
+        return; // the same frame again
+    }
+    with(|f| {
+        let bpp = if f.format == FORMAT_XRGB8888 { 4 } else { 2 };
+        let (w, h) = (width as usize, height as usize);
+        if pitch < w * bpp {
+            return;
+        }
+        let len = pitch * (h - 1) + w * bpp;
+        // SAFETY: the core hands a frame of `height` rows `pitch` bytes apart.
+        let bytes = unsafe { std::slice::from_raw_parts(data as *const u8, len) };
+        let mut out = std::mem::take(&mut f.frame);
+        convert(f.format, bytes, w, h, pitch, &mut out);
+        f.frame = out;
+        f.width = width;
+        f.height = height;
+    });
+}
+
+extern "C" fn audio_sample(left: i16, right: i16) {
+    with(|f| f.audio.extend_from_slice(&[left, right]));
+}
+
+extern "C" fn audio_batch(data: *const i16, frames: usize) -> usize {
+    if data.is_null() {
+        return 0;
+    }
+    // SAFETY: `frames` stereo frames, two samples each.
+    let s = unsafe { std::slice::from_raw_parts(data, frames * 2) };
+    with(|f| f.audio.extend_from_slice(s));
+    frames
+}
+
+extern "C" fn input_poll() {}
+
+extern "C" fn input_state(port: c_uint, device: c_uint, _index: c_uint, id: c_uint) -> i16 {
+    if port != 0 || (device & 0xFF) != DEVICE_JOYPAD {
+        return 0;
+    }
+    let b = with(|f| f.buttons).unwrap_or(0);
+    match id {
+        JOYPAD_MASK => b as i16,
+        0..=15 => ((b >> id) & 1) as i16,
+        _ => 0,
+    }
+}
+
+// ---------------------------------------------------------------- ticket
+
+/// What the player process is told to run. Written by Kakusei, read once and
+/// deleted by the player.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ticket {
+    pub title: String,
+    pub core: PathBuf,
+    pub game: PathBuf,
+    /// `<game>.sav`, next to the game.
+    pub save: PathBuf,
+    /// The quick-save file (F5/F8).
+    pub state: PathBuf,
+    /// For cores that look for a BIOS or other files of their own.
+    pub system_dir: PathBuf,
+    /// The cheat codes that are on, in the core's form.
+    pub cheats: Vec<String>,
+}
+
+impl Ticket {
+    /// Reads a ticket and deletes the file.
+    pub fn take(path: &Path) -> Result<Ticket, String> {
+        let text = fs::read_to_string(path).map_err(|e| format!("Couldn't read what to play: {e}"))?;
+        let _ = fs::remove_file(path);
+        serde_json::from_str(&text).map_err(|_| "What to play was unreadable. Press Play again.".to_string())
+    }
+}
+
+/// Where the player writes why it stopped, for Kakusei to show.
+pub fn error_file(ticket: &Path) -> PathBuf {
+    ticket.with_extension("error")
+}
+
+/// A short, file-name-safe name for a game id (quick-save file names).
+fn key_of(id: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let h = Sha256::digest(id.as_bytes());
+    h.iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// Core files the user picked, and RetroArch's cores folder.
+pub(crate) fn core_files(cfg: &Config, retroarch: Option<&Path>) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = cfg.cores.iter().map(PathBuf::from).filter(|p| p.is_file()).collect();
+    if let Some(exe) = retroarch {
+        if let Ok(list) = fs::read_dir(retroarch_core_dir(exe)) {
+            let mut found: Vec<PathBuf> = list
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().to_ascii_lowercase().ends_with(CORE_SUFFIX)))
+                .collect();
+            found.sort();
+            out.extend(found);
+        }
+    }
+    out
+}
+
+/// A core's short name ("mgba" for mgba_libretro.dll).
+pub fn core_name(p: &Path) -> String {
+    // Either slash: the sample PC's Windows paths are read on Linux in tests.
+    let full = p.to_string_lossy().to_ascii_lowercase();
+    let f = full.rsplit(['/', '\\']).next().unwrap_or_default();
+    f.strip_suffix(CORE_SUFFIX).unwrap_or(f).to_string()
+}
+
+/// The core Kakusei's window uses for a system: the best one on this PC.
+pub(crate) fn core_for(files: &[PathBuf], system: System) -> Option<PathBuf> {
+    if !system.window_plays() {
+        return None;
+    }
+    system.cores().iter().find_map(|want| files.iter().find(|f| core_name(f) == *want).cloned())
+}
+
+/// Gets a game ready for Kakusei's window: checks it, picks the core and
+/// writes the ticket. Returns the ticket file and the game's title.
+pub fn prepare(id: &str) -> Result<(PathBuf, String), String> {
+    let cfg = load_config();
+    let root = cfg.library.clone().ok_or("Choose your games folder first.")?;
+    let file = game_file(Path::new(&root), id)?;
+    let folders: Vec<String> = id.split('/').map(str::to_string).collect();
+    let system = match recognise(&file, &folders[..folders.len() - 1]) {
+        Kind::Game { system, zipped: false } => system,
+        Kind::Game { zipped: true, .. } => return Err("Kakusei's window can't open .zip files yet. Unzip the game first.".into()),
+        _ => return Err("Kakusei doesn't recognise that file as a game.".into()),
+    };
+    if !system.window_plays() {
+        return Err(format!("Kakusei's window doesn't play {} games. Use Play in the emulator instead.", system.name()));
+    }
+    if fs::metadata(&file).map(|m| m.len()).unwrap_or(0) > MAX_GAME {
+        return Err("That game file is too big for Kakusei's window.".into());
+    }
+    let emus = super::find_emulators(&cfg);
+    let ra = emus.iter().find(|e| e.id == EmulatorId::RetroArch).map(|e| e.exe.as_path());
+    let core = core_for(&core_files(&cfg, ra), system).ok_or_else(|| {
+        format!(
+            "Kakusei's window needs a {} core. Get one in RetroArch (Online Updater → Core Downloader → {}), or add a core file.",
+            system.name(),
+            system.core_download_name()
+        )
+    })?;
+    let dir = data_dir().join("player");
+    fs::create_dir_all(dir.join("states")).map_err(|e| format!("Couldn't get the player ready: {e}"))?;
+    let _ = fs::create_dir_all(dir.join("system"));
+    let title = title_of(&file);
+    let ticket = Ticket {
+        title: title.clone(),
+        core,
+        save: file.with_extension("sav"),
+        state: dir.join("states").join(format!("{}.state", key_of(id))),
+        system_dir: dir.join("system"),
+        game: file,
+        cheats: super::cheats::codes_on(id),
+    };
+    let path = dir.join(format!("ticket-{}.json", uuid::Uuid::new_v4().simple()));
+    fs::write(&path, serde_json::to_vec(&ticket).unwrap_or_default()).map_err(|e| format!("Couldn't get the player ready: {e}"))?;
+    Ok((path, title))
+}
+
+// ---------------------------------------------------------------- session
+
+/// A game running in a core. One per process.
+pub struct Session {
+    api: Api,
+    pub core_name: String,
+    pub core_version: String,
+    save: PathBuf,
+    state: PathBuf,
+    /// What's in the save file now, to write only when the game changed it.
+    saved: Vec<u8>,
+    /// Bytes past the core's save memory in the file (some emulators add a
+    /// clock there); kept as they were.
+    save_tail: Vec<u8>,
+    _game: Vec<u8>,
+    _paths: (CString, Option<CString>),
+    _lib: Option<libloading::Library>,
+}
+
+impl Session {
+    /// Loads the ticket's core and starts its game.
+    pub fn open(t: &Ticket) -> Result<Session, String> {
+        // SAFETY: the ticket names a core file Kakusei found or the user picked.
+        let (lib, api) = unsafe { Api::load(&t.core)? };
+        Self::start(api, Some(lib), t)
+    }
+
+    pub(crate) fn start(api: Api, lib: Option<libloading::Library>, t: &Ticket) -> Result<Session, String> {
+        {
+            let mut g = front();
+            if g.is_some() {
+                return Err("A game is already running in this window.".into());
+            }
+            let cs = |p: &Path| CString::new(p.to_string_lossy().as_bytes()).unwrap_or_default();
+            *g = Some(Front {
+                format: FORMAT_0RGB1555,
+                frame: Vec::new(),
+                width: 0,
+                height: 0,
+                audio: Vec::new(),
+                buttons: 0,
+                system_dir: cs(&t.system_dir),
+                save_dir: cs(t.save.parent().unwrap_or(Path::new("."))),
+                variables: HashMap::new(),
+                av: None,
+                shutdown: false,
+                message: None,
+            });
+        }
+        let fail = |e: String| {
+            *front() = None;
+            e
+        };
+        // SAFETY: the libretro start-up order: environment first, then init.
+        let info = unsafe {
+            if (api.api_version)() != 1 {
+                return Err(fail("That core is for a different libretro version.".into()));
+            }
+            (api.set_environment)(environment);
+            (api.init)();
+            (api.set_video_refresh)(video_refresh);
+            (api.set_audio_sample)(audio_sample);
+            (api.set_audio_sample_batch)(audio_batch);
+            (api.set_input_poll)(input_poll);
+            (api.set_input_state)(input_state);
+            let mut si = SystemInfo {
+                library_name: std::ptr::null(),
+                library_version: std::ptr::null(),
+                valid_extensions: std::ptr::null(),
+                need_fullpath: false,
+                block_extract: false,
+            };
+            (api.get_system_info)(&mut si);
+            si
+        };
+        let text = |p: *const c_char| if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() };
+        let core_name = text(info.library_name);
+        let core_version = text(info.library_version);
+        let path = CString::new(t.game.to_string_lossy().as_bytes()).map_err(|_| fail("The game's path has a character the core can't take.".into()))?;
+        let game = if info.need_fullpath {
+            Vec::new()
+        } else {
+            match fs::read(&t.game) {
+                Ok(d) => d,
+                Err(e) => {
+                    unsafe { (api.deinit)() };
+                    return Err(fail(format!("Couldn't read the game: {e}")));
+                }
+            }
+        };
+        let gi = GameInfo {
+            path: path.as_ptr(),
+            data: if game.is_empty() { std::ptr::null() } else { game.as_ptr() as *const c_void },
+            size: game.len(),
+            meta: std::ptr::null(),
+        };
+        // SAFETY: `gi` and what it points to outlive the call (kept in the session).
+        if !unsafe { (api.load_game)(&gi) } {
+            unsafe { (api.deinit)() };
+            return Err(fail(format!("The {core_name} core couldn't start this game. It may need a different core, or the file may be damaged.")));
+        }
+        let mut av = AvInfo::default();
+        unsafe {
+            (api.get_system_av_info)(&mut av);
+            (api.set_controller_port_device)(0, DEVICE_JOYPAD);
+        }
+        with(|f| {
+            f.av.get_or_insert(av);
+        });
+        let mut s = Session {
+            api,
+            core_name,
+            core_version,
+            save: t.save.clone(),
+            state: t.state.clone(),
+            saved: Vec::new(),
+            save_tail: Vec::new(),
+            _game: game,
+            _paths: (path, None),
+            _lib: lib,
+        };
+        s.load_save();
+        s.apply_cheats(&t.cheats);
+        Ok(s)
+    }
+
+    fn sram(&mut self) -> Option<&mut [u8]> {
+        // SAFETY: the core's save memory, valid while the game is loaded.
+        unsafe {
+            let p = (self.api.get_memory_data)(MEMORY_SAVE_RAM) as *mut u8;
+            let n = (self.api.get_memory_size)(MEMORY_SAVE_RAM);
+            (!p.is_null() && n > 0).then(|| std::slice::from_raw_parts_mut(p, n))
+        }
+    }
+
+    fn load_save(&mut self) {
+        let file = fs::read(&self.save).ok();
+        let (tail, saved) = {
+            let Some(mem) = self.sram() else { return };
+            let mut tail = Vec::new();
+            if let Some(file) = file {
+                let n = file.len().min(mem.len());
+                mem[..n].copy_from_slice(&file[..n]);
+                tail = file.get(mem.len()..).map(<[u8]>::to_vec).unwrap_or_default();
+            }
+            (tail, mem.to_vec())
+        };
+        self.save_tail = tail;
+        self.saved = saved;
+    }
+
+    /// Writes the save file if the game changed it. Returns whether it wrote.
+    pub fn save_now(&mut self) -> Result<bool, String> {
+        let Some(now) = self.sram().map(|m| m.to_vec()) else { return Ok(false) };
+        if now == self.saved {
+            return Ok(false);
+        }
+        let mut bytes = now.clone();
+        bytes.extend_from_slice(&self.save_tail);
+        let tmp = self.save.with_extension("sav.tmp");
+        let fail = |e: std::io::Error| format!("Couldn't write the save: {e}");
+        fs::write(&tmp, &bytes).map_err(fail)?;
+        fs::rename(&tmp, &self.save).map_err(fail)?;
+        self.saved = now;
+        Ok(true)
+    }
+
+    fn apply_cheats(&mut self, codes: &[String]) {
+        // SAFETY: plain calls; each code is a valid C string for the call.
+        unsafe {
+            (self.api.cheat_reset)();
+            for (i, code) in codes.iter().enumerate() {
+                if let Ok(c) = CString::new(code.as_str()) {
+                    (self.api.cheat_set)(i as c_uint, true, c.as_ptr());
+                }
+            }
+        }
+    }
+
+    /// Runs one frame with these buttons held.
+    pub fn run_frame(&mut self, buttons: u16) {
+        with(|f| f.buttons = buttons);
+        // SAFETY: a game is loaded.
+        unsafe { (self.api.run)() };
+    }
+
+    pub fn reset(&mut self) {
+        unsafe { (self.api.reset)() };
+    }
+
+    /// The latest frame (0x00RRGGBB pixels), its width and height.
+    pub fn with_frame<R>(&self, f: impl FnOnce(&[u32], u32, u32) -> R) -> R {
+        let g = front();
+        match g.as_ref() {
+            Some(fr) => f(&fr.frame, fr.width, fr.height),
+            None => f(&[], 0, 0),
+        }
+    }
+
+    /// Takes the sound made since last time (stereo, interleaved).
+    pub fn take_audio(&mut self, out: &mut Vec<i16>) {
+        with(|f| {
+            out.clear();
+            std::mem::swap(out, &mut f.audio);
+        });
+    }
+
+    pub fn av(&self) -> AvInfo {
+        with(|f| f.av).flatten().unwrap_or_default()
+    }
+
+    /// The core asked to close.
+    pub fn wants_to_quit(&self) -> bool {
+        with(|f| f.shutdown).unwrap_or(true)
+    }
+
+    /// A message the core asked to show, once.
+    pub fn take_message(&mut self) -> Option<String> {
+        with(|f| f.message.take()).flatten()
+    }
+
+    /// Quick save (F5).
+    pub fn save_state(&mut self) -> Result<(), String> {
+        unsafe {
+            let n = (self.api.serialize_size)();
+            if n == 0 {
+                return Err("This core can't make quick saves.".into());
+            }
+            let mut buf = vec![0u8; n];
+            if !(self.api.serialize)(buf.as_mut_ptr() as *mut c_void, n) {
+                return Err("The quick save didn't work.".into());
+            }
+            fs::write(&self.state, &buf).map_err(|e| format!("Couldn't write the quick save: {e}"))
+        }
+    }
+
+    /// Quick load (F8).
+    pub fn load_state(&mut self) -> Result<(), String> {
+        let buf = fs::read(&self.state).map_err(|_| "There's no quick save yet. Press F5 to make one.".to_string())?;
+        if unsafe { (self.api.unserialize)(buf.as_ptr() as *const c_void, buf.len()) } {
+            Ok(())
+        } else {
+            Err("That quick save doesn't fit this game or core.".into())
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.save_now();
+        // SAFETY: the libretro shut-down order.
+        unsafe {
+            (self.api.unload_game)();
+            (self.api.deinit)();
+        }
+        *front() = None;
+    }
+}
+
+// ---------------------------------------------------------------- picture and sound
+
+/// Where the picture goes in a window: as big as fits, keeping its shape.
+pub fn fit(w: u32, h: u32, aspect: f32, win_w: u32, win_h: u32) -> (u32, u32, u32, u32) {
+    if w == 0 || h == 0 || win_w == 0 || win_h == 0 {
+        return (0, 0, 0, 0);
+    }
+    let aspect = if aspect > 0.0 { aspect as f64 } else { w as f64 / h as f64 };
+    let (mut dw, mut dh) = (win_w as f64, win_w as f64 / aspect);
+    if dh > win_h as f64 {
+        dh = win_h as f64;
+        dw = win_h as f64 * aspect;
+    }
+    let (dw, dh) = (dw.round().max(1.0) as u32, dh.round().max(1.0) as u32);
+    ((win_w - dw.min(win_w)) / 2, (win_h - dh.min(win_h)) / 2, dw.min(win_w), dh.min(win_h))
+}
+
+/// Draws `src` into a `win_w` × `win_h` buffer, scaled to fit, black around it.
+pub fn draw(src: &[u32], w: u32, h: u32, aspect: f32, dst: &mut [u32], win_w: u32, win_h: u32) {
+    dst.fill(0);
+    let (x0, y0, dw, dh) = fit(w, h, aspect, win_w, win_h);
+    if dw == 0 || src.len() < (w * h) as usize || dst.len() < (win_w * win_h) as usize {
+        return;
+    }
+    for y in 0..dh {
+        let sy = (y as u64 * h as u64 / dh as u64) as usize;
+        let srow = &src[sy * w as usize..(sy + 1) * w as usize];
+        let drow = &mut dst[((y0 + y) * win_w + x0) as usize..((y0 + y) * win_w + x0 + dw) as usize];
+        for (x, d) in drow.iter_mut().enumerate() {
+            *d = srow[x * w as usize / dw as usize];
+        }
+    }
+}
+
+/// Turns the core's sound into the sound card's rate: averages when going
+/// down (Game Boy cores run at very high rates), blends when going up.
+pub struct Resampler {
+    in_rate: f64,
+    out_rate: f64,
+    phase: f64,
+    prev: [f32; 2],
+    acc: [f32; 2],
+    n: u32,
+}
+
+impl Resampler {
+    pub fn new(in_rate: f64, out_rate: f64) -> Resampler {
+        Resampler { in_rate: in_rate.max(1.0), out_rate: out_rate.max(1.0), phase: 0.0, prev: [0.0; 2], acc: [0.0; 2], n: 0 }
+    }
+
+    /// `adjust` nudges the output rate (about 1.0) to keep the sound card's
+    /// buffer from running dry or filling up.
+    pub fn process(&mut self, input: &[i16], adjust: f64, out: &mut Vec<f32>) {
+        let step = self.in_rate / (self.out_rate * adjust);
+        for fr in input.chunks_exact(2) {
+            let cur = [fr[0] as f32 / 32768.0, fr[1] as f32 / 32768.0];
+            if step >= 1.0 {
+                self.acc[0] += cur[0];
+                self.acc[1] += cur[1];
+                self.n += 1;
+                self.phase += 1.0;
+                if self.phase >= step {
+                    self.phase -= step;
+                    let n = self.n as f32;
+                    out.extend_from_slice(&[self.acc[0] / n, self.acc[1] / n]);
+                    self.acc = [0.0; 2];
+                    self.n = 0;
+                }
+            } else {
+                while self.phase < 1.0 {
+                    let t = self.phase as f32;
+                    out.extend_from_slice(&[self.prev[0] + (cur[0] - self.prev[0]) * t, self.prev[1] + (cur[1] - self.prev[1]) * t]);
+                    self.phase += step;
+                }
+                self.phase -= 1.0;
+                self.prev = cur;
+            }
+        }
+    }
+}
+
+/// How much to nudge the sound rate for how full the sound card's buffer is.
+pub fn rate_adjust(buffered: usize, target: usize) -> f64 {
+    if target == 0 {
+        return 1.0;
+    }
+    let off = (buffered as f64 - target as f64) / target as f64;
+    1.0 - off.clamp(-1.0, 1.0) * 0.005
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    // A tiny core written in Rust, standing in for a real one.
+    static ENV: Mutex<Option<EnvFn>> = Mutex::new(None);
+    static VIDEO: Mutex<Option<VideoFn>> = Mutex::new(None);
+    static BATCH: Mutex<Option<BatchFn>> = Mutex::new(None);
+    static STATE: Mutex<Option<StateFn>> = Mutex::new(None);
+    static SRAM: Mutex<[u8; 16]> = Mutex::new([0; 16]);
+    static CHEATS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    static FRAMES: AtomicU32 = AtomicU32::new(0);
+    static ONE: Mutex<()> = Mutex::new(());
+
+    unsafe extern "C" fn t_init() {}
+    unsafe extern "C" fn t_deinit() {}
+    unsafe extern "C" fn t_api() -> c_uint {
+        1
+    }
+    unsafe extern "C" fn t_info(i: *mut SystemInfo) {
+        (*i).library_name = c"Test core".as_ptr();
+        (*i).library_version = c"1.0".as_ptr();
+        (*i).need_fullpath = false;
+    }
+    unsafe extern "C" fn t_av(a: *mut AvInfo) {
+        *a = AvInfo {
+            geometry: Geometry { base_width: 2, base_height: 2, max_width: 2, max_height: 2, aspect_ratio: 0.0 },
+            timing: Timing { fps: 60.0, sample_rate: 32768.0 },
+        };
+    }
+    unsafe extern "C" fn t_env(f: EnvFn) {
+        *ENV.lock().unwrap() = Some(f);
+        // Cores list their options here.
+        let vars = [
+            Variable { key: c"test_palette".as_ptr(), value: c"Palette; green|grey".as_ptr() },
+            Variable { key: std::ptr::null(), value: std::ptr::null() },
+        ];
+        f(16, vars.as_ptr() as *mut c_void);
+        let mut fmt: c_int = FORMAT_RGB565;
+        f(10, &mut fmt as *mut c_int as *mut c_void);
+    }
+    unsafe extern "C" fn t_video(f: VideoFn) {
+        *VIDEO.lock().unwrap() = Some(f);
+    }
+    unsafe extern "C" fn t_sample(_: SampleFn) {}
+    unsafe extern "C" fn t_batch(f: BatchFn) {
+        *BATCH.lock().unwrap() = Some(f);
+    }
+    unsafe extern "C" fn t_poll(_: PollFn) {}
+    unsafe extern "C" fn t_state(f: StateFn) {
+        *STATE.lock().unwrap() = Some(f);
+    }
+    unsafe extern "C" fn t_port(_: c_uint, _: c_uint) {}
+    unsafe extern "C" fn t_reset() {}
+    unsafe extern "C" fn t_run() {
+        FRAMES.fetch_add(1, Ordering::SeqCst);
+        // Reads an option, draws 2×2 RGB565 pixels (pitch 6: 2 bytes padding).
+        let env = ENV.lock().unwrap().unwrap();
+        let mut v = Variable { key: c"test_palette".as_ptr(), value: std::ptr::null() };
+        assert!(env(15, &mut v as *mut Variable as *mut c_void));
+        assert_eq!(CStr::from_ptr(v.value).to_str().unwrap(), "green");
+        let px: [u16; 6] = [0xF800, 0x07E0, 0, 0x001F, 0xFFFF, 0];
+        VIDEO.lock().unwrap().unwrap()(px.as_ptr() as *const c_void, 2, 2, 6);
+        BATCH.lock().unwrap().unwrap()([100i16, -100, 200, -200].as_ptr(), 2);
+        // The game writes the A button's state into its save memory.
+        let a = STATE.lock().unwrap().unwrap()(0, DEVICE_JOYPAD, 0, 8);
+        SRAM.lock().unwrap()[0] = a as u8;
+    }
+    unsafe extern "C" fn t_ssize() -> usize {
+        4
+    }
+    unsafe extern "C" fn t_ser(d: *mut c_void, n: usize) -> bool {
+        std::slice::from_raw_parts_mut(d as *mut u8, n).copy_from_slice(&[1, 2, 3, 4]);
+        true
+    }
+    unsafe extern "C" fn t_unser(_: *const c_void, n: usize) -> bool {
+        n == 4
+    }
+    unsafe extern "C" fn t_cheat_reset() {
+        CHEATS.lock().unwrap().clear();
+    }
+    unsafe extern "C" fn t_cheat_set(_: c_uint, on: bool, code: *const c_char) {
+        assert!(on);
+        CHEATS.lock().unwrap().push(CStr::from_ptr(code).to_string_lossy().into_owned());
+    }
+    unsafe extern "C" fn t_load(g: *const GameInfo) -> bool {
+        let g = &*g;
+        !g.data.is_null() && g.size == 3
+    }
+    unsafe extern "C" fn t_unload() {}
+    unsafe extern "C" fn t_mem(id: c_uint) -> *mut c_void {
+        if id == MEMORY_SAVE_RAM {
+            // The array lives in a static, so the pointer outlives the lock.
+            SRAM.lock().unwrap().as_mut_ptr() as *mut c_void
+        } else {
+            std::ptr::null_mut()
+        }
+    }
+    unsafe extern "C" fn t_msize(id: c_uint) -> usize {
+        if id == MEMORY_SAVE_RAM {
+            16
+        } else {
+            0
+        }
+    }
+
+    fn test_api() -> Api {
+        Api {
+            init: t_init,
+            deinit: t_deinit,
+            api_version: t_api,
+            get_system_info: t_info,
+            get_system_av_info: t_av,
+            set_environment: t_env,
+            set_video_refresh: t_video,
+            set_audio_sample: t_sample,
+            set_audio_sample_batch: t_batch,
+            set_input_poll: t_poll,
+            set_input_state: t_state,
+            set_controller_port_device: t_port,
+            reset: t_reset,
+            run: t_run,
+            serialize_size: t_ssize,
+            serialize: t_ser,
+            unserialize: t_unser,
+            cheat_reset: t_cheat_reset,
+            cheat_set: t_cheat_set,
+            load_game: t_load,
+            unload_game: t_unload,
+            get_memory_data: t_mem,
+            get_memory_size: t_msize,
+        }
+    }
+
+    #[test]
+    fn a_core_runs_with_its_save_cheats_buttons_picture_and_sound() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path().join("Homebrew.gb");
+        fs::write(&game, [1, 2, 3]).unwrap();
+        // An older save, plus 4 bytes past the save memory (an emulator's clock).
+        let mut old = vec![7u8; 16];
+        old.extend_from_slice(&[9, 9, 9, 9]);
+        fs::write(game.with_extension("sav"), &old).unwrap();
+        let t = Ticket {
+            title: "Homebrew".into(),
+            core: dir.path().join("test_libretro.so"),
+            game: game.clone(),
+            save: game.with_extension("sav"),
+            state: dir.path().join("q.state"),
+            system_dir: dir.path().to_path_buf(),
+            cheats: vec!["01FF16D0+01FF17D0".into()],
+        };
+        let mut s = Session::start(test_api(), None, &t).unwrap();
+        assert_eq!(s.core_name, "Test core");
+        assert_eq!(*CHEATS.lock().unwrap(), ["01FF16D0+01FF17D0"]);
+        assert_eq!(SRAM.lock().unwrap()[1], 7, "the save was loaded into the game");
+        assert_eq!(s.av().timing.sample_rate, 32768.0);
+        // A second game in the same process is refused.
+        assert!(Session::start(test_api(), None, &t).is_err());
+
+        s.run_frame(button::A);
+        s.with_frame(|px, w, h| {
+            assert_eq!((w, h), (2, 2));
+            assert_eq!(px, [0xFF0000, 0x00FF00, 0x0000FF, 0xFFFFFF]);
+        });
+        let mut snd = Vec::new();
+        s.take_audio(&mut snd);
+        assert_eq!(snd, [100, -100, 200, -200]);
+        s.take_audio(&mut snd);
+        assert!(snd.is_empty());
+
+        assert!(s.save_now().unwrap(), "pressing A changed the save");
+        let file = fs::read(game.with_extension("sav")).unwrap();
+        assert_eq!(file[0], 1);
+        assert_eq!(&file[16..], &[9, 9, 9, 9], "the clock bytes were kept");
+        assert!(!s.save_now().unwrap(), "nothing new to write");
+
+        assert!(s.load_state().is_err());
+        s.save_state().unwrap();
+        s.load_state().unwrap();
+        drop(s);
+        assert!(front().is_none());
+    }
+
+    #[test]
+    fn a_game_the_core_refuses_is_an_error_and_frees_the_window() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path().join("Big.gba");
+        fs::write(&game, [0u8; 8]).unwrap();
+        let t = Ticket {
+            title: "Big".into(),
+            core: dir.path().join("x"),
+            game: game.clone(),
+            save: game.with_extension("sav"),
+            state: dir.path().join("q.state"),
+            system_dir: dir.path().to_path_buf(),
+            cheats: vec![],
+        };
+        let e = Session::start(test_api(), None, &t).err().unwrap();
+        assert!(e.contains("Test core core couldn't start"), "{e}");
+        assert!(front().is_none());
+    }
+
+    #[test]
+    fn xbox_buttons_map_by_position_and_the_stick_works_as_the_dpad() {
+        assert_eq!(xinput_buttons(0x1000, 0, 0), button::B);
+        assert_eq!(xinput_buttons(0x2000, 0, 0), button::A);
+        assert_eq!(xinput_buttons(0x0010 | 0x0020, 0, 0), button::START | button::SELECT);
+        assert_eq!(xinput_buttons(0, -30_000, 30_000), button::LEFT | button::UP);
+        assert_eq!(xinput_buttons(0, 5_000, -5_000), 0, "inside the dead zone");
+    }
+
+    #[test]
+    fn the_picture_fits_the_window_and_keeps_its_shape() {
+        assert_eq!(fit(240, 160, 0.0, 960, 640), (0, 0, 960, 640));
+        assert_eq!(fit(240, 160, 0.0, 1280, 640), (160, 0, 960, 640));
+        assert_eq!(fit(160, 144, 10.0 / 9.0, 800, 800), (0, 40, 800, 720));
+        let src = [1, 2, 3, 4];
+        let mut dst = vec![9; 6 * 4];
+        draw(&src, 2, 2, 0.0, &mut dst, 6, 4);
+        assert_eq!(&dst[..6], &[0, 1, 1, 2, 2, 0]);
+        assert_eq!(&dst[18..], &[0, 3, 3, 4, 4, 0]);
+    }
+
+    #[test]
+    fn sound_is_resampled_to_the_sound_cards_rate() {
+        for in_rate in [32_768.0, 2_097_152.0] {
+            let mut r = Resampler::new(in_rate, 48_000.0);
+            let input = vec![1000i16; (in_rate as usize / 10) * 2];
+            let mut out = Vec::new();
+            r.process(&input, 1.0, &mut out);
+            let frames = out.len() / 2;
+            assert!((4_790..=4_810).contains(&frames), "{in_rate}: {frames}");
+            assert!(out[10..].iter().all(|s| (s - 1000.0 / 32768.0).abs() < 1e-4));
+        }
+        assert!(rate_adjust(200, 100) < 1.0 && rate_adjust(50, 100) > 1.0);
+        assert_eq!(rate_adjust(100, 100), 1.0);
+    }
+
+    #[test]
+    fn option_defaults_are_the_first_choice() {
+        let d = option_defaults(&[("a".into(), "Thing; on|off".into()), ("bad".into(), "no choices".into())]);
+        assert_eq!(d["a"].to_str().unwrap(), "on");
+        assert!(!d.contains_key("bad"));
+    }
+
+    #[test]
+    fn the_best_installed_core_is_picked() {
+        let files: Vec<PathBuf> = ["vbam", "mgba", "gambatte"].iter().map(|c| PathBuf::from(format!("/cores/{c}{CORE_SUFFIX}"))).collect();
+        assert_eq!(core_name(&core_for(&files, System::GameBoyAdvance).unwrap()), "mgba");
+        assert_eq!(core_name(&core_for(&files, System::GameBoy).unwrap()), "gambatte");
+        assert!(core_for(&files, System::Snes).is_none());
+        assert!(core_for(&files, System::Ps1).is_none(), "the window has no 3D");
+    }
+}

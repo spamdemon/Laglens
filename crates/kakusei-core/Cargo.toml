@@ -35,6 +35,8 @@ rusqlite = { version = "0.37", features = ["bundled"] }
 ring = "0.17"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy", "json"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+# Kakusei's player window: loads a libretro core the user already has.
+libloading = "0.8"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
@@ -58,6 +60,7 @@ windows = { version = "0.61", features = [
   "Win32_System_Registry",
   "Win32_System_SystemInformation",
   "Win32_System_Threading",
+  "Win32_UI_Input_XboxController",
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Shell",
 ] }

@@ -17,9 +17,16 @@ tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 kakusei-core = { path = "../crates/kakusei-core" }
+# Kakusei's player window (`kakusei --player`): a plain window and its pixels.
+tao = { version = "0.38", features = ["rwh_06"] }
+softbuffer = "0.4"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-process = "2"
 # Folder picker for the Roblox page (used from Rust only).
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
+
+# The player window's sound.
+[target.'cfg(windows)'.dependencies]
+cpal = "0.15"

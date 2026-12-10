@@ -1,3 +1,5 @@
+mod player;
+
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -348,6 +350,57 @@ async fn retro_play(id: String) -> Result<String, String> {
 #[tauri::command]
 fn retro_open_gb_studio() -> Result<(), String> {
     kakusei_core::retro::open_gb_studio()
+}
+
+/// Starts a game in Kakusei's own player window (a second Kakusei process).
+/// Waits a few seconds so a core that can't start the game can say why.
+#[tauri::command]
+async fn retro_play_window(id: String) -> Result<String, String> {
+    use kakusei_core::retro::player;
+    blocking(move || {
+        let (ticket, title) = player::prepare(&id)?;
+        let exe = std::env::current_exe().map_err(|e| format!("Couldn't start Kakusei's window: {e}"))?;
+        let mut child = std::process::Command::new(exe)
+            .arg("--player")
+            .arg(&ticket)
+            .spawn()
+            .map_err(|e| format!("Couldn't start Kakusei's window: {e}"))?;
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(4);
+        while std::time::Instant::now() < until {
+            match child.try_wait() {
+                Ok(Some(done)) if !done.success() => {
+                    let why = player::error_file(&ticket);
+                    let msg = std::fs::read_to_string(&why).unwrap_or_else(|_| "Kakusei's window closed before the game started.".into());
+                    let _ = std::fs::remove_file(&why);
+                    let _ = std::fs::remove_file(&ticket);
+                    return Err(msg);
+                }
+                Ok(Some(_)) => return Ok(format!("{title} in Kakusei")),
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                Err(_) => break,
+            }
+        }
+        // Reap it when it closes.
+        std::thread::spawn(move || child.wait());
+        Ok(format!("{title} in Kakusei"))
+    })
+    .await
+}
+
+/// A game's cheats. Needs the admin password.
+#[tauri::command]
+async fn retro_cheats(password: String, id: String) -> Result<Vec<kakusei_core::retro::cheats::Cheat>, String> {
+    blocking(move || kakusei_core::retro::cheats::list(&password, &id)).await
+}
+
+/// Replaces a game's cheats. Needs the admin password.
+#[tauri::command]
+async fn retro_set_cheats(
+    password: String,
+    id: String,
+    cheats: Vec<kakusei_core::retro::cheats::CheatInput>,
+) -> Result<Vec<kakusei_core::retro::cheats::Cheat>, String> {
+    blocking(move || kakusei_core::retro::cheats::save(&password, &id, &cheats)).await
 }
 
 // ---------------------------------------------------------------- diagnostics
@@ -719,6 +772,11 @@ fn roblox_library_source(side: Side, name: String) -> Result<String, String> {
     roblox::library::source(side, &name).map(str::to_string).ok_or_else(|| "That isn't a library file.".into())
 }
 
+/// `Kakusei.exe --player <ticket>`: one game in Kakusei's player window.
+pub fn run_player(ticket: &str) -> i32 {
+    player::run(Path::new(ticket))
+}
+
 /// `Kakusei.exe --checkin` (the background task): check in, no window.
 pub fn background_checkin() -> i32 {
     devices::background_checkin()
@@ -788,6 +846,9 @@ pub fn run() {
             retro_add_emulator,
             retro_play,
             retro_open_gb_studio,
+            retro_play_window,
+            retro_cheats,
+            retro_set_cheats,
             family_status,
             family_unlock,
             family_turn_on,
