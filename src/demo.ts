@@ -1122,6 +1122,13 @@ function applyPokemon(m: PokemonMon, e: PokemonEdit): string[] {
     m.itemName = it?.name ?? null;
     said.push(it ? `holds ${it.name}` : "holds nothing");
   }
+  if (e.ball !== undefined && e.ball !== m.ball) {
+    const ball = pokemonCat.balls.find((b) => b.id === e.ball);
+    if (!ball) throw new Error("Pick a Poké Ball from the list.");
+    m.ball = ball.id;
+    m.ballName = ball.name;
+    said.push(`in a ${ball.name}`);
+  }
   if (e.nature !== undefined && NATURES[e.nature] !== m.nature) {
     m.nature = NATURES[e.nature];
     said.push(`${m.nature} nature`);
@@ -1204,6 +1211,8 @@ export async function pokemonAdd(password: string, id: string, edit: PokemonEdit
     stats: pokemonCat.stats.map((name) => ({ name, value: 0, iv: 31, ev: 0, ivFixed: false })),
     item: null,
     itemName: null,
+    ball: 4,
+    ballName: "Poké Ball",
     nature: NATURES[(sp.id * 7) % 25],
     shiny: false,
     gender: null,

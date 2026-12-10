@@ -184,7 +184,7 @@ test("Pokémon party: read it, change it with the password, undo in Changes", as
   const swampert = dialog(page).getByRole("listitem", { name: "SWAMPERT" });
   await expect(swampert).toContainText("Lv. 38 · ♂ · Adamant · holds Leftovers");
   await expect(swampert.locator(".mon-stats td")).toHaveText(["134", "114", "81", "55", "73", "85"]);
-  await expect(dialog(page).getByRole("listitem", { name: "Cumulus" })).toContainText("Altaria · Lv. 35");
+  await expect(dialog(page).getByRole("listitem", { name: "Cumulus" })).toContainText("Altaria · Lv. 35 · ♂ · Brave · Luxury Ball");
   await shot(page, info, "pokemon party");
 
   // Changing it asks for the admin password first.
@@ -195,12 +195,14 @@ test("Pokémon party: read it, change it with the password, undo in Changes", as
   await form.getByLabel("Level").fill("50");
   await form.getByLabel("Nature").selectOption({ label: "Jolly" });
   await form.getByLabel("Attack EV").fill("252");
+  await expect(form.getByLabel("Poké Ball")).toHaveValue("4");
+  await form.getByLabel("Poké Ball").selectOption({ label: "Master Ball" });
   await expect(form).toContainText("EVs: 332 of 510");
   await shot(page, info, "pokemon edit");
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(page.locator(".toast")).toHaveText("Changed SWAMPERT. Undo it in Changes.");
   // Stats worked out the way the game does: level 50, Jolly (+Speed −Sp. Atk).
-  await expect(swampert).toContainText("Lv. 50 · ♂ · Jolly · holds Leftovers");
+  await expect(swampert).toContainText("Lv. 50 · ♂ · Jolly · holds Leftovers · Master Ball");
   await expect(swampert.locator(".mon-stats td")).toHaveText(["173", "162", "105", "79", "96", "111"]);
 
   // Too many EVs can't be saved.
@@ -225,7 +227,7 @@ test("Pokémon party: read it, change it with the password, undo in Changes", as
   const list = page.locator(".change-list li");
   await expect(list.nth(0)).toContainText("Added Mew to the party in Pokémon Emerald");
   await expect(list.nth(1)).toContainText("Changed SWAMPERT in Pokémon Emerald");
-  await expect(list.nth(1)).toContainText("Level 38 → 50, EVs, Jolly nature.");
+  await expect(list.nth(1)).toContainText("Level 38 → 50, EVs, in a Master Ball, Jolly nature.");
   // The older change can't be undone while a newer one sits on top of it.
   await list.nth(1).getByRole("button", { name: "Undo" }).click();
   await expect(page.locator(".toast")).toContainText("The save has changed since");
@@ -236,5 +238,5 @@ test("Pokémon party: read it, change it with the password, undo in Changes", as
   await nav(page, "Retro games");
   await page.getByRole("button", { name: "Pokémon party in Pokemon Emerald" }).click();
   await expect(dialog(page)).toContainText("4 of 6 in the party");
-  await expect(dialog(page).getByRole("listitem", { name: "SWAMPERT" })).toContainText("Lv. 38 · ♂ · Adamant");
+  await expect(dialog(page).getByRole("listitem", { name: "SWAMPERT" })).toContainText("Lv. 38 · ♂ · Adamant · holds Leftovers · Poké Ball");
 });

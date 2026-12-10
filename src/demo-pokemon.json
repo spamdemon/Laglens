@@ -89,6 +89,8 @@
           ],
           "item": 200,
           "itemName": "Leftovers",
+          "ball": 4,
+          "ballName": "Poké Ball",
           "nature": "Adamant",
           "shiny": false,
           "gender": "Male",
@@ -174,6 +176,8 @@
           ],
           "item": null,
           "itemName": null,
+          "ball": 12,
+          "ballName": "Premier Ball",
           "nature": "Timid",
           "shiny": false,
           "gender": "Female",
@@ -259,6 +263,8 @@
           ],
           "item": null,
           "itemName": null,
+          "ball": 3,
+          "ballName": "Great Ball",
           "nature": "Modest",
           "shiny": false,
           "gender": "Female",
@@ -344,6 +350,8 @@
           ],
           "item": null,
           "itemName": null,
+          "ball": 11,
+          "ballName": "Luxury Ball",
           "nature": "Brave",
           "shiny": true,
           "gender": "Male",
@@ -4347,6 +4355,56 @@
       {
         "id": 24,
         "name": "Quirky"
+      }
+    ],
+    "balls": [
+      {
+        "id": 1,
+        "name": "Master Ball"
+      },
+      {
+        "id": 2,
+        "name": "Ultra Ball"
+      },
+      {
+        "id": 3,
+        "name": "Great Ball"
+      },
+      {
+        "id": 4,
+        "name": "Poké Ball"
+      },
+      {
+        "id": 5,
+        "name": "Safari Ball"
+      },
+      {
+        "id": 6,
+        "name": "Net Ball"
+      },
+      {
+        "id": 7,
+        "name": "Dive Ball"
+      },
+      {
+        "id": 8,
+        "name": "Nest Ball"
+      },
+      {
+        "id": 9,
+        "name": "Repeat Ball"
+      },
+      {
+        "id": 10,
+        "name": "Timer Ball"
+      },
+      {
+        "id": 11,
+        "name": "Luxury Ball"
+      },
+      {
+        "id": 12,
+        "name": "Premier Ball"
       }
     ],
     "stats": [

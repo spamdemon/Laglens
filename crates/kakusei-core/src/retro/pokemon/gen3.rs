@@ -25,6 +25,25 @@ pub const NATURES: [&str; 25] = [
     "Hardy", "Lonely", "Brave", "Adamant", "Naughty", "Bold", "Docile", "Relaxed", "Impish", "Lax", "Timid", "Hasty", "Serious", "Jolly", "Naive",
     "Modest", "Mild", "Quiet", "Bashful", "Rash", "Calm", "Gentle", "Sassy", "Careful", "Quirky",
 ];
+
+/// The Poké Balls, by ball id 1 to 12 (the same as their item numbers).
+pub const BALLS: [&str; 12] = [
+    "Master Ball", "Ultra Ball", "Great Ball", "Poké Ball", "Safari Ball", "Net Ball",
+    "Dive Ball", "Nest Ball", "Repeat Ball", "Timer Ball", "Luxury Ball", "Premier Ball",
+];
+
+/// The ball a Pokémon is in: bits 11 to 14 of the origin word.
+fn ball_of(misc: &[u8; 12]) -> u8 {
+    ((get16(misc, 2) >> 11) & 0xF) as u8
+}
+
+fn ball_name(ball: u8) -> String {
+    match ball {
+        1..=12 => BALLS[ball as usize - 1].to_string(),
+        _ => format!("Ball {ball}"),
+    }
+}
+
 /// For personality % 24: where each part (growth, moves, EVs, misc) sits.
 const ORDER: [[usize; 4]; 24] = [
     [0, 1, 2, 3], [0, 1, 3, 2], [0, 2, 1, 3], [0, 3, 1, 2], [0, 2, 3, 1], [0, 3, 2, 1],
@@ -305,6 +324,7 @@ fn view(slot: usize, m: &[u8]) -> Mon {
         .collect();
     let stored = [get16(m, 0x58), get16(m, 0x5A), get16(m, 0x5C), get16(m, 0x5E), get16(m, 0x60), get16(m, 0x62)];
     let item = get16(&growth, 2);
+    let ball = ball_of(&misc);
     Mon {
         slot,
         species: dex,
@@ -317,6 +337,8 @@ fn view(slot: usize, m: &[u8]) -> Mon {
         stats: (0..6).map(|i| Stat { name: STATS[i], value: stored[i], iv: ivs[i], ev: evs[i] as u16, iv_fixed: false }).collect(),
         item: (item != 0).then_some(item),
         item_name: (item != 0).then(|| ITEMS3.iter().find(|(i, _)| *i == item).map(|(_, n)| n.to_string()).unwrap_or_else(|| format!("Item {item}"))),
+        ball: (!egg).then_some(ball),
+        ball_name: (!egg).then(|| ball_name(ball)),
         nature: Some(NATURES[(pid % 25) as usize].to_string()),
         shiny: Some(is_shiny(ot, pid)),
         gender: sp.and_then(|s| female(s, pid)).map(|f| if f { "Female" } else { "Male" }.to_string()),
@@ -441,6 +463,17 @@ fn apply(m: &mut [u8], e: &MonEdit, rng: &mut Rng) -> Result<Vec<String>, String
                 Some((_, n)) => format!("holds {n}"),
                 None => "holds nothing".into(),
             });
+        }
+    }
+
+    if let Some(ball) = e.ball {
+        if !(1..=12).contains(&ball) {
+            return Err("Pick a Poké Ball from the list.".into());
+        }
+        if ball != ball_of(&parts[3]) {
+            let origin = get16(&parts[3], 2) & !(0xF << 11) | (ball as u16) << 11;
+            put16(&mut parts[3], 2, origin);
+            said.push(format!("in a {}", BALLS[ball as usize - 1]));
         }
     }
 
@@ -744,6 +777,35 @@ pub mod tests {
             assert_eq!(m.shiny, Some(n % 2 == 0));
             assert_eq!(m.gender, g);
         }
+    }
+
+    #[test]
+    fn changes_the_poke_ball_and_nothing_else_in_the_origin() {
+        let mut b = sample(Game::Emerald, &[(25, 12)]);
+        let mut rng = Rng(5);
+        let m = &read(Game::Emerald, &b).unwrap().mons[0];
+        assert_eq!((m.ball, m.ball_name.as_deref()), (Some(4), Some("Poké Ball")));
+        let s = current(&b).unwrap();
+        let at = s.sections[1] + 0x238;
+        let origin = |b: &[u8]| get16(&decrypt(&b[at..at + MON]).unwrap()[3], 2);
+        let before = origin(&b);
+        let (_, said) = edit(Game::Emerald, &mut b, 0, &MonEdit { ball: Some(11), ..Default::default() }, &mut rng).unwrap();
+        assert_eq!(said, ["in a Luxury Ball"]);
+        let m = &read(Game::Emerald, &b).unwrap().mons[0];
+        assert_eq!((m.ball, m.ball_name.as_deref()), (Some(11), Some("Luxury Ball")));
+        // Met level, game and the trainer's gender stay as they were.
+        assert_eq!(origin(&b) & !(0xF << 11), before & !(0xF << 11));
+        // The same ball again changes nothing; 0 and 13 aren't balls.
+        let (_, said) = edit(Game::Emerald, &mut b, 0, &MonEdit { ball: Some(11), ..Default::default() }, &mut rng).unwrap();
+        assert!(said.is_empty(), "{said:?}");
+        let keep = b.clone();
+        for bad in [0, 13] {
+            assert!(edit(Game::Emerald, &mut b, 0, &MonEdit { ball: Some(bad), ..Default::default() }, &mut rng).unwrap_err().contains("Poké Ball"));
+            assert_eq!(b, keep);
+        }
+        // A new Pokémon can come in any ball.
+        add(Game::Emerald, &mut b, &MonEdit { species: Some(151), ball: Some(1), ..Default::default() }, &mut rng).unwrap();
+        assert_eq!(read(Game::Emerald, &b).unwrap().mons[1].ball_name.as_deref(), Some("Master Ball"));
     }
 
     #[test]

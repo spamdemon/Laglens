@@ -1184,6 +1184,9 @@ export interface PokemonMon {
   stats: PokemonStat[];
   item: number | null;
   itemName: string | null;
+  /** The Poké Ball it's in (Game Boy Advance only). */
+  ball: number | null;
+  ballName: string | null;
   nature: string | null;
   shiny: boolean | null;
   gender: string | null;
@@ -1221,6 +1224,8 @@ export interface PokemonEdit {
   item?: number;
   nature?: number;
   shiny?: boolean;
+  /** Game Boy Advance only: 1 to 12. */
+  ball?: number;
 }
 
 export interface PokemonNamed {
@@ -1234,6 +1239,8 @@ export interface PokemonCatalog {
   moves: PokemonNamed[];
   items: PokemonNamed[];
   natures: PokemonNamed[];
+  /** Poké Balls (Game Boy Advance only). */
+  balls: PokemonNamed[];
   stats: string[];
   maxIv: number;
   maxEv: number;

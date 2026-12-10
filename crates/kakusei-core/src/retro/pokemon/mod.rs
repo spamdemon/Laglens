@@ -227,6 +227,10 @@ pub struct Mon {
     pub stats: Vec<Stat>,
     pub item: Option<u16>,
     pub item_name: Option<String>,
+    /// The Poké Ball it's in (Game Boy Advance only; ids 1 to 12, or a
+    /// patch's own ball above that).
+    pub ball: Option<u8>,
+    pub ball_name: Option<String>,
     pub nature: Option<String>,
     pub shiny: Option<bool>,
     pub gender: Option<String>,
@@ -248,6 +252,8 @@ impl Mon {
             stats: Vec::new(),
             item: None,
             item_name: None,
+            ball: None,
+            ball_name: None,
             nature: None,
             shiny: None,
             gender: None,
@@ -285,6 +291,8 @@ pub struct MonEdit {
     pub nature: Option<u8>,
     /// Game Boy Advance only.
     pub shiny: Option<bool>,
+    /// Game Boy Advance only; 1 to 12 (Master Ball … Premier Ball).
+    pub ball: Option<u8>,
 }
 
 fn read_bytes(game: Game, b: &[u8]) -> Result<Party, String> {
@@ -338,6 +346,8 @@ pub struct Catalog {
     pub moves: Vec<Named>,
     pub items: Vec<Named>,
     pub natures: Vec<Named>,
+    /// The Poké Balls a Pokémon can be in (Game Boy Advance only).
+    pub balls: Vec<Named>,
     pub stats: Vec<&'static str>,
     pub max_iv: u8,
     pub max_ev: u16,
@@ -358,6 +368,7 @@ pub fn catalog(game: Game) -> Catalog {
             moves,
             items: Vec::new(),
             natures: Vec::new(),
+            balls: Vec::new(),
             stats: vec!["HP", "Attack", "Defense", "Speed", "Special"],
             max_iv: 15,
             max_ev: 65535,
@@ -372,6 +383,7 @@ pub fn catalog(game: Game) -> Catalog {
             moves,
             items,
             natures: gen3::NATURES.iter().enumerate().map(|(i, &n)| Named { id: i as u16, name: n }).collect(),
+            balls: gen3::BALLS.iter().enumerate().map(|(i, &n)| Named { id: i as u16 + 1, name: n }).collect(),
             stats: vec!["HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"],
             max_iv: 31,
             max_ev: 255,
@@ -394,20 +406,20 @@ pub struct Sample {
 }
 
 /// A sample party member: dex number, level, nickname, moves, IVs, item,
-/// nature, shiny.
-type SampleMon = (u16, u8, &'static str, [u16; 4], [u8; 6], u16, u8, bool);
+/// nature, shiny, ball.
+type SampleMon = (u16, u8, &'static str, [u16; 4], [u8; 6], u16, u8, bool, u8);
 
 pub fn sample() -> Sample {
     let game = Game::Emerald;
     let mut b = gen3::blank(game, "MAY", 0x0D2C_5F31);
     let mut rng = Rng(2026);
     let party: [SampleMon; 4] = [
-        (260, 38, "", [57, 341, 182, 58], [24, 31, 18, 9, 27, 30], 200, 3, false),
-        (25, 24, "Sparky", [85, 98, 86, 21], [31, 12, 20, 31, 28, 15], 0, 10, false),
-        (282, 33, "", [94, 104, 347, 100], [11, 4, 25, 22, 31, 26], 0, 15, false),
-        (334, 35, "Cumulus", [337, 225, 219, 63], [20, 26, 30, 17, 8, 22], 0, 2, true),
+        (260, 38, "", [57, 341, 182, 58], [24, 31, 18, 9, 27, 30], 200, 3, false, 4),
+        (25, 24, "Sparky", [85, 98, 86, 21], [31, 12, 20, 31, 28, 15], 0, 10, false, 12),
+        (282, 33, "", [94, 104, 347, 100], [11, 4, 25, 22, 31, 26], 0, 15, false, 3),
+        (334, 35, "Cumulus", [337, 225, 219, 63], [20, 26, 30, 17, 8, 22], 0, 2, true, 11),
     ];
-    for (dex, level, nick, moves, ivs, item, nature, shiny) in party {
+    for (dex, level, nick, moves, ivs, item, nature, shiny, ball) in party {
         let _ = add_bytes(game, &mut b, &MonEdit { species: Some(dex), level: Some(level), ..Default::default() }, &mut rng);
         let slot = read_bytes(game, &b).map(|p| p.mons.len().saturating_sub(1)).unwrap_or(0);
         let e = MonEdit {
@@ -418,6 +430,7 @@ pub fn sample() -> Sample {
             item: Some(item),
             nature: Some(nature),
             shiny: Some(shiny),
+            ball: Some(ball),
             ..Default::default()
         };
         let _ = edit_bytes(game, &mut b, slot, &e, &mut rng);

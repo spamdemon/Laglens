@@ -212,6 +212,7 @@ interface Form {
   item: number;
   nature: number;
   shiny: boolean;
+  ball: number;
 }
 
 function formOf(m: PokemonMon, cat: PokemonCatalog): Form {
@@ -226,6 +227,7 @@ function formOf(m: PokemonMon, cat: PokemonCatalog): Form {
     item: m.item ?? 0,
     nature: Math.max(0, cat.natures.findIndex((n) => n.name === m.nature)),
     shiny: !!m.shiny,
+    ball: m.ball ?? 4,
   };
 }
 
@@ -245,6 +247,7 @@ function diff(f: Form, m: PokemonMon, cat: PokemonCatalog, nickTouched: boolean)
     if (f.item !== old.item) e.item = f.item;
     if (f.nature !== old.nature) e.nature = f.nature;
     if (f.shiny !== old.shiny) e.shiny = f.shiny;
+    if (f.ball !== old.ball) e.ball = f.ball;
   }
   return e;
 }
@@ -270,6 +273,7 @@ function MonCard(props: { m: PokemonMon; onEdit: () => void; disabled: boolean }
             {m.gender ? ` · ${m.gender === "Female" ? "♀" : "♂"}` : ""}
             {m.nature ? ` · ${m.nature}` : ""}
             {m.itemName ? ` · holds ${m.itemName}` : ""}
+            {m.ballName ? ` · ${m.ballName}` : ""}
           </span>
         </div>
         <button className="btn small" onClick={props.onEdit} disabled={props.disabled || !m.editable} aria-label={`Edit ${m.nickname}`}>
@@ -320,6 +324,7 @@ function EditForm(props: {
     item: 0,
     nature: -1,
     shiny: false,
+    ball: 4,
   };
   const [f, setF] = useState<Form>(mon ? formOf(mon, cat) : blank);
   const [nickTouched, setNickTouched] = useState(false);
@@ -346,6 +351,7 @@ function EditForm(props: {
       if (f.item) add.item = f.item;
       if (f.nature >= 0) add.nature = f.nature;
       if (f.shiny) add.shiny = true;
+      if (f.ball !== 4) add.ball = f.ball;
     }
     props.onSave(add);
   }
@@ -402,6 +408,17 @@ function EditForm(props: {
                     {n.name}
                   </option>
                 ))}
+              </select>
+            </label>
+            <label>
+              Poké Ball
+              <select aria-label="Poké Ball" value={f.ball} onChange={(e) => set({ ball: Number(e.target.value) })}>
+                {cat.balls.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+                {!cat.balls.some((b) => b.id === f.ball) && <option value={f.ball}>{mon?.ballName ?? `Ball ${f.ball}`}</option>}
               </select>
             </label>
             <label className="mon-check">

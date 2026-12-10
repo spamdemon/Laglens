@@ -101,7 +101,7 @@ const DEFS: &[Def] = &[
         description: "Reads the party from the save of one of the user's Pokémon games (Red, Blue, Yellow, Ruby, \
                       Sapphire, Emerald, FireRed, LeafGreen) in their games folder: each Pokémon's species, nickname, \
                       level, moves, stats, IVs and EVs (DVs and stat experience in Red/Blue/Yellow), and in the Game Boy \
-                      Advance games its nature, held item and whether it's shiny. Read-only; no trainer name, ID or file \
+                      Advance games its nature, held item, Poké Ball and whether it's shiny. Read-only; no trainer name, ID or file \
                       paths. Without `game` it reads the only Pokémon game there is, or lists them. The user changes \
                       the party on the Retro games page with the admin password.",
         schema: || {
@@ -658,6 +658,7 @@ fn party_for_claude(s: &crate::retro::pokemon::PokemonSave) -> Value {
             if gen3 {
                 v["nature"] = json!(m.nature);
                 v["heldItem"] = json!(m.item_name);
+                v["pokeBall"] = json!(m.ball_name);
                 v["shiny"] = json!(m.shiny);
                 v["gender"] = json!(m.gender);
             }
@@ -720,6 +721,7 @@ mod tests {
         assert_eq!(mons[0]["heldItem"], json!("Leftovers"));
         assert_eq!(mons[0]["stats"][0], json!({ "stat": "HP", "value": 134, "iv": mons[0]["stats"][0]["iv"], "ev": 12 }));
         assert_eq!(mons[3]["shiny"], json!(true));
+        assert_eq!(mons[3]["pokeBall"], json!("Luxury Ball"));
 
         let status = crate::retro::sample_status();
         let games: Vec<&crate::retro::GameView> = status.systems.iter().flat_map(|s| s.games.iter()).filter(|g| g.pokemon.is_some()).collect();

@@ -148,6 +148,8 @@ fn view(b: &[u8], slot: usize) -> Mon {
         stats: (0..5).map(|i| Stat { name: STATS[i], value: get16(m, 0x22 + i * 2), iv: dv[i], ev: get16(m, 0x11 + i * 2), iv_fixed: i == 0 }).collect(),
         item: None,
         item_name: None,
+        ball: None,
+        ball_name: None,
         nature: None,
         shiny: None,
         gender: None,
@@ -187,6 +189,9 @@ fn apply(b: &mut [u8], slot: usize, e: &MonEdit) -> Result<Vec<String>, String> 
     }
     if e.shiny == Some(true) {
         return Err("Red, Blue and Yellow don't have shiny Pokémon.".into());
+    }
+    if e.ball.is_some() {
+        return Err("Red, Blue and Yellow don't keep which Poké Ball a Pokémon is in.".into());
     }
     let at = MONS + slot * MON;
     let (old_dex, _) = by_index(b[at]).ok_or("Kakusei doesn't know that Pokémon's species, so it won't edit it.")?;
@@ -402,6 +407,7 @@ pub mod tests {
             MonEdit { item: Some(200), ..Default::default() },
             MonEdit { nature: Some(1), ..Default::default() },
             MonEdit { shiny: Some(true), ..Default::default() },
+            MonEdit { ball: Some(4), ..Default::default() },
             MonEdit { species: Some(152), ..Default::default() },
             MonEdit { moves: Some(vec![166]), ..Default::default() },
             MonEdit { ivs: Some(vec![0, 16, 0, 0, 0]), ..Default::default() },
