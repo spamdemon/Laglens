@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { gameSettings, gameSettingsApply, openShortcut } from "../api";
 import type { GameId, GameStatus, SettingSource, ShortcutId } from "../types";
 import { errMsg } from "../format";
+import { TrademarkNote } from "../components/TrademarkNote";
 
 const SOURCE: Record<SettingSource, ShortcutId> = {
   epicGuide: "epicFortniteGuide",
@@ -195,6 +196,9 @@ export function GameSettingsPage(props: { notify: (m: string) => void; onChanged
           </section>
         );
       })}
+      <TrademarkNote>
+        Fortnite is a trademark of Epic Games; Roblox of Roblox Corporation; pro players and guides are named only as sources.
+      </TrademarkNote>
     </div>
   );
 }

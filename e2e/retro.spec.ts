@@ -366,3 +366,22 @@ test("creatures: the user's own creatures in a Pokémon game, locked with the ad
   await expect(button).toHaveText("Creatures");
   await expect(emerald).not.toContainText("creature on");
 });
+
+test("legal: the Legal window and the trademark line", async ({ page }, info) => {
+  await page.getByRole("button", { name: "Legal", exact: true }).click();
+  await expect(dialog(page).getByRole("heading", { name: "Legal" })).toBeVisible();
+  await expect(dialog(page)).toContainText("free software under the MIT License");
+  await expect(dialog(page)).toContainText("as is, without warranty");
+  await expect(dialog(page)).toContainText("isn't made, sponsored or endorsed by Microsoft, Apple, Sony Interactive Entertainment, Nintendo, The Pokémon Company");
+  await expect(dialog(page)).toContainText("Kakusei includes no games, BIOS files, emulator cores, patches");
+  await shot(page, info, "legal window");
+  // The preview opens no links: it says what the app would do.
+  await dialog(page).getByRole("button", { name: "Third-party licenses" }).click();
+  await expect(page.locator(".toast")).toHaveText("The preview can't open links. In the app this opens the notices on GitHub.");
+  await dialog(page).getByRole("button", { name: "Done" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+
+  await nav(page, "Retro games");
+  await expect(page.locator(".trademark-note")).toContainText("Pokémon of Nintendo, Creatures Inc. and GAME FREAK inc.");
+  await expect(page.locator(".trademark-note")).toContainText("Kakusei is independent: not made, sponsored or endorsed by them.");
+});

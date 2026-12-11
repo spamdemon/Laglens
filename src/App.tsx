@@ -12,6 +12,7 @@ import { StartupPicker } from "./components/StartupPicker";
 import { AppsPicker } from "./components/AppsPicker";
 import { OptimizeDialog } from "./components/OptimizeDialog";
 import { SendDiagnosticsDialog, copyClaudeReport } from "./components/SendDiagnosticsDialog";
+import { LegalDialog } from "./components/LegalDialog";
 import { CleanupPage } from "./pages/CleanupPage";
 import { ChangesPage } from "./pages/ChangesPage";
 import { NetworkPage } from "./pages/NetworkPage";
@@ -109,6 +110,7 @@ export default function App() {
   const [scans, setScans] = useState(0);
   const [changesKey, setChangesKey] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+  const [legal, setLegal] = useState(false);
   const [version, setVersion] = useState<string>(__APP_VERSION__);
   const [family, setFamily] = useState<FamilyStatus | null>(null);
   const [saving, setSaving] = useState(false);
@@ -271,7 +273,12 @@ export default function App() {
             </div>
           ))}
         </nav>
-        <span className="version">v{version}</span>
+        <div className="side-foot">
+          <span className="version">v{version}</span>
+          <button className="side-legal" onClick={() => setLegal(true)}>
+            Legal
+          </button>
+        </div>
       </aside>
 
       <div className="main-col">
@@ -481,6 +488,7 @@ export default function App() {
         />
       )}
 
+      {legal && <LegalDialog version={version} notify={notify} onClose={() => setLegal(false)} />}
       {toast && (
         <div className="toast" role="status">
           {toast}

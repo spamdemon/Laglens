@@ -1,0 +1,39 @@
+Kakusei - legal notices
+
+Kakusei is free software under the MIT License, printed below. It comes as is, without warranty: every change it makes to
+Windows is logged and can be undone from its Changes page, but you use it at your own risk.
+
+Kakusei is an independent project, not made, sponsored or endorsed by Microsoft, Apple, Sony Interactive Entertainment,
+Nintendo, The Pokemon Company, Creatures Inc., GAME FREAK inc., Sega, Roblox Corporation, Epic Games, Valve, Discord,
+Anthropic, GitHub or any other company it works with. Their names and trademarks belong to them and are used only to say what
+Kakusei works with.
+
+Kakusei includes no games, BIOS files, emulator cores, patches or game artwork, and downloads none of them. Use only game files
+you have the right to use, and only pictures you drew or have permission to use.
+
+The full notices (LEGAL.md) and the licenses of the open-source libraries Kakusei is made with (THIRD-PARTY-NOTICES.md) are
+installed with the app, in its "legal" folder.
+
+----------------------------------------------------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 Kakusei contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

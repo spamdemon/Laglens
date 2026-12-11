@@ -33,11 +33,12 @@ For every feature since the last release, check the README says what it does, wh
 
 ## 4. Version
 
-On a clean tree, `node scripts/release.mjs X.Y.Z` sets the version in Cargo.toml, Cargo.lock, package.json and package-lock.json and commits. If the tree isn't clean, make the same edits by hand:
+On a clean tree, `node scripts/release.mjs X.Y.Z` sets the version in Cargo.toml, Cargo.lock, package.json and package-lock.json, regenerates THIRD-PARTY-NOTICES.md, and commits. If the tree isn't clean, make the same edits by hand:
 
 - `[workspace.package] version` in Cargo.toml
 - `npm version X.Y.Z --no-git-tag-version --allow-same-version`
 - `cargo update --workspace`
+- `npm run notices`
 
 Then run `npm run demo-data` so the preview's sample data shows the new version, and `npx vite build`.
 

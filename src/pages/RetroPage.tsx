@@ -14,6 +14,7 @@ import {
 import type { EmulatorId, RetroGame, RetroStatus, RetroSystemView, ShortcutId } from "../types";
 import { bytes, errMsg } from "../format";
 import { Modal } from "../components/Modal";
+import { TrademarkNote } from "../components/TrademarkNote";
 import { AdminUnlock, CheatsDialog, CreaturesDialog, ModsDialog, PokemonDialog } from "../components/RetroDialogs";
 
 /** ROMs are often a few KB: "40 KB", "16 MB", "1.4 GB". */
@@ -493,6 +494,9 @@ export function RetroPage(props: {
           </div>
         </section>
       )}
+      <TrademarkNote>
+        Nintendo, Game Boy, NES, SNES, Nintendo 64, DS, GameCube and Wii are trademarks of Nintendo; Pokémon of Nintendo, Creatures Inc. and GAME FREAK inc.; PlayStation of Sony Interactive Entertainment; Mega Drive, Master System and Game Gear of Sega. Emulators belong to their developers.
+      </TrademarkNote>
     </div>
   );
 }

@@ -44,6 +44,7 @@ import type {
 import { FindingCard } from "../components/FindingCard";
 import { Modal } from "../components/Modal";
 import { duration, errMsg } from "../format";
+import { TrademarkNote } from "../components/TrademarkNote";
 
 type Tab = "game" | "players" | "data" | "library" | "key" | "pc";
 type Load<T> = { kind: "idle" } | { kind: "loading" } | { kind: "done"; value: T } | { kind: "error"; message: string };
@@ -170,6 +171,7 @@ export function RobloxPage(props: {
       {status && link && tab === "library" && <LibraryTab status={status} notify={notify} onLogged={onLogged} onStatus={setStatus} />}
       {status && link && tab === "key" && <KeyTab status={status} notify={notify} onStatus={setStatus} />}
       {tab === "pc" && <PcTab {...props} />}
+      <TrademarkNote>Roblox, Roblox Studio and Open Cloud are trademarks of Roblox Corporation.</TrademarkNote>
     </div>
   );
 }

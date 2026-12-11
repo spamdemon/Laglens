@@ -58,7 +58,9 @@ export type ShortcutId =
   | "dolphinDownload"
   | "gbStudio"
   | "homebrewHub"
-  | "itchGbStudio";
+  | "itchGbStudio"
+  | "legalNotices"
+  | "thirdPartyNotices";
 
 export type FixRequest =
   | { type: "enableGameMode" }

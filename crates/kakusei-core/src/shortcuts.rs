@@ -71,6 +71,10 @@ pub enum Shortcut {
     HomebrewHub,
     /// Free games made with GB Studio on itch.io.
     ItchGbStudio,
+    /// Kakusei's legal notices: no warranty, trademarks, your own games and art.
+    LegalNotices,
+    /// The licenses of the libraries Kakusei is made with.
+    ThirdPartyNotices,
 }
 
 impl Shortcut {
@@ -121,6 +125,8 @@ impl Shortcut {
             Shortcut::GbStudio => "https://chrismaltby.itch.io/gb-studio",
             Shortcut::HomebrewHub => "https://hh.gbdev.io/",
             Shortcut::ItchGbStudio => "https://itch.io/games/free/made-with-gb-studio",
+            Shortcut::LegalNotices => "https://github.com/spamdemon/Laglens/blob/main/LEGAL.md",
+            Shortcut::ThirdPartyNotices => "https://github.com/spamdemon/Laglens/blob/main/THIRD-PARTY-NOTICES.md",
         }
     }
 
@@ -167,6 +173,8 @@ impl Shortcut {
             Shortcut::GbStudio => "Get GB Studio",
             Shortcut::HomebrewHub => "Homebrew Hub",
             Shortcut::ItchGbStudio => "Free GB Studio games on itch.io",
+            Shortcut::LegalNotices => "Read the full legal notices",
+            Shortcut::ThirdPartyNotices => "Third-party licenses",
         }
     }
 

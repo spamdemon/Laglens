@@ -18,8 +18,8 @@ Windows CI checks files out with CRLF line endings unless `.gitattributes` says 
 
 1. Work on a `vX.Y` branch, never straight on `main`.
 2. All the checks above pass.
-3. README documents every new feature (what it does, what it changes, how to undo it), and its Roadmap is updated.
-4. Version bumped everywhere: `node scripts/release.mjs X.Y.Z` on a clean tree (Cargo.toml, Cargo.lock, package.json, package-lock.json), or by hand when the tree isn't clean. Then `npm run demo-data` so the demo JSON carries the new version.
+3. README documents every new feature (what it does, what it changes, how to undo it), and its Roadmap is updated. A feature that works with another company's product or service adds that company's names to the trademarks table in `LEGAL.md` (and the Legal window in `src/components/LegalDialog.tsx` when it's a new company).
+4. Version bumped everywhere: `node scripts/release.mjs X.Y.Z` on a clean tree (Cargo.toml, Cargo.lock, package.json, package-lock.json, and it regenerates `THIRD-PARTY-NOTICES.md`), or by hand when the tree isn't clean (then `npm run notices` too). Then `npm run demo-data` so the demo JSON carries the new version.
 5. Push the branch, run CI on it (`gh workflow run build.yml --ref vX.Y`), and wait for both the Windows and Linux jobs. Report each job's result. Fix failures; never disable a test or loosen a lint to get green.
 6. Merging into `main` is the owner's call, and it publishes: once Build passes on `main`, the Release workflow releases any version that isn't released yet. So ask before merging, as soon as the branch is green, as its own short question (AskUserQuestion), never only at the end of a long report. Once merged, watch the Release run (`gh run list --workflow release.yml --limit 1`) and give the owner the release link, or fix what failed.
 7. Don't let finished work wait. Whenever you report on a release, end with what's still waiting on the owner: version branches not in `main` (`git log --oneline origin/main..origin/vX.Y`) and the latest release (`gh release list --limit 1`).
@@ -49,3 +49,4 @@ A new integration (like Roblox) is done only when it has:
 - Device tracking stays visible on each tracked device, with no way to send commands to a device.
 - Secrets (API keys, device key) are stored with Windows DPAPI via `secret.rs` and are never logged or sent to Claude.
 - Don't put model names or IDs in commits, PRs, code comments or docs.
+- Kakusei ships and downloads no games, BIOS files, emulator cores, patches or other companies' artwork, and doesn't link to places to get them. Legal notices live in `LEGAL.md`, `THIRD-PARTY-NOTICES.md` (generated) and the in-app Legal window; the installer shows `src-tauri/windows/installer-license.txt` and installs the notices in its `legal` folder.

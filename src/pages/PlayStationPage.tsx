@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { isDesktop, openShortcut, psControllers, psOpenRemotePlay, psRemotePlay, psStickTest } from "../api";
 import type { CheckState, Controller, PadModel, RemotePlayStatus, ShortcutId, StickTest, StickVerdict } from "../types";
 import { errMsg } from "../format";
+import { TrademarkNote } from "../components/TrademarkNote";
 
 const MODEL: Record<PadModel, string> = { dualSense: "DualSense", dualSenseEdge: "DualSense Edge", dualShock4: "DualShock 4" };
 const VERDICT: Record<StickVerdict, { label: string; sev: string }> = {
@@ -210,6 +211,9 @@ export function PlayStationPage({ notify }: { notify: (m: string) => void }) {
           </>
         )}
       </section>
+      <TrademarkNote>
+        PlayStation, PS5, DualSense and PS Remote Play are trademarks of Sony Interactive Entertainment.
+      </TrademarkNote>
     </div>
   );
 }

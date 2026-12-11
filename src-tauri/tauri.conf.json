@@ -33,6 +33,13 @@
     "shortDescription": "Awaken your PC's true power",
     "longDescription": "Kakusei scans your PC, explains in plain English what is slowing it down, and fixes what it safely can. Every fix can be undone.",
     "category": "Utility",
+    "license": "MIT",
+    "licenseFile": "windows/installer-license.txt",
+    "resources": {
+      "../LICENSE": "legal/LICENSE.txt",
+      "../LEGAL.md": "legal/LEGAL.md",
+      "../THIRD-PARTY-NOTICES.md": "legal/THIRD-PARTY-NOTICES.md"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
