@@ -12,7 +12,7 @@ Windows PC optimizer. Tauri 2 shell (`src-tauri/`), Rust core with all the logic
 
 A project hook (`.claude/hooks/after-edit-check.sh`) runs `tsc` after each edit to a `.ts`/`.tsx` file and `cargo check` after each edit to a `.rs` file, and hands back any errors. It's a quick check, not a substitute for the list above.
 
-The built-in core: `scripts/build-mgba-core.sh` builds `src-tauri/cores/mgba_libretro.dll` (needs `cmake` and the mingw-w64 `-win32` gcc/g++), and the app embeds it when it's there (`cfg(builtin_core)` in `src-tauri/build.rs`); without it the app builds and says the emulator isn't in this copy. CI builds it in the `core` job. `scripts/build-mgba-core.sh --linux` makes a Linux build for the real-core test: `KAKUSEI_TEST_MGBA_CORE=target/mgba-core/linux/mgba_libretro.so cargo test -p kakusei-core -- --ignored mgba`.
+The built-in core: `scripts/build-mgba-core.sh` builds `src-tauri/cores/mgba_libretro.dll` (needs `cmake` and the mingw-w64 `-win32` gcc/g++), and the app embeds it when it's there (`cfg(builtin_core)` in `src-tauri/build.rs`); without it the app builds and says the emulator isn't in this copy. CI builds it in the `core` job. `scripts/build-mgba-core.sh --linux` makes a Linux build for the real-core test: `KAKUSEI_TEST_MGBA_CORE=$PWD/target/mgba-core/linux/mgba_libretro.so cargo test -p kakusei-core -- --ignored mgba`.
 
 Windows CI checks files out with CRLF line endings unless `.gitattributes` says otherwise. Anything embedded with `include_str!` or compared byte for byte (the Luau library) is pinned to LF there.
 

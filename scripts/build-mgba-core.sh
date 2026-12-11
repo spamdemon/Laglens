@@ -9,7 +9,7 @@
 #
 # --linux builds the same core for Linux instead (target/mgba-core/linux/), for
 # the test that runs it through Kakusei's player:
-#   KAKUSEI_TEST_MGBA_CORE=target/mgba-core/linux/mgba_libretro.so \
+#   KAKUSEI_TEST_MGBA_CORE=$PWD/target/mgba-core/linux/mgba_libretro.so \
 #     cargo test -p kakusei-core -- --ignored mgba
 #
 # mGBA is © Jeffrey Pfau and others, under the Mozilla Public License 2.0.
