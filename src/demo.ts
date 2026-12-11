@@ -15,12 +15,18 @@ import demoGames165 from "./demo-games-165.json";
 import demoRetro from "./demo-retro.json";
 import demoRetroEmpty from "./demo-retro-empty.json";
 import demoPokemon from "./demo-pokemon.json";
+import demoCreatures from "./demo-creatures.json";
 import demoDevices from "./demo-devices.json";
 import demoAdmin from "./demo-admin.json";
 import demoRoblox from "./demo-roblox.json";
 import type {
   Cheat,
   CheatInput,
+  Creature,
+  CreatureCatalog,
+  CreatureList,
+  CreaturePicture,
+  CreatureState,
   Patch,
   PatchState,
   PokemonCatalog,
@@ -934,6 +940,7 @@ function retroNow(): RetroStatus {
     for (const g of sys.games) {
       g.cheatsOn = (retroCheatStore.get(g.id) ?? []).filter((c) => c.on).length;
       g.patchesOn = (retroPatchStore.get(g.id) ?? []).filter((p) => p.on).length;
+      g.creaturesOn = (retroCreatureStore.get(g.id) ?? []).filter((c) => c.on).length;
     }
   return s;
 }
@@ -1082,6 +1089,81 @@ export async function retroSetPatches(password: string, id: string, states: Patc
   if (next.length) retroPatchStore.set(id, next);
   else retroPatchStore.delete(id);
   return structuredClone(next);
+}
+
+// Creatures: Pyrokit, an original sample made by the real maker (demo-creatures.json).
+
+const creatureCat = demoCreatures.catalog as CreatureCatalog;
+const retroCreatureStore = new Map<string, Creature[]>([["GBA/Pokemon Emerald.gba", structuredClone(demoCreatures.creatures) as Creature[]]]);
+
+function creatureGame(id: string) {
+  const { g } = retroGame(id);
+  if (!g.pokemon || !["emerald", "fireRed", "leafGreen"].includes(g.pokemon))
+    throw new Error("The creature maker works with Pokémon Emerald, FireRed and LeafGreen (English and European releases).");
+}
+
+/** The same checks as the real maker (creatures.rs `check`). */
+function creatureCheck(c: Creature) {
+  const n = [...c.name.trim()].length;
+  if (n === 0 || n > 10) throw new Error("Give it a name of 10 letters at most.");
+  if (!creatureCat.species.some((s) => s.id === c.replaces)) throw new Error("Pick the Pokémon it takes the place of.");
+  if (c.types.some((t) => !creatureCat.types.some((x) => x.id === t))) throw new Error("Pick its types from the list.");
+  if (c.stats.some((v) => !Number.isInteger(v) || v < 1 || v > 255)) throw new Error("Base stats go from 1 to 255.");
+  if (!c.abilities[0] || c.abilities.some((a) => a !== 0 && !creatureCat.abilities.some((x) => x.id === a)))
+    throw new Error("Pick its ability from the list.");
+  if (c.moves.length < 1 || c.moves.length > demoCreatures.maxMoves) throw new Error(`Give it between 1 and ${demoCreatures.maxMoves} moves to learn.`);
+  if (c.moves.some((m) => !creatureCat.moves.some((x) => x.id === m.move))) throw new Error("Pick each move from the list.");
+  if (c.moves.some((m) => !Number.isInteger(m.level) || m.level < 1 || m.level > 100)) throw new Error("Moves are learned at levels 1 to 100.");
+  if (!c.moves.some((m) => m.level === 1)) throw new Error("Give it at least one move it knows from level 1, or a newly caught one could have none.");
+  if (!c.front) throw new Error("Pick a front picture.");
+}
+
+export async function retroCreatures(password: string, id: string): Promise<CreatureList> {
+  await wait(200);
+  checkAdmin(password);
+  creatureGame(id);
+  return { creatures: structuredClone(retroCreatureStore.get(id) ?? []), catalog: creatureCat };
+}
+
+export async function retroSaveCreature(password: string, id: string, creature: Creature): Promise<Creature[]> {
+  await wait(300);
+  checkAdmin(password);
+  creatureGame(id);
+  creatureCheck(creature);
+  const list = structuredClone(retroCreatureStore.get(id) ?? []);
+  const c: Creature = { ...structuredClone(creature), name: creature.name.trim(), moves: [...creature.moves].sort((a, b) => a.level - b.level) };
+  const other = list.find((o) => o.replaces === c.replaces && o.id !== c.id);
+  if (other)
+    throw new Error(`${other.name} already takes the place of ${creatureCat.species.find((s) => s.id === c.replaces)!.name}. Pick another Pokémon.`);
+  const at = c.id ? list.findIndex((o) => o.id === c.id) : -1;
+  if (at >= 0) list[at] = c;
+  else if (list.length >= demoCreatures.maxCreatures) throw new Error(`A game can have up to ${demoCreatures.maxCreatures} creatures. Remove one first.`);
+  else list.push({ ...c, id: `c${Date.now()}` });
+  retroCreatureStore.set(id, list);
+  return structuredClone(list);
+}
+
+export async function retroSetCreatures(password: string, id: string, states: CreatureState[]): Promise<Creature[]> {
+  await wait(150);
+  checkAdmin(password);
+  creatureGame(id);
+  const old = retroCreatureStore.get(id) ?? [];
+  const next = states.map((st) => {
+    const c = old.find((x) => x.id === st.id);
+    if (!c) throw new Error("That creature isn't on the list any more. Open Creatures again.");
+    return { ...c, on: st.on };
+  });
+  if (new Set(next.map((c) => c.id)).size !== next.length) throw new Error("A creature is on the list twice.");
+  if (next.length) retroCreatureStore.set(id, next);
+  else retroCreatureStore.delete(id);
+  return structuredClone(next);
+}
+
+/** The preview "picks" the sample picture (Kakusei's own fire fox). */
+export async function retroCreaturePicture(password: string): Promise<CreaturePicture | null> {
+  await wait(200);
+  checkAdmin(password);
+  return structuredClone(demoCreatures.picture);
 }
 
 // Pokémon saves: an Emerald party made by the real editor (demo-pokemon.json).

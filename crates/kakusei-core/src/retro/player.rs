@@ -494,6 +494,9 @@ pub struct Ticket {
     /// Patches to apply in memory, in order (Kakusei's own copies).
     #[serde(default)]
     pub patches: Vec<PathBuf>,
+    /// The user's creatures to put in the game, after the patches.
+    #[serde(default)]
+    pub creatures: Vec<super::pokemon::creatures::Creature>,
 }
 
 impl Ticket {
@@ -619,12 +622,18 @@ pub fn prepare(id: &str) -> Result<(PathBuf, String), String> {
     // A patched game saves (and quick-saves) apart from the unpatched one.
     let patches = super::patches::on_for(id);
     let names: Vec<String> = patches.iter().map(|(n, _)| n.clone()).collect();
-    let (save, state_key) = if patches.is_empty() {
+    let (save, mut state_key) = if patches.is_empty() {
         (save_path(&file), key_of(id))
     } else {
         let files: Vec<String> = patches.iter().map(|(_, f)| f.to_string_lossy().to_string()).collect();
         (super::patches::save_path(&file, &names), format!("{}-{}", key_of(id), key_of(&files.join("|"))))
     };
+    // Creatures don't change the save (it only holds species numbers), but a
+    // quick save holds the game's memory, so it's kept per set of creatures.
+    let creatures = super::pokemon::creatures::on_for(id);
+    if !creatures.is_empty() {
+        state_key = format!("{state_key}-{}", key_of(&serde_json::to_string(&creatures).unwrap_or_default()));
+    }
     let ticket = Ticket {
         title: if names.is_empty() { title.clone() } else { format!("{title} [{}]", names.join(" + ")) },
         core,
@@ -635,6 +644,7 @@ pub fn prepare(id: &str) -> Result<(PathBuf, String), String> {
         cheats: super::cheats::codes_on(id),
         lock: Some(locks_dir().join(format!("{state_key}.json"))),
         patches: patches.into_iter().map(|(_, f)| f).collect(),
+        creatures,
     };
     let path = dir.join(format!("ticket-{}.json", uuid::Uuid::new_v4().simple()));
     fs::write(&path, serde_json::to_vec(&ticket).unwrap_or_default()).map_err(|e| format!("Couldn't get the player ready: {e}"))?;
@@ -721,16 +731,20 @@ impl Session {
         let core_name = text(info.library_name);
         let core_version = text(info.library_version);
         let path = CString::new(t.game.to_string_lossy().as_bytes()).map_err(|_| fail("The game's path has a character the core can't take.".into()))?;
-        if info.need_fullpath && !t.patches.is_empty() {
+        if info.need_fullpath && (!t.patches.is_empty() || !t.creatures.is_empty()) {
             unsafe { (api.deinit)() };
             return Err(fail(format!(
-                "The {core_name} core opens the game from its file, so it can't play it with patches. Turn the patches off, or use another core."
+                "The {core_name} core opens the game from its file, so it can't play it with patches or creatures. Turn them off, or use another core."
             )));
         }
         let game = if info.need_fullpath {
             Vec::new()
         } else {
-            match fs::read(&t.game).map_err(|e| format!("Couldn't read the game: {e}")).and_then(|g| super::patches::apply_all(g, &t.patches)) {
+            match fs::read(&t.game)
+                .map_err(|e| format!("Couldn't read the game: {e}"))
+                .and_then(|g| super::patches::apply_all(g, &t.patches))
+                .and_then(|g| super::pokemon::creatures::apply(g, &t.creatures))
+            {
                 Ok(d) => d,
                 Err(e) => {
                     unsafe { (api.deinit)() };
@@ -1182,6 +1196,7 @@ mod tests {
             cheats: vec!["01FF16D0+01FF17D0".into()],
             lock: None,
             patches: Vec::new(),
+            creatures: Vec::new(),
         };
         let mut s = Session::start(test_api(), None, &t).unwrap();
         assert_eq!(s.core_name, "Test core");
@@ -1231,6 +1246,7 @@ mod tests {
             cheats: vec![],
             lock: None,
             patches: Vec::new(),
+            creatures: Vec::new(),
         };
         let e = Session::start(test_api(), None, &t).err().unwrap();
         assert!(e.contains("Test core core couldn't start"), "{e}");

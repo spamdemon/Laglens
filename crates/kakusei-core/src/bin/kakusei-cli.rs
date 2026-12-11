@@ -384,6 +384,21 @@ fn retro_cmd(args: &[String], json: bool, demo: bool) {
         println!("{}", serde_json::to_string_pretty(&retro::pokemon::sample()).expect("sample serialises"));
         return;
     }
+    // `--creatures` with --demo: the creature maker's sample and pickers.
+    if demo && args.iter().any(|a| a == "--creatures") {
+        use retro::pokemon::creatures;
+        let picture = creatures::picture(&creatures::sample_png()).expect("the sample picture is fine");
+        let out = serde_json::json!({
+            "catalog": creatures::catalog(),
+            "creatures": [creatures::sample()],
+            "picture": picture,
+            "maxCreatures": creatures::MAX_CREATURES,
+            "maxMoves": creatures::MAX_MOVES,
+        });
+        // Compact: the species' starting stats and moves make it long.
+        println!("{}", serde_json::to_string(&out).expect("sample serialises"));
+        return;
+    }
     // `--empty` with --demo: the sample before a games folder is chosen.
     let s = match (demo, args.iter().any(|a| a == "--empty")) {
         (true, true) => retro::sample_status_empty(),

@@ -456,6 +456,60 @@ async fn retro_set_patches(
     blocking(move || kakusei_core::retro::patches::set(&password, &id, &patches)).await
 }
 
+// ---------------------------------------------------------------- Creature maker
+
+/// A Pokémon game's creatures and what the maker's pickers offer. Needs the admin password.
+#[tauri::command]
+async fn retro_creatures(password: String, id: String) -> Result<CreatureList, String> {
+    use kakusei_core::retro::pokemon::creatures;
+    blocking(move || creatures::list(&password, &id).map(|creatures| CreatureList { creatures, catalog: creatures::catalog() })).await
+}
+
+#[derive(serde::Serialize)]
+struct CreatureList {
+    creatures: Vec<kakusei_core::retro::pokemon::creatures::Creature>,
+    catalog: kakusei_core::retro::pokemon::creatures::CreatureCatalog,
+}
+
+/// Adds a creature, or changes one. Needs the admin password.
+#[tauri::command]
+async fn retro_save_creature(
+    password: String,
+    id: String,
+    creature: kakusei_core::retro::pokemon::creatures::Creature,
+) -> Result<Vec<kakusei_core::retro::pokemon::creatures::Creature>, String> {
+    blocking(move || kakusei_core::retro::pokemon::creatures::save(&password, &id, &creature)).await
+}
+
+/// Turns a game's creatures on or off, and removes the ones left out.
+#[tauri::command]
+async fn retro_set_creatures(
+    password: String,
+    id: String,
+    creatures: Vec<kakusei_core::retro::pokemon::creatures::CreatureState>,
+) -> Result<Vec<kakusei_core::retro::pokemon::creatures::Creature>, String> {
+    blocking(move || kakusei_core::retro::pokemon::creatures::set(&password, &id, &creatures)).await
+}
+
+/// A 64×64 picture the user picks for a creature. Needs the admin password.
+#[tauri::command]
+async fn retro_creature_picture(
+    app: tauri::AppHandle,
+    password: String,
+) -> Result<Option<kakusei_core::retro::pokemon::creatures::Picture>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let check = password.clone();
+    blocking(move || kakusei_core::family::check_admin(&check)).await?;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Choose a 64×64 picture").add_filter("PNG pictures", &["png"]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    blocking(move || kakusei_core::retro::pokemon::creatures::picture_file(&password, &path)).await.map(Some)
+}
+
 // ---------------------------------------------------------------- Pokémon saves
 
 /// The party in a Pokémon game's save. Only reads.
@@ -977,6 +1031,10 @@ pub fn run() {
             retro_patches,
             retro_add_patch,
             retro_set_patches,
+            retro_creatures,
+            retro_save_creature,
+            retro_set_creatures,
+            retro_creature_picture,
             pokemon_save,
             pokemon_catalog,
             pokemon_edit,

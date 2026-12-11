@@ -601,6 +601,7 @@ fn retro_for_claude(s: &crate::retro::RetroStatus) -> Value {
             "playInKakuseisWindow": sys.games.iter().filter(|g| g.window).take(30).map(|g| &g.title).collect::<Vec<_>>(),
             "cheatsOn": sys.games.iter().filter(|g| g.cheats_on > 0).map(|g| json!({ "game": g.title, "cheats": g.cheats_on })).collect::<Vec<_>>(),
             "patchesOn": sys.games.iter().filter(|g| g.patches_on > 0).map(|g| json!({ "game": g.title, "patches": g.patches_on })).collect::<Vec<_>>(),
+            "creaturesOn": sys.games.iter().filter(|g| g.creatures_on > 0).map(|g| json!({ "game": g.title, "creatures": g.creatures_on })).collect::<Vec<_>>(),
             "pokemonGames": sys.games.iter().filter(|g| g.pokemon.is_some()).map(|g| &g.title).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
         "adminPasswordSet": s.admin_password,
@@ -707,6 +708,9 @@ mod tests {
         assert_eq!(gba["pokemonGames"], json!(["Pokemon Emerald"]));
         assert_eq!(gba["kakuseisWindow"], json!(true));
         assert_eq!(gba["patchesOn"], json!([{ "game": "Goodboy Galaxy (Demo)", "patches": 1 }]));
+        // Only how many creatures are on: never their names or pictures.
+        assert_eq!(gba["creaturesOn"], json!([{ "game": "Pokemon Emerald", "creatures": 1 }]));
+        assert!(!text.contains("Pyrokit"));
         assert_eq!(v["familyControlsKeepGamesInKakuseisWindow"], json!(false));
         assert!(!text.contains("82000") && !text.contains("lines"), "no cheat codes: {text}");
     }

@@ -14,7 +14,7 @@ import {
 import type { EmulatorId, RetroGame, RetroStatus, RetroSystemView, ShortcutId } from "../types";
 import { bytes, errMsg } from "../format";
 import { Modal } from "../components/Modal";
-import { AdminUnlock, CheatsDialog, ModsDialog, PokemonDialog } from "../components/RetroDialogs";
+import { AdminUnlock, CheatsDialog, CreaturesDialog, ModsDialog, PokemonDialog } from "../components/RetroDialogs";
 
 /** ROMs are often a few KB: "40 KB", "16 MB", "1.4 GB". */
 const size = (b: number) => (b < 1024 ** 2 ? `${Math.max(1, Math.round(b / 1024))} KB` : bytes(b));
@@ -32,9 +32,15 @@ const DOWNLOAD: Record<EmulatorId, ShortcutId> = {
 /** The admin password stays unlocked this long without a click or key press. */
 const IDLE_LOCK_MS = 10 * 60 * 1000;
 
+/** What needs the admin password. */
+type Locked = "cheats" | "mods" | "creatures";
+const LOCKED_NAME: Record<Locked, string> = { cheats: "Cheats", mods: "Mods", creatures: "Creatures" };
+/** The games the creature maker works with. */
+const CREATURE_GAMES = ["emerald", "fireRed", "leafGreen"];
+
 type Dialog =
-  | { kind: "unlock"; then: "cheats" | "mods"; game: RetroGame; system: RetroSystemView }
-  | { kind: "cheats" | "mods"; game: RetroGame; system: RetroSystemView }
+  | { kind: "unlock"; then: Locked; game: RetroGame; system: RetroSystemView }
+  | { kind: Locked; game: RetroGame; system: RetroSystemView }
   | { kind: "pokemon"; game: RetroGame };
 
 /** Kakusei's window: keyboard keys, as [what, key]. */
@@ -149,7 +155,7 @@ export function RetroPage(props: {
     notify(isDesktop ? `Starting ${what}…` : `In the browser preview nothing starts. The desktop app starts ${what}.`);
   const play = (id: string) => run(() => retroPlay(id), started);
   const playWindow = (id: string) => run(() => retroPlayWindow(id), started);
-  const locked = (then: "cheats" | "mods", game: RetroGame, system: RetroSystemView) =>
+  const locked = (then: Locked, game: RetroGame, system: RetroSystemView) =>
     setDialog(password ? { kind: then, game, system } : { kind: "unlock", then, game, system });
   const shortcut = (id: ShortcutId) => run(() => openShortcut(id));
 
@@ -233,6 +239,7 @@ export function RetroPage(props: {
                         {size(g.sizeBytes)}
                         {g.cheatsOn > 0 && ` · ${g.cheatsOn} cheat${g.cheatsOn === 1 ? "" : "s"} on`}
                         {g.patchesOn > 0 && ` · ${g.patchesOn} patch${g.patchesOn === 1 ? "" : "es"} on`}
+                        {g.creaturesOn > 0 && ` · ${g.creaturesOn} creature${g.creaturesOn === 1 ? "" : "s"} on`}
                       </span>
                       {g.note && <span className="retro-note">{g.note}</span>}
                     </div>
@@ -252,13 +259,18 @@ export function RetroPage(props: {
                           Mods{g.patchesOn > 0 ? ` (${g.patchesOn})` : ""}
                         </button>
                       )}
+                      {g.pokemon && CREATURE_GAMES.includes(g.pokemon) && (sys.windowCore || g.creaturesOn > 0) && (
+                        <button className="btn small ghost" onClick={() => locked("creatures", g, sys)} disabled={busy} aria-label={`Creatures for ${g.title}`}>
+                          Creatures{g.creaturesOn > 0 ? ` (${g.creaturesOn})` : ""}
+                        </button>
+                      )}
                       {g.window && g.playsWith && !s.windowOnly && (
                         <button
                           className="btn small ghost"
                           onClick={() => play(g.id)}
                           disabled={busy}
                           aria-label={`Play ${g.title} in ${g.playsWith}`}
-                          title={`Play in ${g.playsWith} (cheats and mods don't work there)`}
+                          title={`Play in ${g.playsWith} (cheats, mods and creatures don't work there)`}
                         >
                           In {g.playsWith}
                         </button>
@@ -354,10 +366,10 @@ export function RetroPage(props: {
             </button>
             <span className="muted small-text">Have a core somewhere RetroArch isn't? Pick its file (like mgba_libretro.dll).</span>
           </div>
-          <h5>Cheats, mods and saves</h5>
+          <h5>Cheats, mods, creatures and saves</h5>
           <p className="muted small-text">
-            Cheats, mods (patch files you add to a game) and changes to saves are locked with Kakusei's admin password, the one
-            Family controls use.{" "}
+            Cheats, mods (patch files you add to a game), creatures (your own, in Pokémon Emerald, FireRed and LeafGreen) and changes to
+            saves are locked with Kakusei's admin password, the one Family controls use.{" "}
             {password ? (
               <>
                 Unlocked now.{" "}
@@ -388,7 +400,7 @@ export function RetroPage(props: {
 
       {dialog?.kind === "unlock" && (
         <Modal
-          title={`${dialog.then === "cheats" ? "Cheats" : "Mods"} for ${dialog.game.title}`}
+          title={`${LOCKED_NAME[dialog.then]} for ${dialog.game.title}`}
           onClose={() => setDialog(null)}
           footer={
             <button className="btn ghost" onClick={() => setDialog(null)}>
@@ -398,7 +410,7 @@ export function RetroPage(props: {
         >
           <AdminUnlock
             hasPassword={s?.adminPassword ?? false}
-            what={dialog.then === "cheats" ? "Cheats" : "Mods"}
+            what={LOCKED_NAME[dialog.then]}
             onOpenFamily={() => {
               setDialog(null);
               props.onOpenFamily();
@@ -422,6 +434,9 @@ export function RetroPage(props: {
       )}
       {dialog?.kind === "mods" && password && (
         <ModsDialog game={dialog.game} password={password} notify={notify} onClose={() => setDialog(null)} onChanged={load} />
+      )}
+      {dialog?.kind === "creatures" && password && (
+        <CreaturesDialog game={dialog.game} password={password} notify={notify} onClose={() => setDialog(null)} onChanged={load} />
       )}
       {dialog?.kind === "pokemon" && (
         <PokemonDialog

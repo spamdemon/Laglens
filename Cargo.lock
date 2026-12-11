@@ -2341,12 +2341,14 @@ name = "kakusei-core"
 version = "0.8.0"
 dependencies = [
  "argon2",
+ "base64 0.22.1",
  "crc32fast",
  "dirs 6.0.0",
  "idevice",
  "libloading 0.8.9",
  "mlua",
  "plist",
+ "png",
  "reqwest",
  "ring",
  "rusqlite",

@@ -302,3 +302,67 @@ test("Pokémon party: read it, change it with the password, undo in Changes", as
   await expect(dialog(page)).toContainText("4 of 6 in the party");
   await expect(dialog(page).getByRole("listitem", { name: "SWAMPERT" })).toContainText("Lv. 38 · ♂ · Adamant · holds Leftovers · Poké Ball");
 });
+
+test("creatures: the user's own creatures in a Pokémon game, locked with the admin password", async ({ page }, info) => {
+  await chooseFolder(page);
+  const emerald = page.locator(".retro-games li").filter({ hasText: "Pokemon Emerald" });
+  const button = page.getByRole("button", { name: "Creatures for Pokemon Emerald" });
+  await expect(button).toHaveText("Creatures (1)");
+  await expect(emerald).toContainText("1 creature on");
+  // Only Emerald, FireRed and LeafGreen get the button.
+  await expect(page.getByRole("button", { name: "Creatures for Goodboy Galaxy (Demo)" })).toHaveCount(0);
+
+  await setAdminPassword(page, "letmein22");
+  await nav(page, "Retro games");
+  await button.click();
+  await expect(dialog(page).getByRole("heading")).toHaveText("Creatures for Pokemon Emerald");
+  await unlock(page, "letmein22");
+  const creature = (name: string) => dialog(page).getByRole("listitem", { name });
+  await expect(creature("Pyrokit")).toContainText("Takes the place of Zigzagoon · Fire/Normal · base stat total 370");
+  await expect(creature("Pyrokit")).toContainText("Blaze or Run Away · 10 moves");
+  await expect(creature("Pyrokit").getByRole("img", { name: "Pyrokit, back (the front, flipped)" })).toBeVisible();
+  await expect(dialog(page)).toContainText("Kakusei ships no Pokémon pictures and downloads none.");
+  await shot(page, info, "creatures list");
+
+  // Make one: start from the Pokémon it takes the place of, pick a picture, save.
+  await dialog(page).getByRole("button", { name: "Make a creature…" }).click();
+  await expect(dialog(page).getByRole("heading")).toHaveText("Make a creature");
+  const form = dialog(page).getByRole("form", { name: "Make a creature" });
+  const save = form.getByRole("button", { name: "Save creature" });
+  await form.getByLabel("Name").fill("Embercub");
+  await expect(form.getByLabel("Takes the place of").locator("option", { hasText: "Zigzagoon (taken)" })).toHaveAttribute("disabled", "");
+  await form.getByLabel("Takes the place of").selectOption({ label: "Poochyena" });
+  await form.getByRole("button", { name: "Start from Poochyena" }).click();
+  await expect(form.getByLabel("Base Attack")).toHaveValue("55");
+  await expect(form.locator("legend", { hasText: "Base stats" })).toContainText("total 220");
+  await expect(form.locator(".creature-moves li")).toHaveCount(12);
+  await form.getByLabel("Type", { exact: true }).selectOption({ label: "Dark" });
+  await expect(save).toBeDisabled(); // no picture yet
+  await form.getByRole("button", { name: "Pick the front…" }).click();
+  await expect(form.getByRole("img", { name: "Embercub, front" })).toBeVisible();
+  await form.getByLabel("Base Attack").fill("80");
+  await expect(form.locator("legend", { hasText: "Base stats" })).toContainText("total 245");
+  await shot(page, info, "creature form");
+  await save.click();
+  await expect(page.locator(".toast")).toHaveText(
+    "Saved Embercub. It takes the place of Poochyena the next time Pokemon Emerald opens in Kakusei's window.",
+  );
+  await expect(creature("Embercub")).toContainText("Takes the place of Poochyena · Dark · base stat total 245");
+  await expect(button).toHaveText("Creatures (2)");
+
+  // Two creatures can't take the same Pokémon's place.
+  await dialog(page).getByRole("button", { name: "Edit Embercub" }).click();
+  await expect(dialog(page).getByLabel("Takes the place of").locator("option", { hasText: "Zigzagoon (taken)" })).toHaveAttribute("disabled", "");
+  await dialog(page).getByRole("button", { name: "Back", exact: true }).click();
+
+  // Off brings the Pokémon back; removing takes it off the list.
+  await creature("Pyrokit").getByRole("checkbox").uncheck();
+  await expect(page.locator(".toast")).toHaveText("Pyrokit is off: Zigzagoon is back the next time Pokemon Emerald opens.");
+  await expect(button).toHaveText("Creatures (1)");
+  await dialog(page).getByRole("button", { name: "Remove Embercub" }).click();
+  await expect(page.locator(".toast")).toHaveText("Removed Embercub from Pokemon Emerald. Poochyena is back the next time it opens.");
+  await expect(dialog(page).locator(".creature-list strong")).toHaveText(["Pyrokit"]);
+  await dialog(page).getByRole("button", { name: "Done" }).click();
+  await expect(button).toHaveText("Creatures");
+  await expect(emerald).not.toContainText("creature on");
+});

@@ -25,6 +25,7 @@ use crate::changes::{self, data_dir, ChangeRecord, UndoData};
 #[rustfmt::skip]
 #[allow(clippy::all)]
 mod data;
+pub mod creatures;
 mod gen1;
 mod gen3;
 

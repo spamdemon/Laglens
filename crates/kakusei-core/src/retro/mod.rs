@@ -803,6 +803,8 @@ pub struct GameView {
     pub cheats_on: usize,
     /// Patches that are on for it (the list itself needs the admin password).
     pub patches_on: usize,
+    /// Creatures that are on for it (the list itself needs the admin password).
+    pub creatures_on: usize,
     /// A Pokémon game the save editor knows.
     pub pokemon: Option<pokemon::Game>,
 }
@@ -877,6 +879,8 @@ pub struct WindowFacts {
     pub cheats_on: std::collections::BTreeMap<String, usize>,
     /// Game id → patches that are on.
     pub patches_on: std::collections::BTreeMap<String, usize>,
+    /// Game id → creatures that are on.
+    pub creatures_on: std::collections::BTreeMap<String, usize>,
     /// Game id → the Pokémon game it is (from its header).
     pub pokemon: std::collections::BTreeMap<String, pokemon::Game>,
 }
@@ -942,6 +946,7 @@ pub fn status_from(library: Option<(String, Option<Library>)>, emus: &[FoundEmul
                         window: window_core.is_some() && !g.zipped,
                         cheats_on: window.cheats_on.get(&g.rel).copied().unwrap_or(0),
                         patches_on: window.patches_on.get(&g.rel).copied().unwrap_or(0),
+                        creatures_on: window.creatures_on.get(&g.rel).copied().unwrap_or(0),
                         pokemon: window.pokemon.get(&g.rel).copied(),
                     }
                 })
@@ -1059,6 +1064,7 @@ pub fn status() -> RetroStatus {
         cores: player::core_files(&cfg, ra.as_deref()),
         cheats_on: cheats::on_counts(),
         patches_on: patches::on_counts(),
+        creatures_on: pokemon::creatures::on_counts(),
         pokemon,
     };
     let mut s = status_from(library, &emus, gb_studio().map(|(v, _)| v), &window);
@@ -1242,6 +1248,7 @@ pub fn sample_status() -> RetroStatus {
         cores: vec![core("gambatte"), core("mgba"), core("snes9x")],
         cheats_on: [("GBA/Goodboy Galaxy (Demo).gba".to_string(), 2)].into_iter().collect(),
         patches_on: [("GBA/Goodboy Galaxy (Demo).gba".to_string(), 1)].into_iter().collect(),
+        creatures_on: [("GBA/Pokemon Emerald.gba".to_string(), 1)].into_iter().collect(),
         pokemon: [("GBA/Pokemon Emerald.gba".to_string(), pokemon::Game::Emerald)].into_iter().collect(),
     };
     let mut s = status_from(Some((r"D:\Games\Retro".into(), Some(lib))), &emus, None, &window);

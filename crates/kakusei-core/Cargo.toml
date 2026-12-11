@@ -39,6 +39,9 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 libloading = "0.8"
 # Patches (UPS, BPS) say which game they're for with a CRC-32.
 crc32fast = "1"
+# Creature maker: the user's own 64×64 pictures, kept as base64 PNGs.
+png = "0.18"
+base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

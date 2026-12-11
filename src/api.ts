@@ -4,6 +4,10 @@ import type {
   CheatInput,
   Patch,
   PatchState,
+  Creature,
+  CreatureList,
+  CreaturePicture,
+  CreatureState,
   PokemonCatalog,
   PokemonEdit,
   PokemonSave,
@@ -427,6 +431,24 @@ export const retroAddPatch = (password: string, id: string): Promise<Patch[] | n
 /** Orders, turns on or off, and removes (left out) a game's patches. */
 export const retroSetPatches = (password: string, id: string, patches: PatchState[]): Promise<Patch[]> =>
   isDesktop ? call("retro_set_patches", { password, id, patches }) : demo().then((d) => d.retroSetPatches(password, id, patches));
+
+// ---------------------------------------------------------------- Creature maker
+
+/** A Pokémon game's creatures, and what the maker's pickers offer. Needs the admin password. */
+export const retroCreatures = (password: string, id: string): Promise<CreatureList> =>
+  isDesktop ? call("retro_creatures", { password, id }) : demo().then((d) => d.retroCreatures(password, id));
+
+/** Adds a creature (empty id) or changes one. */
+export const retroSaveCreature = (password: string, id: string, creature: Creature): Promise<Creature[]> =>
+  isDesktop ? call("retro_save_creature", { password, id, creature }) : demo().then((d) => d.retroSaveCreature(password, id, creature));
+
+/** Turns a game's creatures on or off, and removes (left out) the others. */
+export const retroSetCreatures = (password: string, id: string, creatures: CreatureState[]): Promise<Creature[]> =>
+  isDesktop ? call("retro_set_creatures", { password, id, creatures }) : demo().then((d) => d.retroSetCreatures(password, id, creatures));
+
+/** A 64×64 picture the user picks. Null = no file picked. */
+export const retroCreaturePicture = (password: string): Promise<CreaturePicture | null> =>
+  isDesktop ? call("retro_creature_picture", { password }) : demo().then((d) => d.retroCreaturePicture(password));
 
 // ---------------------------------------------------------------- Pokémon saves
 

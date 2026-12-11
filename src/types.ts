@@ -1099,6 +1099,8 @@ export interface RetroGame {
   cheatsOn: number;
   /** Patches that are on for it (the list itself needs the admin password). */
   patchesOn: number;
+  /** Creatures that are on for it (the list itself needs the admin password). */
+  creaturesOn: number;
   /** A Pokémon game the save editor knows. */
   pokemon: PokemonGame | null;
 }
@@ -1164,6 +1166,58 @@ export interface Patch {
 export interface PatchState {
   id: string;
   on: boolean;
+}
+
+/** A move a creature learns at a level. */
+export interface LevelMove {
+  level: number;
+  move: number;
+}
+
+/** A creature the user made: it takes the place of a species in the game. */
+export interface Creature {
+  /** Empty for a new one. */
+  id: string;
+  name: string;
+  /** The species it takes the place of (its index in the game). */
+  replaces: number;
+  types: [number, number];
+  /** Base stats in the game's order: HP, Attack, Defense, Speed, Sp. Atk, Sp. Def. */
+  stats: [number, number, number, number, number, number];
+  abilities: [number, number];
+  moves: LevelMove[];
+  /** 64×64 PNG, base64. */
+  front: string;
+  /** 64×64 PNG, base64; null = the front, flipped. */
+  back: string | null;
+  on: boolean;
+}
+
+/** The creature list as the page sends it back: on or off; left out = removed. */
+export interface CreatureState {
+  id: string;
+  on: boolean;
+}
+
+/** What the creature maker's pickers offer. */
+export interface CreatureCatalog {
+  species: PokemonNamed[];
+  types: PokemonNamed[];
+  abilities: PokemonNamed[];
+  moves: PokemonNamed[];
+  /** Each species' own base stats and level-up moves, to start from. */
+  starts: { id: number; stats: Creature["stats"]; moves: LevelMove[] }[];
+}
+
+export interface CreatureList {
+  creatures: Creature[];
+  catalog: CreatureCatalog;
+}
+
+/** A picture the user picked, checked: 64×64, up to 15 colors. */
+export interface CreaturePicture {
+  png: string;
+  colors: number;
 }
 
 /** What the cheats editor sends: the code as typed, one per line. */

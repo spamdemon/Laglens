@@ -10,11 +10,27 @@ import {
   pokemonSave,
   retroAddPatch,
   retroCheats,
+  retroCreaturePicture,
+  retroCreatures,
   retroPatches,
+  retroSaveCreature,
   retroSetCheats,
+  retroSetCreatures,
   retroSetPatches,
 } from "../api";
-import type { CheatInput, Patch, PatchState, PokemonCatalog, PokemonEdit, PokemonMon, PokemonSave, RetroGame, RetroSystemView } from "../types";
+import type {
+  CheatInput,
+  Creature,
+  CreatureCatalog,
+  Patch,
+  PatchState,
+  PokemonCatalog,
+  PokemonEdit,
+  PokemonMon,
+  PokemonSave,
+  RetroGame,
+  RetroSystemView,
+} from "../types";
 import { errMsg } from "../format";
 import { Modal } from "./Modal";
 
@@ -867,6 +883,450 @@ export function PokemonDialog(props: {
       )}
       {mode.kind === "add" && cat && (
         <EditForm key="add" cat={cat} mon={null} working={working} onCancel={() => setMode({ kind: "list" })} onSave={(e) => saveEdit(null, e)} />
+      )}
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- Creature maker
+
+/** Base stats in the game's own order. */
+const CREATURE_STATS = ["HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"];
+const MAX_CREATURES = 20;
+const MAX_CREATURE_MOVES = 20;
+const png = (b64: string) => `data:image/png;base64,${b64}`;
+const nameOf = (l: { id: number; name: string }[], id: number) => l.find((x) => x.id === id)?.name ?? "?";
+
+function typesOf(c: Creature, cat: CreatureCatalog) {
+  const [a, b] = c.types;
+  return a === b ? nameOf(cat.types, a) : `${nameOf(cat.types, a)}/${nameOf(cat.types, b)}`;
+}
+
+/** The pictures side by side, drawn pixel for pixel. */
+function CreaturePics(props: { c: Pick<Creature, "front" | "back" | "name"> }) {
+  const { c } = props;
+  if (!c.front) return <div className="creature-pic empty" aria-hidden="true" />;
+  return (
+    <div className="creature-pics">
+      <img className="creature-pic" src={png(c.front)} alt={`${c.name || "Creature"}, front`} width={64} height={64} />
+      <img
+        className={`creature-pic${c.back ? "" : " flipped"}`}
+        src={png(c.back ?? c.front)}
+        alt={`${c.name || "Creature"}, back${c.back ? "" : " (the front, flipped)"}`}
+        width={64}
+        height={64}
+      />
+    </div>
+  );
+}
+
+function CreatureForm(props: {
+  cat: CreatureCatalog;
+  start: Creature;
+  taken: number[];
+  password: string;
+  working: boolean;
+  onCancel: () => void;
+  onSave: (c: Creature) => void;
+}) {
+  const { cat } = props;
+  const [c, setC] = useState<Creature>(props.start);
+  const [picError, setPicError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const set = (patch: Partial<Creature>) => setC((x) => ({ ...x, ...patch }));
+  const total = c.stats.reduce((a, b) => a + b, 0);
+  const startFrom = cat.starts.find((s) => s.id === c.replaces);
+  const replacedName = nameOf(cat.species, c.replaces);
+  const noLevel1 = !c.moves.some((m) => m.level === 1);
+
+  async function pick(side: "front" | "back") {
+    setPicking(true);
+    setPicError(null);
+    try {
+      const p = await retroCreaturePicture(props.password);
+      if (p) set(side === "front" ? { front: p.png } : { back: p.png });
+    } catch (e) {
+      setPicError(errMsg(e));
+    } finally {
+      setPicking(false);
+    }
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    props.onSave(c);
+  }
+
+  const busy = props.working || picking;
+  return (
+    <form className="mon-form creature-form" onSubmit={submit} aria-label={props.start.id ? `Edit ${props.start.name}` : "Make a creature"}>
+      <div className="creature-top">
+        <CreaturePics c={c} />
+        <div className="mon-grid">
+          <label>
+            Name
+            <input aria-label="Name" value={c.name} maxLength={10} placeholder="Up to 10 letters" onChange={(e) => set({ name: e.target.value })} data-autofocus />
+          </label>
+          <label>
+            Takes the place of
+            <select aria-label="Takes the place of" value={c.replaces} onChange={(e) => set({ replaces: Number(e.target.value) })}>
+              {c.replaces === 0 && <option value={0}>Pick a Pokémon…</option>}
+              {cat.species.map((s) => (
+                <option key={s.id} value={s.id} disabled={props.taken.includes(s.id)}>
+                  {s.name}
+                  {props.taken.includes(s.id) ? " (taken)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="creature-start">
+            <button
+              type="button"
+              className="btn small"
+              disabled={!startFrom || busy}
+              onClick={() => startFrom && set({ stats: [...startFrom.stats] as Creature["stats"], moves: startFrom.moves.map((m) => ({ ...m })) })}
+            >
+              {startFrom ? `Start from ${replacedName}` : "Start from it"}
+            </button>
+            <span className="muted small-text">Copies its base stats and moves</span>
+          </div>
+        </div>
+      </div>
+
+      <fieldset>
+        <legend>Pictures <span className="muted small-text">(64×64 PNG, up to 15 colors plus a see-through background)</span></legend>
+        <div className="row-actions start">
+          <button type="button" className="btn small" onClick={() => pick("front")} disabled={busy}>
+            {c.front ? "Change the front…" : "Pick the front…"}
+          </button>
+          <button type="button" className="btn small" onClick={() => pick("back")} disabled={busy}>
+            {c.back ? "Change the back…" : "Pick a back…"}
+          </button>
+          {c.back && (
+            <button type="button" className="btn small ghost" onClick={() => set({ back: null })} disabled={busy}>
+              Use the front, flipped
+            </button>
+          )}
+        </div>
+        <p className="muted small-text">
+          Draw your own, or use art you have permission to use. Without a see-through background, the top-left color is taken as the
+          background. Shiny colors and the party icon are made from the front.
+        </p>
+        {picError && <p className="form-error">{picError}</p>}
+      </fieldset>
+
+      <fieldset>
+        <legend>Types and abilities</legend>
+        <div className="mon-grid">
+          <label>
+            Type
+            <select aria-label="Type" value={c.types[0]} onChange={(e) => set({ types: [Number(e.target.value), c.types[0] === c.types[1] ? Number(e.target.value) : c.types[1]] })}>
+              {cat.types.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Second type
+            <select aria-label="Second type" value={c.types[1] === c.types[0] ? -1 : c.types[1]} onChange={(e) => set({ types: [c.types[0], Number(e.target.value) < 0 ? c.types[0] : Number(e.target.value)] })}>
+              <option value={-1}>None</option>
+              {cat.types
+                .filter((t) => t.id !== c.types[0])
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <span />
+          <label>
+            Ability
+            <select aria-label="Ability" value={c.abilities[0]} onChange={(e) => set({ abilities: [Number(e.target.value), c.abilities[1]] })}>
+              {cat.abilities.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Second ability
+            <select aria-label="Second ability" value={c.abilities[1]} onChange={(e) => set({ abilities: [c.abilities[0], Number(e.target.value)] })}>
+              <option value={0}>None</option>
+              {cat.abilities.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Base stats <span className="muted small-text">(1–255 each · total {total})</span></legend>
+        <table className="mon-stat-edit">
+          <tbody>
+            <tr>
+              {CREATURE_STATS.map((s) => (
+                <th key={s}>{s}</th>
+              ))}
+            </tr>
+            <tr>
+              {c.stats.map((v, i) => (
+                <td key={i}>
+                  <input
+                    type="number"
+                    aria-label={`Base ${CREATURE_STATS[i]}`}
+                    min={1}
+                    max={255}
+                    value={v}
+                    onChange={(e) => set({ stats: c.stats.map((x, j) => (j === i ? clamp(Number(e.target.value), 1, 255) : x)) as Creature["stats"] })}
+                  />
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </fieldset>
+
+      <fieldset>
+        <legend>Moves it learns <span className="muted small-text">({c.moves.length} of {MAX_CREATURE_MOVES})</span></legend>
+        <ul className="creature-moves">
+          {c.moves.map((m, i) => (
+            <li key={i}>
+              <label>
+                Level
+                <input
+                  type="number"
+                  aria-label={`Move ${i + 1} level`}
+                  min={1}
+                  max={100}
+                  value={m.level}
+                  onChange={(e) => set({ moves: c.moves.map((x, j) => (j === i ? { ...x, level: clamp(Number(e.target.value), 1, 100) } : x)) })}
+                />
+              </label>
+              <select aria-label={`Move ${i + 1}`} value={m.move} onChange={(e) => set({ moves: c.moves.map((x, j) => (j === i ? { ...x, move: Number(e.target.value) } : x)) })}>
+                {cat.moves.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn small ghost"
+                onClick={() => set({ moves: c.moves.filter((_, j) => j !== i) })}
+                disabled={busy || c.moves.length <= 1}
+                aria-label={`Remove move ${i + 1}`}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => set({ moves: [...c.moves, { level: Math.min(100, (c.moves.at(-1)?.level ?? 0) + 5), move: 33 }] })}
+          disabled={busy || c.moves.length >= MAX_CREATURE_MOVES}
+        >
+          Add a move
+        </button>
+        {noLevel1 && <p className="form-error small-text">Give it at least one move it knows from level 1.</p>}
+      </fieldset>
+
+      <p className="muted small-text">
+        It keeps {c.replaces ? `${replacedName}'s` : "the species'"} growth rate, gender ratio, evolutions, cry and Pokédex entry, and the Party editor
+        still shows the species' own name. Turning the creature off brings {c.replaces ? replacedName : "the species"} back: saves keep only its number.
+      </p>
+      <div className="row-actions">
+        <button type="button" className="btn ghost" onClick={props.onCancel} disabled={busy}>
+          Back
+        </button>
+        <button className="btn primary" type="submit" disabled={busy || !c.front || !c.replaces || !c.name.trim() || noLevel1}>
+          {props.working ? "Saving…" : "Save creature"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * The creature maker: the user's own creatures, each taking the place of a
+ * species while it's on. Changed with the admin password.
+ */
+export function CreaturesDialog(props: {
+  game: RetroGame;
+  password: string;
+  onClose: () => void;
+  onChanged: () => void;
+  notify: (m: string) => void;
+}) {
+  const { game, password } = props;
+  const [list, setList] = useState<Creature[] | null>(null);
+  const [cat, setCat] = useState<CreatureCatalog | null>(null);
+  const [editing, setEditing] = useState<Creature | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    retroCreatures(password, game.id)
+      .then((r) => {
+        setList(r.creatures);
+        setCat(r.catalog);
+      })
+      .catch((e) => setError(errMsg(e)));
+  }, [password, game.id]);
+
+  async function run(job: () => Promise<Creature[]>, done: (l: Creature[]) => string, shown?: Creature[]) {
+    const before = list;
+    if (shown) setList(shown);
+    setBusy(true);
+    setError(null);
+    try {
+      const l = await job();
+      setList(l);
+      setEditing(null);
+      props.onChanged();
+      props.notify(done(l));
+    } catch (e) {
+      if (shown) setList(before);
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const change = (next: Creature[], done: () => string) =>
+    run(() => retroSetCreatures(password, game.id, next.map((c) => ({ id: c.id, on: c.on }))), done, next);
+  const save = (c: Creature) =>
+    run(
+      () => retroSaveCreature(password, game.id, c),
+      () =>
+        `Saved ${c.name.trim()}. It takes the place of ${nameOf(cat!.species, c.replaces)} the next time ${game.title} opens in Kakusei's window${c.on ? "" : ", once it's on"}.`,
+    );
+  const blank = (): Creature => ({
+    id: "",
+    name: "",
+    replaces: 0,
+    types: [0, 0],
+    stats: [50, 50, 50, 50, 50, 50],
+    abilities: [cat?.abilities[0]?.id ?? 1, 0],
+    moves: [{ level: 1, move: 33 }],
+    front: "",
+    back: null,
+    on: true,
+  });
+
+  return (
+    <Modal
+      title={editing ? (editing.id ? `Edit ${editing.name}` : "Make a creature") : `Creatures for ${game.title}`}
+      wide
+      busy={busy}
+      onClose={props.onClose}
+      footer={
+        editing ? undefined : (
+          <>
+            <button className="btn" onClick={() => setEditing(blank())} disabled={busy || !list || !cat || list.length >= MAX_CREATURES}>
+              Make a creature…
+            </button>
+            <button className="btn primary" onClick={props.onClose} disabled={busy}>
+              Done
+            </button>
+          </>
+        )
+      }
+    >
+      {editing && cat && list ? (
+        <>
+          <CreatureForm
+            cat={cat}
+            start={editing}
+            taken={list.filter((o) => o.id !== editing.id).map((o) => o.replaces)}
+            password={password}
+            working={busy}
+            onCancel={() => {
+              setEditing(null);
+              setError(null);
+            }}
+            onSave={save}
+          />
+          {error && <p className="form-error">{error}</p>}
+        </>
+      ) : (
+        <>
+          <p className="muted small-text">
+            Make your own creatures from your own pictures. Each one takes the place of a Pokémon in this game, with its own name, types, base
+            stats, abilities and moves, each time the game opens in Kakusei's window. Your game file stays as it is. They go on after any mods,
+            and work with the English and European releases of Emerald, FireRed and LeafGreen.
+          </p>
+          {list === null && !error && <p className="muted">Loading the creatures…</p>}
+          {list && list.length === 0 && <p className="muted">No creatures yet.</p>}
+          {list && cat && list.length > 0 && (
+            <ul className="creature-list">
+              {list.map((c, i) => (
+                <li key={c.id} aria-label={c.name}>
+                  <CreaturePics c={c} />
+                  <div className="creature-info">
+                    <strong>{c.name}</strong>
+                    <span className="sub">
+                      Takes the place of {nameOf(cat.species, c.replaces)} · {typesOf(c, cat)} · base stat total {c.stats.reduce((a, b) => a + b, 0)}
+                    </span>
+                    <span className="sub">
+                      {nameOf(cat.abilities, c.abilities[0])}
+                      {c.abilities[1] ? ` or ${nameOf(cat.abilities, c.abilities[1])}` : ""} · {c.moves.length} {c.moves.length === 1 ? "move" : "moves"}
+                    </span>
+                    <div className="patch-actions">
+                      <label className="cheat-on">
+                        <input
+                          type="checkbox"
+                          checked={c.on}
+                          disabled={busy}
+                          onChange={(e) =>
+                            change(
+                              list.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)),
+                              () =>
+                                e.target.checked
+                                  ? `${c.name} is on: it takes the place of ${nameOf(cat.species, c.replaces)} the next time ${game.title} opens.`
+                                  : `${c.name} is off: ${nameOf(cat.species, c.replaces)} is back the next time ${game.title} opens.`,
+                            )
+                          }
+                        />{" "}
+                        On
+                      </label>
+                      <button className="btn small ghost" onClick={() => setEditing(structuredClone(c))} disabled={busy} aria-label={`Edit ${c.name}`}>
+                        Edit
+                      </button>
+                      <button
+                        className="btn small ghost"
+                        onClick={() =>
+                          change(
+                            list.filter((_, j) => j !== i),
+                            () => `Removed ${c.name} from ${game.title}. ${nameOf(cat.species, c.replaces)} is back the next time it opens.`,
+                          )
+                        }
+                        disabled={busy}
+                        aria-label={`Remove ${c.name}`}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {list && list.length >= MAX_CREATURES && <p className="muted small-text">A game can have up to {MAX_CREATURES} creatures.</p>}
+          <p className="muted small-text">
+            Kakusei ships no Pokémon pictures and downloads none. Pokémon is a trademark of Nintendo, Creatures Inc. and GAME FREAK inc.;
+            Kakusei isn't made or endorsed by them.
+          </p>
+          {error && <p className="form-error">{error}</p>}
+        </>
       )}
     </Modal>
   );
