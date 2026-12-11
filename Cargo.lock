@@ -2321,7 +2321,7 @@ dependencies = [
 
 [[package]]
 name = "kakusei"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "cpal",
  "kakusei-core",
@@ -2338,7 +2338,7 @@ dependencies = [
 
 [[package]]
 name = "kakusei-core"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
