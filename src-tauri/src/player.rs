@@ -4,7 +4,8 @@
 //!
 //! Keys: arrows move, X = A, Z = B, S = X, A = Y, Q = L, W = R,
 //! Enter = Start, Backspace or right Shift = Select, hold Space to go fast,
-//! P pauses, F5 quick save, F8 quick load, F11 full screen (Esc leaves it).
+//! P pauses, F5 quick save, F8 quick load, F7 loads the quick save before
+//! that, F11 full screen (Esc leaves it).
 //! Xbox-style controllers work too (see `xinput_buttons`).
 
 use std::collections::HashSet;
@@ -156,6 +157,7 @@ fn play(title: String, session: Session) -> i32 {
                 let said = match physical_key {
                     KeyCode::F5 => Some(s.save_state().map(|_| "Quick save made (F8 loads it)".to_string())),
                     KeyCode::F8 => Some(s.load_state().map(|_| "Quick save loaded".to_string())),
+                    KeyCode::F7 => Some(s.load_previous_state().map(|_| "The quick save before the last one loaded".to_string())),
                     KeyCode::KeyP => {
                         paused = !paused;
                         set_title(&window, &note, paused);

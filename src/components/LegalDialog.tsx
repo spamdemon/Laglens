@@ -48,10 +48,18 @@ export function LegalDialog(props: { version: string; onClose: () => void; notif
         </p>
         <h4>Your games, saves and art</h4>
         <p>
-          Kakusei includes no games, BIOS files, emulator cores, patches, or Pokémon or other characters' artwork, and downloads none of
-          them. Use only game files you have the right to use, such as copies of games you own where your country's law allows it, or
-          homebrew. The cheats, mods, save editor and creature maker change only your own files on this PC. Pictures you add to the
-          creature maker should be your own drawings or art you have permission to use; don't share games or other people's art.
+          Kakusei includes no games, BIOS files, patches, or Pokémon or other characters' artwork, and downloads none of them, nor any
+          emulator core. Use only game files you have the right to use, such as copies of games you own where your country's law allows
+          it, or homebrew. The cheats, mods, save editor and creature maker change only your own files on this PC, and save backups stay
+          on this PC. Pictures you add to the creature maker should be your own drawings or art you have permission to use; don't share
+          games or other people's art.
+        </p>
+        <h4>Built-in emulator</h4>
+        <p>
+          Kakusei includes mGBA's libretro core (0.10.5), built unchanged from mGBA's official source. mGBA is free software by its
+          developers under the Mozilla Public License 2.0, and its core contains blip_buf (LGPL 2.1) and inih (BSD); their licenses and
+          source are in Third-party licenses. It's off until an admin turns it on and confirms the games played are their own or free
+          homebrew. A core you add with Add a core file… is used instead of it.
         </p>
         <h4>Online services</h4>
         <p>

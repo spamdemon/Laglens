@@ -12,6 +12,7 @@ import type {
   PokemonEdit,
   PokemonSave,
   RetroStatus,
+  GameSaves,
   GameId,
   GameStatus,
   Controller,
@@ -474,3 +475,27 @@ export const pokemonImport = (password: string, id: string): Promise<PokemonSave
 /** Saves a copy of the save where the user picks. Null = cancelled. */
 export const pokemonExport = (id: string, name: string): Promise<string | null> =>
   isDesktop ? call("pokemon_export", { id, name }) : demo().then((d) => d.pokemonExport(id, name));
+
+// ---------------------------------------------------------------- built-in emulator and save backups
+
+/** Turns Kakusei's built-in emulator on or off. Needs the admin password; logged in Changes. */
+export const retroBuiltinSet = (password: string, on: boolean, ownGames: boolean): Promise<RetroStatus> =>
+  isDesktop ? call("retro_builtin_set", { password, on, ownGames }) : demo().then((d) => d.retroBuiltinSet(password, on, ownGames));
+
+/** A game's saves and the backups Kakusei keeps of them. Only reads. */
+export const retroSaves = (id: string): Promise<GameSaves> => (isDesktop ? call("retro_saves", { id }) : demo().then((d) => d.retroSaves(id)));
+
+/** Backs up a game's saves now. */
+export const retroBackUp = (id: string): Promise<{ saves: GameSaves; message: string }> =>
+  isDesktop ? call("retro_back_up", { id }) : demo().then((d) => d.retroBackUp(id));
+
+/** Backs up every game's save in the games folder. */
+export const retroBackUpAll = (): Promise<string> => (isDesktop ? call("retro_back_up_all") : demo().then((d) => d.retroBackUpAll()));
+
+/** Puts a backup back as the game's save. Undoable in Changes. */
+export const retroRestoreSave = (id: string, key: string, version: string): Promise<{ saves: GameSaves; message: string }> =>
+  isDesktop ? call("retro_restore_save", { id, key, version }) : demo().then((d) => d.retroRestoreSave(id, key, version));
+
+/** Saves a copy of a backup where the user picks. Null = cancelled. */
+export const retroExportBackup = (id: string, key: string, version: string, name: string): Promise<string | null> =>
+  isDesktop ? call("retro_export_backup", { id, key, version, name }) : demo().then((d) => d.retroExportBackup(id, key, version, name));

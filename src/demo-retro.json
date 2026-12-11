@@ -24,7 +24,8 @@
           "cheatsOn": 0,
           "patchesOn": 0,
           "creaturesOn": 0,
-          "pokemon": null
+          "pokemon": null,
+          "backups": 0
         },
         {
           "id": "Game Boy/uCity.gb",
@@ -36,7 +37,8 @@
           "cheatsOn": 0,
           "patchesOn": 0,
           "creaturesOn": 0,
-          "pokemon": null
+          "pokemon": null,
+          "backups": 3
         }
       ],
       "playsWith": "mGBA",
@@ -59,7 +61,8 @@
           "cheatsOn": 0,
           "patchesOn": 0,
           "creaturesOn": 0,
-          "pokemon": null
+          "pokemon": null,
+          "backups": 0
         },
         {
           "id": "Game Boy Color/Tobu Tobu Girl Deluxe.gbc",
@@ -71,7 +74,8 @@
           "cheatsOn": 0,
           "patchesOn": 0,
           "creaturesOn": 0,
-          "pokemon": null
+          "pokemon": null,
+          "backups": 0
         }
       ],
       "playsWith": "mGBA",
@@ -94,7 +98,8 @@
           "cheatsOn": 2,
           "patchesOn": 1,
           "creaturesOn": 0,
-          "pokemon": null
+          "pokemon": null,
+          "backups": 0
         },
         {
           "id": "GBA/Pokemon Emerald.gba",
@@ -106,7 +111,8 @@
           "cheatsOn": 0,
           "patchesOn": 0,
           "creaturesOn": 1,
-          "pokemon": "emerald"
+          "pokemon": "emerald",
+          "backups": 12
         }
       ],
       "playsWith": "mGBA",
@@ -129,7 +135,8 @@
           "cheatsOn": 0,
           "patchesOn": 0,
           "creaturesOn": 0,
-          "pokemon": null
+          "pokemon": null,
+          "backups": 0
         },
         {
           "id": "NES/Micro Mages.nes",
@@ -141,7 +148,8 @@
           "cheatsOn": 0,
           "patchesOn": 0,
           "creaturesOn": 0,
-          "pokemon": null
+          "pokemon": null,
+          "backups": 0
         }
       ],
       "playsWith": null,
@@ -244,6 +252,17 @@
   },
   "adminPassword": true,
   "windowOnly": false,
+  "builtin": {
+    "available": true,
+    "on": false,
+    "onSince": null,
+    "version": "0.10.5",
+    "systems": [
+      "Game Boy",
+      "Game Boy Color",
+      "Game Boy Advance"
+    ]
+  },
   "title": "6 of 8 games ready to play",
   "detail": "The rest need an emulator (or a RetroArch core): each system below says which to get."
 }

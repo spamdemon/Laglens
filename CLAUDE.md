@@ -12,6 +12,8 @@ Windows PC optimizer. Tauri 2 shell (`src-tauri/`), Rust core with all the logic
 
 A project hook (`.claude/hooks/after-edit-check.sh`) runs `tsc` after each edit to a `.ts`/`.tsx` file and `cargo check` after each edit to a `.rs` file, and hands back any errors. It's a quick check, not a substitute for the list above.
 
+The built-in core: `scripts/build-mgba-core.sh` builds `src-tauri/cores/mgba_libretro.dll` (needs `cmake` and the mingw-w64 `-win32` gcc/g++), and the app embeds it when it's there (`cfg(builtin_core)` in `src-tauri/build.rs`); without it the app builds and says the emulator isn't in this copy. CI builds it in the `core` job. `scripts/build-mgba-core.sh --linux` makes a Linux build for the real-core test: `KAKUSEI_TEST_MGBA_CORE=target/mgba-core/linux/mgba_libretro.so cargo test -p kakusei-core -- --ignored mgba`.
+
 Windows CI checks files out with CRLF line endings unless `.gitattributes` says otherwise. Anything embedded with `include_str!` or compared byte for byte (the Luau library) is pinned to LF there.
 
 ## Release checklist
@@ -49,4 +51,4 @@ A new integration (like Roblox) is done only when it has:
 - Device tracking stays visible on each tracked device, with no way to send commands to a device.
 - Secrets (API keys, device key) are stored with Windows DPAPI via `secret.rs` and are never logged or sent to Claude.
 - Don't put model names or IDs in commits, PRs, code comments or docs.
-- Kakusei ships and downloads no games, BIOS files, emulator cores, patches or other companies' artwork, and doesn't link to places to get them. Legal notices live in `LEGAL.md`, `THIRD-PARTY-NOTICES.md` (generated) and the in-app Legal window; the installer shows `src-tauri/windows/installer-license.txt` and installs the notices in its `legal` folder.
+- Kakusei ships and downloads no games, BIOS files, patches or other companies' artwork, downloads no emulator cores, and doesn't link to places to get them. The one exception is the built-in mGBA core: open source (MPL-2.0), built unchanged from mGBA's official source at the release pinned in `scripts/build-mgba-core.sh`, embedded in Kakusei.exe, and off until an admin turns it on. Its license texts live in `src-tauri/cores/licenses/` and go into `THIRD-PARTY-NOTICES.md`; a core the user adds is used before it. Legal notices live in `LEGAL.md`, `THIRD-PARTY-NOTICES.md` (generated) and the in-app Legal window; the installer shows `src-tauri/windows/installer-license.txt` and installs the notices in its `legal` folder.

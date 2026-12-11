@@ -4,6 +4,7 @@ import {
   openShortcut,
   retroAddCore,
   retroAddEmulator,
+  retroBackUpAll,
   retroForgetLibrary,
   retroOpenGbStudio,
   retroPickLibrary,
@@ -12,10 +13,11 @@ import {
   retroStatus,
 } from "../api";
 import type { EmulatorId, RetroGame, RetroStatus, RetroSystemView, ShortcutId } from "../types";
-import { bytes, errMsg } from "../format";
+import { ago, bytes, errMsg } from "../format";
 import { Modal } from "../components/Modal";
 import { TrademarkNote } from "../components/TrademarkNote";
 import { AdminUnlock, CheatsDialog, CreaturesDialog, ModsDialog, PokemonDialog } from "../components/RetroDialogs";
+import { BuiltinDialog, SaveBackupsDialog } from "../components/SaveBackups";
 
 /** ROMs are often a few KB: "40 KB", "16 MB", "1.4 GB". */
 const size = (b: number) => (b < 1024 ** 2 ? `${Math.max(1, Math.round(b / 1024))} KB` : bytes(b));
@@ -42,7 +44,9 @@ const CREATURE_GAMES = ["emerald", "fireRed", "leafGreen"];
 type Dialog =
   | { kind: "unlock"; then: Locked; game: RetroGame; system: RetroSystemView }
   | { kind: Locked; game: RetroGame; system: RetroSystemView }
-  | { kind: "pokemon"; game: RetroGame };
+  | { kind: "pokemon"; game: RetroGame }
+  | { kind: "saves"; game: RetroGame }
+  | { kind: "builtin"; on: boolean };
 
 /** Kakusei's window: keyboard keys, as [what, key]. */
 const KEYS: [string, string][] = [
@@ -54,6 +58,7 @@ const KEYS: [string, string][] = [
   ["Fast forward (hold)", "Space"],
   ["Pause", "P"],
   ["Quick save / load", "F5 / F8"],
+  ["Load the quick save before that", "F7"],
   ["Full screen", "F11 (Esc leaves it)"],
 ];
 
@@ -159,6 +164,10 @@ export function RetroPage(props: {
   const locked = (then: Locked, game: RetroGame, system: RetroSystemView) =>
     setDialog(password ? { kind: then, game, system } : { kind: "unlock", then, game, system });
   const shortcut = (id: ShortcutId) => run(() => openShortcut(id));
+  const backUpAll = () => run(retroBackUpAll, (m) => {
+    notify(m);
+    load();
+  });
 
   return (
     <div className="page retro-page">
@@ -194,6 +203,9 @@ export function RetroPage(props: {
               </button>
               <button className="btn small ghost" onClick={forget} disabled={busy}>
                 Forget it
+              </button>
+              <button className="btn small ghost" onClick={backUpAll} disabled={busy}>
+                Back up all saves
               </button>
             </div>
           ) : (
@@ -241,6 +253,7 @@ export function RetroPage(props: {
                         {g.cheatsOn > 0 && ` · ${g.cheatsOn} cheat${g.cheatsOn === 1 ? "" : "s"} on`}
                         {g.patchesOn > 0 && ` · ${g.patchesOn} patch${g.patchesOn === 1 ? "" : "es"} on`}
                         {g.creaturesOn > 0 && ` · ${g.creaturesOn} creature${g.creaturesOn === 1 ? "" : "s"} on`}
+                        {g.backups > 0 && ` · ${g.backups} save backup${g.backups === 1 ? "" : "s"}`}
                       </span>
                       {g.note && <span className="retro-note">{g.note}</span>}
                     </div>
@@ -263,6 +276,11 @@ export function RetroPage(props: {
                       {g.pokemon && CREATURE_GAMES.includes(g.pokemon) && (sys.windowCore || g.creaturesOn > 0) && (
                         <button className="btn small ghost" onClick={() => locked("creatures", g, sys)} disabled={busy} aria-label={`Creatures for ${g.title}`}>
                           Creatures{g.creaturesOn > 0 ? ` (${g.creaturesOn})` : ""}
+                        </button>
+                      )}
+                      {(g.window || g.playsWith || g.backups > 0) && (
+                        <button className="btn small ghost" onClick={() => setDialog({ kind: "saves", game: g })} disabled={busy} aria-label={`Save backups for ${g.title}`}>
+                          Saves
                         </button>
                       )}
                       {g.window && g.playsWith && !s.windowOnly && (
@@ -348,9 +366,32 @@ export function RetroPage(props: {
           <h4 id="retro-window-title">Kakusei's window</h4>
           <p className="muted small-text">
             Kakusei plays Game Boy, Game Boy Color, Game Boy Advance, NES, SNES and Sega games in its own window, with cheats and mods, using
-            the libretro cores RetroArch already downloaded (Kakusei doesn't download any). It saves where mGBA does, next to the
-            game, so your save works in both. Xbox controllers work too.
+            its built-in emulator once an admin turns it on, or the libretro cores RetroArch already downloaded (Kakusei doesn't download
+            any). It saves where mGBA does, next to the game, so your save works in both, and keeps backups of every save. Xbox
+            controllers work too.
           </p>
+          <div className="builtin-row" aria-label="Built-in emulator">
+            <div>
+              <strong>Built-in emulator</strong>{" "}
+              {s.builtin.available ? (
+                <span className={`tag ${s.builtin.on ? "on" : "off"}`}>{s.builtin.on ? "On" : "Off"}</span>
+              ) : (
+                <span className="tag off">Not in this copy</span>
+              )}
+              <span className="sub">
+                {!s.builtin.available
+                  ? "This copy of Kakusei was built without it. Kakusei's releases have it."
+                  : s.builtin.on
+                    ? `mGBA ${s.builtin.version} plays ${s.builtin.systems.join(", ")} games here${s.builtin.onSince ? `. An admin turned it on ${ago(s.builtin.onSince)}` : ""}.`
+                    : `mGBA ${s.builtin.version}, for ${s.builtin.systems.join(", ")} games. It's off until an admin turns it on.`}
+              </span>
+            </div>
+            {s.builtin.available && (
+              <button className="btn small" onClick={() => setDialog({ kind: "builtin", on: !s.builtin.on })} disabled={busy}>
+                {s.builtin.on ? "Turn off…" : "Turn on…"}
+              </button>
+            )}
+          </div>
           <table className="retro-keys">
             <tbody>
               {KEYS.map(([what, key]) => (
@@ -369,8 +410,9 @@ export function RetroPage(props: {
           </div>
           <h5>Cheats, mods, creatures and saves</h5>
           <p className="muted small-text">
-            Cheats, mods (patch files you add to a game), creatures (your own, in Pokémon Emerald, FireRed and LeafGreen) and changes to
-            saves are locked with Kakusei's admin password, the one Family controls use.{" "}
+            The built-in emulator, cheats, mods (patch files you add to a game), creatures (your own, in Pokémon Emerald, FireRed and
+            LeafGreen) and changes to saves are locked with Kakusei's admin password, the one Family controls use. Save backups aren't:
+            anyone can put one back, and Changes can undo it.{" "}
             {password ? (
               <>
                 Unlocked now.{" "}
@@ -438,6 +480,36 @@ export function RetroPage(props: {
       )}
       {dialog?.kind === "creatures" && password && (
         <CreaturesDialog game={dialog.game} password={password} notify={notify} onClose={() => setDialog(null)} onChanged={load} />
+      )}
+      {dialog?.kind === "saves" && (
+        <SaveBackupsDialog
+          game={dialog.game}
+          notify={notify}
+          onClose={() => setDialog(null)}
+          onChanged={() => {
+            load();
+            props.onLogged();
+          }}
+        />
+      )}
+      {dialog?.kind === "builtin" && s && (
+        <BuiltinDialog
+          builtin={s.builtin}
+          turnOn={dialog.on}
+          password={password}
+          hasPassword={s.adminPassword}
+          onUnlock={setPassword}
+          onOpenFamily={() => {
+            setDialog(null);
+            props.onOpenFamily();
+          }}
+          onDone={(v) => {
+            setS(v);
+            props.onLogged();
+          }}
+          notify={notify}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog?.kind === "pokemon" && (
         <PokemonDialog

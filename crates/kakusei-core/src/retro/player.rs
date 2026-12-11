@@ -477,6 +477,10 @@ extern "C" fn input_state(port: c_uint, device: c_uint, _index: c_uint, id: c_ui
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ticket {
+    /// The game's id in the library ("GBA/Pokemon Emerald.gba"): its saves
+    /// are backed up under it. Empty: no backups (tests).
+    #[serde(default)]
+    pub id: String,
     pub title: String,
     pub core: PathBuf,
     pub game: PathBuf,
@@ -555,9 +559,11 @@ fn key_of(id: &str) -> String {
     h.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
-/// Core files the user picked, and RetroArch's cores folder.
+/// Core files the user picked, the built-in one (when an admin turned it on),
+/// and RetroArch's cores folder, in that order of preference.
 pub(crate) fn core_files(cfg: &Config, retroarch: Option<&Path>) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = cfg.cores.iter().map(PathBuf::from).filter(|p| p.is_file()).collect();
+    out.extend(super::builtin::core_file(cfg));
     if let Some(exe) = retroarch {
         if let Ok(list) = fs::read_dir(retroarch_core_dir(exe)) {
             let mut found: Vec<PathBuf> = list
@@ -610,9 +616,10 @@ pub fn prepare(id: &str) -> Result<(PathBuf, String), String> {
     let ra = emus.iter().find(|e| e.id == EmulatorId::RetroArch).map(|e| e.exe.as_path());
     let core = core_for(&core_files(&cfg, ra), system).ok_or_else(|| {
         format!(
-            "Kakusei's window needs a {} core. Get one in RetroArch (Online Updater → Core Downloader → {}), or add a core file.",
+            "Kakusei's window needs a {} core. Get one in RetroArch (Online Updater → Core Downloader → {}), or add a core file.{}",
             system.name(),
-            system.core_download_name()
+            system.core_download_name(),
+            super::builtin::hint(system)
         )
     })?;
     let dir = data_dir().join("player");
@@ -635,6 +642,7 @@ pub fn prepare(id: &str) -> Result<(PathBuf, String), String> {
         state_key = format!("{state_key}-{}", key_of(&serde_json::to_string(&creatures).unwrap_or_default()));
     }
     let ticket = Ticket {
+        id: id.to_string(),
         title: if names.is_empty() { title.clone() } else { format!("{title} [{}]", names.join(" + ")) },
         core,
         save,
@@ -669,6 +677,10 @@ pub struct Session {
     _paths: (CString, Option<CString>),
     _lib: Option<libloading::Library>,
     lock: Option<PathBuf>,
+    /// The game's id, for save backups (none for a ticket without one).
+    game_id: String,
+    /// When a backup of the save was last kept.
+    backed_up: std::time::Instant,
 }
 
 impl Session {
@@ -783,6 +795,8 @@ impl Session {
             _paths: (path, None),
             _lib: lib,
             lock: None,
+            game_id: t.id.clone(),
+            backed_up: std::time::Instant::now(),
         };
         if let Some(lock) = &t.lock {
             let open = OpenLock { pid: std::process::id(), save: t.save.clone() };
@@ -790,6 +804,7 @@ impl Session {
                 s.lock = Some(lock.clone());
             }
         }
+        s.back_up(super::saves::Reason::BeforePlaying);
         s.load_save();
         s.apply_cheats(&t.cheats);
         Ok(s)
@@ -833,7 +848,18 @@ impl Session {
         fs::write(&tmp, &bytes).map_err(fail)?;
         fs::rename(&tmp, &self.save).map_err(fail)?;
         self.saved = now;
+        if self.backed_up.elapsed().as_secs() >= super::saves::WHILE_PLAYING_EVERY {
+            self.back_up(super::saves::Reason::WhilePlaying);
+        }
         Ok(true)
+    }
+
+    /// Keeps a copy of the save file (see `saves`). Never stops the game.
+    fn back_up(&mut self, reason: super::saves::Reason) {
+        if !self.game_id.is_empty() {
+            let _ = super::saves::snapshot(&self.game_id, &self.save, reason);
+            self.backed_up = std::time::Instant::now();
+        }
     }
 
     fn apply_cheats(&mut self, codes: &[String]) {
@@ -901,7 +927,27 @@ impl Session {
             if !(self.api.serialize)(buf.as_mut_ptr() as *mut c_void, n) {
                 return Err("The quick save didn't work.".into());
             }
+            // The quick save before stays one step back (F7), so pressing F5
+            // at the wrong moment doesn't lose it.
+            let prev = self.previous_state();
+            if self.state.is_file() {
+                let _ = fs::rename(&self.state, &prev);
+            }
             fs::write(&self.state, &buf).map_err(|e| format!("Couldn't write the quick save: {e}"))
+        }
+    }
+
+    fn previous_state(&self) -> PathBuf {
+        self.state.with_extension("prev.state")
+    }
+
+    /// Loads the quick save before the last one (F7).
+    pub fn load_previous_state(&mut self) -> Result<(), String> {
+        let buf = fs::read(self.previous_state()).map_err(|_| "There's no earlier quick save yet: F5 twice makes one.".to_string())?;
+        if unsafe { (self.api.unserialize)(buf.as_ptr() as *const c_void, buf.len()) } {
+            Ok(())
+        } else {
+            Err("That quick save doesn't fit this game or core.".into())
         }
     }
 
@@ -919,6 +965,7 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         let _ = self.save_now();
+        self.back_up(super::saves::Reason::AfterPlaying);
         // SAFETY: the libretro shut-down order.
         unsafe {
             (self.api.unload_game)();
@@ -1179,51 +1226,128 @@ mod tests {
     #[test]
     fn a_core_runs_with_its_save_cheats_buttons_picture_and_sound() {
         let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        crate::changes::tests::with_temp_data_dir(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let game = dir.path().join("Homebrew.gb");
+            fs::write(&game, [1, 2, 3]).unwrap();
+            // An older save, plus 4 bytes past the save memory (an emulator's clock).
+            let mut old = vec![7u8; 16];
+            old.extend_from_slice(&[9, 9, 9, 9]);
+            fs::write(game.with_extension("sav"), &old).unwrap();
+            let t = Ticket {
+                id: "Homebrew.gb".into(),
+                title: "Homebrew".into(),
+                core: dir.path().join("test_libretro.so"),
+                game: game.clone(),
+                save: game.with_extension("sav"),
+                state: dir.path().join("q.state"),
+                system_dir: dir.path().to_path_buf(),
+                cheats: vec!["01FF16D0+01FF17D0".into()],
+                lock: None,
+                patches: Vec::new(),
+                creatures: Vec::new(),
+            };
+            let mut s = Session::start(test_api(), None, &t).unwrap();
+            assert_eq!(s.core_name, "Test core");
+            assert_eq!(*CHEATS.lock().unwrap(), ["01FF16D0+01FF17D0"]);
+            assert_eq!(SRAM.lock().unwrap()[1], 7, "the save was loaded into the game");
+            assert_eq!(s.av().timing.sample_rate, 32768.0);
+            // A second game in the same process is refused.
+            assert!(Session::start(test_api(), None, &t).is_err());
+
+            s.run_frame(button::A);
+            s.with_frame(|px, w, h| {
+                assert_eq!((w, h), (2, 2));
+                assert_eq!(px, [0xFF0000, 0x00FF00, 0x0000FF, 0xFFFFFF]);
+            });
+            let mut snd = Vec::new();
+            s.take_audio(&mut snd);
+            assert_eq!(snd, [100, -100, 200, -200]);
+            s.take_audio(&mut snd);
+            assert!(snd.is_empty());
+
+            assert!(s.save_now().unwrap(), "pressing A changed the save");
+            let file = fs::read(game.with_extension("sav")).unwrap();
+            assert_eq!(file[0], 1);
+            assert_eq!(&file[16..], &[9, 9, 9, 9], "the clock bytes were kept");
+            assert!(!s.save_now().unwrap(), "nothing new to write");
+
+            assert!(s.load_state().is_err());
+            s.save_state().unwrap();
+            s.load_state().unwrap();
+            assert!(s.load_previous_state().unwrap_err().contains("F5 twice"));
+            s.save_state().unwrap();
+            s.load_previous_state().unwrap();
+            // A copy of the save was kept before playing; the one after differs.
+            assert_eq!(super::super::saves::counts().get("Homebrew.gb"), Some(&1));
+            drop(s);
+            assert!(front().is_none());
+            assert_eq!(super::super::saves::counts().get("Homebrew.gb"), Some(&2), "and one after");
+        });
+    }
+
+    /// A tiny homebrew GBA program (no game data): set the screen to mode 3,
+    /// paint every pixel red, then wait forever.
+    fn red_screen_rom() -> Vec<u8> {
+        let mut rom = vec![0u8; 0x200];
+        let code: [(usize, u32); 12] = [
+            (0x00, 0xEA00002E), // b 0xC0
+            (0xC0, 0xE3A00301), // mov r0, #0x04000000 (display control)
+            (0xC4, 0xE3A01B01), // mov r1, #0x400 (background 2 on)
+            (0xC8, 0xE2811003), // add r1, r1, #3 (mode 3)
+            (0xCC, 0xE1C010B0), // strh r1, [r0]
+            (0xD0, 0xE3A00406), // mov r0, #0x06000000 (video memory)
+            (0xD4, 0xE3A0101F), // mov r1, #0x1F (red)
+            (0xD8, 0xE3A02C96), // mov r2, #38400 (240 × 160 pixels)
+            (0xDC, 0xE0C010B2), // strh r1, [r0], #2
+            (0xE0, 0xE2522001), // subs r2, r2, #1
+            (0xE4, 0x1AFFFFFC), // bne 0xDC
+            (0xE8, 0xEAFFFFFE), // b . (wait)
+        ];
+        for (at, word) in code {
+            rom[at..at + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        rom[0xA0..0xAB].copy_from_slice(b"KAKUSEITEST");
+        rom[0xB2] = 0x96; // the header's fixed byte
+        rom
+    }
+
+    /// The real mGBA core Kakusei builds in runs through this player: build
+    /// it (scripts/build-mgba-core.sh, or the same source for Linux), then
+    /// `KAKUSEI_TEST_MGBA_CORE=<core file> cargo test -p kakusei-core -- --ignored mgba`.
+    #[test]
+    #[ignore]
+    fn the_built_in_mgba_core_runs_a_homebrew_program() {
+        let Some(core) = std::env::var_os("KAKUSEI_TEST_MGBA_CORE") else {
+            return;
+        };
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
-        let game = dir.path().join("Homebrew.gb");
-        fs::write(&game, [1, 2, 3]).unwrap();
-        // An older save, plus 4 bytes past the save memory (an emulator's clock).
-        let mut old = vec![7u8; 16];
-        old.extend_from_slice(&[9, 9, 9, 9]);
-        fs::write(game.with_extension("sav"), &old).unwrap();
+        let game = dir.path().join("Red.gba");
+        fs::write(&game, red_screen_rom()).unwrap();
         let t = Ticket {
-            title: "Homebrew".into(),
-            core: dir.path().join("test_libretro.so"),
+            id: String::new(),
+            title: "Red".into(),
+            core: PathBuf::from(core),
             game: game.clone(),
             save: game.with_extension("sav"),
             state: dir.path().join("q.state"),
             system_dir: dir.path().to_path_buf(),
-            cheats: vec!["01FF16D0+01FF17D0".into()],
+            cheats: vec![],
             lock: None,
             patches: Vec::new(),
             creatures: Vec::new(),
         };
-        let mut s = Session::start(test_api(), None, &t).unwrap();
-        assert_eq!(s.core_name, "Test core");
-        assert_eq!(*CHEATS.lock().unwrap(), ["01FF16D0+01FF17D0"]);
-        assert_eq!(SRAM.lock().unwrap()[1], 7, "the save was loaded into the game");
-        assert_eq!(s.av().timing.sample_rate, 32768.0);
-        // A second game in the same process is refused.
-        assert!(Session::start(test_api(), None, &t).is_err());
-
-        s.run_frame(button::A);
+        let mut s = Session::open(&t).unwrap();
+        assert_eq!(s.core_name, "mGBA");
+        assert!(s.core_version.starts_with(super::super::builtin::MGBA_VERSION), "{}", s.core_version);
+        for _ in 0..120 {
+            s.run_frame(0);
+        }
         s.with_frame(|px, w, h| {
-            assert_eq!((w, h), (2, 2));
-            assert_eq!(px, [0xFF0000, 0x00FF00, 0x0000FF, 0xFFFFFF]);
+            assert_eq!((w, h), (240, 160));
+            assert!(px.iter().all(|&p| p == 0xFF0000), "the screen is red: {:06x}", px[0]);
         });
-        let mut snd = Vec::new();
-        s.take_audio(&mut snd);
-        assert_eq!(snd, [100, -100, 200, -200]);
-        s.take_audio(&mut snd);
-        assert!(snd.is_empty());
-
-        assert!(s.save_now().unwrap(), "pressing A changed the save");
-        let file = fs::read(game.with_extension("sav")).unwrap();
-        assert_eq!(file[0], 1);
-        assert_eq!(&file[16..], &[9, 9, 9, 9], "the clock bytes were kept");
-        assert!(!s.save_now().unwrap(), "nothing new to write");
-
-        assert!(s.load_state().is_err());
         s.save_state().unwrap();
         s.load_state().unwrap();
         drop(s);
@@ -1237,6 +1361,7 @@ mod tests {
         let game = dir.path().join("Big.gba");
         fs::write(&game, [0u8; 8]).unwrap();
         let t = Ticket {
+            id: String::new(),
             title: "Big".into(),
             core: dir.path().join("x"),
             game: game.clone(),

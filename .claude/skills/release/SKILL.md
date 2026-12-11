@@ -23,7 +23,10 @@ cargo check -p kakusei
 npx tsc -b
 npx vite build
 npm run test:e2e
+scripts/build-mgba-core.sh --linux && KAKUSEI_TEST_MGBA_CORE=target/mgba-core/linux/mgba_libretro.so cargo test -p kakusei-core -- --ignored mgba
 ```
+
+The last line runs the built-in mGBA core for real (it needs `cmake`; the first build takes a few minutes). CI's `core` job builds the Windows core for every installer; check it passed and that **Build Windows installer** downloaded it.
 
 Never disable a test, skip a check or loosen a lint to get past a failure.
 

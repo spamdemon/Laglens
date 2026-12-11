@@ -32,6 +32,34 @@ jobs:
       # with no approval prompt), then turning off must restore everything exactly.
       - if: runner.os == 'Windows'
         run: cargo test -p kakusei-core -- --ignored family_end_to_end --nocapture
+      # The built-in emulator: a Linux build of the same mGBA core runs a tiny
+      # homebrew program through Kakusei's player (picture, quick save).
+      - if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: target/mgba-core
+          key: mgba-core-linux-${{ hashFiles('scripts/build-mgba-core.sh') }}
+      - if: runner.os == 'Linux'
+        run: |
+          scripts/build-mgba-core.sh --linux
+          KAKUSEI_TEST_MGBA_CORE=target/mgba-core/linux/mgba_libretro.so cargo test -p kakusei-core -- --ignored mgba
+
+  core:
+    name: Build mGBA core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: target/mgba-core
+          key: mgba-core-windows-${{ hashFiles('scripts/build-mgba-core.sh') }}
+      - run: sudo apt-get update && sudo apt-get install -y cmake gcc-mingw-w64-x86-64-win32 g++-mingw-w64-x86-64-win32
+      - run: scripts/build-mgba-core.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mgba-core
+          path: src-tauri/cores/mgba_libretro.dll
+          retention-days: 7
 
   ui:
     name: UI tests (Playwright)
@@ -57,10 +85,15 @@ jobs:
 
   windows-app:
     name: Build Windows installer
-    needs: [test, ui]
+    needs: [test, ui, core]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      # The built-in emulator core, embedded in Kakusei.exe at build time.
+      - uses: actions/download-artifact@v4
+        with:
+          name: mgba-core
+          path: src-tauri/cores
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -71,6 +104,8 @@ jobs:
       # Test builds skip updater signing; only the Release workflow signs.
       - run: npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
         shell: bash
+        env:
+          KAKUSEI_REQUIRE_CORE: "1"
       # Kakusei was called LagLens before v0.2.1. Install the real LagLens v0.2.0,
       # put this build on top the way the updater does (/UPDATE), and check the
       # old app is gone while its change history stays for Kakusei to pick up.

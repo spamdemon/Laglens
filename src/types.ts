@@ -1105,6 +1105,8 @@ export interface RetroGame {
   creaturesOn: number;
   /** A Pokémon game the save editor knows. */
   pokemon: PokemonGame | null;
+  /** Copies of its saves Kakusei keeps (Save backups). */
+  backups: number;
 }
 
 export interface RetroSystemView {
@@ -1139,8 +1141,63 @@ export interface RetroStatus {
   adminPassword: boolean;
   /** Family controls keep the games Kakusei's window plays in it. */
   windowOnly: boolean;
+  /** Kakusei's built-in emulator (mGBA), which an admin turns on. */
+  builtin: BuiltinEmulator;
   title: string;
   detail: string;
+}
+
+export interface BuiltinEmulator {
+  /** This copy of Kakusei has the emulator built in. */
+  available: boolean;
+  /** An admin turned it on. */
+  on: boolean;
+  /** When it was turned on (Unix seconds). */
+  onSince: number | null;
+  /** mGBA's version ("0.10.5"). */
+  version: string;
+  /** The systems it plays. */
+  systems: string[];
+}
+
+/** Why Kakusei kept a copy of a save. */
+export type BackupReason = "beforePlaying" | "whilePlaying" | "afterPlaying" | "otherEmulator" | "beforeChange" | "beforeRestore" | "byHand";
+
+/** One copy of a save that Kakusei keeps. */
+export interface SaveBackup {
+  id: string;
+  /** When it was kept (Unix seconds). */
+  at: number;
+  size: number;
+  sha: string;
+  reason: BackupReason;
+}
+
+/** A save file and the copies Kakusei keeps of it. */
+export interface SaveFileView {
+  key: string;
+  /** The save's file name. */
+  name: string;
+  /** "The game without patches", "With Emerald Plus", … */
+  label: string;
+  /** Kakusei's window uses this save when the game opens now. */
+  current: boolean;
+  exists: boolean;
+  size: number;
+  /** When the game last wrote it (Unix seconds). */
+  modified: number | null;
+  /** The save's SHA-256 now, to show which copy matches it. */
+  sha: string | null;
+  /** Newest first. */
+  versions: SaveBackup[];
+}
+
+export interface GameSaves {
+  id: string;
+  title: string;
+  saves: SaveFileView[];
+  /** Copies kept for each save. */
+  keep: number;
 }
 
 /** One cheat: a name and its code lines, cleaned up. */

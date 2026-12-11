@@ -33,12 +33,13 @@ products and trademarks belong to them, and Kakusei uses them only to say what i
 | GitHub | GitHub |
 
 The emulators and apps Kakusei can find or link to (RetroArch, mGBA, melonDS, DuckStation, PCSX2, PPSSPP, Dolphin, GB Studio
-and others) are made by their own developers, under their own licenses. Kakusei doesn't include them.
+and others) are made by their own developers, under their own licenses. Kakusei doesn't include them, apart from mGBA's libretro
+core (see "The built-in emulator" below).
 
 ## Your games, saves and art
 
-- **Kakusei includes no games, BIOS files, emulator cores, patches or game artwork, and downloads none of them.** It doesn't link
-  to places to get commercial games, BIOS files or ROM hacks.
+- **Kakusei includes no games, BIOS files, patches or game artwork, and downloads none of them, nor any emulator core.** The one
+  emulator it includes is mGBA's open-source core (below). It doesn't link to places to get commercial games, BIOS files or ROM hacks.
 - **Use only game files you have the right to use**: homebrew shared by the people who made it, games you made, or copies of games
   you own where the law in your country allows it. Laws on copies and backups differ from country to country; you are responsible
   for the files you add.
@@ -48,9 +49,22 @@ and others) are made by their own developers, under their own licenses. Kakusei 
 - **The creature maker uses your pictures.** Kakusei ships no Pokémon or other characters' artwork: its sample creature is an
   original drawing made by Kakusei's own code. Use your own drawings, or art you have the artist's permission to use. Don't put
   other people's artwork in creatures you share, and don't share games or patched games.
+- **Save backups are copies of your own saves**, kept only in Kakusei's data folder on your PC and never uploaded.
 - **Pokémon game data.** To read and write saves and to find where a game keeps its Pokémon, Kakusei uses facts about the games:
   the names of species, moves, abilities and items, base stats and level-up moves, and the layout of save files and game data.
   These are used to work with your own copy; Kakusei contains no game code, graphics, music or text from the games.
+
+## The built-in emulator
+
+Kakusei.exe includes mGBA's libretro core, release 0.10.5, built unchanged from mGBA's official source
+(https://github.com/mgba-emu/mgba/tree/0.10.5) by `scripts/build-mgba-core.sh`. mGBA is free software by its developers under the
+Mozilla Public License 2.0; the core also contains blip_buf (GNU LGPL 2.1) and inih (BSD 3-clause). Their license texts and the
+source are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). You may build the core yourself, changed or not, and add it with
+**Add a core file…**: Kakusei's window then uses yours instead. mGBA's developers don't make, sponsor or endorse Kakusei.
+
+The built-in emulator is off until an admin turns it on with Kakusei's admin password and confirms that the games played on the
+PC are their own (copied from their cartridges) or free homebrew. That confirmation is a reminder, not a check: Kakusei can't tell
+where a game file came from, and you remain responsible for the files you play. mGBA needs no BIOS file; Kakusei includes none.
 
 ## Online services
 

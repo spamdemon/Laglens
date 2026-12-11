@@ -581,6 +581,58 @@ async fn pokemon_export(app: tauri::AppHandle, id: String, name: String) -> Resu
     blocking(move || kakusei_core::retro::pokemon::export(&id, &path.to_string_lossy())).await.map(Some)
 }
 
+/// Turns Kakusei's built-in emulator on or off. Needs the admin password;
+/// logged in Changes.
+#[tauri::command]
+async fn retro_builtin_set(password: String, on: bool, own_games: bool) -> Result<kakusei_core::retro::RetroStatus, String> {
+    blocking(move || kakusei_core::retro::builtin::set(&password, on, own_games).map(|_| kakusei_core::retro::status())).await
+}
+
+#[derive(serde::Serialize)]
+struct SavesDone {
+    saves: kakusei_core::retro::saves::GameSaves,
+    message: String,
+}
+
+/// A game's saves and the backups Kakusei keeps of them. Only reads.
+#[tauri::command]
+async fn retro_saves(id: String) -> Result<kakusei_core::retro::saves::GameSaves, String> {
+    blocking(move || kakusei_core::retro::saves::list(&id)).await
+}
+
+/// Backs up a game's saves now.
+#[tauri::command]
+async fn retro_back_up(id: String) -> Result<SavesDone, String> {
+    blocking(move || kakusei_core::retro::saves::back_up_now(&id)).await.map(|(saves, message)| SavesDone { saves, message })
+}
+
+/// Backs up every game's save in the games folder.
+#[tauri::command]
+async fn retro_back_up_all() -> Result<String, String> {
+    blocking(kakusei_core::retro::saves::back_up_all).await
+}
+
+/// Puts a backup back as the game's save; logged with undo.
+#[tauri::command]
+async fn retro_restore_save(id: String, key: String, version: String) -> Result<SavesDone, String> {
+    blocking(move || kakusei_core::retro::saves::restore(&id, &key, &version)).await.map(|(saves, message)| SavesDone { saves, message })
+}
+
+/// Saves a copy of a backup where the user picks.
+#[tauri::command]
+async fn retro_export_backup(app: tauri::AppHandle, id: String, key: String, version: String, name: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let file_name = format!("{}.sav", name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-"));
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Save a copy of the backup").set_file_name(&file_name).add_filter("Game saves", &["sav", "srm"]).blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    blocking(move || kakusei_core::retro::saves::export(&id, &key, &version, &path.to_string_lossy())).await.map(Some)
+}
+
 // ---------------------------------------------------------------- diagnostics
 
 /// Opens Kakusei's diagnostics form on GitHub with `title` filled in. The UI
@@ -961,7 +1013,15 @@ pub fn background_checkin() -> i32 {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Kakusei's built-in emulator core (mGBA), built from mGBA's source by
+/// scripts/build-mgba-core.sh and embedded when it was there at build time.
+#[cfg(builtin_core)]
+const BUILTIN_CORE: &[u8] = include_bytes!("../cores/mgba_libretro.dll");
+#[cfg(not(builtin_core))]
+const BUILTIN_CORE: &[u8] = &[];
+
 pub fn run() {
+    kakusei_core::retro::builtin::provide(BUILTIN_CORE);
     tauri::Builder::default()
         .manage(AnalyzeState::default())
         .manage(PhoneScanState::default())
@@ -1041,6 +1101,12 @@ pub fn run() {
             pokemon_add,
             pokemon_import,
             pokemon_export,
+            retro_builtin_set,
+            retro_saves,
+            retro_back_up,
+            retro_back_up_all,
+            retro_restore_save,
+            retro_export_backup,
             family_status,
             family_unlock,
             family_turn_on,

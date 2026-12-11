@@ -104,6 +104,8 @@ pub enum UndoData {
     /// wrote, so undo can tell if the game has saved since.
     #[serde(rename_all = "camelCase")]
     GameSave { save: String, backup: Option<String>, after_sha: String },
+    /// An admin turned on the built-in emulator; undo turns it off.
+    BuiltinEmulator,
 }
 
 impl UndoData {
@@ -139,6 +141,7 @@ impl UndoData {
             UndoData::VpnConnection { name, connected } => crate::network::vpn::restore(name, *connected),
             UndoData::GameSettings { game, values } => crate::games::restore(*game, values),
             UndoData::GameSave { save, backup, after_sha } => crate::retro::pokemon::restore(save, backup.as_deref(), after_sha),
+            UndoData::BuiltinEmulator => crate::retro::builtin::undo_on(),
         }
     }
 

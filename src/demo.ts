@@ -20,8 +20,11 @@ import demoDevices from "./demo-devices.json";
 import demoAdmin from "./demo-admin.json";
 import demoRoblox from "./demo-roblox.json";
 import type {
+  BackupReason,
   Cheat,
   CheatInput,
+  GameSaves,
+  SaveFileView,
   Creature,
   CreatureCatalog,
   CreatureList,
@@ -941,7 +944,10 @@ function retroNow(): RetroStatus {
       g.cheatsOn = (retroCheatStore.get(g.id) ?? []).filter((c) => c.on).length;
       g.patchesOn = (retroPatchStore.get(g.id) ?? []).filter((p) => p.on).length;
       g.creaturesOn = (retroCreatureStore.get(g.id) ?? []).filter((c) => c.on).length;
+      g.backups = (demoSaveStore.get(g.id)?.saves ?? []).reduce((n, sv) => n + sv.versions.length, 0) || g.backups;
     }
+  s.builtin.on = builtinOnSince !== null;
+  s.builtin.onSince = builtinOnSince;
   return s;
 }
 
@@ -1289,7 +1295,7 @@ const sentence = (said: string[]) => {
 };
 
 /** Logs a save change. Like the app, undo refuses once the save changed again. */
-function pokemonLog(title: string, detail: string, before: typeof pokemonParty) {
+function pokemonLog(title: string, detail: string, before: typeof pokemonParty, saveBack?: () => void) {
   const after = JSON.stringify(pokemonParty);
   log(title, detail, "", () => {
     if (JSON.stringify(pokemonParty) !== after) {
@@ -1298,6 +1304,7 @@ function pokemonLog(title: string, detail: string, before: typeof pokemonParty) 
       );
     }
     pokemonParty = before;
+    saveBack?.();
   });
 }
 
@@ -1324,7 +1331,7 @@ export async function pokemonEdit(password: string, id: string, slot: number, ed
   const name = m.nickname;
   const said = applyPokemon(m, edit);
   pokemonParty = next;
-  pokemonLog(`Changed ${name} in Pokémon Emerald`, sentence(said), before);
+  pokemonLog(`Changed ${name} in Pokémon Emerald`, sentence(said), before, demoSaveChanged(id));
   return pokemonNow();
 }
 
@@ -1362,7 +1369,7 @@ export async function pokemonAdd(password: string, id: string, edit: PokemonEdit
   applyPokemon(m, { ...edit, species: undefined, level: undefined });
   next.mons.push(m);
   pokemonParty = next;
-  pokemonLog(`Added ${sp.name} to the party in Pokémon Emerald`, `Level ${level}.`, before);
+  pokemonLog(`Added ${sp.name} to the party in Pokémon Emerald`, `Level ${level}.`, before, demoSaveChanged(id));
   return pokemonNow();
 }
 
@@ -1376,6 +1383,210 @@ export async function pokemonImport(password: string, id: string): Promise<null>
 export async function pokemonExport(id: string, _name: string): Promise<null> {
   await wait(100);
   pokemonCheck(id);
+  return null;
+}
+
+// ---------------------------------------------------------------- built-in emulator and save backups
+// The sample copy has mGBA built in, off until an admin turns it on. Save
+// backups are made up (Pokémon Emerald and uCity have some); the preview never
+// touches files.
+
+let builtinOnSince: number | null = null;
+
+export async function retroBuiltinSet(password: string, on: boolean, ownGames: boolean): Promise<RetroStatus> {
+  await wait(200);
+  checkAdmin(password);
+  if (on && !ownGames) throw new Error("Confirm that the games played here are your own (copied from your cartridges) or free homebrew first.");
+  if ((builtinOnSince !== null) !== on) {
+    if (on) {
+      builtinOnSince = nowUnix();
+      const v = (demoRetro as RetroStatus).builtin.version;
+      log(
+        "Turned on the built-in emulator",
+        `mGBA ${v} now plays Game Boy, Game Boy Color and Game Boy Advance games in Kakusei's window. An admin confirmed the games played are their own or free homebrew.`,
+        "",
+        () => {
+          builtinOnSince = null;
+        },
+      );
+    } else {
+      builtinOnSince = null;
+      log("Turned off the built-in emulator", "Only an admin can turn it on again.", "", undefined, false);
+    }
+  }
+  return retroNow();
+}
+
+const KEEP_BACKUPS = 30;
+const REASON_SAID: Record<BackupReason, string> = {
+  beforePlaying: "before playing",
+  whilePlaying: "while playing",
+  afterPlaying: "after playing",
+  otherEmulator: "before playing in another emulator",
+  beforeChange: "before the save editor changed it",
+  beforeRestore: "before a backup was put back",
+  byHand: "backed up by hand",
+};
+/** Saves by game id, made the first time a game's backups are asked for. */
+const demoSaveStore = new Map<string, GameSaves>();
+let demoSaveId = 1;
+const demoSha = () => `demo-${demoSaveId++}`;
+
+/** Hours ago and why, newest first. */
+const DEMO_BACKUPS: Record<string, { size: number; copies: [number, BackupReason][] }> = {
+  "GBA/Pokemon Emerald.gba": {
+    size: 131_072,
+    copies: [
+      [2, "afterPlaying"],
+      [2.3, "whilePlaying"],
+      [2.6, "whilePlaying"],
+      [3, "beforePlaying"],
+      [26, "beforeChange"],
+      [27, "afterPlaying"],
+      [28, "beforePlaying"],
+      [50, "afterPlaying"],
+      [51, "beforePlaying"],
+      [98, "otherEmulator"],
+      [120, "byHand"],
+      [170, "beforePlaying"],
+    ],
+  },
+  "Game Boy/uCity.gb": { size: 32_768, copies: [[5, "afterPlaying"], [6, "beforePlaying"], [75, "afterPlaying"]] },
+};
+
+function demoSavesFor(id: string): GameSaves {
+  const have = demoSaveStore.get(id);
+  if (have) return have;
+  const { g } = retroGame(id);
+  const file = id.split("/").pop()!;
+  const stem = file.replace(/\.[^.]+$/, "");
+  const seed = DEMO_BACKUPS[id];
+  const now = nowUnix();
+  const plain: SaveFileView = {
+    key: `k${demoSaveId++}`,
+    name: `${stem}.sav`,
+    label: "The game without patches",
+    current: true,
+    exists: !!seed,
+    size: seed?.size ?? 0,
+    modified: seed ? now - Math.round(seed.copies[0][0] * 3600) : null,
+    sha: null,
+    versions: (seed?.copies ?? []).map(([h, reason]) => ({ id: `v${demoSaveId++}`, at: now - Math.round(h * 3600), size: seed!.size, sha: demoSha(), reason })),
+  };
+  plain.sha = plain.versions[0]?.sha ?? null;
+  const saves = [plain];
+  const patches = (retroPatchStore.get(id) ?? []).filter((p) => p.on).map((p) => p.name);
+  if (patches.length) {
+    saves.push({
+      key: `k${demoSaveId++}`,
+      name: `${stem} [${patches.join(" + ")}].sav`,
+      label: `With ${patches.join(" + ")}`,
+      current: true,
+      exists: true,
+      size: 65_536,
+      modified: now - 4 * 86_400,
+      sha: demoSha(),
+      versions: [],
+    });
+    // Like the app: a plain save that was never made is left out.
+    if (!plain.exists) saves.shift();
+  }
+  const out: GameSaves = { id, title: g.title, saves, keep: KEEP_BACKUPS };
+  demoSaveStore.set(id, out);
+  return out;
+}
+
+/** Keeps a copy of a save unless the newest copy is the same. */
+function demoKeep(sv: SaveFileView, reason: BackupReason): boolean {
+  if (!sv.exists || !sv.sha || sv.versions[0]?.sha === sv.sha) return false;
+  sv.versions.unshift({ id: `v${demoSaveId++}`, at: nowUnix(), size: sv.size, sha: sv.sha, reason });
+  sv.versions.length = Math.min(sv.versions.length, KEEP_BACKUPS);
+  return true;
+}
+
+/** The save editor changed a game's save: keep a copy first, like the app.
+ * Returns what undo calls to put the save back. */
+function demoSaveChanged(id: string): () => void {
+  const sv = demoSavesFor(id).saves[0];
+  demoKeep(sv, "beforeChange");
+  const before = { sha: sv.sha, modified: sv.modified, exists: sv.exists };
+  sv.exists = true;
+  sv.sha = demoSha();
+  sv.modified = nowUnix();
+  return () => Object.assign(sv, before);
+}
+
+export async function retroSaves(id: string): Promise<GameSaves> {
+  await wait(150);
+  return structuredClone(demoSavesFor(id));
+}
+
+export async function retroBackUp(id: string): Promise<{ saves: GameSaves; message: string }> {
+  await wait(200);
+  const g = demoSavesFor(id);
+  const current = g.saves.filter((sv) => sv.current);
+  const made = current.map((sv) => demoKeep(sv, "byHand")).filter(Boolean).length;
+  const message = !current.some((sv) => sv.exists)
+    ? "There's no save yet. Play the game and save in it first."
+    : made === 0
+      ? "Already backed up: the newest copy is the same as the save."
+      : "Backed up the save.";
+  return { saves: structuredClone(g), message };
+}
+
+export async function retroBackUpAll(): Promise<string> {
+  await wait(300);
+  if (!retroFolder) throw new Error("Choose your games folder first.");
+  let saves = 0;
+  let made = 0;
+  for (const sys of (demoRetro as RetroStatus).systems)
+    for (const game of sys.games)
+      for (const sv of demoSavesFor(game.id).saves.filter((x) => x.current && x.exists)) {
+        saves++;
+        if (demoKeep(sv, "byHand")) made++;
+      }
+  const n = (k: number) => (k === 1 ? "1 save" : `${k} saves`);
+  if (saves === 0) return "No game has a save yet.";
+  if (made === 0) return saves === 1 ? "The save was already backed up." : `All ${saves} saves were already backed up.`;
+  return made === saves ? `Backed up ${n(made)}.` : `Backed up ${n(made)}; ${n(saves - made)} already backed up.`;
+}
+
+function demoBackup(id: string, key: string, version: string) {
+  const sv = demoSavesFor(id).saves.find((x) => x.key === key);
+  const v = sv?.versions.find((x) => x.id === version);
+  if (!sv || !v) throw new Error("That backup isn't there any more.");
+  return { sv, v };
+}
+
+export async function retroRestoreSave(id: string, key: string, version: string): Promise<{ saves: GameSaves; message: string }> {
+  await wait(250);
+  const { sv, v } = demoBackup(id, key, version);
+  const g = demoSavesFor(id);
+  if (sv.sha === v.sha) return { saves: structuredClone(g), message: "The save is already the same as that backup." };
+  demoKeep(sv, "beforeRestore");
+  const before = { sha: sv.sha, modified: sv.modified, exists: sv.exists };
+  sv.sha = v.sha;
+  sv.exists = true;
+  sv.modified = nowUnix();
+  log(
+    `Put back a backup of the ${g.title} save`,
+    `The copy kept ${REASON_SAID[v.reason]}. The save it replaced was kept too, so this can be undone.`,
+    "",
+    () => {
+      if (sv.sha !== v.sha) {
+        throw new Error(
+          "The save has changed since (the game saved, or a newer change in this list), so undoing this would throw away newer progress. Undo the newer changes first, or leave it as it is.",
+        );
+      }
+      Object.assign(sv, before);
+    },
+  );
+  return { saves: structuredClone(g), message: "Put the backup back." };
+}
+
+export async function retroExportBackup(id: string, key: string, version: string, _name: string): Promise<null> {
+  await wait(100);
+  demoBackup(id, key, version);
   return null;
 }
 

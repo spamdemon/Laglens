@@ -71,14 +71,34 @@ function npmPackages() {
     });
 }
 
+/** The built-in emulator core (scripts/build-mgba-core.sh): mGBA and the two libraries inside it. */
+function builtinCore() {
+  const script = readFileSync(join(root, "scripts", "build-mgba-core.sh"), "utf8");
+  const tag = script.match(/^MGBA_TAG=(.+)$/m)[1].trim();
+  const commit = script.match(/^MGBA_COMMIT=(.+)$/m)[1].trim();
+  const dir = join(root, "src-tauri", "cores", "licenses");
+  const file = (name) => ({ name, text: readFileSync(join(dir, name), "utf8").replace(/\r\n/g, "\n").trim() });
+  const inside = `in mGBA ${tag}`;
+  return {
+    tag,
+    commit,
+    parts: [
+      { name: "mGBA (libretro core)", version: tag, license: "MPL-2.0", home: `https://github.com/mgba-emu/mgba/tree/${tag}`, files: [file("mGBA-MPL-2.0.txt")] },
+      { name: "blip_buf", version: inside, license: "LGPL-2.1", home: "https://code.google.com/archive/p/blip-buf", files: [file("blip_buf-LGPL-2.1.txt")] },
+      { name: "inih", version: inside, license: "BSD-3-Clause", home: "https://github.com/benhoyt/inih", files: [file("inih-BSD-3-Clause.txt")] },
+    ],
+  };
+}
+
 const order = (a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version);
 const rust = rustCrates().sort(order);
 const npm = npmPackages().sort(order);
 if (!npm.length) throw new Error("No npm packages found: run npm ci first.");
+const core = builtinCore();
 
 // Packages that ship the same license text share one copy of it.
 const texts = new Map();
-for (const p of [...rust, ...npm])
+for (const p of [...rust, ...npm, ...core.parts])
   for (const f of p.files) {
     const t = texts.get(f.text) ?? { users: [] };
     t.users.push(`${p.name} ${p.version} (${f.name})`);
@@ -113,6 +133,20 @@ const out = [
   "| --- | --- | --- |",
   ...npm.map(row),
   "",
+  "## Built-in emulator core",
+  "",
+  `Kakusei.exe includes mGBA's libretro core, built unchanged from mGBA's official source (release ${core.tag}, commit`,
+  `${core.commit}) by \`scripts/build-mgba-core.sh\` in Kakusei's repository. It plays Game Boy, Game Boy Color and Game Boy`,
+  "Advance games in Kakusei's window once an admin turns it on. blip_buf and inih are compiled into it.",
+  "",
+  "| Component | Version | License |",
+  "| --- | --- | --- |",
+  ...core.parts.map(row),
+  "",
+  `The complete source of the core, blip_buf and inih included, is at https://github.com/mgba-emu/mgba/tree/${core.tag}.`,
+  "You may build it yourself, changed or not, with that script; add your build in Kakusei with **Add a core file…** on the",
+  "Retro games page and Kakusei's window uses it instead of the built-in one.",
+  "",
   "## License texts",
   "",
 ];
@@ -129,4 +163,6 @@ for (const [text, t] of [...texts].sort((a, b) => a[1].users[0].localeCompare(b[
   out.push(`### ${t.users.join(", ")}`, "", fence(text), "");
 }
 writeFileSync(join(root, "THIRD-PARTY-NOTICES.md"), out.join("\n"));
-console.log(`THIRD-PARTY-NOTICES.md: ${rust.length} crates, ${npm.length} npm packages, ${texts.size} license texts, ${missing.length} without a file.`);
+console.log(
+  `THIRD-PARTY-NOTICES.md: ${rust.length} crates, ${npm.length} npm packages, mGBA ${core.tag} core, ${texts.size} license texts, ${missing.length} without a file.`,
+);

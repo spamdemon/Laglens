@@ -91,7 +91,8 @@ const DEFS: &[Def] = &[
                       the emulators found on this PC (RetroArch, mGBA, melonDS, DuckStation, PCSX2, PPSSPP, Dolphin) and \
                       whether GB Studio is installed. Also which games play in Kakusei's own window (it has cheats), \
                       how many cheats are on for each (never the codes), and which are Pokémon games whose party \
-                      pokemon_party can read. Read-only; no file paths. The user plays games and chooses the folder on \
+                      pokemon_party can read. Also whether Kakusei's built-in emulator (mGBA) is in this copy and \
+                      on, and how many save backups Kakusei keeps for each game. Read-only; no file paths. The user plays games and chooses the folder on \
                       the Retro games page.",
         schema: no_input,
     },
@@ -603,7 +604,14 @@ fn retro_for_claude(s: &crate::retro::RetroStatus) -> Value {
             "patchesOn": sys.games.iter().filter(|g| g.patches_on > 0).map(|g| json!({ "game": g.title, "patches": g.patches_on })).collect::<Vec<_>>(),
             "creaturesOn": sys.games.iter().filter(|g| g.creatures_on > 0).map(|g| json!({ "game": g.title, "creatures": g.creatures_on })).collect::<Vec<_>>(),
             "pokemonGames": sys.games.iter().filter(|g| g.pokemon.is_some()).map(|g| &g.title).collect::<Vec<_>>(),
+            "saveBackups": sys.games.iter().filter(|g| g.backups > 0).map(|g| json!({ "game": g.title, "backups": g.backups })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
+        "builtInEmulator": {
+            "inThisCopy": s.builtin.available,
+            "on": s.builtin.on,
+            "emulator": format!("mGBA {}", s.builtin.version),
+            "plays": s.builtin.systems,
+        },
         "adminPasswordSet": s.admin_password,
         "familyControlsKeepGamesInKakuseisWindow": s.window_only,
         "emulators": s.emulators.iter().map(|e| json!({
@@ -713,6 +721,8 @@ mod tests {
         assert!(!text.contains("Pyrokit"));
         assert_eq!(v["familyControlsKeepGamesInKakuseisWindow"], json!(false));
         assert!(!text.contains("82000") && !text.contains("lines"), "no cheat codes: {text}");
+        assert_eq!(gba["saveBackups"], json!([{ "game": "Pokemon Emerald", "backups": 12 }]));
+        assert_eq!(v["builtInEmulator"], json!({ "inThisCopy": true, "on": false, "emulator": "mGBA 0.10.5", "plays": ["Game Boy", "Game Boy Color", "Game Boy Advance"] }));
     }
 
     #[test]

@@ -8,8 +8,12 @@ Nintendo, The Pokemon Company, Creatures Inc., GAME FREAK inc., Sega, Roblox Cor
 Anthropic, GitHub or any other company it works with. Their names and trademarks belong to them and are used only to say what
 Kakusei works with.
 
-Kakusei includes no games, BIOS files, emulator cores, patches or game artwork, and downloads none of them. Use only game files
-you have the right to use, and only pictures you drew or have permission to use.
+Kakusei includes no games, BIOS files, patches or game artwork, and downloads none of them, nor any emulator core. Use only game
+files you have the right to use, and only pictures you drew or have permission to use.
+
+Kakusei includes one emulator: mGBA's libretro core (release 0.10.5), built unchanged from mGBA's official source. mGBA is free
+software by its developers under the Mozilla Public License 2.0; the core also contains blip_buf (GNU LGPL 2.1) and inih (BSD
+3-clause). Their license texts and where the source is are in THIRD-PARTY-NOTICES.md. It stays off until an admin turns it on.
 
 The full notices (LEGAL.md) and the licenses of the open-source libraries Kakusei is made with (THIRD-PARTY-NOTICES.md) are
 installed with the app, in its "legal" folder.

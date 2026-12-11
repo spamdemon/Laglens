@@ -77,14 +77,36 @@ jobs:
           echo "release=true" >> "$GITHUB_OUTPUT"
           echo "Releasing v$v from $SHA"
 
-  release:
+  core:
+    name: Build mGBA core
     needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+      - run: sudo apt-get update && sudo apt-get install -y cmake gcc-mingw-w64-x86-64-win32 g++-mingw-w64-x86-64-win32
+      - run: scripts/build-mgba-core.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mgba-core
+          path: src-tauri/cores/mgba_libretro.dll
+          retention-days: 7
+
+  release:
+    needs: [check, core]
     if: needs.check.outputs.release == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.check.outputs.sha }}
+      # The built-in emulator core, embedded in Kakusei.exe at build time.
+      - uses: actions/download-artifact@v4
+        with:
+          name: mgba-core
+          path: src-tauri/cores
 
       - name: Check signing key is configured
         shell: bash
@@ -110,6 +132,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          KAKUSEI_REQUIRE_CORE: "1"
         with:
           tagName: ${{ needs.check.outputs.tag }}
           commitish: ${{ needs.check.outputs.sha }}

@@ -19,10 +19,12 @@ use serde::{Deserialize, Serialize};
 use crate::changes::data_dir;
 use crate::shortcuts::Shortcut;
 
+pub mod builtin;
 pub mod cheats;
 pub mod patches;
 pub mod player;
 pub mod pokemon;
+pub mod saves;
 #[cfg(windows)]
 mod windows;
 
@@ -690,6 +692,9 @@ pub struct Config {
     /// libretro core files the user picked, for Kakusei's window.
     #[serde(default)]
     pub cores: Vec<String>,
+    /// When an admin turned on the built-in emulator (None: off).
+    #[serde(default)]
+    pub builtin_on_since: Option<u64>,
 }
 
 fn config_path() -> PathBuf {
@@ -807,6 +812,8 @@ pub struct GameView {
     pub creatures_on: usize,
     /// A Pokémon game the save editor knows.
     pub pokemon: Option<pokemon::Game>,
+    /// Copies of its saves Kakusei keeps (Save backups).
+    pub backups: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -866,6 +873,8 @@ pub struct RetroStatus {
     /// Family controls keep the games Kakusei's window can play in it: Play
     /// doesn't open them in other emulators.
     pub window_only: bool,
+    /// The built-in emulator (mGBA), which an admin turns on.
+    pub builtin: builtin::BuiltinStatus,
     pub title: String,
     pub detail: String,
 }
@@ -883,6 +892,8 @@ pub struct WindowFacts {
     pub creatures_on: std::collections::BTreeMap<String, usize>,
     /// Game id → the Pokémon game it is (from its header).
     pub pokemon: std::collections::BTreeMap<String, pokemon::Game>,
+    /// Game id → copies of its saves Kakusei keeps.
+    pub backups: std::collections::BTreeMap<String, usize>,
 }
 
 /// The emulator Play uses for a game: the system's own emulator first, then RetroArch.
@@ -948,6 +959,7 @@ pub fn status_from(library: Option<(String, Option<Library>)>, emus: &[FoundEmul
                         patches_on: window.patches_on.get(&g.rel).copied().unwrap_or(0),
                         creatures_on: window.creatures_on.get(&g.rel).copied().unwrap_or(0),
                         pokemon: window.pokemon.get(&g.rel).copied(),
+                        backups: window.backups.get(&g.rel).copied().unwrap_or(0),
                     }
                 })
                 .collect();
@@ -1034,6 +1046,7 @@ pub fn status_from(library: Option<(String, Option<Library>)>, emus: &[FoundEmul
         gb_studio: GbStudioView { installed: gb.is_some(), version: gb.flatten() },
         admin_password: false,
         window_only: false,
+        builtin: builtin::BuiltinStatus::default(),
         title,
         detail,
     }
@@ -1066,11 +1079,13 @@ pub fn status() -> RetroStatus {
         patches_on: patches::on_counts(),
         creatures_on: pokemon::creatures::on_counts(),
         pokemon,
+        backups: saves::counts(),
     };
     let mut s = status_from(library, &emus, gb_studio().map(|(v, _)| v), &window);
     let family = crate::family::load().ok().flatten();
     s.admin_password = family.is_some();
     s.window_only = family.is_some_and(|f| f.settings.retro_window_only);
+    s.builtin = builtin::status();
     s
 }
 
@@ -1089,9 +1104,10 @@ fn kept_in_window(system: System, rule: bool, has_core: bool, zipped: bool) -> R
         "Kakusei's window can't open .zip files yet: unzip the game first.".to_string()
     } else if !has_core {
         format!(
-            "Kakusei's window needs a {} core first: get one in RetroArch (Online Updater → Core Downloader → {}), or add a core file.",
+            "Kakusei's window needs a {} core first: get one in RetroArch (Online Updater → Core Downloader → {}), or add a core file.{}",
             system.name(),
-            system.core_download_name()
+            system.core_download_name(),
+            builtin::hint(system)
         )
     } else {
         "Press Play to open it there.".to_string()
@@ -1193,6 +1209,8 @@ pub fn play(id: &str) -> Result<String, String> {
     }
     let emu = pick(&emus, system, zipped).ok_or_else(|| format!("No emulator on this PC plays {} games yet.", system.name()))?;
     let args = command_for(emu, system, &file)?;
+    // Another emulator writes the save next to the game; keep a copy first.
+    let _ = saves::snapshot(id, &player::save_path(&file), saves::Reason::OtherEmulator);
     std::process::Command::new(&emu.exe)
         .args(args)
         .current_dir(emu.exe.parent().unwrap_or(Path::new(".")))
@@ -1250,9 +1268,11 @@ pub fn sample_status() -> RetroStatus {
         patches_on: [("GBA/Goodboy Galaxy (Demo).gba".to_string(), 1)].into_iter().collect(),
         creatures_on: [("GBA/Pokemon Emerald.gba".to_string(), 1)].into_iter().collect(),
         pokemon: [("GBA/Pokemon Emerald.gba".to_string(), pokemon::Game::Emerald)].into_iter().collect(),
+        backups: [("GBA/Pokemon Emerald.gba".to_string(), 12), ("Game Boy/uCity.gb".to_string(), 3)].into_iter().collect(),
     };
     let mut s = status_from(Some((r"D:\Games\Retro".into(), Some(lib))), &emus, None, &window);
     s.admin_password = true;
+    s.builtin = builtin::BuiltinStatus { available: true, ..builtin::status_of(&Config::default()) };
     s
 }
 

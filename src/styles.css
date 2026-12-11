@@ -1124,12 +1124,23 @@ kbd {
 .retro-keys th { text-align: left; font-weight: 500; color: var(--muted); padding: 3px 18px 3px 0; }
 .retro-keys td { padding: 3px 0; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; }
 .retro-page .panel h5 + .small-text { margin-top: 4px; }
+.builtin-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 4px 0 12px; background: var(--surface-2); border-radius: 10px; font-size: 13.5px; }
+.builtin-row > div { flex: 1; }
+.builtin-row .sub { display: block; margin: 3px 0 0; font-size: 12.5px; }
 .retro-page .panel .row-actions + h5 { margin-top: 14px; }
 
 /* Retro dialogs: admin unlock, cheats, Pokémon party */
 .retro-lock { margin: 4px 0 10px; }
 .retro-lock p { margin: 0 0 10px; }
 .notice.retro-lock { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 13.5px; }
+.backup-save + .backup-save { border-top: 1px solid var(--border); margin-top: 12px; }
+.backup-save h5 { margin: 10px 0 2px; }
+.backup-save h5 + .small-text { margin: 0 0 4px; }
+.backup-list { max-height: 300px; overflow-y: auto; padding-right: 4px; }
+.backup-list .sub { display: block; margin-left: 0; }
+.builtin-form p { margin: 0 0 10px; }
+.builtin-form input[type="password"] { width: 100%; margin-top: 12px; box-sizing: border-box; }
+.builtin-form .notice { margin-top: 12px; }
 .modal.wide:has(.mon-list, .mon-form) { max-width: 760px; }
 .modal-body input[type="text"], .modal-body input:not([type]), .modal-body input[type="number"], .modal-body textarea {
   font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px; min-width: 0;

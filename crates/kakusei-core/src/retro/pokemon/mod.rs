@@ -477,7 +477,7 @@ fn write_atomic(path: &Path, b: &[u8]) -> Result<(), String> {
 }
 
 /// Why the save can't be changed right now, if it can't.
-fn busy(save: &Path) -> Option<String> {
+pub(crate) fn busy(save: &Path) -> Option<String> {
     if super::player::is_open(save) {
         return Some("The game is open in Kakusei's window. Close it first, so it doesn't save over the change.".into());
     }
@@ -522,7 +522,7 @@ pub fn catalog_for(id: &str) -> Result<Catalog, String> {
 }
 
 /// Writes `after` over the save, keeping a copy of `before`, and logs it.
-fn commit(save: &Path, before: Option<&[u8]>, after: &[u8], title: String, detail: String) -> Result<(), String> {
+pub(crate) fn commit(save: &Path, before: Option<&[u8]>, after: &[u8], title: String, detail: String) -> Result<(), String> {
     let backup = match before {
         Some(b) => {
             let dir = data_dir().join("pokemon").join("backups");
@@ -593,6 +593,7 @@ fn import_file(game: Game, save: &Path, from: &Path) -> Result<(), String> {
 pub fn edit(password: &str, id: &str, slot: usize, e: &MonEdit) -> Result<PokemonSave, String> {
     crate::family::check_admin(password)?;
     let (game, save) = locate(id)?;
+    let _ = super::saves::snapshot(id, &save, super::saves::Reason::BeforeChange);
     edit_file(game, &save, slot, e)?;
     Ok(page(id, game, &save))
 }
@@ -600,6 +601,7 @@ pub fn edit(password: &str, id: &str, slot: usize, e: &MonEdit) -> Result<Pokemo
 pub fn add(password: &str, id: &str, e: &MonEdit) -> Result<PokemonSave, String> {
     crate::family::check_admin(password)?;
     let (game, save) = locate(id)?;
+    let _ = super::saves::snapshot(id, &save, super::saves::Reason::BeforeChange);
     add_file(game, &save, e)?;
     Ok(page(id, game, &save))
 }
@@ -609,6 +611,7 @@ pub fn add(password: &str, id: &str, e: &MonEdit) -> Result<PokemonSave, String>
 pub fn import(password: &str, id: &str, from: &str) -> Result<PokemonSave, String> {
     crate::family::check_admin(password)?;
     let (game, save) = locate(id)?;
+    let _ = super::saves::snapshot(id, &save, super::saves::Reason::BeforeChange);
     import_file(game, &save, Path::new(from))?;
     Ok(page(id, game, &save))
 }

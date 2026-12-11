@@ -113,7 +113,8 @@ async function unlock(page: Page, password: string) {
 test("Kakusei's window: keys, cores, and the lock", async ({ page }, info) => {
   await nav(page, "Retro games");
   const win = section(page, "Kakusei's window");
-  await expect(win).toContainText("using the libretro cores RetroArch already downloaded (Kakusei doesn't download any)");
+  await expect(win).toContainText("or the libretro cores RetroArch already downloaded (Kakusei doesn't download any)");
+  await expect(win.locator(".retro-keys tr").filter({ hasText: "before that" })).toContainText("F7");
   await expect(win.locator(".retro-keys tr").filter({ hasText: "Quick save / load" })).toContainText("F5 / F8");
   await expect(win).toContainText("There isn't one yet.");
   await win.getByRole("button", { name: "Add a core file…" }).click();
@@ -373,7 +374,8 @@ test("legal: the Legal window and the trademark line", async ({ page }, info) =>
   await expect(dialog(page)).toContainText("free software under the MIT License");
   await expect(dialog(page)).toContainText("as is, without warranty");
   await expect(dialog(page)).toContainText("isn't made, sponsored or endorsed by Microsoft, Apple, Sony Interactive Entertainment, Nintendo, The Pokémon Company");
-  await expect(dialog(page)).toContainText("Kakusei includes no games, BIOS files, emulator cores, patches");
+  await expect(dialog(page)).toContainText("Kakusei includes no games, BIOS files, patches");
+  await expect(dialog(page)).toContainText("Kakusei includes mGBA's libretro core (0.10.5), built unchanged from mGBA's official source.");
   await shot(page, info, "legal window");
   // The preview opens no links: it says what the app would do.
   await dialog(page).getByRole("button", { name: "Third-party licenses" }).click();
@@ -384,4 +386,126 @@ test("legal: the Legal window and the trademark line", async ({ page }, info) =>
   await nav(page, "Retro games");
   await expect(page.locator(".trademark-note")).toContainText("Pokémon of Nintendo, Creatures Inc. and GAME FREAK inc.");
   await expect(page.locator(".trademark-note")).toContainText("Kakusei is independent: not made, sponsored or endorsed by them.");
+});
+
+// ---------------------------------------------------------------- v0.10
+
+test("built-in emulator: off until an admin turns it on, and undo turns it off", async ({ page }, info) => {
+  await chooseFolder(page);
+  const row = section(page, "Kakusei's window").getByLabel("Built-in emulator");
+  await expect(row.locator(".tag")).toHaveText("Off");
+  await expect(row).toContainText("mGBA 0.10.5, for Game Boy, Game Boy Color, Game Boy Advance games. It's off until an admin turns it on.");
+
+  // No admin password yet: the dialog says how to get one, and can't turn it on.
+  await row.getByRole("button", { name: "Turn on…" }).click();
+  await expect(dialog(page)).toContainText("there isn't one yet");
+  await expect(dialog(page).getByRole("button", { name: "Turn on", exact: true })).toBeDisabled();
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+
+  await setAdminPassword(page, "letmein1");
+  await nav(page, "Retro games");
+  await row.getByRole("button", { name: "Turn on…" }).click();
+  await expect(dialog(page)).toContainText("Kakusei has mGBA 0.10.5 built in.");
+  await expect(dialog(page)).toContainText("Kakusei still never downloads games");
+  const turnOn = dialog(page).getByRole("button", { name: "Turn on", exact: true });
+  await dialog(page).getByLabel("Admin password").fill("wrong-one");
+  await expect(turnOn).toBeDisabled(); // the games aren't confirmed as their own yet
+  await dialog(page).getByRole("checkbox").check();
+  await shot(page, info, "builtin turn on dialog");
+  await turnOn.click();
+  await expect(dialog(page).locator(".notice.error")).toContainText("password");
+  await dialog(page).getByLabel("Admin password").fill("letmein1");
+  await turnOn.click();
+  await expect(page.locator(".toast")).toHaveText("Turned on the built-in emulator. Undo it in Changes.");
+  await expect(row.locator(".tag")).toHaveText("On");
+  await expect(row).toContainText("An admin turned it on just now.");
+  await shot(page, info, "builtin on");
+
+  await nav(page, "Changes");
+  const list = page.locator(".change-list li");
+  await expect(list.nth(0)).toContainText("Turned on the built-in emulator");
+  await expect(list.nth(0)).toContainText("An admin confirmed the games played are their own or free homebrew.");
+  await list.nth(0).getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".toast")).toHaveText("Undone: Turned on the built-in emulator.");
+  await nav(page, "Retro games");
+  await expect(row.locator(".tag")).toHaveText("Off");
+
+  // Leaving the page locked the password again. Turning it off needs the
+  // password too (unlocked by then), and can't be undone.
+  await row.getByRole("button", { name: "Turn on…" }).click();
+  await dialog(page).getByRole("checkbox").check();
+  await dialog(page).getByLabel("Admin password").fill("letmein1");
+  await dialog(page).getByRole("button", { name: "Turn on", exact: true }).click();
+  await row.getByRole("button", { name: "Turn off…" }).click();
+  await expect(dialog(page)).toContainText("The admin password is unlocked.");
+  await expect(dialog(page)).toContainText("Only an admin can turn it on again.");
+  await dialog(page).getByRole("button", { name: "Turn off", exact: true }).click();
+  await expect(page.locator(".toast")).toHaveText("Turned off the built-in emulator.");
+  await expect(row.locator(".tag")).toHaveText("Off");
+  await nav(page, "Changes");
+  await expect(list.nth(0)).toContainText("Turned off the built-in emulator");
+  await expect(list.nth(0).getByRole("button", { name: "Undo" })).toHaveCount(0);
+});
+
+test("save backups: see them, back up, put one back and undo it", async ({ page }, info) => {
+  await chooseFolder(page);
+  const emerald = page.locator(".retro-games li").filter({ hasText: "Pokemon Emerald" });
+  await expect(emerald).toContainText("12 save backups");
+  await page.getByRole("button", { name: "Save backups for Pokemon Emerald" }).click();
+  const saves = dialog(page);
+  await expect(saves.getByRole("heading", { name: "Save backups: Pokemon Emerald" })).toBeVisible();
+  const items = saves.locator(".backup-list li");
+  await expect(items).toHaveCount(12);
+  await expect(saves).toContainText("Pokemon Emerald.sav");
+  await expect(items.nth(0)).toContainText("2 h ago");
+  await expect(items.nth(0)).toContainText("After playing · 128 KB · Same as the save now");
+  await expect(items.nth(0).getByRole("button", { name: /^Put back/ })).toBeDisabled();
+  await expect(items.nth(4)).toContainText("Before the save editor changed it");
+  await shot(page, info, "save backups");
+
+  await saves.getByRole("button", { name: "Back up now" }).click();
+  await expect(page.locator(".toast")).toHaveText("Already backed up: the newest copy is the same as the save.");
+
+  // Put back the copy from before the save editor changed it.
+  await items.nth(4).getByRole("button", { name: /^Put back/ }).click();
+  await expect(page.locator(".toast")).toHaveText("Put back the backup from 1 d ago. Undo it in Changes.");
+  // The save it replaced is the newest copy already, so no new copy is needed.
+  await expect(items).toHaveCount(12);
+  await expect(items.nth(4)).toContainText("Same as the save now");
+  await expect(items.nth(0)).not.toContainText("Same as the save now");
+  // Putting back the newest copy now keeps the save it replaces first.
+  await items.nth(0).getByRole("button", { name: /^Put back/ }).click();
+  await expect(items).toHaveCount(13);
+  await expect(items.nth(0)).toContainText("Before a backup was put back");
+  await expect(items.nth(1)).toContainText("Same as the save now");
+  await shot(page, info, "save backups after put back");
+  await saves.getByRole("button", { name: "Close" }).click();
+  await expect(emerald).toContainText("13 save backups");
+
+  await nav(page, "Changes");
+  const list = page.locator(".change-list li");
+  await expect(list.nth(0)).toContainText("Put back a backup of the Pokemon Emerald save");
+  await expect(list.nth(0)).toContainText("The copy kept after playing. The save it replaced was kept too");
+  await expect(list.nth(1)).toContainText("The copy kept before the save editor changed it.");
+  // Undo the newest first; the older one refuses while the newer sits on top.
+  await list.nth(1).getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".toast")).toContainText("The save has changed since");
+  await list.nth(0).getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".toast")).toHaveText("Undone: Put back a backup of the Pokemon Emerald save.");
+  await nav(page, "Retro games");
+  await page.getByRole("button", { name: "Save backups for Pokemon Emerald" }).click();
+  await expect(items.nth(0)).toContainText("Same as the save now"); // the copy kept before it was put back
+
+  // A patched game saves apart: its save is listed with the patches.
+  await saves.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Save backups for Goodboy Galaxy (Demo)" }).click();
+  await expect(saves.getByLabel("With Brighter colors")).toContainText("Goodboy Galaxy (Demo) [Brighter colors].sav");
+  await expect(saves).toContainText("No backups yet.");
+  await saves.getByRole("button", { name: "Back up now" }).click();
+  await expect(page.locator(".toast")).toHaveText("Backed up the save.");
+  await expect(saves.locator(".backup-list li")).toHaveCount(1);
+  await saves.getByRole("button", { name: "Close" }).click();
+
+  await section(page, "Your games").getByRole("button", { name: "Back up all saves" }).click();
+  await expect(page.locator(".toast")).toHaveText("All 3 saves were already backed up.");
 });

@@ -3,3 +3,5 @@
 # them into CRLF files (and the library tests would fail there).
 *.luau text eol=lf
 *.lua text eol=lf
+# Shell scripts run on Linux, and a test reads build-mgba-core.sh byte for byte.
+*.sh text eol=lf

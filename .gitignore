@@ -13,3 +13,6 @@ tsconfig.tsbuildinfo
 # Playwright
 /test-results/
 /playwright-report/
+
+# Built-in emulator core: built by scripts/build-mgba-core.sh, embedded at build time
+src-tauri/cores/*.dll
