@@ -110,8 +110,13 @@ fn root() -> PathBuf {
     data_dir().join("saves")
 }
 
+/// A save's folder name: from its path, the same whichever slashes or
+/// letter case Windows was given.
 fn key_of(save: &Path) -> String {
-    Sha256::digest(save.to_string_lossy().as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect()
+    let p = save.to_string_lossy();
+    #[cfg(windows)]
+    let p = p.replace('/', "\\").to_lowercase();
+    Sha256::digest(p.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
 fn sha_hex(b: &[u8]) -> String {
@@ -386,6 +391,12 @@ mod tests {
     }
 
     const ID: &str = "GBA/Tobu Tobu.gba";
+
+    #[cfg(windows)]
+    #[test]
+    fn a_save_has_one_key_whichever_slashes_or_case() {
+        assert_eq!(key_of(Path::new(r"C:\Games\GBA/Tobu Tobu.sav")), key_of(Path::new(r"c:\games\gba\TOBU TOBU.sav")));
+    }
 
     #[test]
     fn keeps_a_copy_only_when_the_save_changed_and_only_the_newest_30() {

@@ -43,7 +43,10 @@ fi
 # scripting, OpenGL, archives or Discord.
 options=(-DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRETRO=ON -DSKIP_LIBRARY=ON -DBUILD_QT=OFF -DBUILD_SDL=OFF -DDISABLE_DEPS=ON
   -DUSE_DEBUGGERS=OFF -DUSE_GDB_STUB=OFF -DUSE_EDITLINE=OFF -DUSE_LZMA=OFF -DENABLE_SCRIPTING=OFF
-  -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF -DUSE_EPOXY=OFF -DUSE_DISCORD_RPC=OFF)
+  -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF -DUSE_EPOXY=OFF -DUSE_DISCORD_RPC=OFF
+  # mGBA 0.10.5 asks for CMake 3.1; CMake 4 refuses that unless told to
+  # configure with 3.5's rules (CMake's own suggestion). Older CMake ignores it.
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5)
 
 # Runs a build step quietly; shows its output if it fails.
 quiet() {
