@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { isDesktop, retroBackUp, retroBuiltinSet, retroExportBackup, retroRestoreSave, retroSaves } from "../api";
+import { isDesktop, retroBackUp, retroBuiltinSet, retroExportBackup, retroKeepBackup, retroRestoreSave, retroSaves } from "../api";
 import type { BackupReason, BuiltinEmulator, GameSaves, RetroGame, RetroStatus, SaveBackup, SaveFileView } from "../types";
 import { ago, errMsg } from "../format";
 import { Modal } from "./Modal";
@@ -28,6 +28,9 @@ export function SaveBackupsDialog(props: { game: RetroGame; notify: (m: string) 
   const [saves, setSaves] = useState<GameSaves | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  /** The copy being kept, while its name is typed. */
+  const [naming, setNaming] = useState<string | null>(null);
+  const [name, setName] = useState("");
 
   useEffect(() => {
     retroSaves(game.id).then(setSaves, (e) => setError(errMsg(e)));
@@ -62,6 +65,18 @@ export function SaveBackupsDialog(props: { game: RetroGame; notify: (m: string) 
         props.onChanged();
       },
     );
+  const keep = (sv: SaveFileView, v: SaveBackup, kept: boolean, e?: FormEvent) => {
+    e?.preventDefault();
+    return act(
+      () => retroKeepBackup(game.id, sv.key, v.id, kept, kept ? name : null),
+      (r) => {
+        setSaves(r.saves);
+        setNaming(null);
+        setName("");
+        notify(r.message);
+      },
+    );
+  };
   const exportCopy = (sv: SaveFileView, v: SaveBackup) =>
     act(
       () => retroExportBackup(game.id, sv.key, v.id, `${game.title} backup`),
@@ -91,7 +106,8 @@ export function SaveBackupsDialog(props: { game: RetroGame; notify: (m: string) 
       <p className="muted small-text">
         Kakusei keeps a copy of the save before the game starts, every 15 minutes while it plays in Kakusei's window, when it closes,
         before Play opens another emulator, and before the save editor changes it. It keeps the newest {saves?.keep ?? 30} copies of each
-        save. Putting one back keeps the save it replaces first, and Changes can undo it. Close the game before putting a backup back.
+        save, and any you choose to keep: press Keep on one you don't want to lose (before a big fight, say) and it's never deleted to make
+        room. Putting one back keeps the save it replaces first, and Changes can undo it. Close the game before putting a backup back.
       </p>
       {error && <div className="notice error">{error}</div>}
       {!saves && !error && <p className="muted">Looking for the saves…</p>}
@@ -111,23 +127,66 @@ export function SaveBackupsDialog(props: { game: RetroGame; notify: (m: string) 
             <ul className="retro-games backup-list">
               {sv.versions.map((v) => {
                 const same = sv.sha === v.sha;
+                const which = `the backup from ${when(v.at)}`;
                 return (
-                  <li key={v.id}>
+                  <li key={v.id} className={v.kept ? "kept" : undefined}>
                     <div>
-                      <strong title={when(v.at)}>{ago(v.at)}</strong>
+                      <strong title={when(v.at)}>
+                        {v.name ?? ago(v.at)}
+                        {v.kept && <span className="tag on">Kept</span>}
+                      </strong>
                       <span className="sub">
+                        {v.name && `${ago(v.at)} · `}
                         {REASON[v.reason]} · {size(v.size)}
                         {same && " · Same as the save now"}
                       </span>
                     </div>
-                    <div className="retro-game-actions">
-                      <button className="btn small ghost" onClick={() => exportCopy(sv, v)} disabled={working} aria-label={`Export the backup from ${when(v.at)}`}>
-                        Export…
-                      </button>
-                      <button className="btn small" onClick={() => putBack(sv, v)} disabled={working || same} aria-label={`Put back the backup from ${when(v.at)}`}>
-                        Put back
-                      </button>
-                    </div>
+                    {naming === v.id ? (
+                      <form className="retro-game-actions keep-form" onSubmit={(e) => keep(sv, v, true, e)}>
+                        <input
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          placeholder="Name it (optional)"
+                          aria-label={`Name for ${which}`}
+                          maxLength={60}
+                          disabled={working}
+                          autoFocus
+                        />
+                        <button className="btn small primary" type="submit" disabled={working}>
+                          Keep
+                        </button>
+                        <button className="btn small ghost" type="button" onClick={() => setNaming(null)} disabled={working}>
+                          Cancel
+                        </button>
+                      </form>
+                    ) : (
+                      <div className="retro-game-actions">
+                        {v.kept ? (
+                          <button className="btn small ghost" onClick={() => keep(sv, v, false)} disabled={working} aria-label={`Stop keeping ${which}`}>
+                            Don't keep
+                          </button>
+                        ) : (
+                          <button
+                            className="btn small ghost"
+                            onClick={() => {
+                              setName("");
+                              setNaming(v.id);
+                            }}
+                            disabled={working}
+                            aria-label={`Keep ${which}`}
+                            title="Never delete this one to make room for newer backups"
+                          >
+                            Keep
+                          </button>
+                        )}
+                        <button className="btn small ghost" onClick={() => exportCopy(sv, v)} disabled={working} aria-label={`Export ${which}`}>
+                          Export…
+                        </button>
+                        <button className="btn small" onClick={() => putBack(sv, v)} disabled={working || same} aria-label={`Put back ${which}`}>
+                          Put back
+                        </button>
+                      </div>
+                    )}
                   </li>
                 );
               })}

@@ -4,9 +4,14 @@
 //!
 //! Read-only. Kakusei reads the reports a controller sends anyway; it never
 //! sends anything to it, never installs a driver and never pairs anything.
+//! Kakusei's game window reads the buttons the same way (`Watch`).
 //! It doesn't install software that makes a PlayStation controller look like
 //! an Xbox one either: Steam does that for Steam games, and the old drivers
 //! for it (ViGEmBus, DS4Windows) are no longer maintained.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
@@ -77,7 +82,8 @@ pub struct Battery {
 }
 
 /// One input report, decoded: sticks and triggers 0–255 (sticks rest near
-/// 128; y grows downwards), and the battery when the report carries it.
+/// 128; y grows downwards), the buttons, and the battery when the report
+/// carries it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reading {
     pub lx: u8,
@@ -86,7 +92,28 @@ pub struct Reading {
     pub ry: u8,
     pub l2: u8,
     pub r2: u8,
+    /// As the controller sends them (the same on a DualSense and a DualShock 4):
+    /// the D-pad's direction in the low 4 bits of the first byte (0 up, then
+    /// clockwise to 7; 8 when it's let go), then square, cross, circle and
+    /// triangle; L1, R1, L2, R2, Create (Share), Options, L3, R3; PS and the
+    /// touchpad's click.
+    pub buttons: [u8; 3],
     pub battery: Option<Battery>,
+}
+
+/// The buttons of a controller nobody is touching.
+pub const NO_BUTTONS: [u8; 3] = [8, 0, 0];
+
+pub mod buttons {
+    //! The bits of `Reading::buttons`.
+    pub const SQUARE: u8 = 0x10;
+    pub const CROSS: u8 = 0x20;
+    pub const CIRCLE: u8 = 0x40;
+    pub const TRIANGLE: u8 = 0x80;
+    pub const L1: u8 = 0x01;
+    pub const R1: u8 = 0x02;
+    pub const CREATE: u8 = 0x10;
+    pub const OPTIONS: u8 = 0x20;
 }
 
 /// Decodes an input report as Windows hands it over (report id first). The
@@ -97,22 +124,23 @@ pub struct Reading {
 /// DualShock 4) once a game or Steam asks for it, so the battery only shows
 /// over Bluetooth while something like Steam is running.
 pub fn parse_report(model: Model, connection: Connection, r: &[u8]) -> Option<Reading> {
-    let at = |stick: usize, l2: usize, r2: usize| Reading {
+    let at = |stick: usize, buttons: usize, l2: usize, r2: usize| Reading {
         lx: r[stick],
         ly: r[stick + 1],
         rx: r[stick + 2],
         ry: r[stick + 3],
         l2: r[l2],
         r2: r[r2],
+        buttons: [r[buttons], r[buttons + 1], r[buttons + 2]],
         battery: None,
     };
     let id = *r.first()?;
     match (model.is_dualsense(), connection, id) {
-        (true, Connection::Usb, 0x01) if r.len() >= 64 => Some(Reading { battery: dualsense_battery(r[53]), ..at(1, 5, 6) }),
-        (true, Connection::Bluetooth, 0x31) if r.len() >= 78 => Some(Reading { battery: dualsense_battery(r[54]), ..at(2, 6, 7) }),
-        (false, Connection::Usb, 0x01) if r.len() >= 64 => Some(Reading { battery: dualshock_battery(r[30]), ..at(1, 8, 9) }),
-        (false, Connection::Bluetooth, 0x11) if r.len() >= 78 => Some(Reading { battery: dualshock_battery(r[32]), ..at(3, 10, 11) }),
-        (_, Connection::Bluetooth, 0x01) if r.len() >= 10 => Some(at(1, 8, 9)),
+        (true, Connection::Usb, 0x01) if r.len() >= 64 => Some(Reading { battery: dualsense_battery(r[53]), ..at(1, 8, 5, 6) }),
+        (true, Connection::Bluetooth, 0x31) if r.len() >= 78 => Some(Reading { battery: dualsense_battery(r[54]), ..at(2, 9, 6, 7) }),
+        (false, Connection::Usb, 0x01) if r.len() >= 64 => Some(Reading { battery: dualshock_battery(r[30]), ..at(1, 5, 8, 9) }),
+        (false, Connection::Bluetooth, 0x11) if r.len() >= 78 => Some(Reading { battery: dualshock_battery(r[32]), ..at(3, 7, 10, 11) }),
+        (_, Connection::Bluetooth, 0x01) if r.len() >= 10 => Some(at(1, 5, 8, 9)),
         _ => None,
     }
 }
@@ -176,6 +204,34 @@ pub fn controllers() -> Vec<Controller> {
     #[cfg(not(windows))]
     {
         Vec::new()
+    }
+}
+
+/// The PlayStation controllers, read for as long as this lives (Kakusei's
+/// game window keeps one): every one connected now, and any connected later.
+/// Reading only, like the rest of this module.
+pub struct Watch {
+    stop: Arc<AtomicBool>,
+    latest: Arc<Mutex<HashMap<String, Reading>>>,
+}
+
+impl Watch {
+    pub fn start() -> Watch {
+        let w = Watch { stop: Arc::new(AtomicBool::new(false)), latest: Arc::new(Mutex::new(HashMap::new())) };
+        #[cfg(windows)]
+        windows::watch(w.stop.clone(), w.latest.clone());
+        w
+    }
+
+    /// What each controller sent last.
+    pub fn readings(&self) -> Vec<Reading> {
+        self.latest.lock().map(|m| m.values().copied().collect()).unwrap_or_default()
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
     }
 }
 
@@ -636,7 +692,7 @@ pub fn sample_test(index: usize) -> Result<StickTest, String> {
     let readings: Vec<Reading> = (0..300)
         .map(|i| {
             let w = (i % 5) as u8;
-            Reading { lx: 145 + w, ly: 120, rx: 127 + (i % 2) as u8, ry: 128, l2: 0, r2: 2, battery: pad.battery }
+            Reading { lx: 145 + w, ly: 120, rx: 127 + (i % 2) as u8, ry: 128, l2: 0, r2: 2, buttons: NO_BUTTONS, battery: pad.battery }
         })
         .collect();
     Ok(analyze_sticks(pad.model, &readings))
@@ -730,7 +786,7 @@ mod tests {
     }
 
     fn rest(lx: u8, ly: u8, rx: u8, ry: u8) -> Vec<Reading> {
-        (0..100).map(|_| Reading { lx, ly, rx, ry, l2: 0, r2: 0, battery: None }).collect()
+        (0..100).map(|_| Reading { lx, ly, rx, ry, l2: 0, r2: 0, buttons: NO_BUTTONS, battery: None }).collect()
     }
 
     #[test]

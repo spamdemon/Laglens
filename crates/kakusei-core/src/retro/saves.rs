@@ -5,7 +5,8 @@
 //! Kakusei's window, when it closes, before Play opens another emulator,
 //! before the save editor or an import changes the save, before a backup is
 //! put back, and whenever the user asks. Each save keeps its newest 30
-//! copies in `saves/<key>/` in Kakusei's data folder, with an `index.json`.
+//! copies in `saves/<key>/` in Kakusei's data folder, with an `index.json`,
+//! plus any the user chose to keep (those are never deleted to make room).
 //! A copy is skipped when it's the same as the newest one.
 
 use std::fs;
@@ -18,6 +19,10 @@ use crate::changes::{data_dir, now_unix};
 
 /// Copies kept for each save.
 pub const KEEP: usize = 30;
+/// Copies of one save the user can keep for good, besides those.
+pub const KEPT_MAX: usize = 50;
+/// The longest name a kept copy can have.
+const NAME_MAX: usize = 60;
 /// Saves bigger than this aren't game saves; they're left alone.
 const MAX_SAVE: u64 = 4 * 1024 * 1024;
 /// How often a copy is kept while a game plays in Kakusei's window.
@@ -60,6 +65,12 @@ pub struct Version {
     pub size: u64,
     pub sha: String,
     pub reason: Reason,
+    /// The user chose to keep it: it isn't deleted to make room for newer copies.
+    #[serde(default)]
+    pub kept: bool,
+    /// What the user called it ("Before the Elite Four").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 /// The copies of one save file.
@@ -173,11 +184,13 @@ fn keep(game: &str, save: &Path, bytes: &[u8], reason: Reason) -> Result<Option<
         return Ok(None);
     }
     fs::create_dir_all(root().join(&key)).map_err(|e| format!("Couldn't keep a copy of the save: {e}"))?;
-    let v = Version { id: uuid::Uuid::new_v4().simple().to_string(), at: now_unix(), size: bytes.len() as u64, sha, reason };
+    let v = Version { id: uuid::Uuid::new_v4().simple().to_string(), at: now_unix(), size: bytes.len() as u64, sha, reason, kept: false, name: None };
     fs::write(copy_path(&key, &v.id), bytes).map_err(|e| format!("Couldn't keep a copy of the save: {e}"))?;
     h.versions.push(v.clone());
-    while h.versions.len() > KEEP {
-        let old = h.versions.remove(0);
+    // The oldest copies the user didn't choose to keep make room.
+    while h.versions.iter().filter(|v| !v.kept).count() > KEEP {
+        let Some(i) = h.versions.iter().position(|v| !v.kept) else { break };
+        let old = h.versions.remove(i);
         let _ = fs::remove_file(copy_path(&key, &old.id));
     }
     store(&key, &h)?;
@@ -322,16 +335,24 @@ pub fn back_up_all() -> Result<String, String> {
     })
 }
 
+const GONE: &str = "That backup isn't there any more.";
+
+/// A save's history and one of its copies, after checking it belongs to this game.
+fn locate(id: &str, key: &str, version: &str) -> Result<(History, Version), String> {
+    let h = load(key).ok_or(GONE)?;
+    let (_, current) = current_saves(id)?;
+    if h.game != id && !current.iter().any(|(p, _)| key_of(p) == key) {
+        return Err(GONE.into());
+    }
+    let v = h.versions.iter().find(|v| v.id == version).cloned().ok_or(GONE)?;
+    Ok((h, v))
+}
+
 /// A copy and its bytes, after checking it belongs to this game and isn't
 /// damaged.
 fn find(id: &str, key: &str, version: &str) -> Result<(History, Version, Vec<u8>), String> {
-    let gone = || "That backup isn't there any more.".to_string();
-    let h = load(key).ok_or_else(gone)?;
-    let (_, current) = current_saves(id)?;
-    if h.game != id && !current.iter().any(|(p, _)| key_of(p) == key) {
-        return Err(gone());
-    }
-    let v = h.versions.iter().find(|v| v.id == version).cloned().ok_or_else(gone)?;
+    let gone = || GONE.to_string();
+    let (h, v) = locate(id, key, version)?;
     let bytes = fs::read(copy_path(key, &v.id)).map_err(|_| gone())?;
     if sha_hex(&bytes) != v.sha {
         return Err("That backup is damaged (it changed since it was kept), so it can't be used.".into());
@@ -363,6 +384,30 @@ pub fn restore(id: &str, key: &str, version: &str) -> Result<(GameSaves, String)
         format!("The copy kept {}. The save it replaced was kept too, so this can be undone.", v.reason.label()),
     )?;
     Ok((list(id)?, "Put the backup back.".into()))
+}
+
+/// Keeps a copy for good (with a name, if one is given), or stops keeping
+/// it. A copy that isn't kept any more goes like any other once 30 newer
+/// ones are made. Changes only Kakusei's list of backups, never a save.
+pub fn set_kept(id: &str, key: &str, version: &str, kept: bool, name: Option<&str>) -> Result<(GameSaves, String), String> {
+    let (mut h, v) = locate(id, key, version)?;
+    let name: Option<String> = name
+        .map(|n| n.chars().filter(|c| !c.is_control()).take(NAME_MAX).collect::<String>().trim().to_string())
+        .filter(|n| !n.is_empty());
+    if kept && !v.kept && h.versions.iter().filter(|v| v.kept).count() >= KEPT_MAX {
+        return Err(format!("You're keeping {KEPT_MAX} copies of this save already. Stop keeping one first."));
+    }
+    for x in h.versions.iter_mut().filter(|x| x.id == version) {
+        x.kept = kept;
+        x.name = if kept { name.clone().or_else(|| x.name.take()) } else { None };
+    }
+    store(key, &h)?;
+    let said = match (kept, &name) {
+        (true, Some(n)) => format!("Kept \"{n}\" for good: it won't be deleted to make room for newer backups."),
+        (true, None) => "Kept for good: it won't be deleted to make room for newer backups.".to_string(),
+        (false, _) => format!("Not kept any more: like the other backups, it goes once there are {KEEP} newer ones."),
+    };
+    Ok((list(id)?, said))
 }
 
 /// Copies a kept copy to a file the user picked. Only reads the backups.
@@ -458,6 +503,44 @@ mod tests {
             assert!(restore(ID, "../../etc", &good).unwrap_err().contains("isn't there"));
             fs::write(dir.path().join("GBA/Other.gba"), vec![0u8; 0x200]).unwrap();
             assert!(restore("GBA/Other.gba", &key, &good).unwrap_err().contains("isn't there"));
+        });
+    }
+
+    #[test]
+    fn a_kept_backup_is_never_deleted_to_make_room() {
+        with_temp_data_dir(|| {
+            let (_dir, save) = library();
+            fs::write(&save, b"before the boss").unwrap();
+            snapshot(ID, &save, Reason::BeforePlaying).unwrap();
+            let key = list(ID).unwrap().saves[0].key.clone();
+            let first = list(ID).unwrap().saves[0].versions[0].id.clone();
+            let (_, said) = set_kept(ID, &key, &first, true, Some("  Before the\u{7} boss  ")).unwrap();
+            assert_eq!(said, "Kept \"Before the boss\" for good: it won't be deleted to make room for newer backups.");
+            for i in 0..40 {
+                fs::write(&save, format!("save {i}")).unwrap();
+                snapshot(ID, &save, Reason::WhilePlaying).unwrap();
+            }
+            let v = list(ID).unwrap().saves[0].versions.clone();
+            assert_eq!(v.len(), KEEP + 1, "30 newest, and the kept one");
+            let kept = v.last().unwrap();
+            assert_eq!((kept.id.as_str(), kept.kept, kept.name.as_deref()), (first.as_str(), true, Some("Before the boss")));
+            assert_eq!(fs::read(copy_path(&key, &first)).unwrap(), b"before the boss");
+            // Keeping it again without a name keeps the name; another game can't touch it.
+            set_kept(ID, &key, &first, true, None).unwrap();
+            assert_eq!(list(ID).unwrap().saves[0].versions.last().unwrap().name.as_deref(), Some("Before the boss"));
+            fs::write(_dir.path().join("GBA/Other.gba"), vec![0u8; 0x200]).unwrap();
+            assert_eq!(set_kept("GBA/Other.gba", &key, &first, false, None).unwrap_err(), GONE);
+            // Not kept any more: it stays until the next copy makes room.
+            let (l, said) = set_kept(ID, &key, &first, false, None).unwrap();
+            assert!(said.starts_with("Not kept any more"));
+            assert_eq!(l.saves[0].versions.len(), KEEP + 1);
+            assert_eq!(l.saves[0].versions.last().unwrap().name, None);
+            fs::write(&save, b"newer").unwrap();
+            snapshot(ID, &save, Reason::WhilePlaying).unwrap();
+            let v = list(ID).unwrap().saves[0].versions.clone();
+            assert_eq!(v.len(), KEEP);
+            assert!(!v.iter().any(|x| x.id == first));
+            assert!(!copy_path(&key, &first).exists());
         });
     }
 

@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{game_file, load_config, recognise, retroarch_core_dir, title_of, Config, EmulatorId, Kind, System};
 use crate::changes::data_dir;
+use crate::playstation::Reading;
 
 /// Core file names end with this ("mgba_libretro.dll").
 #[cfg(windows)]
@@ -124,6 +125,168 @@ pub fn controller_buttons() -> u16 {
 #[cfg(not(windows))]
 pub fn controller_buttons() -> u16 {
     0
+}
+
+/// A PlayStation controller's buttons as Nintendo buttons, by position like
+/// `xinput_buttons`: cross (bottom) is B, circle (right) A, square Y and
+/// triangle X; Options is Start and Create (Share on a PS4 controller)
+/// Select. The left stick works as the D-pad.
+pub fn playstation_buttons(r: &Reading) -> u16 {
+    use crate::playstation::buttons as ps;
+    // About the same share of the stick's travel as XInput's dead zone.
+    const DEAD: u8 = 47;
+    let [face, shoulders, _] = r.buttons;
+    let mut b = match face & 0x0F {
+        0 => button::UP,
+        1 => button::UP | button::RIGHT,
+        2 => button::RIGHT,
+        3 => button::DOWN | button::RIGHT,
+        4 => button::DOWN,
+        5 => button::DOWN | button::LEFT,
+        6 => button::LEFT,
+        7 => button::UP | button::LEFT,
+        _ => 0,
+    };
+    let map: [(u8, u8, u16); 8] = [
+        (face, ps::SQUARE, button::Y),
+        (face, ps::CROSS, button::B),
+        (face, ps::CIRCLE, button::A),
+        (face, ps::TRIANGLE, button::X),
+        (shoulders, ps::L1, button::L),
+        (shoulders, ps::R1, button::R),
+        (shoulders, ps::CREATE, button::SELECT),
+        (shoulders, ps::OPTIONS, button::START),
+    ];
+    b = map.iter().filter(|(byte, bit, _)| byte & bit != 0).fold(b, |acc, (_, _, n)| acc | n);
+    if r.lx < 128 - DEAD {
+        b |= button::LEFT;
+    }
+    if r.lx > 128 + DEAD {
+        b |= button::RIGHT;
+    }
+    if r.ly < 128 - DEAD {
+        b |= button::UP;
+    }
+    if r.ly > 128 + DEAD {
+        b |= button::DOWN;
+    }
+    b
+}
+
+/// Every controller Kakusei's window can read: Xbox-style ones (XInput) and
+/// PlayStation ones (read from what they send, as the PlayStation page does).
+pub struct Controllers {
+    playstation: crate::playstation::Watch,
+}
+
+impl Controllers {
+    pub fn start() -> Controllers {
+        Controllers { playstation: crate::playstation::Watch::start() }
+    }
+
+    /// The buttons held on all of them.
+    pub fn buttons(&self) -> u16 {
+        self.playstation.readings().iter().fold(controller_buttons(), |b, r| b | playstation_buttons(r))
+    }
+}
+
+// ---------------------------------------------------------------- window
+
+/// What Kakusei's window remembers from one game to the next: where it was,
+/// how big it was for each screen size, full screen, and the sound.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WindowPrefs {
+    /// Its top-left corner on the desktop, in physical pixels.
+    pub position: Option<(i32, i32)>,
+    /// Its inside size in logical pixels, by the game's screen size ("240x160"),
+    /// since a Game Boy game wants a different shape from a GBA one.
+    pub sizes: std::collections::BTreeMap<String, (f64, f64)>,
+    pub full_screen: bool,
+    /// 0–100.
+    pub volume: u8,
+    pub muted: bool,
+}
+
+impl Default for WindowPrefs {
+    fn default() -> Self {
+        WindowPrefs { position: None, sizes: Default::default(), full_screen: false, volume: 100, muted: false }
+    }
+}
+
+/// How much louder or quieter one press of + or − makes the game.
+pub const VOLUME_STEP: i16 = 10;
+
+impl WindowPrefs {
+    fn path() -> PathBuf {
+        data_dir().join("player").join("window.json")
+    }
+
+    /// What was saved, or the defaults when nothing was (or it can't be read).
+    pub fn load() -> WindowPrefs {
+        let mut p: WindowPrefs = fs::read(Self::path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        p.volume = p.volume.min(100);
+        p.sizes.retain(|_, (w, h)| w.is_finite() && h.is_finite() && *w >= 1.0 && *h >= 1.0);
+        p
+    }
+
+    pub fn save(&self) -> Result<(), String> {
+        let path = Self::path();
+        let dir = path.parent().ok_or("No folder for the window's settings.")?;
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        let tmp = path.with_extension("json.tmp");
+        fs::write(&tmp, serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    }
+
+    /// The key `sizes` keeps a game's window size under.
+    pub fn size_key(base_width: u32, base_height: u32) -> String {
+        format!("{base_width}x{base_height}")
+    }
+
+    /// What the sound is multiplied by: nothing while muted, and quieter
+    /// faster at the low end, the way ears hear it.
+    pub fn gain(&self) -> f32 {
+        if self.muted {
+            0.0
+        } else {
+            (self.volume.min(100) as f32 / 100.0).powi(2)
+        }
+    }
+
+    /// Turns the sound up (or down, for a negative step), unmuting it, and
+    /// says how loud it is now.
+    pub fn louder(&mut self, step: i16) -> String {
+        self.muted = false;
+        self.volume = (self.volume as i16 + step).clamp(0, 100) as u8;
+        self.sound_note()
+    }
+
+    /// Mutes or unmutes, and says which.
+    pub fn toggle_mute(&mut self) -> String {
+        self.muted = !self.muted;
+        self.sound_note()
+    }
+
+    fn sound_note(&self) -> String {
+        if self.muted {
+            "Muted (M turns the sound back on)".into()
+        } else {
+            format!("Volume {}%", self.volume)
+        }
+    }
+}
+
+/// Whether a window with its top-left corner at `at` would show enough of its
+/// title bar on one of `screens` (x, y, width, height) to be dragged: a saved
+/// place on a screen that's since been unplugged isn't used.
+pub fn on_a_screen(at: (i32, i32), screens: &[(i32, i32, u32, u32)]) -> bool {
+    // Windows draws an invisible border a few pixels outside the window.
+    const BORDER: i32 = 16;
+    screens.iter().any(|&(x, y, w, h)| {
+        let (right, bottom) = (x.saturating_add(w as i32), y.saturating_add(h as i32));
+        at.0 >= x - BORDER && at.0.saturating_add(160) <= right && at.1 >= y - BORDER && at.1.saturating_add(40) <= bottom
+    })
 }
 
 // ---------------------------------------------------------------- libretro
@@ -656,6 +819,7 @@ pub fn prepare(id: &str) -> Result<(PathBuf, String), String> {
     };
     let path = dir.join(format!("ticket-{}.json", uuid::Uuid::new_v4().simple()));
     fs::write(&path, serde_json::to_vec(&ticket).unwrap_or_default()).map_err(|e| format!("Couldn't get the player ready: {e}"))?;
+    super::mark_played(id);
     Ok((path, title))
 }
 
@@ -1385,6 +1549,91 @@ mod tests {
         assert_eq!(xinput_buttons(0x0010 | 0x0020, 0, 0), button::START | button::SELECT);
         assert_eq!(xinput_buttons(0, -30_000, 30_000), button::LEFT | button::UP);
         assert_eq!(xinput_buttons(0, 5_000, -5_000), 0, "inside the dead zone");
+    }
+
+    #[test]
+    fn the_window_remembers_its_place_size_and_sound() {
+        crate::changes::tests::with_temp_data_dir(|| {
+            let mut p = WindowPrefs::load();
+            assert_eq!(p, WindowPrefs::default(), "nothing saved yet");
+            assert_eq!(p.gain(), 1.0);
+            assert_eq!(p.louder(-VOLUME_STEP * 3), "Volume 70%");
+            assert!((p.gain() - 0.49).abs() < 1e-6);
+            assert_eq!(p.toggle_mute(), "Muted (M turns the sound back on)");
+            assert_eq!(p.gain(), 0.0);
+            assert_eq!(p.louder(VOLUME_STEP), "Volume 80%", "turning it up unmutes");
+            assert_eq!(p.louder(VOLUME_STEP * 5), "Volume 100%", "no louder than 100%");
+            p.toggle_mute();
+            p.position = Some((-1900, 40));
+            p.full_screen = true;
+            p.sizes.insert(WindowPrefs::size_key(240, 160), (720.0, 480.0));
+            p.save().unwrap();
+            assert_eq!(WindowPrefs::load(), p);
+            // Damaged or odd values don't get used.
+            let path = WindowPrefs::path();
+            fs::write(&path, r#"{"volume":250,"sizes":{"160x144":[0.0,-3.0]}}"#).unwrap();
+            let odd = WindowPrefs::load();
+            assert_eq!((odd.volume, odd.sizes.len()), (100, 0));
+            fs::write(&path, "not json").unwrap();
+            assert_eq!(WindowPrefs::load(), WindowPrefs::default());
+        });
+    }
+
+    #[test]
+    fn a_saved_place_is_used_only_on_a_screen_that_is_still_there() {
+        let screens = [(0, 0, 1920, 1080), (-1280, 0, 1280, 1024)];
+        assert!(on_a_screen((100, 100), &screens));
+        assert!(on_a_screen((-8, -8), &screens), "a maximized window's invisible border");
+        assert!(on_a_screen((-1200, 300), &screens), "the left screen");
+        assert!(!on_a_screen((2500, 100), &screens), "a screen that was unplugged");
+        assert!(!on_a_screen((1850, 100), &screens), "too little of it on the screen to drag");
+        assert!(!on_a_screen((100, 1070), &screens), "the title bar below the screen");
+        assert!(!on_a_screen((100, 100), &[]));
+    }
+
+    #[test]
+    fn playstation_buttons_map_by_position_on_usb_and_bluetooth() {
+        use crate::playstation::{parse_report, Connection, Model};
+        // A DualSense over USB: buttons from byte 8, the left stick at 1 and 2.
+        let usb = |b0: u8, b1: u8, lx: u8, ly: u8| {
+            let mut r = vec![0u8; 64];
+            r[0] = 0x01;
+            (r[1], r[2], r[3], r[4]) = (lx, ly, 128, 128);
+            (r[8], r[9]) = (b0, b1);
+            playstation_buttons(&parse_report(Model::DualSense, Connection::Usb, &r).unwrap())
+        };
+        assert_eq!(usb(0x08, 0, 128, 128), 0, "nothing pressed");
+        assert_eq!(usb(0x28, 0, 128, 128), button::B, "cross, at the bottom");
+        assert_eq!(usb(0x48, 0, 128, 128), button::A, "circle, on the right");
+        assert_eq!(usb(0x18, 0, 128, 128), button::Y);
+        assert_eq!(usb(0x88, 0, 128, 128), button::X);
+        assert_eq!(usb(0x08, 0x20 | 0x10, 128, 128), button::START | button::SELECT, "Options and Create");
+        assert_eq!(usb(0x08, 0x01 | 0x02, 128, 128), button::L | button::R);
+        assert_eq!(usb(0x08, 0x04 | 0x08 | 0x40 | 0x80, 128, 128), 0, "L2, R2 and the stick clicks do nothing");
+        assert_eq!(usb(0x00, 0, 128, 128), button::UP);
+        assert_eq!(usb(0x03, 0, 128, 128), button::DOWN | button::RIGHT);
+        assert_eq!(usb(0x07, 0, 128, 128), button::UP | button::LEFT);
+        assert_eq!(usb(0x08, 0, 20, 240), button::LEFT | button::DOWN, "the left stick as the D-pad");
+        assert_eq!(usb(0x08, 0, 150, 110), 0, "inside the dead zone");
+        // Over Bluetooth, the full report starts a byte later.
+        let mut bt = vec![0u8; 78];
+        bt[0] = 0x31;
+        (bt[2], bt[3], bt[9]) = (128, 128, 0x48);
+        assert_eq!(playstation_buttons(&parse_report(Model::DualSense, Connection::Bluetooth, &bt).unwrap()), button::A);
+        // The short Bluetooth report, and a DualShock 4 over USB: buttons from byte 5.
+        let mut short = vec![0u8; 10];
+        short[0] = 0x01;
+        (short[1], short[2], short[5], short[6]) = (128, 128, 0x22, 0x20);
+        assert_eq!(playstation_buttons(&parse_report(Model::DualSense, Connection::Bluetooth, &short).unwrap()), button::B | button::RIGHT | button::START);
+        let mut ds4 = vec![0u8; 64];
+        ds4[0] = 0x01;
+        (ds4[1], ds4[2], ds4[5], ds4[6]) = (128, 128, 0x88, 0x10);
+        assert_eq!(playstation_buttons(&parse_report(Model::DualShock4, Connection::Usb, &ds4).unwrap()), button::X | button::SELECT);
+        // And over Bluetooth, two bytes later.
+        let mut ds4bt = vec![0u8; 78];
+        ds4bt[0] = 0x11;
+        (ds4bt[3], ds4bt[4], ds4bt[7]) = (128, 128, 0x06);
+        assert_eq!(playstation_buttons(&parse_report(Model::DualShock4, Connection::Bluetooth, &ds4bt).unwrap()), button::LEFT);
     }
 
     #[test]

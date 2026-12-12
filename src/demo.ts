@@ -945,11 +945,19 @@ function retroNow(): RetroStatus {
       g.patchesOn = (retroPatchStore.get(g.id) ?? []).filter((p) => p.on).length;
       g.creaturesOn = (retroCreatureStore.get(g.id) ?? []).filter((c) => c.on).length;
       g.backups = (demoSaveStore.get(g.id)?.saves ?? []).reduce((n, sv) => n + sv.versions.length, 0) || g.backups;
+      g.lastPlayed = demoPlayed.get(g.id) ?? null;
     }
   s.builtin.on = builtinOnSince !== null;
   s.builtin.onSince = builtinOnSince;
   return s;
 }
+
+/** When Play last started each game: seeded like the sample, then set by Play. */
+const demoPlayed = new Map<string, number>([
+  ["GBA/Pokemon Emerald.gba", nowUnix() - 2 * 3600],
+  ["Game Boy Color/Tobu Tobu Girl Deluxe.gbc", nowUnix() - 26 * 3600],
+  ["Game Boy/uCity.gb", nowUnix() - 3 * 86_400],
+]);
 
 function retroGame(id: string) {
   for (const sys of (demoRetro as RetroStatus).systems) {
@@ -1004,6 +1012,7 @@ export async function retroPlay(id: string): Promise<string> {
     throw new Error(`Family controls keep ${sys.name} games in Kakusei's window, so only the cheats and mods added there are used. ${what}`);
   }
   if (!g.playsWith) throw new Error(`No emulator on this PC plays ${sys.name} games yet.`);
+  demoPlayed.set(id, nowUnix());
   return `${g.title} in ${g.playsWith}`;
 }
 
@@ -1012,6 +1021,7 @@ export async function retroPlayWindow(id: string): Promise<string> {
   const { sys, g } = retroGame(id);
   if (!sys.windowPlays) throw new Error(`Kakusei's window doesn't play ${sys.name} games. Play it in ${sys.playsWith ?? "an emulator"} instead.`);
   if (!g.window) throw new Error(`Kakusei's window needs a ${sys.name} core. Get one in RetroArch (Online Updater → Core Downloader), or add a core file.`);
+  demoPlayed.set(id, nowUnix());
   return `${g.title} in Kakusei's window`;
 }
 
@@ -1418,6 +1428,8 @@ export async function retroBuiltinSet(password: string, on: boolean, ownGames: b
 }
 
 const KEEP_BACKUPS = 30;
+/** Copies of one save the player can keep for good, besides those. */
+const KEPT_MAX = 50;
 const REASON_SAID: Record<BackupReason, string> = {
   beforePlaying: "before playing",
   whilePlaying: "while playing",
@@ -1432,8 +1444,8 @@ const demoSaveStore = new Map<string, GameSaves>();
 let demoSaveId = 1;
 const demoSha = () => `demo-${demoSaveId++}`;
 
-/** Hours ago and why, newest first. */
-const DEMO_BACKUPS: Record<string, { size: number; copies: [number, BackupReason][] }> = {
+/** Hours ago and why (and a name, when the player kept it), newest first. */
+const DEMO_BACKUPS: Record<string, { size: number; copies: ([number, BackupReason] | [number, BackupReason, string])[] }> = {
   "GBA/Pokemon Emerald.gba": {
     size: 131_072,
     copies: [
@@ -1447,7 +1459,7 @@ const DEMO_BACKUPS: Record<string, { size: number; copies: [number, BackupReason
       [50, "afterPlaying"],
       [51, "beforePlaying"],
       [98, "otherEmulator"],
-      [120, "byHand"],
+      [120, "byHand", "Before the Elite Four"],
       [170, "beforePlaying"],
     ],
   },
@@ -1471,7 +1483,15 @@ function demoSavesFor(id: string): GameSaves {
     size: seed?.size ?? 0,
     modified: seed ? now - Math.round(seed.copies[0][0] * 3600) : null,
     sha: null,
-    versions: (seed?.copies ?? []).map(([h, reason]) => ({ id: `v${demoSaveId++}`, at: now - Math.round(h * 3600), size: seed!.size, sha: demoSha(), reason })),
+    versions: (seed?.copies ?? []).map(([h, reason, name]) => ({
+      id: `v${demoSaveId++}`,
+      at: now - Math.round(h * 3600),
+      size: seed!.size,
+      sha: demoSha(),
+      reason,
+      kept: !!name,
+      name: name ?? null,
+    })),
   };
   plain.sha = plain.versions[0]?.sha ?? null;
   const saves = [plain];
@@ -1496,11 +1516,17 @@ function demoSavesFor(id: string): GameSaves {
   return out;
 }
 
-/** Keeps a copy of a save unless the newest copy is the same. */
+/** Keeps a copy of a save unless the newest copy is the same; the oldest
+ * copies the player didn't keep make room. */
 function demoKeep(sv: SaveFileView, reason: BackupReason): boolean {
   if (!sv.exists || !sv.sha || sv.versions[0]?.sha === sv.sha) return false;
-  sv.versions.unshift({ id: `v${demoSaveId++}`, at: nowUnix(), size: sv.size, sha: sv.sha, reason });
-  sv.versions.length = Math.min(sv.versions.length, KEEP_BACKUPS);
+  sv.versions.unshift({ id: `v${demoSaveId++}`, at: nowUnix(), size: sv.size, sha: sv.sha, reason, kept: false, name: null });
+  // Newest first, so the oldest unkept copy is the last one.
+  while (sv.versions.filter((v) => !v.kept).length > KEEP_BACKUPS) {
+    let i = sv.versions.length - 1;
+    while (sv.versions[i].kept) i--;
+    sv.versions.splice(i, 1);
+  }
   return true;
 }
 
@@ -1582,6 +1608,29 @@ export async function retroRestoreSave(id: string, key: string, version: string)
     },
   );
   return { saves: structuredClone(g), message: "Put the backup back." };
+}
+
+export async function retroKeepBackup(
+  id: string,
+  key: string,
+  version: string,
+  kept: boolean,
+  name: string | null,
+): Promise<{ saves: GameSaves; message: string }> {
+  await wait(150);
+  const { sv, v } = demoBackup(id, key, version);
+  const clean = [...(name ?? "")].filter((c) => !/\p{Cc}/u.test(c)).slice(0, 60).join("").trim() || null;
+  if (kept && !v.kept && sv.versions.filter((x) => x.kept).length >= KEPT_MAX) {
+    throw new Error(`You're keeping ${KEPT_MAX} copies of this save already. Stop keeping one first.`);
+  }
+  v.kept = kept;
+  v.name = kept ? (clean ?? v.name ?? null) : null;
+  const message = !kept
+    ? `Not kept any more: like the other backups, it goes once there are ${KEEP_BACKUPS} newer ones.`
+    : clean
+      ? `Kept "${clean}" for good: it won't be deleted to make room for newer backups.`
+      : "Kept for good: it won't be deleted to make room for newer backups.";
+  return { saves: structuredClone(demoSavesFor(id)), message };
 }
 
 export async function retroExportBackup(id: string, key: string, version: string, _name: string): Promise<null> {

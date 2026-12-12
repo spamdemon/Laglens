@@ -25,7 +25,8 @@
           "patchesOn": 0,
           "creaturesOn": 0,
           "pokemon": null,
-          "backups": 0
+          "backups": 0,
+          "lastPlayed": null
         },
         {
           "id": "Game Boy/uCity.gb",
@@ -38,7 +39,8 @@
           "patchesOn": 0,
           "creaturesOn": 0,
           "pokemon": null,
-          "backups": 3
+          "backups": 3,
+          "lastPlayed": 1796788796
         }
       ],
       "playsWith": "mGBA",
@@ -62,7 +64,8 @@
           "patchesOn": 0,
           "creaturesOn": 0,
           "pokemon": null,
-          "backups": 0
+          "backups": 0,
+          "lastPlayed": null
         },
         {
           "id": "Game Boy Color/Tobu Tobu Girl Deluxe.gbc",
@@ -75,7 +78,8 @@
           "patchesOn": 0,
           "creaturesOn": 0,
           "pokemon": null,
-          "backups": 0
+          "backups": 0,
+          "lastPlayed": 1796954396
         }
       ],
       "playsWith": "mGBA",
@@ -99,7 +103,8 @@
           "patchesOn": 1,
           "creaturesOn": 0,
           "pokemon": null,
-          "backups": 0
+          "backups": 0,
+          "lastPlayed": null
         },
         {
           "id": "GBA/Pokemon Emerald.gba",
@@ -112,7 +117,8 @@
           "patchesOn": 0,
           "creaturesOn": 1,
           "pokemon": "emerald",
-          "backups": 12
+          "backups": 12,
+          "lastPlayed": 1797040796
         }
       ],
       "playsWith": "mGBA",
@@ -136,7 +142,8 @@
           "patchesOn": 0,
           "creaturesOn": 0,
           "pokemon": null,
-          "backups": 0
+          "backups": 0,
+          "lastPlayed": null
         },
         {
           "id": "NES/Micro Mages.nes",
@@ -149,7 +156,8 @@
           "patchesOn": 0,
           "creaturesOn": 0,
           "pokemon": null,
-          "backups": 0
+          "backups": 0,
+          "lastPlayed": null
         }
       ],
       "playsWith": null,

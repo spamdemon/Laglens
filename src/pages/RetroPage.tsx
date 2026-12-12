@@ -18,6 +18,7 @@ import { Modal } from "../components/Modal";
 import { TrademarkNote } from "../components/TrademarkNote";
 import { AdminUnlock, CheatsDialog, CreaturesDialog, ModsDialog, PokemonDialog } from "../components/RetroDialogs";
 import { BuiltinDialog, SaveBackupsDialog } from "../components/SaveBackups";
+import { useAdmin } from "../admin";
 
 /** ROMs are often a few KB: "40 KB", "16 MB", "1.4 GB". */
 const size = (b: number) => (b < 1024 ** 2 ? `${Math.max(1, Math.round(b / 1024))} KB` : bytes(b));
@@ -31,9 +32,6 @@ const DOWNLOAD: Record<EmulatorId, ShortcutId> = {
   ppsspp: "ppssppDownload",
   dolphin: "dolphinDownload",
 };
-
-/** The admin password stays unlocked this long without a click or key press. */
-const IDLE_LOCK_MS = 10 * 60 * 1000;
 
 /** What needs the admin password. */
 type Locked = "cheats" | "mods" | "creatures";
@@ -60,6 +58,7 @@ const KEYS: [string, string][] = [
   ["Quick save / load", "F5 / F8"],
   ["Load the quick save before that", "F7"],
   ["Full screen", "F11 (Esc leaves it)"],
+  ["Mute / volume", "M / − and +"],
 ];
 
 /**
@@ -69,7 +68,7 @@ const KEYS: [string, string][] = [
  */
 export function RetroPage(props: {
   notify: (m: string) => void;
-  /** The page is on screen; leaving it locks the admin password again. */
+  /** The page is on screen. */
   active: boolean;
   /** A change was logged (a save edit): the Changes page should reload. */
   onLogged: () => void;
@@ -80,8 +79,11 @@ export function RetroPage(props: {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [password, setPassword] = useState<string | null>(null);
+  /** The admin password while it's unlocked (one unlock for the whole app). */
+  const admin = useAdmin();
+  const password = admin.password;
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [find, setFind] = useState("");
 
   async function load() {
     setLoading(true);
@@ -96,30 +98,16 @@ export function RetroPage(props: {
   }
 
   // Coming back reloads (Family controls may have set the password meanwhile);
-  // leaving locks it.
+  // leaving closes what was open.
   useEffect(() => {
     if (active) load();
-    else {
-      setPassword(null);
-      setDialog(null);
-    }
+    else setDialog(null);
   }, [active]);
 
-  // Lock after a while without activity.
+  // Locking (from the sidebar, or after a while without activity) closes
+  // what the password opened.
   useEffect(() => {
-    if (!password) return;
-    let t = window.setTimeout(() => setPassword(null), IDLE_LOCK_MS);
-    const poke = () => {
-      window.clearTimeout(t);
-      t = window.setTimeout(() => setPassword(null), IDLE_LOCK_MS);
-    };
-    window.addEventListener("pointerdown", poke);
-    window.addEventListener("keydown", poke);
-    return () => {
-      window.clearTimeout(t);
-      window.removeEventListener("pointerdown", poke);
-      window.removeEventListener("keydown", poke);
-    };
+    if (!password) setDialog((d) => (d && (d.kind === "cheats" || d.kind === "mods" || d.kind === "creatures") ? null : d));
   }, [password]);
 
   async function run<T>(f: () => Promise<T>, done?: (v: T) => void) {
@@ -159,8 +147,18 @@ export function RetroPage(props: {
     });
   const started = (what: string) =>
     notify(isDesktop ? `Starting ${what}…` : `In the browser preview nothing starts. The desktop app starts ${what}.`);
-  const play = (id: string) => run(() => retroPlay(id), started);
-  const playWindow = (id: string) => run(() => retroPlayWindow(id), started);
+  // Play notes when a game started, for "Recently played"; show it here too
+  // without looking through the games folder again.
+  const markPlayed = (id: string) =>
+    setS((cur) =>
+      cur && {
+        ...cur,
+        systems: cur.systems.map((sys) => ({ ...sys, games: sys.games.map((g) => (g.id === id ? { ...g, lastPlayed: Math.floor(Date.now() / 1000) } : g)) })),
+      },
+    );
+  const play = (id: string) => run(() => retroPlay(id), (what) => (started(what), markPlayed(id)));
+  const playWindow = (id: string) => run(() => retroPlayWindow(id), (what) => (started(what), markPlayed(id)));
+  const playBest = (g: RetroGame) => (g.window ? playWindow(g.id) : play(g.id));
   const locked = (then: Locked, game: RetroGame, system: RetroSystemView) =>
     setDialog(password ? { kind: then, game, system } : { kind: "unlock", then, game, system });
   const shortcut = (id: ShortcutId) => run(() => openShortcut(id));
@@ -168,6 +166,21 @@ export function RetroPage(props: {
     notify(m);
     load();
   });
+
+  const query = find.trim().toLowerCase();
+  const shown = (s?.systems ?? [])
+    .map((sys) => ({
+      ...sys,
+      total: sys.games.length,
+      games: query ? sys.games.filter((g) => g.title.toLowerCase().includes(query) || g.id.toLowerCase().includes(query)) : sys.games,
+    }))
+    .filter((sys) => sys.games.length > 0 || !query);
+  const gameCount = (s?.systems ?? []).reduce((n, sys) => n + sys.games.length, 0);
+  const recent = (s?.systems ?? [])
+    .flatMap((sys) => sys.games.map((g) => ({ g, sys })))
+    .filter(({ g }) => g.lastPlayed)
+    .sort((a, b) => b.g.lastPlayed! - a.g.lastPlayed!)
+    .slice(0, 4);
 
   return (
     <div className="page retro-page">
@@ -216,11 +229,53 @@ export function RetroPage(props: {
             </div>
           )}
 
-          {s.systems.map((sys) => (
+          {recent.length > 0 && (
+            <div className="retro-recent" aria-label="Recently played">
+              <h5>Recently played</h5>
+              <ul>
+                {recent.map(({ g, sys }) => (
+                  <li key={g.id}>
+                    <div>
+                      <strong title={g.title}>{g.title}</strong>
+                      <span className="sub">
+                        {ago(g.lastPlayed!)} · {sys.name}
+                      </span>
+                    </div>
+                    <button
+                      className="btn small primary"
+                      onClick={() => playBest(g)}
+                      disabled={busy || (!g.window && !g.playsWith)}
+                      aria-label={`Play ${g.title} again`}
+                      title={g.window ? "Play in Kakusei's window" : g.playsWith ? `Play in ${g.playsWith}` : "No emulator on this PC plays it yet"}
+                    >
+                      Play
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {gameCount > 5 && (
+            <div className="retro-find">
+              <input
+                type="search"
+                value={find}
+                onChange={(e) => setFind(e.target.value)}
+                placeholder={`Find a game (${gameCount} here)`}
+                aria-label="Find a game"
+              />
+              {query && shown.length === 0 && <span className="muted small-text">No game here has "{find.trim()}" in its name.</span>}
+            </div>
+          )}
+
+          {shown.map((sys) => (
             <div className="retro-system" key={sys.system} aria-label={sys.name}>
               <div className="retro-system-head">
                 <h5>
-                  {sys.name} <span className="muted">· {sys.games.length} game{sys.games.length === 1 ? "" : "s"}</span>
+                  {sys.name}{" "}
+                  <span className="muted">
+                    · {query ? `${sys.games.length} of ${sys.total}` : sys.games.length} game{sys.total === 1 ? "" : "s"}
+                  </span>
                 </h5>
                 {sys.playsWith ? (
                   <span className="tag on">Plays with {sys.playsWith}</span>
@@ -310,7 +365,7 @@ export function RetroPage(props: {
             </div>
           ))}
 
-          {s.library && s.library.unknown.length > 0 && (
+          {!query && s.library && s.library.unknown.length > 0 && (
             <p className="muted small-text">
               Kakusei couldn't tell which system {s.library.unknown.length === 1 ? "this is" : "these are"} for:{" "}
               {s.library.unknown.join(", ")}. Put {s.library.unknown.length === 1 ? "it" : "them"} in a folder named after the
@@ -367,8 +422,8 @@ export function RetroPage(props: {
           <p className="muted small-text">
             Kakusei plays Game Boy, Game Boy Color, Game Boy Advance, NES, SNES and Sega games in its own window, with cheats and mods, using
             its built-in emulator once an admin turns it on, or the libretro cores RetroArch already downloaded (Kakusei doesn't download
-            any). It saves where mGBA does, next to the game, so your save works in both, and keeps backups of every save. Xbox
-            controllers work too.
+            any). It saves where mGBA does, next to the game, so your save works in both, and keeps backups of every save. Xbox and
+            PlayStation (PS4, PS5) controllers work too, and the window remembers its place, size, full screen and volume.
           </p>
           <div className="builtin-row" aria-label="Built-in emulator">
             <div>
@@ -416,7 +471,7 @@ export function RetroPage(props: {
             {password ? (
               <>
                 Unlocked now.{" "}
-                <button className="linkish" onClick={() => setPassword(null)}>
+                <button className="linkish" onClick={admin.lock}>
                   Lock
                 </button>
               </>
@@ -459,7 +514,7 @@ export function RetroPage(props: {
               props.onOpenFamily();
             }}
             onUnlock={(pw) => {
-              setPassword(pw);
+              admin.unlock(pw);
               setDialog({ kind: dialog.then, game: dialog.game, system: dialog.system });
             }}
           />
@@ -498,7 +553,7 @@ export function RetroPage(props: {
           turnOn={dialog.on}
           password={password}
           hasPassword={s.adminPassword}
-          onUnlock={setPassword}
+          onUnlock={admin.unlock}
           onOpenFamily={() => {
             setDialog(null);
             props.onOpenFamily();
@@ -516,7 +571,7 @@ export function RetroPage(props: {
           game={dialog.game}
           password={password}
           hasPassword={s?.adminPassword ?? false}
-          onUnlock={setPassword}
+          onUnlock={admin.unlock}
           onOpenFamily={() => {
             setDialog(null);
             props.onOpenFamily();

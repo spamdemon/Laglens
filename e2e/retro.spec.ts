@@ -93,7 +93,8 @@ async function chooseFolder(page: Page) {
   await expect(section(page, "Your games").locator(".ps-verdict")).toHaveText("6 of 8 games ready to play");
 }
 
-/** Turns Family controls on in the preview, which sets the admin password. */
+/** Turns Family controls on in the preview, which sets the admin password
+ * (and leaves it unlocked), then locks it so the test unlocks where it needs to. */
 async function setAdminPassword(page: Page, password: string) {
   await nav(page, "Family");
   const pw = page.locator(".pw-grid input[type=password]");
@@ -101,6 +102,15 @@ async function setAdminPassword(page: Page, password: string) {
   await pw.nth(1).fill(password);
   await page.getByRole("button", { name: "Turn on Family controls" }).click();
   await expect(page.locator(".toast")).toContainText("Family controls are on");
+  await lockAdmin(page);
+}
+
+/** Locks the admin password with the sidebar's Lock. */
+async function lockAdmin(page: Page) {
+  const pill = page.locator(".side-admin");
+  await expect(pill).toContainText("Admin unlocked");
+  await pill.getByRole("button", { name: "Lock" }).click();
+  await expect(pill).toHaveCount(0);
 }
 
 const dialog = (page: Page) => page.getByRole("dialog");
@@ -169,11 +179,19 @@ test("cheats are locked with the admin password", async ({ page }, info) => {
   await expect(dialog(page).getByRole("listitem", { name: "Cheat 4" }).getByLabel("Code")).toHaveValue("82000ABC 0063");
   await dialog(page).getByRole("button", { name: "Cancel" }).click();
 
-  // Leaving the page locks it again.
+  // One unlock for the whole app: still unlocked after another page, until
+  // the sidebar's Lock.
   await nav(page, "Scan");
+  await expect(page.locator(".side-admin")).toContainText("Admin unlocked");
   await nav(page, "Retro games");
   await goodboy.click();
+  await expect(dialog(page).getByRole("heading")).toHaveText("Cheats for Goodboy Galaxy (Demo)");
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await lockAdmin(page);
+  await expect(page.locator(".toast")).toHaveText("Locked. The admin password is needed again for cheats, mods, the save editor and Family controls.");
+  await goodboy.click();
   await expect(dialog(page).getByLabel("Admin password")).toBeVisible();
+  await expect(dialog(page).getByRole("button", { name: "Forgot the admin password?" })).toBeVisible();
 });
 
 test("mods: patch files, locked with the admin password, and the window-only rule", async ({ page }, info) => {
@@ -193,6 +211,7 @@ test("mods: patch files, locked with the admin password, and the window-only rul
   await page.getByRole("button", { name: "Turn on Family controls" }).click();
   await expect(page.locator(".toast")).toContainText("Family controls are on");
   await expect(page.getByRole("switch", { name: /^Retro games only in Kakusei's window/ })).toBeChecked();
+  await lockAdmin(page);
 
   await nav(page, "Retro games");
   await expect(page.getByRole("button", { name: "Play Goodboy Galaxy (Demo) in mGBA" })).toHaveCount(0);
@@ -430,11 +449,13 @@ test("built-in emulator: off until an admin turns it on, and undo turns it off",
   await nav(page, "Retro games");
   await expect(row.locator(".tag")).toHaveText("Off");
 
-  // Leaving the page locked the password again. Turning it off needs the
-  // password too (unlocked by then), and can't be undone.
+  // Typing the password in that dialog unlocked it for the whole app, so
+  // turning it on again doesn't ask. Turning it off needs the password too
+  // (unlocked by then), and can't be undone.
   await row.getByRole("button", { name: "Turn on…" }).click();
+  await expect(dialog(page)).toContainText("The admin password is unlocked.");
+  await expect(dialog(page).getByLabel("Admin password")).toHaveCount(0);
   await dialog(page).getByRole("checkbox").check();
-  await dialog(page).getByLabel("Admin password").fill("letmein1");
   await dialog(page).getByRole("button", { name: "Turn on", exact: true }).click();
   await row.getByRole("button", { name: "Turn off…" }).click();
   await expect(dialog(page)).toContainText("The admin password is unlocked.");

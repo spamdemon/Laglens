@@ -618,6 +618,12 @@ async fn retro_restore_save(id: String, key: String, version: String) -> Result<
     blocking(move || kakusei_core::retro::saves::restore(&id, &key, &version)).await.map(|(saves, message)| SavesDone { saves, message })
 }
 
+/// Keeps a backup for good (optionally named), or stops keeping it.
+#[tauri::command]
+async fn retro_keep_backup(id: String, key: String, version: String, kept: bool, name: Option<String>) -> Result<SavesDone, String> {
+    blocking(move || kakusei_core::retro::saves::set_kept(&id, &key, &version, kept, name.as_deref())).await.map(|(saves, message)| SavesDone { saves, message })
+}
+
 /// Saves a copy of a backup where the user picks.
 #[tauri::command]
 async fn retro_export_backup(app: tauri::AppHandle, id: String, key: String, version: String, name: String) -> Result<Option<String>, String> {
@@ -1106,6 +1112,7 @@ pub fn run() {
             retro_back_up,
             retro_back_up_all,
             retro_restore_save,
+            retro_keep_backup,
             retro_export_backup,
             family_status,
             family_unlock,

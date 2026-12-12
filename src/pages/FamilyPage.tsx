@@ -15,6 +15,7 @@ import type { FamilySettings, FamilyStatus, HistoryEntry, HistoryResult, Shortcu
 import { Modal } from "../components/Modal";
 import { Toggle } from "../components/Toggle";
 import { ago, errMsg } from "../format";
+import { useAdmin } from "../admin";
 
 export const DEFAULT_SETTINGS: FamilySettings = {
   blockedSites: [],
@@ -30,9 +31,6 @@ export const DEFAULT_SETTINGS: FamilySettings = {
   blockInAllApps: true,
   retroWindowOnly: false,
 };
-
-/** Unlocked views lock again after this long without a click or key press. */
-const IDLE_LOCK_MS = 10 * 60 * 1000;
 
 const APPROVAL_NOTE = "Windows will ask an administrator to approve. The prompt says “Windows PowerShell”: that's Kakusei applying the rules.";
 
@@ -50,8 +48,9 @@ export function FamilyPage(props: { notify: (m: string) => void; active: boolean
   const { notify, active, onStatus } = props;
   const [status, setStatus] = useState<FamilyStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  /** The admin password, held only while unlocked. */
-  const [password, setPassword] = useState<string | null>(null);
+  /** The admin password while it's unlocked (one unlock for the whole app). */
+  const admin = useAdmin();
+  const password = admin.password;
   const [tab, setTab] = useState<Tab>("rules");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [working, setWorking] = useState<string | null>(null);
@@ -62,10 +61,7 @@ export function FamilyPage(props: { notify: (m: string) => void; active: boolean
   }
 
   useEffect(() => {
-    if (!active) {
-      setPassword(null); // leaving the page locks it
-      return;
-    }
+    if (!active) return;
     familyStatus()
       .then((s) => {
         update(s);
@@ -75,26 +71,13 @@ export function FamilyPage(props: { notify: (m: string) => void; active: boolean
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  // Lock after a while without activity.
+  // Locked (here, from the sidebar, or after a while without activity): back to the rules.
   useEffect(() => {
-    if (!password) return;
-    let t = window.setTimeout(lock, IDLE_LOCK_MS);
-    const poke = () => {
-      window.clearTimeout(t);
-      t = window.setTimeout(lock, IDLE_LOCK_MS);
-    };
-    window.addEventListener("pointerdown", poke);
-    window.addEventListener("keydown", poke);
-    return () => {
-      window.clearTimeout(t);
-      window.removeEventListener("pointerdown", poke);
-      window.removeEventListener("keydown", poke);
-    };
+    if (!password) setTab("rules");
   }, [password]);
 
   function lock() {
-    setPassword(null);
-    setTab("rules");
+    admin.lock();
   }
 
   /** Runs a change that needs Windows approval, showing progress and errors. */
@@ -168,13 +151,13 @@ export function FamilyPage(props: { notify: (m: string) => void; active: boolean
           working={working !== null}
           onTurnOn={async (pw, s) => {
             const ok = await change("Turning on Family controls", () => familyTurnOn(pw, s), "Family controls are on.");
-            if (ok) setPassword(pw);
+            if (ok) admin.unlock(pw);
           }}
         />
       )}
 
       {status?.supported && status.enabled && !password && (
-        <Locked status={status} onUnlock={setPassword} onForgot={() => setDialog({ kind: "reset" })} />
+        <Locked status={status} onUnlock={admin.unlock} onForgot={() => setDialog({ kind: "reset" })} />
       )}
 
       {status?.enabled && status.settings && password && (
@@ -213,7 +196,7 @@ export function FamilyPage(props: { notify: (m: string) => void; active: boolean
               working={working !== null}
               onChangePassword={async (old, next) => {
                 const ok = await change("Changing the admin password", () => familyChangePassword(old, next), "Admin password changed.");
-                if (ok) setPassword(next);
+                if (ok) admin.unlock(next);
                 return ok;
               }}
               onTurnOff={() => setDialog({ kind: "turnOff" })}
@@ -232,7 +215,7 @@ export function FamilyPage(props: { notify: (m: string) => void; active: boolean
             const ok = await change("Resetting the admin password", () => familyResetPassword(next), "Admin password reset.");
             if (ok) {
               setDialog(null);
-              setPassword(next);
+              admin.unlock(next);
             }
           }}
         />

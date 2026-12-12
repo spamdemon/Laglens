@@ -695,6 +695,24 @@ pub struct Config {
     /// When an admin turned on the built-in emulator (None: off).
     #[serde(default)]
     pub builtin_on_since: Option<u64>,
+    /// Game id → when Play last started it (the newest `PLAYED_KEPT`).
+    #[serde(default)]
+    pub played: std::collections::BTreeMap<String, u64>,
+}
+
+/// How many games "Recently played" remembers.
+const PLAYED_KEPT: usize = 50;
+
+/// Notes that Play started `id` just now, for "Recently played". Best effort:
+/// a game still starts when the note can't be saved.
+pub(crate) fn mark_played(id: &str) {
+    let mut c = load_config();
+    c.played.insert(id.to_string(), crate::changes::now_unix());
+    while c.played.len() > PLAYED_KEPT {
+        let Some(oldest) = c.played.iter().min_by_key(|(_, at)| **at).map(|(k, _)| k.clone()) else { break };
+        c.played.remove(&oldest);
+    }
+    let _ = save_config(&c);
 }
 
 fn config_path() -> PathBuf {
@@ -814,6 +832,8 @@ pub struct GameView {
     pub pokemon: Option<pokemon::Game>,
     /// Copies of its saves Kakusei keeps (Save backups).
     pub backups: usize,
+    /// When Play last started it (unix seconds), for "Recently played".
+    pub last_played: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -894,6 +914,8 @@ pub struct WindowFacts {
     pub pokemon: std::collections::BTreeMap<String, pokemon::Game>,
     /// Game id → copies of its saves Kakusei keeps.
     pub backups: std::collections::BTreeMap<String, usize>,
+    /// Game id → when Play last started it.
+    pub played: std::collections::BTreeMap<String, u64>,
 }
 
 /// The emulator Play uses for a game: the system's own emulator first, then RetroArch.
@@ -960,6 +982,7 @@ pub fn status_from(library: Option<(String, Option<Library>)>, emus: &[FoundEmul
                         creatures_on: window.creatures_on.get(&g.rel).copied().unwrap_or(0),
                         pokemon: window.pokemon.get(&g.rel).copied(),
                         backups: window.backups.get(&g.rel).copied().unwrap_or(0),
+                        last_played: window.played.get(&g.rel).copied(),
                     }
                 })
                 .collect();
@@ -1080,6 +1103,7 @@ pub fn status() -> RetroStatus {
         creatures_on: pokemon::creatures::on_counts(),
         pokemon,
         backups: saves::counts(),
+        played: cfg.played.clone(),
     };
     let mut s = status_from(library, &emus, gb_studio().map(|(v, _)| v), &window);
     let family = crate::family::load().ok().flatten();
@@ -1216,6 +1240,7 @@ pub fn play(id: &str) -> Result<String, String> {
         .current_dir(emu.exe.parent().unwrap_or(Path::new(".")))
         .spawn()
         .map_err(|e| format!("Couldn't start {}: {e}", emu.id.name()))?;
+    mark_played(id);
     Ok(format!("{} in {}", title_of(&file), plays_label(emu, system)))
 }
 
@@ -1269,6 +1294,16 @@ pub fn sample_status() -> RetroStatus {
         creatures_on: [("GBA/Pokemon Emerald.gba".to_string(), 1)].into_iter().collect(),
         pokemon: [("GBA/Pokemon Emerald.gba".to_string(), pokemon::Game::Emerald)].into_iter().collect(),
         backups: [("GBA/Pokemon Emerald.gba".to_string(), 12), ("Game Boy/uCity.gb".to_string(), 3)].into_iter().collect(),
+        played: {
+            let now = crate::changes::now_unix();
+            [
+                ("GBA/Pokemon Emerald.gba".to_string(), now - 2 * 3600),
+                ("Game Boy Color/Tobu Tobu Girl Deluxe.gbc".to_string(), now - 26 * 3600),
+                ("Game Boy/uCity.gb".to_string(), now - 3 * 86_400),
+            ]
+            .into_iter()
+            .collect()
+        },
     };
     let mut s = status_from(Some((r"D:\Games\Retro".into(), Some(lib))), &emus, None, &window);
     s.admin_password = true;
@@ -1320,6 +1355,27 @@ mod tests {
         d[rec + 33..rec + 33 + name.len()].copy_from_slice(name);
         d[22 * 2048..22 * 2048 + cnf.len()].copy_from_slice(cnf.as_bytes());
         d
+    }
+
+    #[test]
+    fn recently_played_keeps_the_newest_50_and_shows_on_each_game() {
+        crate::changes::tests::with_temp_data_dir(|| {
+            let lib = tempfile::tempdir().unwrap();
+            write(lib.path(), "Game Boy/uCity.gb", &[0; 512]);
+            write(lib.path(), "Game Boy/My First Game.gb", &[0; 512]);
+            let mut c = Config { library: Some(lib.path().to_string_lossy().to_string()), ..Config::default() };
+            c.played = (1..=PLAYED_KEPT as u64).map(|i| (format!("old/{i:02}.gb"), i)).collect();
+            save_config(&c).unwrap();
+            mark_played("Game Boy/uCity.gb");
+            let played = load_config().played;
+            assert_eq!(played.len(), PLAYED_KEPT);
+            assert!(!played.contains_key("old/01.gb"), "the oldest goes");
+            assert!(played["Game Boy/uCity.gb"] >= crate::changes::now_unix() - 5);
+            let games: Vec<GameView> = status().systems.into_iter().flat_map(|s| s.games).collect();
+            let at = |t: &str| games.iter().find(|g| g.title == t).unwrap().last_played;
+            assert!(at("uCity").is_some());
+            assert_eq!(at("My First Game"), None);
+        });
     }
 
     #[test]

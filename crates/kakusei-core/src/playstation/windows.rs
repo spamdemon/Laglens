@@ -1,7 +1,10 @@
 //! Finding PlayStation controllers among Windows' HID devices and reading the
 //! input reports they send; finding and opening PS Remote Play.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use windows::core::PCWSTR;
@@ -9,8 +12,10 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
     DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
 };
-use windows::Win32::Devices::HumanInterfaceDevice::{HidD_GetAttributes, HidD_GetHidGuid, HIDD_ATTRIBUTES};
-use windows::Win32::Foundation::{CloseHandle, GENERIC_READ, HANDLE};
+use windows::Win32::Devices::HumanInterfaceDevice::{
+    HidD_FreePreparsedData, HidD_GetAttributes, HidD_GetHidGuid, HidD_GetPreparsedData, HidP_GetCaps, HIDD_ATTRIBUTES, HIDP_CAPS, PHIDP_PREPARSED_DATA,
+};
+use windows::Win32::Foundation::{CloseHandle, ERROR_IO_PENDING, GENERIC_READ, HANDLE};
 use windows::Win32::Storage::FileSystem::{CreateFileW, ReadFile, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
 use windows::Win32::System::Threading::CreateEventW;
 use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, GetOverlappedResultEx, OVERLAPPED};
@@ -85,19 +90,38 @@ fn pads() -> Vec<Pad> {
     out
 }
 
+/// How big a read's buffer must be. Windows refuses to read into a buffer
+/// shorter than the controller's longest input report (a DualShock 4 over
+/// Bluetooth declares one of 547 bytes), so ask the controller.
+fn report_len(h: HANDLE) -> usize {
+    unsafe {
+        let mut data = PHIDP_PREPARSED_DATA::default();
+        if !HidD_GetPreparsedData(h, &mut data) {
+            return 1024;
+        }
+        let mut caps: HIDP_CAPS = std::mem::zeroed();
+        let _ = HidP_GetCaps(data, &mut caps);
+        let _ = HidD_FreePreparsedData(data);
+        match caps.InputReportByteLength {
+            0 => 1024,
+            n => n as usize,
+        }
+    }
+}
+
 /// Reads input reports from `pad` until `stop` returns true or `limit` passes.
 /// Err when the device can't be opened for reading.
 fn read(pad: &Pad, limit: Duration, mut stop: impl FnMut(Reading) -> bool) -> Result<u32, String> {
     let h = open(&pad.path, GENERIC_READ.0, true).ok_or("Kakusei couldn't open the controller.")?;
     let event = unsafe { CreateEventW(None, true, false, PCWSTR::null()) }.map(Owned).map_err(|e| e.to_string())?;
-    let mut buf = [0u8; 128];
+    let mut buf = vec![0u8; report_len(h.0)];
     let mut count = 0;
     let end = Instant::now() + limit;
     while Instant::now() < end {
         let mut ov = OVERLAPPED { hEvent: event.0, ..Default::default() };
         let mut got = 0u32;
         unsafe {
-            let _ = ReadFile(h.0, Some(&mut buf), None, Some(&mut ov));
+            let _ = ReadFile(h.0, Some(&mut buf[..]), None, Some(&mut ov));
             let wait = (end.saturating_duration_since(Instant::now()).as_millis() as u32).clamp(1, 500);
             if GetOverlappedResultEx(h.0, &ov, &mut got, wait, false).is_err() {
                 // Nothing arrived in time (or the read failed): cancel it and wait for the cancel,
@@ -115,6 +139,72 @@ fn read(pad: &Pad, limit: Duration, mut stop: impl FnMut(Reading) -> bool) -> Re
         }
     }
     Ok(count)
+}
+
+/// Follows `pad` until it goes away (unplugged, switched off) or `stop` is
+/// set, handing over each report it sends.
+fn follow(pad: &Pad, stop: &AtomicBool, mut seen: impl FnMut(Reading)) {
+    let Some(h) = open(&pad.path, GENERIC_READ.0, true) else { return };
+    let Ok(event) = (unsafe { CreateEventW(None, true, false, PCWSTR::null()) }).map(Owned) else { return };
+    let mut buf = vec![0u8; report_len(h.0)];
+    while !stop.load(Ordering::Acquire) {
+        let mut ov = OVERLAPPED { hEvent: event.0, ..Default::default() };
+        let mut got = 0u32;
+        unsafe {
+            if let Err(e) = ReadFile(h.0, Some(&mut buf[..]), None, Some(&mut ov)) {
+                if e.code() != ERROR_IO_PENDING.to_hresult() {
+                    return; // the controller is gone
+                }
+            }
+            if GetOverlappedResultEx(h.0, &ov, &mut got, 250, false).is_err() {
+                // Nothing in time, or the read failed: cancel it and wait for the
+                // cancel, so the buffer isn't written after this; the next
+                // ReadFile says whether the controller is still there.
+                let _ = CancelIoEx(h.0, Some(&ov));
+                let _ = GetOverlappedResult(h.0, &ov, &mut got, true);
+                continue;
+            }
+        }
+        if let Some(r) = super::parse_report(pad.model, pad.connection, &buf[..got as usize]) {
+            seen(r);
+        }
+    }
+}
+
+/// Reads every PlayStation controller on a thread of its own, looking for
+/// new ones every couple of seconds, and keeps what each sent last in
+/// `latest` until `stop` is set. A controller that goes away is dropped from
+/// it, so none of its buttons stay held.
+pub fn watch(stop: Arc<AtomicBool>, latest: Arc<Mutex<HashMap<String, Reading>>>) {
+    let following: Arc<Mutex<Vec<String>>> = Arc::default();
+    std::thread::spawn(move || {
+        while !stop.load(Ordering::Acquire) {
+            for pad in pads() {
+                let key = String::from_utf16_lossy(&pad.path);
+                {
+                    let mut f = following.lock().unwrap_or_else(|e| e.into_inner());
+                    if f.contains(&key) {
+                        continue;
+                    }
+                    f.push(key.clone());
+                }
+                let (stop, latest, following) = (stop.clone(), latest.clone(), following.clone());
+                std::thread::spawn(move || {
+                    follow(&pad, &stop, |r| {
+                        latest.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone(), r);
+                    });
+                    latest.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
+                    following.lock().unwrap_or_else(|e| e.into_inner()).retain(|k| *k != key);
+                });
+            }
+            for _ in 0..20 {
+                if stop.load(Ordering::Acquire) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+    });
 }
 
 pub fn controllers() -> Vec<Controller> {

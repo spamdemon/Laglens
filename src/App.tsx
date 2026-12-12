@@ -26,6 +26,7 @@ import { PlayStationPage } from "./pages/PlayStationPage";
 import { GameSettingsPage } from "./pages/GameSettingsPage";
 import { RetroPage } from "./pages/RetroPage";
 import { getVersion } from "@tauri-apps/api/app";
+import { AdminProvider, useAdminSession } from "./admin";
 
 type State =
   | { kind: "idle" }
@@ -95,9 +96,26 @@ const SCAN_STEPS = [
 
 import { errMsg } from "./format";
 
+/** Where the page the app was last on is remembered, to open on it next time. */
+const LAST_PAGE = "kakusei.page";
+const PAGES = new Set<string>(NAV.flatMap((g) => g.items.map((it) => it.id)));
+
+function lastPage(): Page {
+  try {
+    const p = localStorage.getItem(LAST_PAGE);
+    if (p && PAGES.has(p)) return p as Page;
+  } catch {
+    // Storage can be off; start on Scan.
+  }
+  return "scan";
+}
+
+/** How long a message stays up: longer ones longer, so there's time to read them. */
+export const toastMs = (msg: string) => Math.min(10_000, 3600 + 45 * Math.max(0, msg.length - 60));
+
 export default function App() {
-  const [page, setPage] = useState<Page>("scan");
-  const [visited, setVisited] = useState<Set<Page>>(new Set(["scan"]));
+  const [page, setPage] = useState<Page>(lastPage);
+  const [visited, setVisited] = useState<Set<Page>>(() => new Set(["scan", lastPage()]));
   const [state, setState] = useState<State>({ kind: "idle" });
   /** Score of the first scan this session, for the before/after badge. */
   const [firstScore, setFirstScore] = useState<number | null>(null);
@@ -117,6 +135,7 @@ export default function App() {
   const [askRequest, setAskRequest] = useState<AskRequest | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const lastReport = useRef<ScanReport | null>(null);
+  const admin = useAdminSession();
 
   useEffect(() => {
     if (isDesktop) getVersion().then(setVersion).catch(() => {});
@@ -126,12 +145,27 @@ export default function App() {
   const notify = useCallback((msg: string) => {
     window.clearTimeout(toastTimer.current);
     setToast(msg);
-    toastTimer.current = window.setTimeout(() => setToast(null), 3600);
+    toastTimer.current = window.setTimeout(() => setToast(null), toastMs(msg));
   }, []);
+  /** The pointer is on the message: keep it up until it leaves. */
+  const holdToast = () => window.clearTimeout(toastTimer.current);
+  const releaseToast = () => {
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2500);
+  };
+  const closeToast = () => {
+    window.clearTimeout(toastTimer.current);
+    setToast(null);
+  };
 
   function go(p: Page) {
     setPage(p);
     setVisited((v) => (v.has(p) ? v : new Set(v).add(p)));
+    try {
+      localStorage.setItem(LAST_PAGE, p);
+    } catch {
+      // Not remembered this time; nothing else depends on it.
+    }
   }
 
   /** Opens Ask Kakusei and asks `question`. */
@@ -252,6 +286,7 @@ export default function App() {
   const report = state.kind === "done" ? state.report : null;
 
   return (
+    <AdminProvider value={admin}>
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
@@ -273,6 +308,21 @@ export default function App() {
             </div>
           ))}
         </nav>
+        {admin.password && (
+          <div className="side-admin" role="status">
+            <span className="status-dot" aria-hidden />
+            <span>Admin unlocked</span>
+            <button
+              className="btn small ghost"
+              onClick={() => {
+                admin.lock();
+                notify("Locked. The admin password is needed again for cheats, mods, the save editor and Family controls.");
+              }}
+            >
+              Lock
+            </button>
+          </div>
+        )}
         <div className="side-foot">
           <span className="version">v{version}</span>
           <button className="side-legal" onClick={() => setLegal(true)}>
@@ -490,11 +540,17 @@ export default function App() {
 
       {legal && <LegalDialog version={version} notify={notify} onClose={() => setLegal(false)} />}
       {toast && (
-        <div className="toast" role="status">
+        <div className="toast" role="status" onMouseEnter={holdToast} onMouseLeave={releaseToast}>
           {toast}
+          <button className="toast-close" onClick={closeToast} aria-label="Close the message" title="Close">
+            <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden>
+              <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </button>
         </div>
       )}
     </div>
+    </AdminProvider>
   );
 }
 

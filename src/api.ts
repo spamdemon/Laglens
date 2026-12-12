@@ -496,6 +496,10 @@ export const retroBackUpAll = (): Promise<string> => (isDesktop ? call("retro_ba
 export const retroRestoreSave = (id: string, key: string, version: string): Promise<{ saves: GameSaves; message: string }> =>
   isDesktop ? call("retro_restore_save", { id, key, version }) : demo().then((d) => d.retroRestoreSave(id, key, version));
 
+/** Keeps a backup for good (optionally named), or stops keeping it. */
+export const retroKeepBackup = (id: string, key: string, version: string, kept: boolean, name: string | null): Promise<{ saves: GameSaves; message: string }> =>
+  isDesktop ? call("retro_keep_backup", { id, key, version, kept, name }) : demo().then((d) => d.retroKeepBackup(id, key, version, kept, name));
+
 /** Saves a copy of a backup where the user picks. Null = cancelled. */
 export const retroExportBackup = (id: string, key: string, version: string, name: string): Promise<string | null> =>
   isDesktop ? call("retro_export_backup", { id, key, version, name }) : demo().then((d) => d.retroExportBackup(id, key, version, name));

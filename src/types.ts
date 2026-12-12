@@ -1107,6 +1107,8 @@ export interface RetroGame {
   pokemon: PokemonGame | null;
   /** Copies of its saves Kakusei keeps (Save backups). */
   backups: number;
+  /** When Play last started it (Unix seconds), for "Recently played". */
+  lastPlayed: number | null;
 }
 
 export interface RetroSystemView {
@@ -1171,6 +1173,10 @@ export interface SaveBackup {
   size: number;
   sha: string;
   reason: BackupReason;
+  /** The user chose to keep it: it isn't deleted to make room for newer copies. */
+  kept: boolean;
+  /** What the user called it ("Before the Elite Four"). */
+  name?: string | null;
 }
 
 /** A save file and the copies Kakusei keeps of it. */

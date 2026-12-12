@@ -5,8 +5,10 @@
 //! Keys: arrows move, X = A, Z = B, S = X, A = Y, Q = L, W = R,
 //! Enter = Start, Backspace or right Shift = Select, hold Space to go fast,
 //! P pauses, F5 quick save, F8 quick load, F7 loads the quick save before
-//! that, F11 full screen (Esc leaves it).
-//! Xbox-style controllers work too (see `xinput_buttons`).
+//! that, F11 full screen (Esc leaves it), M mutes, − and + set the volume.
+//! Xbox and PlayStation controllers work too (see `core::Controllers`).
+//! The window remembers where it was, its size, full screen and the volume
+//! (`core::WindowPrefs`).
 
 use std::collections::HashSet;
 use std::fs;
@@ -18,7 +20,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use kakusei_core::retro::player::{self as core, button, Session, Ticket};
-use tao::dpi::LogicalSize;
+use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event::{ElementState, Event, KeyEvent, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::keyboard::KeyCode;
@@ -69,20 +71,50 @@ struct Note {
     until: Instant,
 }
 
+/// Keeps where the window is and how big, unless it's full screen or
+/// minimized (then the last place and size stay), and saves it all.
+fn remember(w: &Window, prefs: &mut core::WindowPrefs, size_key: &str) {
+    prefs.full_screen = w.fullscreen().is_some();
+    if !prefs.full_screen && !w.is_minimized() {
+        if let Ok(at) = w.outer_position() {
+            prefs.position = Some((at.x, at.y));
+        }
+        let size = w.inner_size().to_logical::<f64>(w.scale_factor());
+        prefs.sizes.insert(size_key.to_string(), (size.width, size.height));
+    }
+    let _ = prefs.save();
+}
+
 fn play(title: String, session: Session) -> i32 {
     let av = session.av();
     let (bw, bh) = (av.geometry.base_width.max(1), av.geometry.base_height.max(1));
     let aspect = if av.geometry.aspect_ratio > 0.0 { av.geometry.aspect_ratio as f64 } else { bw as f64 / bh as f64 };
     let event_loop = EventLoopBuilder::<()>::with_user_event().build();
-    let window = match WindowBuilder::new()
+    let mut prefs = core::WindowPrefs::load();
+    let size_key = core::WindowPrefs::size_key(bw, bh);
+    let (width, height) = prefs.sizes.get(&size_key).copied().unwrap_or((bh as f64 * 3.0 * aspect, bh as f64 * 3.0));
+    let mut builder = WindowBuilder::new()
         .with_title(format!("{title} — Kakusei"))
-        .with_inner_size(LogicalSize::new(bh as f64 * 3.0 * aspect, bh as f64 * 3.0))
-        .with_min_inner_size(LogicalSize::new(bw as f64, bh as f64))
-        .build(&event_loop)
-    {
+        .with_inner_size(LogicalSize::new(width.max(bw as f64), height.max(bh as f64)))
+        .with_min_inner_size(LogicalSize::new(bw as f64, bh as f64));
+    let screens: Vec<(i32, i32, u32, u32)> = event_loop
+        .available_monitors()
+        .map(|m| {
+            let (at, size) = (m.position(), m.size());
+            (at.x, at.y, size.width, size.height)
+        })
+        .collect();
+    if let Some((x, y)) = prefs.position.filter(|&at| core::on_a_screen(at, &screens)) {
+        builder = builder.with_position(PhysicalPosition::new(x, y));
+    }
+    let window = match builder.build(&event_loop) {
         Ok(w) => Rc::new(w),
         Err(_) => return 1,
     };
+    if prefs.full_screen {
+        window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+    }
+    let controllers = core::Controllers::start();
     let Ok(context) = softbuffer::Context::new(window.clone()) else { return 1 };
     let Ok(mut surface) = softbuffer::Surface::new(&context, window.clone()) else { return 1 };
 
@@ -124,19 +156,22 @@ fn play(title: String, session: Session) -> i32 {
         });
     }
 
-    let set_title = move |w: &Window, note: &Option<Note>, paused: bool| {
-        let extra = match (note, paused) {
-            (Some(n), _) => format!(" — {}", n.text),
-            (None, true) => " — Paused (P)".to_string(),
+    let set_title = move |w: &Window, note: &Option<Note>, paused: bool, muted: bool| {
+        let extra = match (note, paused, muted) {
+            (Some(n), _, _) => format!(" — {}", n.text),
+            (None, true, _) => " — Paused (P)".to_string(),
+            (None, false, true) => " — Muted (M)".to_string(),
             _ => String::new(),
         };
         w.set_title(&format!("{title} — Kakusei{extra}"));
     };
+    set_title(&window, &note, paused, prefs.muted);
 
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         match event {
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
+                remember(&window, &mut prefs, &size_key);
                 // Saves the game as the session closes.
                 session = None;
                 *flow = ControlFlow::Exit;
@@ -160,9 +195,12 @@ fn play(title: String, session: Session) -> i32 {
                     KeyCode::F7 => Some(s.load_previous_state().map(|_| "The quick save before the last one loaded".to_string())),
                     KeyCode::KeyP => {
                         paused = !paused;
-                        set_title(&window, &note, paused);
+                        set_title(&window, &note, paused, prefs.muted);
                         None
                     }
+                    KeyCode::KeyM => Some(Ok(prefs.toggle_mute())),
+                    KeyCode::Minus | KeyCode::NumpadSubtract => Some(Ok(prefs.louder(-core::VOLUME_STEP))),
+                    KeyCode::Equal | KeyCode::NumpadAdd => Some(Ok(prefs.louder(core::VOLUME_STEP))),
                     KeyCode::F11 => {
                         let full = window.fullscreen().is_some();
                         window.set_fullscreen(if full { None } else { Some(Fullscreen::Borderless(None)) });
@@ -174,9 +212,12 @@ fn play(title: String, session: Session) -> i32 {
                     }
                     _ => None,
                 };
+                if matches!(physical_key, KeyCode::KeyM | KeyCode::Minus | KeyCode::NumpadSubtract | KeyCode::Equal | KeyCode::NumpadAdd) {
+                    let _ = prefs.save();
+                }
                 if let Some(r) = said {
                     note = Some(Note { text: r.unwrap_or_else(|e| e), until: Instant::now() + Duration::from_secs(3) });
-                    set_title(&window, &note, paused);
+                    set_title(&window, &note, paused, prefs.muted);
                 }
             }
             Event::UserEvent(()) => {
@@ -184,18 +225,19 @@ fn play(title: String, session: Session) -> i32 {
                 let now = Instant::now();
                 let Some(s) = session.as_mut() else { return };
                 if s.wants_to_quit() {
+                    remember(&window, &mut prefs, &size_key);
                     session = None;
                     *flow = ControlFlow::Exit;
                     return;
                 }
                 if note.as_ref().is_some_and(|n| now >= n.until) {
                     note = None;
-                    set_title(&window, &note, paused);
+                    set_title(&window, &note, paused, prefs.muted);
                 }
                 if paused {
                     return;
                 }
-                let buttons = held.iter().fold(tapped, |b, k| b | key_button(*k)) | core::controller_buttons();
+                let buttons = held.iter().fold(tapped, |b, k| b | key_button(*k)) | controllers.buttons();
                 tapped = 0;
                 let fast = held.contains(&KeyCode::Space);
                 for _ in 0..if fast { 3 } else { 1 } {
@@ -205,17 +247,21 @@ fn play(title: String, session: Session) -> i32 {
                 if let (Some(out), Some(r), false) = (audio.as_ref(), resampler.as_mut(), fast) {
                     mixed.clear();
                     r.process(&sound, core::rate_adjust(out.buffered(), out.target()), &mut mixed);
+                    let gain = prefs.gain();
+                    if gain != 1.0 {
+                        mixed.iter_mut().for_each(|v| *v *= gain);
+                    }
                     out.push(&mixed);
                 }
                 if let Some(m) = s.take_message() {
                     note = Some(Note { text: m, until: now + Duration::from_secs(3) });
-                    set_title(&window, &note, paused);
+                    set_title(&window, &note, paused, prefs.muted);
                 }
                 if now.duration_since(last_save) > Duration::from_secs(5) {
                     last_save = now;
                     if let Err(e) = s.save_now() {
                         note = Some(Note { text: e, until: now + Duration::from_secs(5) });
-                        set_title(&window, &note, paused);
+                        set_title(&window, &note, paused, prefs.muted);
                     }
                 }
                 window.request_redraw();

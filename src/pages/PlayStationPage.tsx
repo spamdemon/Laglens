@@ -164,6 +164,10 @@ export function PlayStationPage({ notify }: { notify: (m: string) => void }) {
           </li>
           <li>Haptics need the USB cable on PC, and a game that supports them.</li>
           <li>
+            <strong>Kakusei's game window</strong> (Retro games) reads PS4 and PS5 controllers itself, over USB or Bluetooth: no
+            Steam or driver needed. Cross is B and circle is A, where those buttons sit on a Nintendo controller.
+          </li>
+          <li>
             Kakusei doesn't suggest DS4Windows or the ViGEmBus driver it installs to make the controller look like an Xbox
             one: both are no longer maintained.
           </li>

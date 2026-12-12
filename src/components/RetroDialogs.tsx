@@ -91,6 +91,12 @@ export function AdminUnlock(props: { hasPassword: boolean; what: string; onUnloc
         </button>
       </div>
       {error && <p className="form-error">{error}</p>}
+      <p className="muted small-text">
+        One unlock is enough for all of Kakusei until it locks again after 10 minutes without use.{" "}
+        <button type="button" className="linkish" onClick={props.onOpenFamily}>
+          Forgot the admin password?
+        </button>
+      </p>
     </form>
   );
 }

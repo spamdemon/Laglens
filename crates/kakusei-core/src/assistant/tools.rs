@@ -585,6 +585,9 @@ fn storage() -> Value {
 /// The retro games page without file paths: the games folder's place and
 /// the games' paths in it stay on the PC.
 fn retro_for_claude(s: &crate::retro::RetroStatus) -> Value {
+    let mut played: Vec<&crate::retro::GameView> = s.systems.iter().flat_map(|sys| &sys.games).filter(|g| g.last_played.is_some()).collect();
+    played.sort_by_key(|g| std::cmp::Reverse(g.last_played));
+    let recent: Vec<&String> = played.iter().take(4).map(|g| &g.title).collect();
     json!({
         "title": s.title,
         "detail": s.detail,
@@ -606,6 +609,7 @@ fn retro_for_claude(s: &crate::retro::RetroStatus) -> Value {
             "pokemonGames": sys.games.iter().filter(|g| g.pokemon.is_some()).map(|g| &g.title).collect::<Vec<_>>(),
             "saveBackups": sys.games.iter().filter(|g| g.backups > 0).map(|g| json!({ "game": g.title, "backups": g.backups })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
+        "recentlyPlayed": recent,
         "builtInEmulator": {
             "inThisCopy": s.builtin.available,
             "on": s.builtin.on,
@@ -722,6 +726,7 @@ mod tests {
         assert_eq!(v["familyControlsKeepGamesInKakuseisWindow"], json!(false));
         assert!(!text.contains("82000") && !text.contains("lines"), "no cheat codes: {text}");
         assert_eq!(gba["saveBackups"], json!([{ "game": "Pokemon Emerald", "backups": 12 }]));
+        assert_eq!(v["recentlyPlayed"], json!(["Pokemon Emerald", "Tobu Tobu Girl Deluxe", "uCity"]), "newest first, titles only");
         assert_eq!(v["builtInEmulator"], json!({ "inThisCopy": true, "on": false, "emulator": "mGBA 0.10.5", "plays": ["Game Boy", "Game Boy Color", "Game Boy Advance"] }));
     }
 
