@@ -1035,9 +1035,22 @@ export async function termsAgree(version: number): Promise<TermsStatus> {
   return termsStatus();
 }
 
-/** The browser preview opens no game windows. */
+const demoUpdate = typeof location !== "undefined" ? new URLSearchParams(location.search).get("update") : null;
+
+/** The browser preview opens no game windows, except Emerald's with ?update=game (to show the update banner waiting for it). */
 export async function retroOpenGames(): Promise<string[]> {
-  return [];
+  return demoUpdate === "game" ? ["Pokemon Emerald"] : [];
+}
+
+/** No update in the preview, unless it's opened with ?update. */
+export async function checkForUpdate(): Promise<{ version: string; downloadAndInstall: () => Promise<void> } | null> {
+  if (demoUpdate === null) return null;
+  return {
+    version: "0.99.0",
+    downloadAndInstall: async () => {
+      throw new Error("The preview can't update itself. In the app this downloads, checks and installs the new version.");
+    },
+  };
 }
 
 export async function retroPlayWindow(id: string): Promise<string> {

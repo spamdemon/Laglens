@@ -1251,7 +1251,7 @@ kbd {
 
 /* First-run agreement: Terms of Use and Privacy notice */
 .terms-gate { height: 100vh; overflow-y: auto; display: flex; padding: 20px; background: var(--bg); }
-.terms-card { margin: auto; width: min(780px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; }
+.terms-card { margin: auto; width: min(780px, 100%); height: min(860px, calc(100vh - 40px)); display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; }
 .terms-card > * { flex: none; }
 .terms-head { display: flex; gap: 14px; align-items: center; }
 .terms-head h1 { margin: 0; font-size: 21px; }
@@ -1272,14 +1272,14 @@ kbd {
 /* A short window (the smallest Kakusei allows is 620 px tall): tighter, so it all still fits. */
 @media (max-height: 700px) {
   .terms-gate { padding: 10px; }
-  .terms-card { max-height: calc(100vh - 20px); gap: 9px; padding: 14px 20px; }
+  .terms-card { height: calc(100vh - 20px); gap: 9px; padding: 14px 20px; }
   .terms-head h1 { font-size: 19px; }
   .terms-points { font-size: 12.5px; line-height: 1.4; gap: 0; }
   .terms-card > .terms-text { min-height: 90px; }
 }
 /* Shorter still: the page scrolls, the terms keep some room, and Agree stays in view. */
 @media (max-height: 560px) {
-  .terms-card { max-height: none; }
+  .terms-card { height: auto; }
   .terms-card > .terms-text { flex: none; height: 200px; }
   .terms-foot { position: sticky; bottom: -14px; padding: 10px 0 14px; margin-bottom: -14px; }
 }

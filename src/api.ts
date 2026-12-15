@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { check, type Update } from "@tauri-apps/plugin-updater";
 import type {
   Cheat,
   TermsStatus,
@@ -421,6 +422,16 @@ export const termsAgree = (version: number): Promise<TermsStatus> =>
 export const quitApp = (): Promise<void> => (isDesktop ? call("quit_app") : Promise.reject(new Error("The preview can't close itself. In the app this closes Kakusei.")));
 
 /** Titles of the games open in Kakusei's game window right now. */
+/** A newer version the update banner can offer: what the updater plugin returns, or the preview's pretend one. */
+export type AppUpdate = Pick<Update, "version" | "downloadAndInstall">;
+
+/**
+ * A newer, correctly signed version on GitHub Releases, if there is one. The
+ * preview has none, unless it's opened with ?update (or ?update=game, with a
+ * game open in the window) to show the update banner.
+ */
+export const checkForUpdate = (): Promise<AppUpdate | null> => (isDesktop ? check() : demo().then((d) => d.checkForUpdate()));
+
 export const retroOpenGames = (): Promise<string[]> =>
   isDesktop ? call("retro_open_games") : demo().then((d) => d.retroOpenGames());
 

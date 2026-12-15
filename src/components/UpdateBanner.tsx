@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { isDesktop, isPortable, openShortcut, retroOpenGames } from "../api";
+import { checkForUpdate, isPortable, openShortcut, retroOpenGames, type AppUpdate } from "../api";
+import { errMsg } from "../format";
 
 type Phase =
   | { kind: "none" }
-  | { kind: "available"; update: Update; portable: boolean }
-  | { kind: "gamesOpen"; update: Update; titles: string[] }
-  | { kind: "downloading"; update: Update; percent: number | null }
+  | { kind: "available"; update: AppUpdate; portable: boolean }
+  | { kind: "gamesOpen"; update: AppUpdate; titles: string[]; again: boolean }
+  | { kind: "downloading"; update: AppUpdate; percent: number | null }
   | { kind: "error"; message: string };
 
 /**
@@ -18,9 +18,8 @@ export function UpdateBanner() {
   const [phase, setPhase] = useState<Phase>({ kind: "none" });
 
   useEffect(() => {
-    if (!isDesktop) return;
     let cancelled = false;
-    Promise.all([check(), isPortable().catch(() => false)])
+    Promise.all([checkForUpdate(), isPortable().catch(() => false)])
       .then(([update, portable]) => {
         if (!cancelled && update) setPhase({ kind: "available", update, portable });
       })
@@ -30,12 +29,14 @@ export function UpdateBanner() {
     };
   }, []);
 
-  async function install(update: Update) {
-    // The installer closes every Kakusei window, a game's window too.
-    const open = await retroOpenGames().catch(() => [] as string[]);
-    if (open.length) {
-      setPhase({ kind: "gamesOpen", update, titles: open });
-      return;
+  /** Updates, unless a game is open and `anyway` isn't set: the installer closes every Kakusei window, a game's window too. */
+  async function install(update: AppUpdate, anyway = false) {
+    if (!anyway) {
+      const open = await retroOpenGames().catch(() => [] as string[]);
+      if (open.length) {
+        setPhase({ kind: "gamesOpen", update, titles: open, again: phase.kind === "gamesOpen" });
+        return;
+      }
     }
     let total = 0;
     let done = 0;
@@ -52,7 +53,7 @@ export function UpdateBanner() {
       // On Windows the installer closes the app itself; elsewhere, restart.
       await relaunch();
     } catch (e) {
-      setPhase({ kind: "error", message: String(e) });
+      setPhase({ kind: "error", message: errMsg(e) });
     }
   }
 
@@ -74,7 +75,7 @@ export function UpdateBanner() {
               <button
                 className="btn small primary"
                 onClick={() =>
-                  openShortcut("kakuseiDownload").catch((e) => setPhase({ kind: "error", message: String(e) }))
+                  openShortcut("kakuseiDownload").catch((e) => setPhase({ kind: "error", message: errMsg(e) }))
                 }
               >
                 Download
@@ -89,14 +90,26 @@ export function UpdateBanner() {
       )}
       {phase.kind === "gamesOpen" && (
         <>
-          <span>
-            Close <strong>{listOf(phase.titles)}</strong> first: updating closes Kakusei and its game window, and
-            anything since your last in-game save would be lost.
-          </span>
+          {phase.again ? (
+            <span>
+              <strong>{listOf(phase.titles)}</strong> {phase.titles.length > 1 ? "are" : "is"} still open. Save in the game and close
+              it, or update anyway and lose anything since your last in-game save.
+            </span>
+          ) : (
+            <span>
+              Close <strong>{listOf(phase.titles)}</strong> first: updating closes Kakusei and its game window, and anything since
+              your last in-game save would be lost.
+            </span>
+          )}
           <span className="update-actions">
             <button className="btn small ghost" onClick={() => setPhase({ kind: "none" })}>
               Later
             </button>
+            {phase.again && (
+              <button className="btn small ghost" onClick={() => install(phase.update, true)}>
+                Update anyway
+              </button>
+            )}
             <button className="btn small primary" onClick={() => install(phase.update)}>
               Update now
             </button>
