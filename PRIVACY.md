@@ -1,0 +1,87 @@
+# Kakusei Privacy notice
+
+**Version 1 · 15 December 2026**
+
+The short version: Kakusei has no account, no server of its own, no ads and no analytics. What it learns about your PC stays on
+your PC, except when you use one of the features listed under "What leaves your PC", and then only what's listed.
+
+This notice is part of Kakusei's [Terms of Use](TERMS.md).
+
+## What stays on your PC
+
+Kakusei keeps its files in `%LOCALAPPDATA%\Kakusei`:
+
+- the change log with what's needed to undo each change (`changes.json`), and cleaned-up files, kept for 3 days (`Holding`);
+- network results kept to compare over time, and the My devices settings and check-ins (`devices.json`);
+- the Retro page's settings: your games folder, recently played, cheats, patches and creatures, save backups (`saves`), the game
+  window's settings (`player\window.json`) and quick saves;
+- that you agreed to these terms, and to which version (`terms.json`);
+- your Anthropic and Roblox API keys and your device key, encrypted with Windows (DPAPI), so only your Windows account can read
+  them (`secrets`).
+
+Elsewhere on the PC:
+
+- Family controls keep their rules in `C:\Program Files\Kakusei Family`, where only an administrator can change them. The admin
+  password is kept only as a salted hash (Argon2), never as the password itself.
+- The main window's size and place, and the page you were on, are kept in `%APPDATA%\app.laglens.desktop` and
+  `%LOCALAPPDATA%\app.laglens.desktop`.
+- Games save next to the game file (`<game>.sav`). Pictures of the game screen go to `Pictures\Kakusei`. Reports you save go where
+  you choose.
+
+## What Kakusei looks at
+
+To do its job, Kakusei reads, on your PC only: hardware and Windows information, running and startup apps, Windows settings,
+folder sizes, the games folder you choose and its saves, connected controllers, and the iPhone you connect and pair over USB.
+Family controls read the recent browsing history of the Windows account they're set on, from a copy of each browser's history
+file, to show the parent on that PC.
+
+None of this is uploaded unless you send it with one of the features below.
+
+## What leaves your PC, and when
+
+- **Network and route checks** contact the servers they test (such as Cloudflare's 1.1.1.1, www.microsoft.com, www.google.com,
+  www.roblox.com, or a server you enter). Like any website, they see your public IP address.
+- **Ask Kakusei** (off until you add your key) sends your questions, and the results of the checks it runs to answer them, to
+  Anthropic's API with your key. Kakusei keeps private details out of those results (local paths, keys, exact locations, private
+  notes), but anything you type into a question goes to Anthropic. Anthropic charges for each question, and its privacy policy
+  applies. Kakusei doesn't keep your conversations after you start a new chat or close the app.
+- **Roblox tools** (off until you add your key) call Roblox's Open Cloud APIs with your key.
+- **Send to the developer** opens a form on GitHub in your browser and copies the report to your clipboard, so you can read exactly
+  what you'd send. Nothing is sent until you press Submit on GitHub, and then it's public.
+- **Updates**: when it opens, Kakusei asks this project's GitHub releases whether there's a new version, and downloads it when you
+  choose Update now. GitHub sees your IP address.
+- **My devices** (off until you set it up) writes check-ins, encrypted with your device key, to a folder you already sync
+  (OneDrive, iCloud Drive, Dropbox or Google Drive), so they go wherever that service keeps your files. There's no Kakusei server.
+  A PC's public IP address (looked up at api.ipify.org) and its location are included only if you turn them on for that PC. Map
+  links open OpenStreetMap in your browser. Check-ins run on a schedule in Windows Task Scheduler, which the My devices page sets
+  up and removes.
+- **Links you click** (help pages, driver downloads, store pages) open in your browser.
+
+## What Kakusei doesn't do
+
+- No account, sign-in or Kakusei server.
+- No analytics, telemetry, crash uploads, ads or tracking.
+- It doesn't sell or share information about you: we never receive it in the first place.
+
+## Children
+
+Kakusei isn't made for children to use on their own, and we collect nothing about anyone. A parent or guardian sets up family
+controls, and what they show stays on the family's PC.
+
+## Deleting your information
+
+1. If you want Kakusei's changes reversed, undo them on the Changes page first.
+2. Remove your API keys on the Ask Kakusei and Roblox pages, and leave My devices on its page.
+3. Turn family controls off with the admin password.
+4. Uninstall Kakusei from Windows Settings → Apps, then delete `%LOCALAPPDATA%\Kakusei`, `%APPDATA%\app.laglens.desktop` and
+   `%LOCALAPPDATA%\app.laglens.desktop`. Save files next to your games and pictures in `Pictures\Kakusei` are yours, and stay.
+
+What you sent to Anthropic, Roblox or GitHub is kept under their policies; delete it with them.
+
+## Changes to this notice
+
+The version and date are at the top. When this notice changes, Kakusei shows it and asks you to agree again before you carry on.
+
+## Questions
+
+Open an issue at https://github.com/spamdemon/Laglens/issues. Issues are public, so don't put private information in them.

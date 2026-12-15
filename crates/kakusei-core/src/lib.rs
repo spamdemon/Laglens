@@ -29,6 +29,7 @@ pub mod sample;
 pub mod secret;
 pub mod shortcuts;
 pub mod snapshot;
+pub mod terms;
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};

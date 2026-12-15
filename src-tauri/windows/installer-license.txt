@@ -1,22 +1,34 @@
-Kakusei - legal notices
+Kakusei - Terms of Use, Privacy notice and legal notices
 
-Kakusei is free software under the MIT License, printed below. It comes as is, without warranty: every change it makes to
-Windows is logged and can be undone from its Changes page, but you use it at your own risk.
+By installing and using Kakusei you agree to its Terms of Use and Privacy notice (version 1, 15 December 2026). They are
+installed with the app, in its "legal" folder (TERMS.md and PRIVACY.md), and Kakusei shows them in full the first time it
+opens. If you don't agree, choose Cancel. If you're not an adult yet, a parent or guardian needs to agree for you.
+
+The main points:
+
+- Kakusei is free, with no account, ads or analytics. What it learns about your PC stays on it, unless you use a feature that
+  sends something (Ask Kakusei, Roblox tools, Send to the developer, updates, My devices).
+- It changes your PC only when you ask. Every change is logged and can be undone from its Changes page, but it comes as is,
+  without warranty: keep backups of anything you can't afford to lose.
+- Use only games you have the right to use. Kakusei includes and downloads no games, BIOS files, patches or game artwork, nor
+  any emulator core apart from the one below. Cheats and mods are for your own offline games.
+- Family controls and My devices are only for devices you own or look after, for people who know about them, and never in
+  secret.
+- Ask Kakusei uses your own Anthropic API key, which costs money for each question. Other companies' terms apply to their
+  services.
 
 Kakusei is an independent project, not made, sponsored or endorsed by Microsoft, Apple, Sony Interactive Entertainment,
 Nintendo, The Pokemon Company, Creatures Inc., GAME FREAK inc., Sega, Roblox Corporation, Epic Games, Valve, Discord,
 Anthropic, GitHub or any other company it works with. Their names and trademarks belong to them and are used only to say what
 Kakusei works with.
 
-Kakusei includes no games, BIOS files, patches or game artwork, and downloads none of them, nor any emulator core. Use only game
-files you have the right to use, and only pictures you drew or have permission to use.
-
 Kakusei includes one emulator: mGBA's libretro core (release 0.10.5), built unchanged from mGBA's official source. mGBA is free
 software by its developers under the Mozilla Public License 2.0; the core also contains blip_buf (GNU LGPL 2.1) and inih (BSD
 3-clause). Their license texts and where the source is are in THIRD-PARTY-NOTICES.md. It stays off until an admin turns it on.
 
-The full notices (LEGAL.md) and the licenses of the open-source libraries Kakusei is made with (THIRD-PARTY-NOTICES.md) are
-installed with the app, in its "legal" folder.
+The full legal notices (LEGAL.md) and the licenses of the open-source libraries Kakusei is made with (THIRD-PARTY-NOTICES.md)
+are in the same "legal" folder. Kakusei's source code is free software under the MIT License, printed below; the Terms of Use
+don't take away any right it gives you.
 
 ----------------------------------------------------------------------------------------------------------------------------
 

@@ -1,0 +1,106 @@
+# Kakusei Terms of Use
+
+**Version 1 · 15 December 2026**
+
+These terms are the agreement between you and the people who make Kakusei ("we", "us") about using the Kakusei app. They're
+written to be read. Kakusei asks you to agree to them the first time it opens, and again only when they change.
+
+How Kakusei handles information is in the [Privacy notice](PRIVACY.md), which is part of these terms. Which names belong to other
+companies, and the licenses of the code Kakusei is made with, are in the [Legal notices](LEGAL.md) and
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## 1. Agreeing
+
+- By installing or using Kakusei you agree to these terms and the Privacy notice. If you don't agree, don't use Kakusei: close it
+  and uninstall it.
+- If you're under the age at which you can agree to terms like these where you live, a parent or guardian has to agree for you,
+  and is responsible for how Kakusei is used on your PC.
+- If you use Kakusei for an organization, such as a school or a business, you agree for it and confirm you're allowed to.
+
+## 2. Kakusei is free software
+
+Kakusei is free, and its source code is released under the [MIT License](LICENSE). These terms are about using the app. They don't
+take away any right the MIT License gives you to use, copy, change or share the source code; where the two disagree about the code,
+the MIT License wins. If you share a changed version, please give it a different name and icon, so people can tell which one they
+have.
+
+## 3. Your PC and the changes Kakusei makes
+
+- Kakusei changes Windows settings, closes apps, cleans up files and can change game saves, only when you ask it to or turn on
+  something that does it for you (such as a family rule).
+- Every change is logged on the Changes page with what's needed to undo it. Cleaned-up files are kept for 3 days before they're
+  deleted. Anything that can't be undone asks first.
+- Use Kakusei only on PCs you own or are allowed to manage. Keep backups of anything you can't afford to lose: no tool can promise
+  that nothing goes wrong.
+- Don't use Kakusei to get around rules set by whoever manages the PC, such as an employer, a school or a parent.
+
+## 4. Games, saves and mods
+
+- Kakusei includes no games, BIOS files, patches or game artwork, and doesn't download them or link to places to get them. Use only
+  game files you have the right to use: homebrew shared by the people who made it, games you made, or copies of games you own where
+  the law in your country allows it. You're responsible for the files you add and play.
+- Don't use Kakusei to copy, share, sell or get games, patched games or BIOS files you don't have the right to, or to cheat in online
+  games or break a game's or service's rules. Cheats, mods, the save editor and the creature maker are for your own offline games on
+  your own PC.
+- Pictures you put in the creature maker must be your own or used with the artist's permission. Don't share games, or other
+  people's art.
+- The built-in emulator stays off until an admin turns it on and confirms that the games played on the PC are their own or free
+  homebrew. That confirmation is a reminder, not a check.
+
+## 5. Family controls and My devices
+
+- Family controls (time limits, blocked sites, the sites visited on the PC) and My devices (check-ins and, if you turn it on,
+  location) are for a parent or guardian looking after their own children's PCs, and for keeping track of your own devices.
+- Use them only on devices you own or are responsible for, only for people who know about them, and only as the law where you live
+  allows. Never use Kakusei to watch, track or control someone in secret, or an adult without their agreement.
+- Kakusei shows on each tracked device that it's tracked, and it has no way to send commands to a device. Don't try to hide that or
+  get around it.
+
+## 6. Other companies' services
+
+Some features use services run by other companies, and only when you turn them on or ask:
+
+- **Ask Kakusei** uses Anthropic's API with your own API key. Anthropic charges you for each question, and its terms and policies
+  apply; you're responsible for your key and what it costs. Its answers are written by an AI and can be wrong: check before you act
+  on them.
+- **Roblox tools** use your own Roblox Open Cloud key. Roblox's terms apply, and what you do in your games with them is up to you.
+- **Send to the developer** opens a public GitHub issue that you read and submit yourself. GitHub's terms apply. Don't put private
+  information in it.
+- **Updates** come from this project's GitHub releases, and are checked against the project's signing key before they're installed.
+- **Map links** open OpenStreetMap in your browser.
+
+These companies don't make, sponsor or endorse Kakusei, and we aren't responsible for their services.
+
+## 7. No warranty
+
+Kakusei is provided **"as is" and "as available", without warranty of any kind**, express or implied, including any warranty of
+merchantability, fitness for a particular purpose or non-infringement, as far as the law allows. We don't promise that Kakusei is free
+of mistakes, that it will make your PC faster or find every problem, or that it will keep working with future versions of Windows,
+games or other services.
+
+## 8. Limits on liability
+
+As far as the law allows, the people who make Kakusei aren't liable for any indirect, incidental, special or consequential damages,
+or for any loss of data, saves, profits or use, that come from using Kakusei or not being able to use it, even if they were told it
+might happen. Kakusei is free: where liability can't be excluded, it's limited to the smallest amount the law allows.
+
+Nothing in these terms limits rights you have as a consumer that the law where you live says can't be limited or excluded, or
+liability that can't be limited, such as for fraud.
+
+## 9. Changes to these terms
+
+We may change these terms as Kakusei changes. The version and date are at the top. When they change, Kakusei shows you the new terms
+and asks you to agree before you carry on; if you don't agree, stop using Kakusei. Changes don't apply to what happened before them.
+
+## 10. Stopping
+
+You can stop using Kakusei at any time. Undo any changes you want reversed on the Changes page first, then uninstall it from Windows
+Settings → Apps. How to delete what Kakusei keeps on your PC is in the [Privacy notice](PRIVACY.md#deleting-your-information). If you
+break these terms, you may no longer use the app under them; the MIT License still applies to the source code as it says.
+
+## 11. Everything else
+
+- If part of these terms can't be enforced, the rest still applies.
+- These terms, the Privacy notice, the Legal notices and the MIT License are the whole agreement about Kakusei.
+- Questions, problems and takedown requests: open an issue at https://github.com/spamdemon/Laglens/issues. Issues are public, so
+  don't put private information in them.

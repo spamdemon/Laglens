@@ -75,6 +75,10 @@ pub enum Shortcut {
     LegalNotices,
     /// The licenses of the libraries Kakusei is made with.
     ThirdPartyNotices,
+    /// Kakusei's Terms of Use.
+    TermsOfUse,
+    /// Kakusei's Privacy notice.
+    PrivacyNotice,
 }
 
 impl Shortcut {
@@ -127,6 +131,8 @@ impl Shortcut {
             Shortcut::ItchGbStudio => "https://itch.io/games/free/made-with-gb-studio",
             Shortcut::LegalNotices => "https://github.com/spamdemon/Laglens/blob/main/LEGAL.md",
             Shortcut::ThirdPartyNotices => "https://github.com/spamdemon/Laglens/blob/main/THIRD-PARTY-NOTICES.md",
+            Shortcut::TermsOfUse => "https://github.com/spamdemon/Laglens/blob/main/TERMS.md",
+            Shortcut::PrivacyNotice => "https://github.com/spamdemon/Laglens/blob/main/PRIVACY.md",
         }
     }
 
@@ -175,6 +181,8 @@ impl Shortcut {
             Shortcut::ItchGbStudio => "Free GB Studio games on itch.io",
             Shortcut::LegalNotices => "Read the full legal notices",
             Shortcut::ThirdPartyNotices => "Third-party licenses",
+            Shortcut::TermsOfUse => "Terms of Use",
+            Shortcut::PrivacyNotice => "Privacy notice",
         }
     }
 

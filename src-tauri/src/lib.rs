@@ -352,6 +352,24 @@ fn retro_open_gb_studio() -> Result<(), String> {
     kakusei_core::retro::open_gb_studio()
 }
 
+/// Which version of the Terms of Use and Privacy notice was agreed to, and
+/// whether Kakusei has to ask before anything else.
+#[tauri::command]
+fn terms_status() -> kakusei_core::terms::TermsStatus {
+    kakusei_core::terms::status()
+}
+
+#[tauri::command]
+fn terms_agree(version: u32) -> Result<kakusei_core::terms::TermsStatus, String> {
+    kakusei_core::terms::agree(version)
+}
+
+/// Closes Kakusei (the terms weren't agreed to).
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 /// The games open in Kakusei's game window right now (by title). An update
 /// waits for them: the installer closes every Kakusei window.
 #[tauri::command]
@@ -1115,6 +1133,9 @@ pub fn run() {
             retro_open_gb_studio,
             retro_play_window,
             retro_open_games,
+            terms_status,
+            terms_agree,
+            quit_app,
             retro_cheats,
             retro_set_cheats,
             retro_add_core,

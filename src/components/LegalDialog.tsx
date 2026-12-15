@@ -1,13 +1,20 @@
+import { useState } from "react";
+import termsText from "../../TERMS.md?raw";
+import privacyText from "../../PRIVACY.md?raw";
 import { isDesktop, openShortcut } from "../api";
 import { errMsg } from "../format";
+import { Markdown } from "./Markdown";
 import { Modal } from "./Modal";
+import { unwrap } from "./TermsGate";
 
 /**
- * The legal notices in short: the license, no warranty, trademarks, and what
- * Kakusei leaves to the user (their own games, saves and art). The full text
- * is LEGAL.md and THIRD-PARTY-NOTICES.md, shipped with the app and on GitHub.
+ * The legal notices in short: the Terms of Use and Privacy notice (readable
+ * in full here), the license, no warranty, trademarks, and what Kakusei
+ * leaves to the user (their own games, saves and art). The full notices are
+ * LEGAL.md and THIRD-PARTY-NOTICES.md, shipped with the app and on GitHub.
  */
 export function LegalDialog(props: { version: string; onClose: () => void; notify: (m: string) => void }) {
+  const [doc, setDoc] = useState<"terms" | "privacy" | null>(null);
   const open = (id: "legalNotices" | "thirdPartyNotices") => {
     if (!isDesktop) {
       props.notify("The preview can't open links. In the app this opens the notices on GitHub.");
@@ -15,6 +22,32 @@ export function LegalDialog(props: { version: string; onClose: () => void; notif
     }
     openShortcut(id).catch((e) => props.notify(errMsg(e)));
   };
+  if (doc) {
+    return (
+      <Modal
+        title={doc === "terms" ? "Terms of Use" : "Privacy notice"}
+        wide
+        onClose={props.onClose}
+        footer={
+          <>
+            <button className="btn" onClick={() => setDoc(doc === "terms" ? "privacy" : "terms")}>
+              {doc === "terms" ? "Privacy notice" : "Terms of Use"}
+            </button>
+            <button className="btn" onClick={() => setDoc(null)}>
+              Back
+            </button>
+            <button className="btn primary" onClick={props.onClose}>
+              Done
+            </button>
+          </>
+        }
+      >
+        <div className="terms-text legal-doc" tabIndex={0}>
+          <Markdown text={unwrap(doc === "terms" ? termsText : privacyText)} />
+        </div>
+      </Modal>
+    );
+  }
   return (
     <Modal
       title="Legal"
@@ -38,6 +71,20 @@ export function LegalDialog(props: { version: string; onClose: () => void; notif
         <p>
           <strong>Kakusei {props.version}</strong> is free software under the MIT License. It comes <strong>as is, without warranty</strong>:
           every change it makes to Windows is logged and can be undone from Changes, but you use it at your own risk.
+        </p>
+        <h4>Terms of Use and Privacy</h4>
+        <p>
+          Using Kakusei means agreeing to its{" "}
+          <button className="linkish" onClick={() => setDoc("terms")}>
+            Terms of Use
+          </button>{" "}
+          and{" "}
+          <button className="linkish" onClick={() => setDoc("privacy")}>
+            Privacy notice
+          </button>
+          , which you agreed to when Kakusei first opened. In short: no account, ads or analytics; what Kakusei learns about your PC
+          stays on it unless you use a feature that sends something; your own games only; family controls and My devices only for
+          devices you own or look after, never in secret.
         </p>
         <h4>Not affiliated</h4>
         <p>

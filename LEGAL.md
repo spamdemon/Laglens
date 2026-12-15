@@ -3,6 +3,12 @@
 Kakusei is free software under the [MIT License](LICENSE). This page explains what that means for you, which names in the app
 belong to other companies, and what Kakusei leaves to you. It is general information, not legal advice.
 
+## Terms of Use and Privacy notice
+
+Using Kakusei means agreeing to its [Terms of Use](TERMS.md) and [Privacy notice](PRIVACY.md). Kakusei shows them the first time
+it opens, and again whenever they change; they're also in the Legal window and the installer. They don't take away any right the
+MIT License gives you to the source code.
+
 ## No warranty
 
 Kakusei comes **as is, without warranty of any kind**, as the MIT License says. It changes Windows settings, cleans up files and

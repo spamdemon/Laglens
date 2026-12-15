@@ -21,6 +21,7 @@ import demoAdmin from "./demo-admin.json";
 import demoRoblox from "./demo-roblox.json";
 import type {
   BackupReason,
+  TermsStatus,
   Cheat,
   CheatInput,
   GameSaves,
@@ -1014,6 +1015,24 @@ export async function retroPlay(id: string): Promise<string> {
   if (!g.playsWith) throw new Error(`No emulator on this PC plays ${sys.name} games yet.`);
   demoPlayed.set(id, nowUnix());
   return `${g.title} in ${g.playsWith}`;
+}
+
+// ---------------------------------------------------------------- terms
+
+/** The preview has agreed already, unless opened with ?terms (to see the first-run agreement). */
+const TERMS_VERSION = 1;
+const TERMS_DATE = "15 December 2026";
+let demoTermsAgreed: number | null = typeof location !== "undefined" && new URLSearchParams(location.search).has("terms") ? null : TERMS_VERSION;
+
+export async function termsStatus(): Promise<TermsStatus> {
+  return { version: TERMS_VERSION, date: TERMS_DATE, agreed: demoTermsAgreed, needed: demoTermsAgreed !== TERMS_VERSION };
+}
+
+export async function termsAgree(version: number): Promise<TermsStatus> {
+  await wait(150);
+  if (version !== TERMS_VERSION) throw new Error("The terms changed while they were open. Read the new ones, then agree.");
+  demoTermsAgreed = version;
+  return termsStatus();
 }
 
 /** The browser preview opens no game windows. */

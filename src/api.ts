@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   Cheat,
+  TermsStatus,
   CheatInput,
   Patch,
   PatchState,
@@ -408,6 +409,16 @@ export const retroOpenGbStudio = (): Promise<void> =>
 /** Plays a game in Kakusei's own window (with its cheats). Returns what started. */
 export const retroPlayWindow = (id: string): Promise<string> =>
   isDesktop ? call("retro_play_window", { id }) : demo().then((d) => d.retroPlayWindow(id));
+
+/** Which Terms of Use and Privacy notice were agreed to on this PC. */
+export const termsStatus = (): Promise<TermsStatus> => (isDesktop ? call("terms_status") : demo().then((d) => d.termsStatus()));
+
+/** Agrees to the terms at `version` (the one shown). */
+export const termsAgree = (version: number): Promise<TermsStatus> =>
+  isDesktop ? call("terms_agree", { version }) : demo().then((d) => d.termsAgree(version));
+
+/** Closes Kakusei. The preview can't close itself, so it says so. */
+export const quitApp = (): Promise<void> => (isDesktop ? call("quit_app") : Promise.reject(new Error("The preview can't close itself. In the app this closes Kakusei.")));
 
 /** Titles of the games open in Kakusei's game window right now. */
 export const retroOpenGames = (): Promise<string[]> =>

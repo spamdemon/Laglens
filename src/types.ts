@@ -60,7 +60,9 @@ export type ShortcutId =
   | "homebrewHub"
   | "itchGbStudio"
   | "legalNotices"
-  | "thirdPartyNotices";
+  | "thirdPartyNotices"
+  | "termsOfUse"
+  | "privacyNotice";
 
 export type FixRequest =
   | { type: "enableGameMode" }
@@ -1388,4 +1390,14 @@ export interface PokemonCatalog {
   maxIv: number;
   maxEv: number;
   maxEvTotal: number | null;
+}
+
+/** Which Terms of Use and Privacy notice were agreed to (TERMS.md, PRIVACY.md). */
+export interface TermsStatus {
+  version: number;
+  date: string;
+  /** The version agreed to before, if any. */
+  agreed: number | null;
+  /** Kakusei asks before anything else. */
+  needed: boolean;
 }

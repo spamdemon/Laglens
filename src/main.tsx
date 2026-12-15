@@ -1,10 +1,29 @@
-import { StrictMode } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { termsStatus } from "./api";
+import { TermsGate } from "./components/TermsGate";
+import type { TermsStatus } from "./types";
 import "./styles.css";
+
+/** Kakusei itself, once the Terms of Use and Privacy notice are agreed to. */
+function Root() {
+  const [terms, setTerms] = useState<TermsStatus | "ok" | null>(null);
+  useEffect(() => {
+    termsStatus()
+      .then((s) => setTerms(s.needed ? s : "ok"))
+      .catch((e) => {
+        console.warn("Couldn't read the terms agreement:", e);
+        setTerms("ok");
+      });
+  }, []);
+  if (terms === null) return null;
+  if (terms !== "ok") return <TermsGate status={terms} onAgreed={() => setTerms("ok")} />;
+  return <App />;
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <Root />
   </StrictMode>,
 );

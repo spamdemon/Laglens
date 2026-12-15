@@ -1248,3 +1248,40 @@ kbd {
 
 /* A page's trademark line, and the Legal window */
 .trademark-note { margin: 18px 2px 4px; font-size: 11.5px; line-height: 1.5; color: var(--faint); }
+
+/* First-run agreement: Terms of Use and Privacy notice */
+.terms-gate { height: 100vh; overflow-y: auto; display: flex; padding: 20px; background: var(--bg); }
+.terms-card { margin: auto; width: min(780px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; }
+.terms-card > * { flex: none; }
+.terms-head { display: flex; gap: 14px; align-items: center; }
+.terms-head h1 { margin: 0; font-size: 21px; }
+.terms-head p { margin: 2px 0 0; font-size: 13.5px; }
+.terms-points { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.terms-points strong { color: var(--text); font-weight: 600; }
+.terms-card > .terms-text { flex: 1 1 0; min-height: 120px; }
+.terms-text { overflow: auto; padding: 12px 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
+.terms-text:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.terms-text .md { font-size: 13px; line-height: 1.55; }
+.terms-text .md h3 { font-size: 15px; margin: 14px 0 6px; }
+.terms-text .md h3:first-child { margin-top: 0; }
+.terms-text .md ul, .terms-text .md ol { margin: 0 0 10px; padding-left: 20px; }
+.terms-text .md li { margin-bottom: 4px; }
+.terms-foot { display: flex; flex-direction: column; gap: 10px; background: var(--surface); }
+.terms-card .check-row { margin: 0; }
+.terms-actions { display: flex; justify-content: flex-end; gap: 10px; }
+/* A short window (the smallest Kakusei allows is 620 px tall): tighter, so it all still fits. */
+@media (max-height: 700px) {
+  .terms-gate { padding: 10px; }
+  .terms-card { max-height: calc(100vh - 20px); gap: 9px; padding: 14px 20px; }
+  .terms-head h1 { font-size: 19px; }
+  .terms-points { font-size: 12.5px; line-height: 1.4; gap: 0; }
+  .terms-card > .terms-text { min-height: 90px; }
+}
+/* Shorter still: the page scrolls, the terms keep some room, and Agree stays in view. */
+@media (max-height: 560px) {
+  .terms-card { max-height: none; }
+  .terms-card > .terms-text { flex: none; height: 200px; }
+  .terms-foot { position: sticky; bottom: -14px; padding: 10px 0 14px; margin-bottom: -14px; }
+}
+.terms-error { margin: 0; color: var(--critical); font-size: 13px; }
+.legal-doc { max-height: min(60vh, 560px); }
