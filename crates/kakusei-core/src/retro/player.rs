@@ -690,29 +690,92 @@ pub(crate) fn save_path(game: &Path) -> PathBuf {
 struct OpenLock {
     pid: u32,
     save: PathBuf,
+    /// What the window's title calls the game.
+    #[serde(default)]
+    title: String,
 }
 
 fn locks_dir() -> PathBuf {
     data_dir().join("player").join("open")
 }
 
-/// The game with this save is open in Kakusei's window right now.
-pub(crate) fn is_open(save: &Path) -> bool {
-    let Ok(list) = fs::read_dir(locks_dir()) else { return false };
-    let same = |a: &Path| a == save || matches!((a.canonicalize(), save.canonicalize()), (Ok(x), Ok(y)) if x == y);
+/// The games open in Kakusei's window right now. Clears locks left by
+/// windows that are gone (crashed, or ended from Task Manager).
+fn open_locks() -> Vec<OpenLock> {
+    let Ok(list) = fs::read_dir(locks_dir()) else { return Vec::new() };
     let mut sys = sysinfo::System::new();
+    let mut out = Vec::new();
     for f in list.flatten() {
         let Some(lock) = fs::read(f.path()).ok().and_then(|t| serde_json::from_slice::<OpenLock>(&t).ok()) else { continue };
         let pid = sysinfo::Pid::from_u32(lock.pid);
         sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
         let alive = sys.process(pid).is_some_and(|p| p.name().to_string_lossy().to_lowercase().contains("kakusei"));
-        if !alive {
-            let _ = fs::remove_file(f.path()); // left by a window that crashed
-        } else if same(&lock.save) {
-            return true;
+        if alive {
+            out.push(lock);
+        } else {
+            let _ = fs::remove_file(f.path());
         }
     }
-    false
+    out
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
+}
+
+/// The game with this save is open in Kakusei's window right now.
+pub(crate) fn is_open(save: &Path) -> bool {
+    open_locks().iter().any(|l| same_file(&l.save, save))
+}
+
+/// The titles of the games open in Kakusei's window right now (an update
+/// waits for them: it closes every Kakusei window).
+pub fn open_games() -> Vec<String> {
+    let mut t: Vec<String> = open_locks().into_iter().map(|l| if l.title.is_empty() { "A game".into() } else { l.title }).collect();
+    t.sort();
+    t.dedup();
+    t
+}
+
+/// The app (other than Kakusei) that has this game file open, going by the
+/// programs' command lines: an emulator Play started, or one opened by
+/// double-clicking the game. One opened from an emulator's own menu can't
+/// be told.
+pub(crate) fn open_in_other_app(game: &Path) -> Option<String> {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
+    let want = game.to_string_lossy().to_lowercase();
+    let full = game.canonicalize().ok().map(|p| p.to_string_lossy().to_lowercase());
+    let mut sys = sysinfo::System::new();
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always));
+    let mine = std::process::id();
+    sys.processes().values().find_map(|p| {
+        let name = p.name().to_string_lossy().to_string();
+        if p.pid().as_u32() == mine || name.to_lowercase().contains("kakusei") {
+            return None;
+        }
+        let has = p.cmd().iter().skip(1).any(|a| {
+            let a = a.to_string_lossy().to_lowercase();
+            a == want || full.as_deref() == Some(a.as_str())
+        });
+        has.then(|| app_label(&name))
+    })
+}
+
+/// "mGBA" for mgba.exe, "RetroArch" for retroarch.exe; otherwise the
+/// program's name without ".exe".
+fn app_label(exe: &str) -> String {
+    let exe = exe.rsplit(['/', '\\']).next().unwrap_or(exe);
+    let base = exe.strip_suffix(".exe").or_else(|| exe.strip_suffix(".EXE")).unwrap_or(exe);
+    match base.to_lowercase().as_str() {
+        "mgba" | "mgba-qt" | "mgba-sdl" => "mGBA".into(),
+        "retroarch" => "RetroArch".into(),
+        "melonds" => "melonDS".into(),
+        "duckstation-qt-x64-releaseltcg" | "duckstation" => "DuckStation".into(),
+        "pcsx2-qt" | "pcsx2" => "PCSX2".into(),
+        "ppssppwindows64" | "ppssppwindows" | "ppsspp" => "PPSSPP".into(),
+        "dolphin" => "Dolphin".into(),
+        _ => base.to_string(),
+    }
 }
 
 /// A short, file-name-safe name for a game id (quick-save file names).
@@ -775,6 +838,9 @@ pub fn prepare(id: &str) -> Result<(PathBuf, String), String> {
     if fs::metadata(&file).map(|m| m.len()).unwrap_or(0) > MAX_GAME {
         return Err("That game file is too big for Kakusei's window.".into());
     }
+    if let Some(app) = open_in_other_app(&file) {
+        return Err(format!("{} is open in {app}. Close it there first, so the two don't save over each other.", title_of(&file)));
+    }
     let emus = super::find_emulators(&cfg);
     let ra = emus.iter().find(|e| e.id == EmulatorId::RetroArch).map(|e| e.exe.as_path());
     let core = core_for(&core_files(&cfg, ra), system).ok_or_else(|| {
@@ -798,6 +864,10 @@ pub fn prepare(id: &str) -> Result<(PathBuf, String), String> {
         let files: Vec<String> = patches.iter().map(|(_, f)| f.to_string_lossy().to_string()).collect();
         (super::patches::save_path(&file, &names), format!("{}-{}", key_of(id), key_of(&files.join("|"))))
     };
+    // Two windows on one save would each write over what the other saved.
+    if is_open(&save) {
+        return Err(format!("{title} is already open in Kakusei's window. Find it on the taskbar."));
+    }
     // Creatures don't change the save (it only holds species numbers), but a
     // quick save holds the game's memory, so it's kept per set of creatures.
     let creatures = super::pokemon::creatures::on_for(id);
@@ -963,7 +1033,7 @@ impl Session {
             backed_up: std::time::Instant::now(),
         };
         if let Some(lock) = &t.lock {
-            let open = OpenLock { pid: std::process::id(), save: t.save.clone() };
+            let open = OpenLock { pid: std::process::id(), save: t.save.clone(), title: t.title.clone() };
             if lock.parent().is_some_and(|d| fs::create_dir_all(d).is_ok()) && fs::write(lock, serde_json::to_vec(&open).unwrap_or_default()).is_ok() {
                 s.lock = Some(lock.clone());
             }
@@ -1375,16 +1445,72 @@ mod tests {
             assert!(!is_open(&save));
             fs::create_dir_all(locks_dir()).unwrap();
             // This test runs as kakusei_core-…, a Kakusei process that's alive.
-            let mine = OpenLock { pid: std::process::id(), save: save.clone() };
+            let mine = OpenLock { pid: std::process::id(), save: save.clone(), title: "Homebrew".into() };
             fs::write(locks_dir().join("a.json"), serde_json::to_vec(&mine).unwrap()).unwrap();
             assert!(is_open(&save));
             assert!(!is_open(&dir.path().join("other.sav")));
+            assert_eq!(open_games(), vec!["Homebrew".to_string()]);
             // A lock left by a window that's gone is cleared.
-            let gone = OpenLock { pid: u32::MAX - 1, save: save.clone() };
+            let gone = OpenLock { pid: u32::MAX - 1, save: save.clone(), title: String::new() };
             fs::write(locks_dir().join("a.json"), serde_json::to_vec(&gone).unwrap()).unwrap();
             assert!(!is_open(&save));
             assert!(!locks_dir().join("a.json").exists());
+            assert!(open_games().is_empty());
         });
+    }
+
+    #[test]
+    fn a_game_open_in_the_window_isnt_started_again() {
+        crate::changes::tests::with_temp_data_dir(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path().join("games");
+            fs::create_dir_all(root.join("gb")).unwrap();
+            let game = root.join("gb").join("Homebrew.gb");
+            fs::write(&game, [1, 2, 3]).unwrap();
+            let core = dir.path().join(format!("gambatte{CORE_SUFFIX}"));
+            fs::write(&core, b"").unwrap();
+            let cfg = Config { library: Some(root.to_string_lossy().into()), cores: vec![core.to_string_lossy().into()], ..Default::default() };
+            super::super::save_config(&cfg).unwrap();
+            assert!(prepare("gb/Homebrew.gb").is_ok());
+            fs::create_dir_all(locks_dir()).unwrap();
+            let mine = OpenLock { pid: std::process::id(), save: save_path(&game), title: "Homebrew".into() };
+            fs::write(locks_dir().join("a.json"), serde_json::to_vec(&mine).unwrap()).unwrap();
+            let err = prepare("gb/Homebrew.gb").unwrap_err();
+            assert!(err.contains("already open in Kakusei's window"), "{err}");
+            let err = super::super::play("gb/Homebrew.gb").unwrap_err();
+            assert!(err.contains("open in Kakusei's window"), "{err}");
+        });
+    }
+
+    #[test]
+    fn other_emulators_are_named_plainly() {
+        assert_eq!(app_label("mGBA.exe"), "mGBA");
+        assert_eq!(app_label(r"C:\RetroArch\retroarch.exe"), "RetroArch");
+        assert_eq!(app_label("/usr/bin/sleep"), "sleep");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sees_a_game_open_in_another_program() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path().join("Open Elsewhere.gb");
+        fs::write(&game, [1, 2, 3]).unwrap();
+        let other = dir.path().join("Not Open.gb");
+        fs::write(&other, [1, 2, 3]).unwrap();
+        let mut child = std::process::Command::new("sh").args(["-c", "sleep 30; true", "sh"]).arg(&game).spawn().unwrap();
+        let mut seen = None;
+        for _ in 0..50 {
+            seen = open_in_other_app(&game);
+            if seen.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let not = open_in_other_app(&other);
+        child.kill().ok();
+        child.wait().ok();
+        assert_eq!(seen.as_deref(), Some("sh"));
+        assert_eq!(not, None);
     }
 
     #[test]

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { isDesktop, isPortable, openShortcut } from "../api";
+import { isDesktop, isPortable, openShortcut, retroOpenGames } from "../api";
 
 type Phase =
   | { kind: "none" }
   | { kind: "available"; update: Update; portable: boolean }
+  | { kind: "gamesOpen"; update: Update; titles: string[] }
   | { kind: "downloading"; update: Update; percent: number | null }
   | { kind: "error"; message: string };
 
@@ -30,6 +31,12 @@ export function UpdateBanner() {
   }, []);
 
   async function install(update: Update) {
+    // The installer closes every Kakusei window, a game's window too.
+    const open = await retroOpenGames().catch(() => [] as string[]);
+    if (open.length) {
+      setPhase({ kind: "gamesOpen", update, titles: open });
+      return;
+    }
     let total = 0;
     let done = 0;
     setPhase({ kind: "downloading", update, percent: null });
@@ -80,6 +87,22 @@ export function UpdateBanner() {
           </span>
         </>
       )}
+      {phase.kind === "gamesOpen" && (
+        <>
+          <span>
+            Close <strong>{listOf(phase.titles)}</strong> first: updating closes Kakusei and its game window, and
+            anything since your last in-game save would be lost.
+          </span>
+          <span className="update-actions">
+            <button className="btn small ghost" onClick={() => setPhase({ kind: "none" })}>
+              Later
+            </button>
+            <button className="btn small primary" onClick={() => install(phase.update)}>
+              Update now
+            </button>
+          </span>
+        </>
+      )}
       {phase.kind === "downloading" && (
         <span>
           Downloading Kakusei {phase.update.version}
@@ -96,4 +119,10 @@ export function UpdateBanner() {
       )}
     </div>
   );
+}
+
+/** "A", "A and B", "A, B and C". */
+function listOf(titles: string[]): string {
+  if (titles.length < 2) return titles.join("");
+  return `${titles.slice(0, -1).join(", ")} and ${titles[titles.length - 1]}`;
 }

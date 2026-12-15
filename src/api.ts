@@ -409,6 +409,10 @@ export const retroOpenGbStudio = (): Promise<void> =>
 export const retroPlayWindow = (id: string): Promise<string> =>
   isDesktop ? call("retro_play_window", { id }) : demo().then((d) => d.retroPlayWindow(id));
 
+/** Titles of the games open in Kakusei's game window right now. */
+export const retroOpenGames = (): Promise<string[]> =>
+  isDesktop ? call("retro_open_games") : demo().then((d) => d.retroOpenGames());
+
 /** A libretro core file the user already has, for Kakusei's window. Null = no file picked. */
 export const retroAddCore = (): Promise<{ status: RetroStatus; message: string } | null> =>
   isDesktop ? call("retro_add_core") : demo().then((d) => d.retroAddCore());

@@ -1016,6 +1016,11 @@ export async function retroPlay(id: string): Promise<string> {
   return `${g.title} in ${g.playsWith}`;
 }
 
+/** The browser preview opens no game windows. */
+export async function retroOpenGames(): Promise<string[]> {
+  return [];
+}
+
 export async function retroPlayWindow(id: string): Promise<string> {
   await wait(200);
   const { sys, g } = retroGame(id);

@@ -1225,6 +1225,13 @@ pub fn play(id: &str) -> Result<String, String> {
         Kind::Game { system, zipped } => (system, zipped),
         _ => return Err("Kakusei doesn't recognise that file as a game.".into()),
     };
+    // Both would write the same save, each over what the other saved.
+    if player::is_open(&player::save_path(&file)) {
+        return Err(format!(
+            "{} is open in Kakusei's window. Close it there first, so the two don't save over each other.",
+            title_of(&file)
+        ));
+    }
     let emus = find_emulators(&cfg);
     if window_only() {
         let ra = emus.iter().find(|e| e.id == EmulatorId::RetroArch).map(|e| e.exe.as_path());

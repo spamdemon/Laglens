@@ -352,6 +352,13 @@ fn retro_open_gb_studio() -> Result<(), String> {
     kakusei_core::retro::open_gb_studio()
 }
 
+/// The games open in Kakusei's game window right now (by title). An update
+/// waits for them: the installer closes every Kakusei window.
+#[tauri::command]
+async fn retro_open_games() -> Result<Vec<String>, String> {
+    blocking(|| Ok(kakusei_core::retro::player::open_games())).await
+}
+
 /// Starts a game in Kakusei's own player window (a second Kakusei process).
 /// Waits a few seconds so a core that can't start the game can say why.
 #[tauri::command]
@@ -1091,6 +1098,7 @@ pub fn run() {
             retro_play,
             retro_open_gb_studio,
             retro_play_window,
+            retro_open_games,
             retro_cheats,
             retro_set_cheats,
             retro_add_core,
