@@ -25,7 +25,7 @@ use kakusei_core::roblox::{
 use kakusei_core::secret;
 use kakusei_core::{ScanReport, Shortcut};
 use tauri::ipc::Channel;
-use tauri::State;
+use tauri::{Manager, State};
 
 /// Lets the UI stop a running disk analysis.
 #[derive(Default)]
@@ -1035,7 +1035,23 @@ const BUILTIN_CORE: &[u8] = &[];
 
 pub fn run() {
     kakusei_core::retro::builtin::provide(BUILTIN_CORE);
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // A second Kakusei would scan, clean and change settings alongside the
+    // first, each writing the same files: opening Kakusei again brings the
+    // open one to the front instead. (Game windows and the check-in run as
+    // their own processes before this and aren't counted.)
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
+        // Opens where it was and as big, on a screen that's still there.
+        .plugin(tauri_plugin_window_state::Builder::default().build());
+    builder
         .manage(AnalyzeState::default())
         .manage(PhoneScanState::default())
         .manage(AskState::default())
