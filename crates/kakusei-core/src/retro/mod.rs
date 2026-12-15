@@ -21,6 +21,7 @@ use crate::shortcuts::Shortcut;
 
 pub mod builtin;
 pub mod cheats;
+pub mod controls;
 pub mod patches;
 pub mod player;
 pub mod pokemon;

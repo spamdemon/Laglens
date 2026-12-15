@@ -206,11 +206,33 @@ pub struct WindowPrefs {
     /// 0–100.
     pub volume: u8,
     pub muted: bool,
+    /// Click for A, right-click for B, the wheel for up and down
+    /// (`controls::mouse_button`).
+    pub mouse_play: bool,
+    /// The on-screen buttons under the game.
+    pub buttons_bar: bool,
+    /// The game waits while another window is in front.
+    pub pause_in_background: bool,
+    /// Holding A presses it again and again.
+    pub turbo_a: bool,
+    /// How many times faster fast forward runs (`controls::FAST_SPEEDS`).
+    pub fast_speed: u8,
 }
 
 impl Default for WindowPrefs {
     fn default() -> Self {
-        WindowPrefs { position: None, sizes: Default::default(), full_screen: false, volume: 100, muted: false }
+        WindowPrefs {
+            position: None,
+            sizes: Default::default(),
+            full_screen: false,
+            volume: 100,
+            muted: false,
+            mouse_play: false,
+            buttons_bar: false,
+            pause_in_background: true,
+            turbo_a: false,
+            fast_speed: 3,
+        }
     }
 }
 
@@ -226,6 +248,9 @@ impl WindowPrefs {
     pub fn load() -> WindowPrefs {
         let mut p: WindowPrefs = fs::read(Self::path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         p.volume = p.volume.min(100);
+        if !super::controls::FAST_SPEEDS.contains(&p.fast_speed) {
+            p.fast_speed = 3;
+        }
         p.sizes.retain(|_, (w, h)| w.is_finite() && h.is_finite() && *w >= 1.0 && *h >= 1.0);
         p
     }
@@ -1700,6 +1725,13 @@ mod tests {
             fs::write(&path, r#"{"volume":250,"sizes":{"160x144":[0.0,-3.0]}}"#).unwrap();
             let odd = WindowPrefs::load();
             assert_eq!((odd.volume, odd.sizes.len()), (100, 0));
+            // A file from before the mouse and menu settings: their defaults.
+            assert!(odd.pause_in_background && !odd.mouse_play && !odd.buttons_bar && !odd.turbo_a);
+            assert_eq!(odd.fast_speed, 3);
+            fs::write(&path, r#"{"mousePlay":true,"buttonsBar":true,"pauseInBackground":false,"turboA":true,"fastSpeed":7}"#).unwrap();
+            let set = WindowPrefs::load();
+            assert!(set.mouse_play && set.buttons_bar && !set.pause_in_background && set.turbo_a);
+            assert_eq!(set.fast_speed, 3, "only the speeds the menu offers");
             fs::write(&path, "not json").unwrap();
             assert_eq!(WindowPrefs::load(), WindowPrefs::default());
         });
