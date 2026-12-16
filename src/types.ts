@@ -1401,3 +1401,46 @@ export interface TermsStatus {
   /** Kakusei asks before anything else. */
   needed: boolean;
 }
+
+// ---------------------------------------------------------------- looks (v0.13)
+
+export type ThemeId = "kakusei" | "neon" | "sakura" | "awakening" | "midnight" | "terminal";
+export type SceneId = "grid" | "petals" | "aura" | "stars" | "rain" | "aurora";
+export type Corners = "round" | "sharp" | "bevel";
+export type WallpaperKind = "none" | "live" | "picture" | "video";
+
+/** Kakusei's look: theme, colours, corners and wallpaper (looks\look.json). */
+export interface Look {
+  theme: ThemeId;
+  /** `#rrggbb` */
+  accent: string;
+  accent2: string;
+  corners: Corners;
+  wallpaper: WallpaperKind;
+  scene: SceneId;
+  /** The user's own picture or video, a file name in the looks folder. */
+  file: string | null;
+  /** 0–85 % darker. */
+  dim: number;
+  /** 0–24 px. */
+  blur: number;
+  /** How solid panels are over the wallpaper, 40–100 %. */
+  glass: number;
+  motion: boolean;
+  pauseInGame: boolean;
+  pauseOnBattery: boolean;
+  compact: boolean;
+}
+
+export interface RecentWallpaper {
+  file: string;
+  path: string;
+  kind: "picture" | "video";
+}
+
+export interface LooksStatus {
+  look: Look;
+  /** The picture or video in use (a path on this PC; in the preview, a picture's address). */
+  wallpaperPath: string | null;
+  recent: RecentWallpaper[];
+}

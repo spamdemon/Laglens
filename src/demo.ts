@@ -19,7 +19,10 @@ import demoCreatures from "./demo-creatures.json";
 import demoDevices from "./demo-devices.json";
 import demoAdmin from "./demo-admin.json";
 import demoRoblox from "./demo-roblox.json";
+import { DEFAULT_LOOK, THEMES, withTheme } from "./looks";
 import type {
+  Look,
+  LooksStatus,
   BackupReason,
   TermsStatus,
   Cheat,
@@ -2448,4 +2451,128 @@ export async function robloxLibrarySource(side: LibrarySide, name: string): Prom
   const load = LUAU[`../crates/kakusei-core/roblox-lib/${side}/${name}`];
   if (!load) throw new Error("That isn't a library file.");
   return (await load()) as string;
+}
+
+// ---------------------------------------------------------------- looks
+
+/** `?look=neon` opens the preview in that theme (for screenshots). */
+const demoLookParam = typeof location !== "undefined" ? new URLSearchParams(location.search).get("look") : null;
+let demoLooks: LooksStatus = {
+  look: demoLookParam && demoLookParam in THEMES ? withTheme({ ...DEFAULT_LOOK }, demoLookParam as keyof typeof THEMES) : { ...DEFAULT_LOOK },
+  wallpaperPath: null,
+  recent: [],
+};
+const demoPictures = new Map<string, string>();
+
+function demoLooksCopy(): LooksStatus {
+  return structuredClone(demoLooks);
+}
+
+/** The same checks the app makes (looks.rs), so the preview can't keep what the app wouldn't. */
+function demoCleanLook(l: Look): Look {
+  const d = DEFAULT_LOOK;
+  const hex = (c: string, f: string) => (/^#[0-9a-fA-F]{6}$/.test(c) ? c.toLowerCase() : f);
+  const out: Look = {
+    ...l,
+    theme: l.theme in THEMES ? l.theme : d.theme,
+    accent: hex(l.accent, d.accent),
+    accent2: hex(l.accent2, d.accent2),
+    corners: ["round", "sharp", "bevel"].includes(l.corners) ? l.corners : d.corners,
+    scene: ["grid", "petals", "aura", "stars", "rain", "aurora"].includes(l.scene) ? l.scene : d.scene,
+    wallpaper: ["none", "live", "picture", "video"].includes(l.wallpaper) ? l.wallpaper : d.wallpaper,
+    file: l.file && demoPictures.has(l.file) ? l.file : null,
+    dim: Math.min(85, Math.max(0, Math.round(l.dim))),
+    blur: Math.min(24, Math.max(0, Math.round(l.blur))),
+    glass: Math.min(100, Math.max(40, Math.round(l.glass))),
+  };
+  if ((out.wallpaper === "picture" || out.wallpaper === "video") && !out.file) out.wallpaper = "none";
+  return out;
+}
+
+function demoLooksSet(look: Look): LooksStatus {
+  const l = demoCleanLook(look);
+  demoLooks = {
+    look: l,
+    wallpaperPath: l.file && (l.wallpaper === "picture" || l.wallpaper === "video") ? demoPictures.get(l.file)! : null,
+    recent: demoLooks.recent,
+  };
+  return demoLooksCopy();
+}
+
+function demoRemember(file: string) {
+  demoLooks.recent = [file, ...demoLooks.recent.filter((r) => r.file !== file).map((r) => r.file)]
+    .slice(0, 6)
+    .map((f) => ({ file: f, path: demoPictures.get(f)!, kind: "picture" as const }));
+}
+
+/** A picture to stand in for one of the user's own: drawn here, Kakusei's own art. */
+function demoPicture(n: number): string {
+  const c = document.createElement("canvas");
+  c.width = 960;
+  c.height = 600;
+  const g = c.getContext("2d")!;
+  const hues = [[280, 330], [200, 170], [20, 45]][n % 3];
+  const sky = g.createLinearGradient(0, 0, 0, 600);
+  sky.addColorStop(0, `hsl(${hues[0]}, 45%, 12%)`);
+  sky.addColorStop(1, `hsl(${hues[1]}, 70%, 45%)`);
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 960, 600);
+  g.fillStyle = `hsl(${hues[1]}, 90%, 80%)`;
+  g.beginPath();
+  g.arc(640, 250, 90, 0, Math.PI * 2);
+  g.fill();
+  for (let k = 0; k < 3; k++) {
+    g.fillStyle = `hsl(${hues[0]}, 35%, ${8 + k * 6}%)`;
+    g.beginPath();
+    g.moveTo(0, 600);
+    for (let x = 0; x <= 960; x += 60) g.lineTo(x, 360 + k * 70 - Math.abs(Math.sin(x * 0.007 + k * 2)) * (140 - k * 30));
+    g.lineTo(960, 600);
+    g.fill();
+  }
+  return c.toDataURL("image/jpeg", 0.85);
+}
+
+export async function looksStatus(): Promise<LooksStatus> {
+  return demoLooksCopy();
+}
+
+export async function looksSave(look: Look): Promise<LooksStatus> {
+  const old = demoLooks.look.file;
+  if (old && look.file !== old) demoRemember(old);
+  return demoLooksSet(look);
+}
+
+export async function looksReset(): Promise<LooksStatus> {
+  if (demoLooks.look.file) demoRemember(demoLooks.look.file);
+  return demoLooksSet({ ...DEFAULT_LOOK });
+}
+
+export async function looksPickWallpaper(): Promise<LooksStatus> {
+  await wait(150);
+  const file = `wallpaper-${(demoPictures.size + 1).toString(16).padStart(16, "0")}.jpg`;
+  demoPictures.set(file, demoPicture(demoPictures.size));
+  if (demoLooks.look.file) demoRemember(demoLooks.look.file);
+  demoRemember(file);
+  return demoLooksSet({ ...demoLooks.look, wallpaper: "picture", file });
+}
+
+export async function looksUseRecent(file: string): Promise<LooksStatus> {
+  if (!demoPictures.has(file)) throw new Error("That wallpaper isn't there any more.");
+  if (demoLooks.look.file) demoRemember(demoLooks.look.file);
+  demoRemember(file);
+  return demoLooksSet({ ...demoLooks.look, wallpaper: "picture", file });
+}
+
+/** The preview has nowhere to save a file. */
+export async function looksExport(_name: string): Promise<string | null> {
+  await wait(100);
+  throw new Error("The preview can't save files. In the app this saves a .kakusei-look file you can send to a friend.");
+}
+
+/** As if someone had sent a look file: "Night drive", a Neon look with a cut-corner style. */
+export async function looksImport(): Promise<{ status: LooksStatus; name: string }> {
+  await wait(150);
+  const look = { ...withTheme(demoLooks.look, "neon"), accent: "#ff2bd6", accent2: "#00e5ff", wallpaper: "live" as const, scene: "grid" as const, dim: 20 };
+  if (demoLooks.look.file) demoRemember(demoLooks.look.file);
+  return { status: demoLooksSet({ ...look, file: null }), name: "Night drive" };
 }

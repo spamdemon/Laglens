@@ -5,8 +5,8 @@ export function Logo({ size = 26 }: { size?: number }) {
       <defs>
         {/* userSpaceOnUse: the speed lines have zero height, so a per-shape gradient wouldn't render. */}
         <linearGradient id="hy-g" gradientUnits="userSpaceOnUse" x1="8" y1="4" x2="56" y2="60">
-          <stop offset="0" stopColor="#5ef0c4" />
-          <stop offset="1" stopColor="#38a8ff" />
+          <stop offset="0" style={{ stopColor: "var(--accent, #5ef0c4)" }} />
+          <stop offset="1" style={{ stopColor: "var(--accent-2, #38a8ff)" }} />
         </linearGradient>
       </defs>
       <path

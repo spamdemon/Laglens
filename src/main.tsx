@@ -4,7 +4,10 @@ import App from "./App";
 import { termsStatus } from "./api";
 import { TermsGate } from "./components/TermsGate";
 import type { TermsStatus } from "./types";
+import { applyCachedLook } from "./useLook";
 import "./styles.css";
+
+applyCachedLook();
 
 /** Kakusei itself, once the Terms of Use and Privacy notice are agreed to. */
 function Root() {

@@ -1,6 +1,8 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import type {
+  Look,
+  LooksStatus,
   Cheat,
   TermsStatus,
   CheatInput,
@@ -529,3 +531,20 @@ export const retroKeepBackup = (id: string, key: string, version: string, kept: 
 /** Saves a copy of a backup where the user picks. Null = cancelled. */
 export const retroExportBackup = (id: string, key: string, version: string, name: string): Promise<string | null> =>
   isDesktop ? call("retro_export_backup", { id, key, version, name }) : demo().then((d) => d.retroExportBackup(id, key, version, name));
+
+// ---------------------------------------------------------------- looks
+
+export const looksStatus = (): Promise<LooksStatus> => (isDesktop ? call("looks_status") : demo().then((d) => d.looksStatus()));
+export const looksSave = (look: Look): Promise<LooksStatus> => (isDesktop ? call("looks_save", { look }) : demo().then((d) => d.looksSave(look)));
+export const looksReset = (): Promise<LooksStatus> => (isDesktop ? call("looks_reset") : demo().then((d) => d.looksReset()));
+/** Windows' own file picker for a picture or video; null when nothing was picked. */
+export const looksPickWallpaper = (): Promise<LooksStatus | null> =>
+  isDesktop ? call("looks_pick_wallpaper") : demo().then((d) => d.looksPickWallpaper());
+export const looksUseRecent = (file: string): Promise<LooksStatus> =>
+  isDesktop ? call("looks_use_recent", { file }) : demo().then((d) => d.looksUseRecent(file));
+/** Saves the look to a file the user picks; the file's name, or null when cancelled. */
+export const looksExport = (name: string): Promise<string | null> => (isDesktop ? call("looks_export", { name }) : demo().then((d) => d.looksExport(name)));
+export const looksImport = (): Promise<{ status: LooksStatus; name: string } | null> =>
+  isDesktop ? call("looks_import") : demo().then((d) => d.looksImport());
+/** The address the page loads a wallpaper from: Kakusei's looks folder in the app, the picture itself in the preview. */
+export const wallpaperUrl = (path: string): string => (isDesktop ? convertFileSrc(path) : path);

@@ -1051,6 +1051,89 @@ const BUILTIN_CORE: &[u8] = include_bytes!("../cores/mgba_libretro.dll");
 #[cfg(not(builtin_core))]
 const BUILTIN_CORE: &[u8] = &[];
 
+// ---------------------------------------------------------------- looks
+
+/// Kakusei's look: theme, colours, wallpaper.
+#[tauri::command]
+async fn looks_status() -> Result<kakusei_core::looks::LooksStatus, String> {
+    blocking(|| Ok(kakusei_core::looks::status())).await
+}
+
+#[tauri::command]
+async fn looks_save(look: kakusei_core::looks::Look) -> Result<kakusei_core::looks::LooksStatus, String> {
+    blocking(move || kakusei_core::looks::save(look)).await
+}
+
+/// Kakusei's own look again (the user's own wallpapers stay in Recent).
+#[tauri::command]
+async fn looks_reset() -> Result<kakusei_core::looks::LooksStatus, String> {
+    blocking(kakusei_core::looks::reset).await
+}
+
+/// Asks for a picture or video with Windows' own file picker and makes it the wallpaper.
+#[tauri::command]
+async fn looks_pick_wallpaper(app: tauri::AppHandle) -> Result<Option<kakusei_core::looks::LooksStatus>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let mut all: Vec<&str> = kakusei_core::looks::PICTURE_TYPES.to_vec();
+        all.extend(kakusei_core::looks::VIDEO_TYPES);
+        app.dialog()
+            .file()
+            .set_title("Choose a picture or video for the wallpaper")
+            .add_filter("Pictures and videos", &all)
+            .add_filter("Pictures", &kakusei_core::looks::PICTURE_TYPES)
+            .add_filter("Videos", &kakusei_core::looks::VIDEO_TYPES)
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    blocking(move || kakusei_core::looks::use_wallpaper_file(&path)).await.map(Some)
+}
+
+/// One of the user's own wallpapers from Recent.
+#[tauri::command]
+async fn looks_use_recent(file: String) -> Result<kakusei_core::looks::LooksStatus, String> {
+    blocking(move || kakusei_core::looks::use_recent(&file)).await
+}
+
+/// Saves the look to a look file wherever the user picks. Returns the file's name.
+#[tauri::command]
+async fn looks_export(app: tauri::AppHandle, name: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let file_name = format!("{}.kakusei-look", name.trim().replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-"));
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Save the look").set_file_name(&file_name).add_filter("Kakusei looks", &["kakusei-look"]).blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    let shown = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    blocking(move || kakusei_core::looks::export(&path, &name)).await.map(|_| Some(shown))
+}
+
+#[derive(serde::Serialize)]
+struct ImportedLook {
+    status: kakusei_core::looks::LooksStatus,
+    name: String,
+}
+
+/// Opens a look file someone made and makes it the look.
+#[tauri::command]
+async fn looks_import(app: tauri::AppHandle) -> Result<Option<ImportedLook>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Open a look").add_filter("Kakusei looks", &["kakusei-look"]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    blocking(move || kakusei_core::looks::import(&path)).await.map(|(status, name)| Some(ImportedLook { status, name }))
+}
+
 pub fn run() {
     kakusei_core::retro::builtin::provide(BUILTIN_CORE);
     let builder = tauri::Builder::default();
@@ -1085,6 +1168,8 @@ pub fn run() {
             }
             #[cfg(not(desktop))]
             let _ = app;
+            // The page shows the user's own wallpapers from the looks folder, and nothing else on disk.
+            let _ = app.asset_protocol_scope().allow_directory(kakusei_core::looks::dir(), false);
             // Cleaned files kept for undo are deleted for good once their days are up.
             std::thread::spawn(cleanup::purge_expired);
             Ok(())
@@ -1092,6 +1177,13 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             run_scan,
             open_shortcut,
+            looks_status,
+            looks_save,
+            looks_reset,
+            looks_pick_wallpaper,
+            looks_use_recent,
+            looks_export,
+            looks_import,
             is_portable,
             apply_fix,
             list_changes,

@@ -25,6 +25,10 @@ import { RobloxPage } from "./pages/RobloxPage";
 import { PlayStationPage } from "./pages/PlayStationPage";
 import { GameSettingsPage } from "./pages/GameSettingsPage";
 import { RetroPage } from "./pages/RetroPage";
+import { LooksPage } from "./pages/LooksPage";
+import { Icon } from "./components/Icons";
+import { Wallpaper, useStill } from "./components/Wallpaper";
+import { useLook } from "./useLook";
 import { getVersion } from "@tauri-apps/api/app";
 import { AdminProvider, useAdminSession } from "./admin";
 
@@ -34,7 +38,7 @@ type State =
   | { kind: "done"; report: ScanReport }
   | { kind: "error"; message: string };
 
-type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes";
+type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks";
 
 const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
   { group: null, items: [{ id: "ask", label: "Ask Kakusei" }] },
@@ -70,6 +74,7 @@ const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
       { id: "changes", label: "Changes" },
     ],
   },
+  { group: "Make it yours", items: [{ id: "looks", label: "Looks" }] },
 ];
 
 /** The question "Ask about this" sends for a finding. */
@@ -147,6 +152,8 @@ export default function App() {
     setToast(msg);
     toastTimer.current = window.setTimeout(() => setToast(null), toastMs(msg));
   }, []);
+  const look = useLook(notify);
+  const still = useStill(look.status.look);
   /** The pointer is on the message: keep it up until it leaves. */
   const holdToast = () => window.clearTimeout(toastTimer.current);
   const releaseToast = () => {
@@ -287,6 +294,7 @@ export default function App() {
 
   return (
     <AdminProvider value={admin}>
+    <Wallpaper look={look.status.look} path={look.status.wallpaperPath} still={still} />
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
@@ -302,6 +310,7 @@ export default function App() {
               {g.group && <span className="nav-group-label">{g.group}</span>}
               {g.items.map((it) => (
                 <NavItem key={it.id} active={page === it.id} onClick={() => go(it.id)} accent={it.id === "ask"}>
+                  <Icon name={it.id} />
                   {it.label}
                 </NavItem>
               ))}
@@ -465,6 +474,11 @@ export default function App() {
         {visited.has("changes") && (
           <div hidden={page !== "changes"}>
             <ChangesPage notify={notify} onChanged={changed} refreshKey={changesKey} />
+          </div>
+        )}
+        {visited.has("looks") && (
+          <div hidden={page !== "looks"}>
+            <LooksPage look={look} still={still} notify={notify} />
           </div>
         )}
       </main>
