@@ -24,6 +24,11 @@ import type {
   Look,
   LooksStatus,
   MusicStatus,
+  SpotifyControl,
+  SpotifyNow,
+  SpotifyPlaylist,
+  SpotifyStatus,
+  SpotifyTrack,
   Track,
   BackupReason,
   TermsStatus,
@@ -1025,8 +1030,8 @@ export async function retroPlay(id: string): Promise<string> {
 // ---------------------------------------------------------------- terms
 
 /** The preview has agreed already, unless opened with ?terms (to see the first-run agreement). */
-const TERMS_VERSION = 1;
-const TERMS_DATE = "15 December 2026";
+const TERMS_VERSION = 2;
+const TERMS_DATE = "16 December 2026";
 let demoTermsAgreed: number | null = typeof location !== "undefined" && new URLSearchParams(location.search).has("terms") ? null : TERMS_VERSION;
 
 export async function termsStatus(): Promise<TermsStatus> {
@@ -2756,4 +2761,207 @@ export async function musicImportPlaylist(): Promise<{ status: MusicStatus; name
   await wait(200);
   const { status } = await musicPlaylistCreate("Road trip", ["demo-1", "demo-8", "demo-2"]);
   return { status, name: "Road trip", missing: 2 };
+}
+
+// ---------------------------------------------------------------- spotify
+// Made-up songs and artists; nothing here is real Spotify data. `?spotify=connected` starts signed in.
+
+const demoSpotifyParam = typeof location !== "undefined" ? new URLSearchParams(location.search).get("spotify") : null;
+const DEMO_REDIRECT = "http://127.0.0.1:43821/callback";
+const demoSpotify: { clientId: string | null; connected: boolean; connectedAt: number } =
+  demoSpotifyParam === "connected"
+    ? { clientId: "0a1b2c3d4e5f60718293a4b5c6d7e8f9", connected: true, connectedAt: Math.floor(Date.now() / 1000) - 3 * 86400 }
+    : { clientId: null, connected: false, connectedAt: 0 };
+
+function sTrack(n: number, name: string, artists: string, album: string, secs: number): SpotifyTrack {
+  const id = `demo${String(n).padStart(18, "0")}`;
+  return { id, uri: `spotify:track:${id}`, name, artists, album, secs, image: null };
+}
+const SPOTIFY_SONGS: SpotifyTrack[] = [
+  sTrack(1, "Starlight Circuit", "Neon Harbor", "Night Shift", 214),
+  sTrack(2, "Glass Keys", "Mira Vale", "Paper Moons", 187),
+  sTrack(3, "Overclock", "The Frame Rates", "Low Latency", 201),
+  sTrack(4, "Quiet Compile", "Lo Tide", "Desk Lamp", 168),
+  sTrack(5, "Final Phase", "Iron Lantern", "Boss Rush", 243),
+  sTrack(6, "Tiles in the Rain", "Mira Vale", "Paper Moons", 176),
+  sTrack(7, "Respawn", "The Frame Rates", "Low Latency", 195),
+  sTrack(8, "Soft Reset", "Lo Tide", "Desk Lamp", 152),
+  sTrack(9, "Red Health Bar", "Iron Lantern", "Boss Rush", 229),
+  sTrack(10, "Afterglow Avenue", "Neon Harbor", "Night Shift", 238),
+  sTrack(11, "Save Point Café", "Lo Tide", "Desk Lamp", 161),
+  sTrack(12, "Hyperdrive Lullaby", "Sora Kite", "Blue Orbit", 205),
+  sTrack(13, "Pixel Sakura", "Sora Kite", "Blue Orbit", 189),
+  sTrack(14, "Critical Hit", "Iron Lantern", "Boss Rush", 210),
+];
+const song = (n: number) => SPOTIFY_SONGS[n - 1];
+let demoSpotifyLists: { p: SpotifyPlaylist; songs: SpotifyTrack[] }[] = [
+  { p: { id: "demoPlaylist0000000001", name: "Late-night coding", owner: "Demo listener", tracks: 0, image: null, mine: true }, songs: [1, 4, 10, 2, 8, 12].map(song) },
+  { p: { id: "demoPlaylist0000000002", name: "Boss fight energy", owner: "Demo listener", tracks: 0, image: null, mine: true }, songs: [5, 3, 9, 7, 14].map(song) },
+  { p: { id: "demoPlaylist0000000003", name: "Loading screen lo-fi", owner: "Kai", tracks: 0, image: null, mine: false }, songs: [11, 4, 6, 13].map(song) },
+];
+let demoSpotifyPlay: { context: SpotifyTrack[]; index: number; playing: boolean; at: number; offset: number } | null = null;
+let demoSpotifySeq = 3;
+
+function demoSpotifyStatus(): SpotifyStatus {
+  return {
+    clientId: demoSpotify.clientId,
+    connected: demoSpotify.connected,
+    user: demoSpotify.connected ? "Demo listener" : null,
+    connectedAt: demoSpotify.connectedAt,
+    redirectUri: DEMO_REDIRECT,
+  };
+}
+function demoSpotifyOn() {
+  if (!demoSpotify.connected) throw new Error("Spotify isn't connected. Connect it first.");
+}
+function demoSpotifyList(id: string) {
+  const l = demoSpotifyLists.find((x) => x.p.id === id);
+  if (!l) throw new Error("Spotify doesn't have that playlist (any more).");
+  return l;
+}
+
+export async function spotifyStatus(): Promise<SpotifyStatus> {
+  return demoSpotifyStatus();
+}
+
+export async function spotifySetClientId(id: string): Promise<SpotifyStatus> {
+  await wait(150);
+  const clean = id.trim().toLowerCase();
+  if (!/^[0-9a-z]{32}$/.test(clean)) throw new Error("That isn't a Client ID: it's 32 letters and numbers, on your Spotify app's Settings page.");
+  if (clean !== demoSpotify.clientId) {
+    demoSpotify.clientId = clean;
+    demoSpotify.connected = false;
+  }
+  return demoSpotifyStatus();
+}
+
+/** In the app this opens Spotify's sign-in page in the browser; the preview says yes for you. */
+export async function spotifyConnect(): Promise<SpotifyStatus> {
+  if (!demoSpotify.clientId) throw new Error("Paste your Spotify app's Client ID first.");
+  await wait(1200);
+  demoSpotify.connected = true;
+  demoSpotify.connectedAt = Math.floor(Date.now() / 1000);
+  return demoSpotifyStatus();
+}
+
+export async function spotifyDisconnect(): Promise<SpotifyStatus> {
+  await wait(150);
+  demoSpotify.connected = false;
+  demoSpotify.connectedAt = 0;
+  demoSpotifyPlay = null;
+  return demoSpotifyStatus();
+}
+
+export async function spotifyPlaylists(): Promise<SpotifyPlaylist[]> {
+  demoSpotifyOn();
+  await wait(250);
+  return demoSpotifyLists.map((l) => ({ ...l.p, tracks: l.songs.length }));
+}
+
+export async function spotifyPlaylistTracks(id: string): Promise<SpotifyTrack[]> {
+  demoSpotifyOn();
+  await wait(200);
+  return [...demoSpotifyList(id).songs];
+}
+
+export async function spotifySearch(q: string): Promise<SpotifyTrack[]> {
+  demoSpotifyOn();
+  await wait(250);
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  return SPOTIFY_SONGS.filter((t) => words.every((w) => `${t.name} ${t.artists} ${t.album}`.toLowerCase().includes(w))).slice(0, 10);
+}
+
+export async function spotifyCreatePlaylist(name: string): Promise<SpotifyPlaylist> {
+  demoSpotifyOn();
+  await wait(200);
+  const clean = name.trim().slice(0, 100);
+  if (!clean) throw new Error("Give the playlist a name.");
+  demoSpotifySeq += 1;
+  const p: SpotifyPlaylist = { id: `demoPlaylist${String(demoSpotifySeq).padStart(10, "0")}`, name: clean, owner: "Demo listener", tracks: 0, image: null, mine: true };
+  demoSpotifyLists = [{ p, songs: [] }, ...demoSpotifyLists];
+  return { ...p };
+}
+
+export async function spotifyAddTracks(playlist: string, uris: string[]): Promise<void> {
+  demoSpotifyOn();
+  await wait(150);
+  const l = demoSpotifyList(playlist);
+  if (!l.p.mine) throw new Error("That playlist is someone else's, so Spotify won't let you add to it.");
+  for (const u of uris) {
+    const t = SPOTIFY_SONGS.find((x) => x.uri === u);
+    if (t) l.songs.push(t);
+  }
+}
+
+export async function spotifyRemoveTrack(playlist: string, uri: string): Promise<void> {
+  demoSpotifyOn();
+  await wait(150);
+  const l = demoSpotifyList(playlist);
+  if (!l.p.mine) throw new Error("That playlist is someone else's, so Spotify won't let you change it.");
+  l.songs = l.songs.filter((t) => t.uri !== uri);
+}
+
+function demoSpotifyNowState(): SpotifyNow {
+  const p = demoSpotifyPlay;
+  if (!p) return { playing: false, track: null, device: null, progressSecs: 0 };
+  let track = p.context[p.index];
+  let progress = p.offset + (p.playing ? (Date.now() - p.at) / 1000 : 0);
+  // Moves on to the next song as Spotify would.
+  while (track && progress >= track.secs) {
+    progress -= track.secs;
+    p.index = (p.index + 1) % p.context.length;
+    track = p.context[p.index];
+    p.at = Date.now() - progress * 1000;
+    p.offset = 0;
+  }
+  return { playing: p.playing, track: track ?? null, device: "This PC", progressSecs: Math.floor(progress) };
+}
+
+export async function spotifyNow(): Promise<SpotifyNow> {
+  demoSpotifyOn();
+  return demoSpotifyNowState();
+}
+
+export async function spotifyControl(c: SpotifyControl): Promise<SpotifyNow> {
+  demoSpotifyOn();
+  await wait(200);
+  const now = demoSpotifyNowState();
+  const p = demoSpotifyPlay;
+  const start = (context: SpotifyTrack[], index: number) => {
+    demoSpotifyPlay = { context, index, playing: true, at: Date.now(), offset: 0 };
+  };
+  switch (c.kind) {
+    case "playlist": {
+      const songs = demoSpotifyList(c.id).songs;
+      if (!songs.length) throw new Error("That playlist is empty.");
+      start([...songs], Math.max(0, c.from ? songs.findIndex((t) => t.uri === c.from) : 0));
+      break;
+    }
+    case "track": {
+      const t = SPOTIFY_SONGS.find((x) => x.uri === c.uri);
+      if (!t) throw new Error("That isn't a Spotify song.");
+      start([t], 0);
+      break;
+    }
+    case "pause":
+      if (p) Object.assign(p, { playing: false, offset: now.progressSecs, at: Date.now() });
+      break;
+    case "resume":
+      if (!p) throw new Error("Spotify isn't playing on any device. Open Spotify, play anything for a second, then try again.");
+      Object.assign(p, { playing: true, at: Date.now() });
+      break;
+    case "next":
+    case "previous":
+      if (p) {
+        p.index = (p.index + (c.kind === "next" ? 1 : p.context.length - 1)) % p.context.length;
+        Object.assign(p, { playing: true, at: Date.now(), offset: 0 });
+      }
+      break;
+  }
+  return demoSpotifyNowState();
+}
+
+export async function spotifyOpenPlaylist(_id: string): Promise<void> {
+  await wait(100);
+  throw new Error("The preview can't open Spotify. In the app this opens the playlist in your Spotify app.");
 }

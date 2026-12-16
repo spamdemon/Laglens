@@ -22,7 +22,7 @@ test("the agreement comes first, and Agree waits for the tick", async ({ page })
   await page.goto("/?terms");
   await expect(gate(page)).toBeVisible();
   await expect(page.locator(".sidebar")).toHaveCount(0);
-  await expect(gate(page)).toContainText("version 1, 15 December 2026");
+  await expect(gate(page)).toContainText("version 2, 16 December 2026");
   await expect(gate(page)).toContainText("costs money for each question");
 
   // The files' hard-wrapped lines flow as one paragraph.

@@ -1,6 +1,6 @@
 # Kakusei Terms of Use
 
-**Version 1 · 15 December 2026**
+**Version 2 · 16 December 2026**
 
 These terms are the agreement between you and the people who make Kakusei ("we", "us") about using the Kakusei app. They're
 written to be read. Kakusei asks you to agree to them the first time it opens, and again only when they change.
@@ -69,6 +69,9 @@ Some features use services run by other companies, and only when you turn them o
   apply; you're responsible for your key and what it costs. Its answers are written by an AI and can be wrong: check before you act
   on them.
 - **Roblox tools** use your own Roblox Open Cloud key. Roblox's terms apply, and what you do in your games with them is up to you.
+- **Spotify** in Music works through a Spotify app you make on Spotify for Developers, and your own Spotify account. Spotify's terms
+  apply, and its Developer Terms apply to the app you make. Spotify plays the music; Kakusei downloads none of it, and you mustn't
+  use Kakusei to try to copy music from Spotify. Playing from Kakusei may need Spotify Premium.
 - **Send to the developer** opens a public GitHub issue that you read and submit yourself. GitHub's terms apply. Don't put private
   information in it.
 - **Updates** come from this project's GitHub releases, and are checked against the project's signing key before they're installed.

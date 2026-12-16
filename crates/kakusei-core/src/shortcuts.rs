@@ -79,6 +79,7 @@ pub enum Shortcut {
     TermsOfUse,
     /// Kakusei's Privacy notice.
     PrivacyNotice,
+    SpotifyDashboard,
 }
 
 impl Shortcut {
@@ -133,6 +134,7 @@ impl Shortcut {
             Shortcut::ThirdPartyNotices => "https://github.com/spamdemon/Laglens/blob/main/THIRD-PARTY-NOTICES.md",
             Shortcut::TermsOfUse => "https://github.com/spamdemon/Laglens/blob/main/TERMS.md",
             Shortcut::PrivacyNotice => "https://github.com/spamdemon/Laglens/blob/main/PRIVACY.md",
+            Shortcut::SpotifyDashboard => "https://developer.spotify.com/dashboard",
         }
     }
 
@@ -183,6 +185,7 @@ impl Shortcut {
             Shortcut::ThirdPartyNotices => "Third-party licenses",
             Shortcut::TermsOfUse => "Terms of Use",
             Shortcut::PrivacyNotice => "Privacy notice",
+            Shortcut::SpotifyDashboard => "Open Spotify for Developers",
         }
     }
 

@@ -1,6 +1,6 @@
 Kakusei - Terms of Use, Privacy notice and legal notices
 
-By installing and using Kakusei you agree to its Terms of Use and Privacy notice (version 1, 15 December 2026). They are
+By installing and using Kakusei you agree to its Terms of Use and Privacy notice (version 2, 16 December 2026). They are
 installed with the app, in its "legal" folder (TERMS.md and PRIVACY.md), and Kakusei shows them in full the first time it
 opens. If you don't agree, choose Cancel. If you're not an adult yet, a parent or guardian needs to agree for you.
 

@@ -4,6 +4,11 @@ import type {
   Look,
   LooksStatus,
   MusicStatus,
+  SpotifyControl,
+  SpotifyNow,
+  SpotifyPlaylist,
+  SpotifyStatus,
+  SpotifyTrack,
   Cheat,
   TermsStatus,
   CheatInput,
@@ -96,7 +101,7 @@ export const runScan = (): Promise<ScanReport> => (isDesktop ? call("run_scan") 
 export const isPortable = (): Promise<boolean> => (isDesktop ? call<boolean>("is_portable") : Promise.resolve(false));
 
 export async function openShortcut(id: ShortcutId): Promise<void> {
-  if (!isDesktop) throw new Error("Settings shortcuts only work in the desktop app.");
+  if (!isDesktop) throw new Error("The preview can't open other apps or pages. In the desktop app this opens it for you.");
   await call("open_shortcut", { id });
 }
 
@@ -582,3 +587,27 @@ export async function onMusicCommand(f: (cmd: "play-pause" | "next" | "previous"
 }
 /** The address the page plays a song from. */
 export const trackUrl = (path: string): string => (isDesktop ? convertFileSrc(path) : path);
+
+// ---------------------------------------------------------------- spotify
+
+export const spotifyStatus = (): Promise<SpotifyStatus> => (isDesktop ? call("spotify_status") : demo().then((d) => d.spotifyStatus()));
+export const spotifySetClientId = (id: string): Promise<SpotifyStatus> =>
+  isDesktop ? call("spotify_set_client_id", { id }) : demo().then((d) => d.spotifySetClientId(id));
+/** Opens Spotify's sign-in page in the browser and waits for it (up to 5 minutes). */
+export const spotifyConnect = (): Promise<SpotifyStatus> => (isDesktop ? call("spotify_connect") : demo().then((d) => d.spotifyConnect()));
+export const spotifyDisconnect = (): Promise<SpotifyStatus> => (isDesktop ? call("spotify_disconnect") : demo().then((d) => d.spotifyDisconnect()));
+export const spotifyPlaylists = (): Promise<SpotifyPlaylist[]> => (isDesktop ? call("spotify_playlists") : demo().then((d) => d.spotifyPlaylists()));
+export const spotifyPlaylistTracks = (id: string): Promise<SpotifyTrack[]> =>
+  isDesktop ? call("spotify_playlist_tracks", { id }) : demo().then((d) => d.spotifyPlaylistTracks(id));
+export const spotifySearch = (q: string): Promise<SpotifyTrack[]> => (isDesktop ? call("spotify_search", { q }) : demo().then((d) => d.spotifySearch(q)));
+export const spotifyCreatePlaylist = (name: string): Promise<SpotifyPlaylist> =>
+  isDesktop ? call("spotify_create_playlist", { name }) : demo().then((d) => d.spotifyCreatePlaylist(name));
+export const spotifyAddTracks = (playlist: string, uris: string[]): Promise<void> =>
+  isDesktop ? call("spotify_add_tracks", { playlist, uris }) : demo().then((d) => d.spotifyAddTracks(playlist, uris));
+export const spotifyRemoveTrack = (playlist: string, uri: string): Promise<void> =>
+  isDesktop ? call("spotify_remove_track", { playlist, uri }) : demo().then((d) => d.spotifyRemoveTrack(playlist, uri));
+export const spotifyNow = (): Promise<SpotifyNow> => (isDesktop ? call("spotify_now") : demo().then((d) => d.spotifyNow()));
+export const spotifyControl = (control: SpotifyControl): Promise<SpotifyNow> =>
+  isDesktop ? call("spotify_control", { control }) : demo().then((d) => d.spotifyControl(control));
+export const spotifyOpenPlaylist = (id: string): Promise<void> =>
+  isDesktop ? call("spotify_open_playlist", { id }) : demo().then((d) => d.spotifyOpenPlaylist(id));

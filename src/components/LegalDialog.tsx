@@ -89,9 +89,9 @@ export function LegalDialog(props: { version: string; onClose: () => void; notif
         <h4>Not affiliated</h4>
         <p>
           Kakusei is an independent project. It isn't made, sponsored or endorsed by Microsoft, Apple, Sony Interactive Entertainment,
-          Nintendo, The Pokémon Company, Creatures Inc., GAME FREAK inc., Sega, Roblox Corporation, Epic Games, Valve, Discord, Anthropic,
-          GitHub or any other company it works with. Their names and trademarks (such as Windows, iPhone, PlayStation, Game Boy, Pokémon,
-          Roblox and Fortnite) belong to them and are used only to say what Kakusei works with.
+          Nintendo, The Pokémon Company, Creatures Inc., GAME FREAK inc., Sega, Roblox Corporation, Epic Games, Valve, Spotify, Discord,
+          Anthropic, GitHub or any other company it works with. Their names and trademarks (such as Windows, iPhone, PlayStation, Game Boy,
+          Pokémon, Roblox, Fortnite and Spotify) belong to them and are used only to say what Kakusei works with.
         </p>
         <h4>Your games, saves and art</h4>
         <p>
@@ -111,7 +111,8 @@ export function LegalDialog(props: { version: string; onClose: () => void; notif
         <h4>Online services</h4>
         <p>
           Ask Kakusei sends your questions to Anthropic with your own API key, which costs money per question; Roblox tools use your own
-          Roblox key; Send to the developer posts a public GitHub issue. Each service's own terms apply.
+          Roblox key; Spotify in Music uses a Spotify app you make, signs in to your account, and plays through Spotify (nothing is
+          downloaded); Send to the developer posts a public GitHub issue. Each service's own terms apply.
         </p>
         <p className="muted small-text">
           Kakusei is made with open-source libraries, each under its own license (Third-party licenses). The notices also come with the app,

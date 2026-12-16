@@ -4,6 +4,25 @@ use serde_json::{json, Map, Value};
 
 use super::ToolRunner;
 
+/// Kakusei's look, without the wallpaper's file name.
+fn look_for_claude(l: &crate::looks::Look) -> Value {
+    json!({
+        "theme": l.theme,
+        "accent": l.accent,
+        "accent2": l.accent2,
+        "corners": l.corners,
+        "wallpaper": l.wallpaper,
+        "scene": (l.wallpaper == "live").then_some(&l.scene),
+        "darkerPercent": l.dim,
+        "blurPx": l.blur,
+        "solidPanelsPercent": l.glass,
+        "moves": l.motion,
+        "standsStillInGames": l.pause_in_game,
+        "standsStillOnBattery": l.pause_on_battery,
+        "compact": l.compact,
+    })
+}
+
 /// Kakusei's own checks, as tools for Claude.
 pub struct KakuseiTools;
 
@@ -204,6 +223,22 @@ const DEFS: &[Def] = &[
             })
         },
     },
+    Def {
+        name: "music",
+        label: "Looking at your music",
+        description: "The Music page: how many songs, artists and hours are in the user's music folders, their playlists' \
+                      names and sizes, and whether Spotify is connected (with their Spotify playlists' names and sizes). \
+                      No file or folder locations. Use for questions about their music, playlists or the Spotify link.",
+        schema: no_input,
+    },
+    Def {
+        name: "app_look",
+        label: "Looking at Kakusei's look",
+        description: "Kakusei's own look from the Looks page: theme, accent colours, corners, wallpaper (none, a live \
+                      scene, or the user's own picture or video), how dark, blurred and solid it is, and whether it moves. \
+                      Use for questions about changing how Kakusei looks.",
+        schema: no_input,
+    },
 ];
 
 impl ToolRunner for KakuseiTools {
@@ -281,6 +316,8 @@ impl ToolRunner for KakuseiTools {
                 json!({ "count": apps.len(), "apps": apps })
             }
             "security_overview" => to_json(&crate::admin::security()?),
+            "music" => json!({ "onThisPc": crate::music::summary(), "spotify": crate::spotify::summary() }),
+            "app_look" => look_for_claude(&crate::looks::status().look),
             "change_history" => changes_for_claude(&crate::changes::list()?),
             "roblox_game" => {
                 let status = crate::roblox::status();
@@ -822,6 +859,17 @@ mod tests {
         let v = changes_for_claude(&[r]);
         assert_eq!(v["changes"][0]["canUndo"], false);
         assert!(!v.to_string().contains("b1-0"));
+    }
+
+    #[test]
+    fn music_and_look_for_claude_leave_out_files_and_folders() {
+        let look = crate::looks::Look { wallpaper: "picture".into(), file: Some("my-holiday-photo.jpg".into()), ..Default::default() };
+        let v = look_for_claude(&look).to_string();
+        assert!(!v.contains("my-holiday-photo"), "{v}");
+        assert!(v.contains("\"wallpaper\":\"picture\""));
+        let m = crate::music::MusicSummary { folders: 2, songs: 30, hours: 1.5, artists: 4, playlists: vec![("Gaming".into(), 12)] };
+        let v = serde_json::to_string(&m).unwrap();
+        assert!(v.contains("Gaming") && !v.contains('\\') && !v.contains(":/"), "{v}");
     }
 
     #[test]

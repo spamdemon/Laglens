@@ -12,16 +12,24 @@ import {
   musicStatus,
 } from "../api";
 import { Modal } from "../components/Modal";
+import { SpotifyPanel } from "./SpotifyPanel";
 import { ago, errMsg } from "../format";
 import { clock, usePlayer } from "../usePlayer";
 import type { MusicStatus, Playlist, Track } from "../types";
 
 type View = { kind: "all" } | { kind: "playlist"; id: string };
+type Source = "files" | "spotify";
+const SOURCE_KEY = "kakusei.music.source";
 
 /** Music from the user's own files: folders, songs, playlists. */
-export function MusicPage(props: { notify: (msg: string) => void; spotify?: React.ReactNode }) {
+export function MusicPage(props: { notify: (msg: string) => void }) {
   const { notify } = props;
   const player = usePlayer();
+  const [source, setSourceState] = useState<Source>(() => (localStorage.getItem(SOURCE_KEY) === "spotify" ? "spotify" : "files"));
+  const setSource = (s: Source) => {
+    setSourceState(s);
+    localStorage.setItem(SOURCE_KEY, s);
+  };
   const [st, setSt] = useState<MusicStatus | null>(null);
   const [view, setView] = useState<View>({ kind: "all" });
   const [busy, setBusy] = useState(false);
@@ -122,11 +130,12 @@ export function MusicPage(props: { notify: (msg: string) => void; spotify?: Reac
         <div>
           <h1>Music</h1>
           <p className="muted">
-            Your own songs, from folders on this PC, in playlists you make. Kakusei only plays them: it never changes, moves or
-            deletes them, and downloads nothing.
+            {source === "files"
+              ? "Your own songs, from folders on this PC, in playlists you make. Kakusei only plays them: it never changes, moves or deletes them, and downloads nothing."
+              : "Your Spotify playlists, linked with your own Spotify account. Spotify plays the music; Kakusei shows your playlists and works the buttons. Nothing is downloaded."}
           </p>
         </div>
-        <div className="head-actions">
+        {source === "files" && <div className="head-actions">
           <button className="btn small" onClick={addFolder} disabled={busy}>
             Add a music folder…
           </button>
@@ -145,12 +154,21 @@ export function MusicPage(props: { notify: (msg: string) => void; spotify?: Reac
               Read folders again
             </button>
           )}
-        </div>
+        </div>}
       </div>
 
-      {props.spotify}
+      <div className="tabs" role="tablist" aria-label="Where the music comes from">
+        <button role="tab" aria-selected={source === "files"} className={`tab ${source === "files" ? "active" : ""}`} onClick={() => setSource("files")}>
+          On this PC
+        </button>
+        <button role="tab" aria-selected={source === "spotify"} className={`tab ${source === "spotify" ? "active" : ""}`} onClick={() => setSource("spotify")}>
+          Spotify
+        </button>
+      </div>
 
-      {st.folders.length === 0 ? (
+      {source === "spotify" ? (
+        <SpotifyPanel notify={notify} />
+      ) : st.folders.length === 0 ? (
         <section className="card music-empty">
           <span className="music-empty-icon" aria-hidden>
             ♫

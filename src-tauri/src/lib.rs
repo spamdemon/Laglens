@@ -568,6 +568,74 @@ async fn music_import_playlist(app: tauri::AppHandle) -> Result<Option<ImportedP
     blocking(move || kakusei_core::music::import_m3u(&path).map(|(status, name, missing)| ImportedPlaylist { status, name, missing })).await.map(Some)
 }
 
+// ---------------------------------------------------------------- spotify
+
+#[tauri::command]
+fn spotify_status() -> kakusei_core::spotify::SpotifyStatus {
+    kakusei_core::spotify::status()
+}
+
+#[tauri::command]
+fn spotify_set_client_id(id: String) -> Result<kakusei_core::spotify::SpotifyStatus, String> {
+    kakusei_core::spotify::set_client_id(&id)
+}
+
+/// Opens Spotify's sign-in page in the browser and waits (up to 5 minutes) for it.
+#[tauri::command]
+async fn spotify_connect() -> Result<kakusei_core::spotify::SpotifyStatus, String> {
+    blocking(|| kakusei_core::spotify::connect(kakusei_core::spotify::open_sign_in)).await
+}
+
+#[tauri::command]
+async fn spotify_disconnect() -> Result<kakusei_core::spotify::SpotifyStatus, String> {
+    blocking(kakusei_core::spotify::disconnect).await
+}
+
+#[tauri::command]
+async fn spotify_playlists() -> Result<Vec<kakusei_core::spotify::SpotifyPlaylist>, String> {
+    blocking(kakusei_core::spotify::playlists).await
+}
+
+#[tauri::command]
+async fn spotify_playlist_tracks(id: String) -> Result<Vec<kakusei_core::spotify::SpotifyTrack>, String> {
+    blocking(move || kakusei_core::spotify::playlist_tracks(&id)).await
+}
+
+#[tauri::command]
+async fn spotify_search(q: String) -> Result<Vec<kakusei_core::spotify::SpotifyTrack>, String> {
+    blocking(move || kakusei_core::spotify::search(&q)).await
+}
+
+#[tauri::command]
+async fn spotify_create_playlist(name: String) -> Result<kakusei_core::spotify::SpotifyPlaylist, String> {
+    blocking(move || kakusei_core::spotify::create_playlist(&name)).await
+}
+
+#[tauri::command]
+async fn spotify_add_tracks(playlist: String, uris: Vec<String>) -> Result<(), String> {
+    blocking(move || kakusei_core::spotify::add_tracks(&playlist, &uris)).await
+}
+
+#[tauri::command]
+async fn spotify_remove_track(playlist: String, uri: String) -> Result<(), String> {
+    blocking(move || kakusei_core::spotify::remove_track(&playlist, &uri)).await
+}
+
+#[tauri::command]
+async fn spotify_now() -> Result<kakusei_core::spotify::SpotifyNow, String> {
+    blocking(kakusei_core::spotify::now_playing).await
+}
+
+#[tauri::command]
+async fn spotify_control(control: kakusei_core::spotify::Control) -> Result<kakusei_core::spotify::SpotifyNow, String> {
+    blocking(move || kakusei_core::spotify::control(&control)).await
+}
+
+#[tauri::command]
+fn spotify_open_playlist(id: String) -> Result<(), String> {
+    kakusei_core::spotify::open_playlist(&id)
+}
+
 /// A game's cheats. Needs the admin password.
 #[tauri::command]
 async fn retro_cheats(password: String, id: String) -> Result<Vec<kakusei_core::retro::cheats::Cheat>, String> {
@@ -1353,6 +1421,19 @@ pub fn run() {
             music_playlist_delete,
             music_export_playlist,
             music_import_playlist,
+            spotify_status,
+            spotify_set_client_id,
+            spotify_connect,
+            spotify_disconnect,
+            spotify_playlists,
+            spotify_playlist_tracks,
+            spotify_search,
+            spotify_create_playlist,
+            spotify_add_tracks,
+            spotify_remove_track,
+            spotify_now,
+            spotify_control,
+            spotify_open_playlist,
             is_portable,
             apply_fix,
             list_changes,

@@ -38,6 +38,7 @@ export type ShortcutId =
   | "familySafety"
   | "kakuseiDownload"
   | "anthropicConsole"
+  | "spotifyDashboard"
   | "windowsSecurity"
   | "firewall"
   | "installedApps"
@@ -1487,3 +1488,49 @@ export interface MusicStatus {
   /** The library stopped at its most songs. */
   capped: boolean;
 }
+
+export interface SpotifyStatus {
+  /** The user's own Spotify app's Client ID (not a secret). */
+  clientId: string | null;
+  connected: boolean;
+  user: string | null;
+  connectedAt: number;
+  /** The address to put in the Spotify app's Redirect URIs. */
+  redirectUri: string;
+}
+
+export interface SpotifyPlaylist {
+  id: string;
+  name: string;
+  owner: string;
+  tracks: number;
+  image: string | null;
+  /** The user's own (they can add songs to it). */
+  mine: boolean;
+}
+
+export interface SpotifyTrack {
+  id: string;
+  uri: string;
+  name: string;
+  artists: string;
+  album: string;
+  secs: number;
+  image: string | null;
+}
+
+export interface SpotifyNow {
+  playing: boolean;
+  track: SpotifyTrack | null;
+  device: string | null;
+  progressSecs: number;
+}
+
+export type SpotifyControl =
+  | { kind: "resume" }
+  | { kind: "pause" }
+  | { kind: "next" }
+  | { kind: "previous" }
+  /** From one of its songs (a spotify:track: address), or from the top. */
+  | { kind: "playlist"; id: string; from: string | null }
+  | { kind: "track"; uri: string };

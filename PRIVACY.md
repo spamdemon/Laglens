@@ -1,6 +1,6 @@
 # Kakusei Privacy notice
 
-**Version 1 · 15 December 2026**
+**Version 2 · 16 December 2026**
 
 The short version: Kakusei has no account, no server of its own, no ads and no analytics. What it learns about your PC stays on
 your PC, except when you use one of the features listed under "What leaves your PC", and then only what's listed.
@@ -16,8 +16,12 @@ Kakusei keeps its files in `%LOCALAPPDATA%\Kakusei`:
 - the Retro page's settings: your games folder, recently played, cheats, patches and creatures, save backups (`saves`), the game
   window's settings (`player\window.json`) and quick saves;
 - that you agreed to these terms, and to which version (`terms.json`);
-- your Anthropic and Roblox API keys and your device key, encrypted with Windows (DPAPI), so only your Windows account can read
-  them (`secrets`).
+- your look: theme, colours and wallpaper, with copies of the last few pictures or videos you chose as wallpaper (`looks`);
+- Music: the folders you added, the list of songs found in them (names, artists, lengths and where each file is) and your
+  playlists (`music\library.json`). The songs themselves stay where they are; Kakusei only reads them;
+- Spotify, once you connect it: your Spotify app's Client ID and your Spotify display name (`spotify\config.json`);
+- your Anthropic and Roblox API keys, your Spotify sign-in key and your device key, encrypted with Windows (DPAPI), so only your
+  Windows account can read them (`secrets`).
 
 Elsewhere on the PC:
 
@@ -46,6 +50,10 @@ None of this is uploaded unless you send it with one of the features below.
   notes), but anything you type into a question goes to Anthropic. Anthropic charges for each question, and its privacy policy
   applies. Kakusei doesn't keep your conversations after you start a new chat or close the app.
 - **Roblox tools** (off until you add your key) call Roblox's Open Cloud APIs with your key.
+- **Spotify** (off until you connect it) talks to Spotify (accounts.spotify.com and api.spotify.com) with your sign-in, to show
+  and change your playlists, search, and work Spotify's play buttons; cover pictures load from Spotify's picture servers. Spotify
+  sees your account, the Spotify app you made, and your IP address, and its privacy policy applies. Music from your own files
+  doesn't leave your PC.
 - **Send to the developer** opens a form on GitHub in your browser and copies the report to your clipboard, so you can read exactly
   what you'd send. Nothing is sent until you press Submit on GitHub, and then it's public.
 - **Updates**: when it opens, Kakusei asks this project's GitHub releases whether there's a new version, and downloads it when you
@@ -71,12 +79,13 @@ controls, and what they show stays on the family's PC.
 ## Deleting your information
 
 1. If you want Kakusei's changes reversed, undo them on the Changes page first.
-2. Remove your API keys on the Ask Kakusei and Roblox pages, and leave My devices on its page.
+2. Remove your API keys on the Ask Kakusei and Roblox pages, disconnect Spotify on the Music page, and leave My devices on its
+   page. To take away the Spotify app's access on Spotify's side too, remove it under Manage apps in your Spotify account.
 3. Turn family controls off with the admin password.
 4. Uninstall Kakusei from Windows Settings → Apps, then delete `%LOCALAPPDATA%\Kakusei`, `%APPDATA%\app.laglens.desktop` and
    `%LOCALAPPDATA%\app.laglens.desktop`. Save files next to your games and pictures in `Pictures\Kakusei` are yours, and stay.
 
-What you sent to Anthropic, Roblox or GitHub is kept under their policies; delete it with them.
+What you sent to Anthropic, Roblox, Spotify or GitHub is kept under their policies; delete it with them.
 
 ## Changes to this notice
 

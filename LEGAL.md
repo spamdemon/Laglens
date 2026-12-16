@@ -32,6 +32,7 @@ products and trademarks belong to them, and Kakusei uses them only to say what i
 | Roblox Corporation | Roblox, Roblox Studio, Open Cloud |
 | Epic Games | Fortnite, Epic Games Launcher |
 | Valve | Steam |
+| Spotify | Spotify, Spotify Premium, Spotify for Developers |
 | Discord | Discord |
 | Google | Chrome |
 | NVIDIA, AMD, Intel | their graphics drivers and apps |
@@ -80,6 +81,10 @@ you turn them on or ask:
 - **Ask Kakusei** sends your questions, and the results of the checks it runs, to Anthropic's API with your own API key. You pay
   Anthropic for each question. Anthropic's terms and privacy policy apply.
 - **Roblox tools** call Roblox's Open Cloud API with your own key. Roblox's terms apply.
+- **Spotify** in Music signs in to your Spotify account through a Spotify app you make yourself (with your own Client ID), and
+  then reads your playlists, changes the ones you change, searches, and works Spotify's play buttons. Spotify plays the music;
+  Kakusei downloads none of it. The sign-in key is kept encrypted on this PC. Spotify's terms, including its Developer Terms for
+  the app you make, apply.
 - **Send to the developer** opens a **public** GitHub issue that you submit yourself. GitHub's terms apply.
 - **Updates** are checked and downloaded from this project's GitHub releases.
 - **My devices** shares encrypted check-ins only between PCs that have your device key, through a folder you already sync
