@@ -18,6 +18,7 @@ pub mod fixes;
 pub mod games;
 pub mod holding;
 pub mod looks;
+pub mod music;
 pub mod network;
 pub mod optimize;
 pub mod phone;

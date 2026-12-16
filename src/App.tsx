@@ -29,6 +29,9 @@ import { LooksPage } from "./pages/LooksPage";
 import { Icon } from "./components/Icons";
 import { Wallpaper, useStill } from "./components/Wallpaper";
 import { useLook } from "./useLook";
+import { MusicPage } from "./pages/MusicPage";
+import { PlayerBar } from "./components/PlayerBar";
+import { PlayerContext, usePlayerState } from "./usePlayer";
 import { getVersion } from "@tauri-apps/api/app";
 import { AdminProvider, useAdminSession } from "./admin";
 
@@ -38,7 +41,7 @@ type State =
   | { kind: "done"; report: ScanReport }
   | { kind: "error"; message: string };
 
-type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks";
+type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks" | "music";
 
 const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
   { group: null, items: [{ id: "ask", label: "Ask Kakusei" }] },
@@ -74,7 +77,13 @@ const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
       { id: "changes", label: "Changes" },
     ],
   },
-  { group: "Make it yours", items: [{ id: "looks", label: "Looks" }] },
+  {
+    group: "Make it yours",
+    items: [
+      { id: "looks", label: "Looks" },
+      { id: "music", label: "Music" },
+    ],
+  },
 ];
 
 /** The question "Ask about this" sends for a finding. */
@@ -154,6 +163,7 @@ export default function App() {
   }, []);
   const look = useLook(notify);
   const still = useStill(look.status.look);
+  const player = usePlayerState(notify);
   /** The pointer is on the message: keep it up until it leaves. */
   const holdToast = () => window.clearTimeout(toastTimer.current);
   const releaseToast = () => {
@@ -294,6 +304,7 @@ export default function App() {
 
   return (
     <AdminProvider value={admin}>
+    <PlayerContext.Provider value={player}>
     <Wallpaper look={look.status.look} path={look.status.wallpaperPath} still={still} />
     <div className="app">
       <aside className="sidebar">
@@ -481,7 +492,13 @@ export default function App() {
             <LooksPage look={look} still={still} notify={notify} />
           </div>
         )}
+        {visited.has("music") && (
+          <div hidden={page !== "music"}>
+            <MusicPage notify={notify} />
+          </div>
+        )}
       </main>
+      <PlayerBar onOpen={() => go("music")} />
       </div>
 
       {dialog?.kind === "confirm" && (
@@ -564,6 +581,7 @@ export default function App() {
         </div>
       )}
     </div>
+    </PlayerContext.Provider>
     </AdminProvider>
   );
 }

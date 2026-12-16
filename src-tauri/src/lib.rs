@@ -380,16 +380,21 @@ async fn retro_open_games() -> Result<Vec<String>, String> {
 /// Starts a game in Kakusei's own player window (a second Kakusei process).
 /// Waits a few seconds so a core that can't start the game can say why.
 #[tauri::command]
-async fn retro_play_window(id: String) -> Result<String, String> {
+async fn retro_play_window(app: tauri::AppHandle, id: String) -> Result<String, String> {
     use kakusei_core::retro::player;
     blocking(move || {
         let (ticket, title) = player::prepare(&id)?;
         let exe = std::env::current_exe().map_err(|e| format!("Couldn't start Kakusei's window: {e}"))?;
+        // Its standard input and output carry the music player's song one way
+        // and its Music menu the other (see `music_now`).
         let mut child = std::process::Command::new(exe)
             .arg("--player")
             .arg(&ticket)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
             .spawn()
             .map_err(|e| format!("Couldn't start Kakusei's window: {e}"))?;
+        connect_music(&app, &mut child);
         let until = std::time::Instant::now() + std::time::Duration::from_secs(4);
         while std::time::Instant::now() < until {
             match child.try_wait() {
@@ -410,6 +415,157 @@ async fn retro_play_window(id: String) -> Result<String, String> {
         Ok(format!("{title} in Kakusei's window"))
     })
     .await
+}
+
+// ---------------------------------------------------------------- music
+
+/// The song in the music player, and the game windows to tell about it.
+static NOW_PLAYING: std::sync::Mutex<Option<kakusei_core::retro::controls::NowPlaying>> = std::sync::Mutex::new(None);
+static GAME_WINDOWS: std::sync::Mutex<Vec<std::process::ChildStdin>> = std::sync::Mutex::new(Vec::new());
+
+/// Tells a new game window the song, and passes its Music menu picks to the page.
+fn connect_music(app: &tauri::AppHandle, child: &mut std::process::Child) {
+    use kakusei_core::retro::controls;
+    use std::io::{BufRead, Write};
+    use tauri::Emitter;
+    if let Some(mut stdin) = child.stdin.take() {
+        let line = controls::now_playing_line(NOW_PLAYING.lock().ok().and_then(|n| n.clone()).as_ref());
+        if stdin.write_all(line.as_bytes()).and_then(|_| stdin.flush()).is_ok() {
+            if let Ok(mut w) = GAME_WINDOWS.lock() {
+                w.push(stdin);
+            }
+        }
+    }
+    if let Some(out) = child.stdout.take() {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(out).lines() {
+                let Ok(line) = line else { break };
+                if let Some(cmd) = controls::parse_music_command(&line) {
+                    let _ = app.emit("music-command", cmd);
+                }
+            }
+        });
+    }
+}
+
+/// The music player's song changed: game windows show it in their Music menu.
+#[tauri::command]
+fn music_now(title: Option<String>, playing: bool) {
+    use kakusei_core::retro::controls::{now_playing_line, NowPlaying};
+    use std::io::Write;
+    let now = title.map(|title| NowPlaying { title, playing });
+    let line = now_playing_line(now.as_ref());
+    if let Ok(mut n) = NOW_PLAYING.lock() {
+        *n = now;
+    }
+    if let Ok(mut w) = GAME_WINDOWS.lock() {
+        // A window that's closed can't be written to: it's let go.
+        w.retain_mut(|s| s.write_all(line.as_bytes()).and_then(|_| s.flush()).is_ok());
+    }
+}
+
+/// Lets the page play the songs in the music folders, and nothing else there.
+fn allow_music(app: &tauri::AppHandle) {
+    for f in kakusei_core::music::folders() {
+        let _ = app.asset_protocol_scope().allow_directory(&f, true);
+    }
+}
+
+#[tauri::command]
+async fn music_status() -> Result<kakusei_core::music::MusicStatus, String> {
+    blocking(|| Ok(kakusei_core::music::status())).await
+}
+
+/// Picks a music folder and reads the songs in it.
+#[tauri::command]
+async fn music_add_folder(app: tauri::AppHandle) -> Result<Option<kakusei_core::music::MusicStatus>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let a = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || a.dialog().file().set_title("Choose the folder your music is in").blocking_pick_folder())
+        .await
+        .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(folder) = picked else { return Ok(None) };
+    let path = folder.into_path().map_err(|e| format!("Couldn't use that folder: {e}"))?;
+    let s = blocking(move || kakusei_core::music::add_folder(&path)).await?;
+    allow_music(&app);
+    Ok(Some(s))
+}
+
+#[tauri::command]
+async fn music_remove_folder(path: String) -> Result<kakusei_core::music::MusicStatus, String> {
+    blocking(move || kakusei_core::music::remove_folder(&path)).await
+}
+
+#[tauri::command]
+async fn music_rescan(app: tauri::AppHandle) -> Result<kakusei_core::music::MusicStatus, String> {
+    let s = blocking(kakusei_core::music::rescan).await?;
+    allow_music(&app);
+    Ok(s)
+}
+
+#[derive(serde::Serialize)]
+struct NewPlaylist {
+    status: kakusei_core::music::MusicStatus,
+    id: String,
+}
+
+#[tauri::command]
+async fn music_playlist_create(name: String, tracks: Vec<String>) -> Result<NewPlaylist, String> {
+    blocking(move || kakusei_core::music::playlist_create(&name, &tracks).map(|(status, id)| NewPlaylist { status, id })).await
+}
+
+#[tauri::command]
+async fn music_playlist_rename(id: String, name: String) -> Result<kakusei_core::music::MusicStatus, String> {
+    blocking(move || kakusei_core::music::playlist_rename(&id, &name)).await
+}
+
+#[tauri::command]
+async fn music_playlist_set(id: String, tracks: Vec<String>) -> Result<kakusei_core::music::MusicStatus, String> {
+    blocking(move || kakusei_core::music::playlist_set(&id, &tracks)).await
+}
+
+#[tauri::command]
+async fn music_playlist_delete(id: String) -> Result<kakusei_core::music::MusicStatus, String> {
+    blocking(move || kakusei_core::music::playlist_delete(&id)).await
+}
+
+/// Saves a playlist as an .m3u8 file. Returns its name, or None if cancelled.
+#[tauri::command]
+async fn music_export_playlist(app: tauri::AppHandle, id: String, name: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let file_name = format!("{}.m3u8", name.trim().replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-"));
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Save the playlist").set_file_name(&file_name).add_filter("Playlists", &["m3u8"]).blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    let shown = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    blocking(move || kakusei_core::music::export_m3u(&id, &path)).await.map(|_| Some(shown))
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportedPlaylist {
+    status: kakusei_core::music::MusicStatus,
+    name: String,
+    missing: usize,
+}
+
+/// Reads an .m3u or .m3u8 playlist into a new playlist.
+#[tauri::command]
+async fn music_import_playlist(app: tauri::AppHandle) -> Result<Option<ImportedPlaylist>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Import a playlist").add_filter("Playlists", &["m3u8", "m3u"]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    blocking(move || kakusei_core::music::import_m3u(&path).map(|(status, name, missing)| ImportedPlaylist { status, name, missing })).await.map(Some)
 }
 
 /// A game's cheats. Needs the admin password.
@@ -1170,6 +1326,8 @@ pub fn run() {
             let _ = app;
             // The page shows the user's own wallpapers from the looks folder, and nothing else on disk.
             let _ = app.asset_protocol_scope().allow_directory(kakusei_core::looks::dir(), false);
+            // And the songs in the music folders the user picked.
+            allow_music(app.handle());
             // Cleaned files kept for undo are deleted for good once their days are up.
             std::thread::spawn(cleanup::purge_expired);
             Ok(())
@@ -1184,6 +1342,17 @@ pub fn run() {
             looks_use_recent,
             looks_export,
             looks_import,
+            music_now,
+            music_status,
+            music_add_folder,
+            music_remove_folder,
+            music_rescan,
+            music_playlist_create,
+            music_playlist_rename,
+            music_playlist_set,
+            music_playlist_delete,
+            music_export_playlist,
+            music_import_playlist,
             is_portable,
             apply_fix,
             list_changes,

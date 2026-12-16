@@ -495,6 +495,10 @@ pub enum MenuAction {
     Picture,
     Help,
     Close,
+    /// Kakusei's music player (in the main window).
+    MusicPlayPause,
+    MusicNext,
+    MusicPrevious,
 }
 
 const VOLUMES: [u8; 4] = [25, 50, 75, 100];
@@ -519,6 +523,9 @@ impl MenuAction {
             Picture => 12,
             Help => 13,
             Close => 14,
+            MusicPlayPause => 15,
+            MusicNext => 16,
+            MusicPrevious => 17,
             FastSpeed(n) => 100 + n as u32,
             Size(n) => 200 + n as u32,
             Volume(v) => 300 + v as u32,
@@ -527,7 +534,10 @@ impl MenuAction {
 
     pub fn from_id(id: u32) -> Option<MenuAction> {
         use MenuAction::*;
-        let simple = [Pause, QuickSave, QuickLoad, LoadPrevious, FastForward, TurboA, FullScreen, Mute, MousePlay, ButtonsBar, PauseInBackground, Picture, Help, Close];
+        let simple = [
+            Pause, QuickSave, QuickLoad, LoadPrevious, FastForward, TurboA, FullScreen, Mute, MousePlay, ButtonsBar, PauseInBackground, Picture, Help, Close,
+            MusicPlayPause, MusicNext, MusicPrevious,
+        ];
         simple
             .into_iter()
             .chain(FAST_SPEEDS.map(FastSpeed))
@@ -552,6 +562,57 @@ pub struct MenuState {
     pub mouse_play: bool,
     pub buttons_bar: bool,
     pub pause_in_background: bool,
+    /// What Kakusei's music player has on, when it has a song.
+    pub music: Option<NowPlaying>,
+}
+
+/// The song in Kakusei's music player, as the main window tells the game window.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NowPlaying {
+    pub title: String,
+    pub playing: bool,
+}
+
+/// What the game window prints for the main window when a music line is
+/// picked (one line on its standard output).
+pub fn music_command(a: MenuAction) -> Option<&'static str> {
+    match a {
+        MenuAction::MusicPlayPause => Some("kakusei-music:play-pause"),
+        MenuAction::MusicNext => Some("kakusei-music:next"),
+        MenuAction::MusicPrevious => Some("kakusei-music:previous"),
+        _ => None,
+    }
+}
+
+/// A command line from the game window, as the main window reads it.
+pub fn parse_music_command(line: &str) -> Option<&'static str> {
+    match line.trim() {
+        "kakusei-music:play-pause" => Some("play-pause"),
+        "kakusei-music:next" => Some("next"),
+        "kakusei-music:previous" => Some("previous"),
+        _ => None,
+    }
+}
+
+/// The line the main window sends the game window about the song.
+pub fn now_playing_line(now: Option<&NowPlaying>) -> String {
+    match now {
+        Some(n) => {
+            let t: String = n.title.chars().filter(|c| !c.is_control()).take(80).collect();
+            format!("now-playing\t{}\t{}\n", if n.playing { 1 } else { 0 }, t.trim())
+        }
+        None => "now-playing\t-\n".into(),
+    }
+}
+
+/// Reads a line from `now_playing_line`: `Some(None)` = no song.
+pub fn parse_now_playing(line: &str) -> Option<Option<NowPlaying>> {
+    let rest = line.trim_end_matches(['\r', '\n']).strip_prefix("now-playing\t")?;
+    if rest == "-" {
+        return Some(None);
+    }
+    let (p, title) = rest.split_once('\t')?;
+    Some(Some(NowPlaying { title: title.to_string(), playing: p == "1" }))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -570,7 +631,7 @@ fn item(label: &str, action: MenuAction, checked: bool) -> MenuItem {
 pub fn menu(s: &MenuState) -> Vec<MenuItem> {
     use MenuAction::*;
     use MenuItem::Separator;
-    vec![
+    let mut items = vec![
         item("Pause\tP", Pause, s.paused),
         Separator,
         item("Quick save\tF5", QuickSave, false),
@@ -591,11 +652,30 @@ pub fn menu(s: &MenuState) -> Vec<MenuItem> {
         item("On-screen buttons", ButtonsBar, s.buttons_bar),
         item("Pause when the window isn't in front", PauseInBackground, s.pause_in_background),
         Separator,
+    ];
+    if let Some(m) = &s.music {
+        // A menu shows "&" as an underline: "&&" is one "&".
+        let mut title: String = m.title.chars().take(40).collect();
+        if m.title.chars().count() > 40 {
+            title.push('…');
+        }
+        items.push(MenuItem::Sub {
+            label: format!("Music: {}", title.replace('&', "&&")),
+            items: vec![
+                item(if m.playing { "Pause the music" } else { "Play the music" }, MusicPlayPause, false),
+                item("Next song", MusicNext, false),
+                item("Previous song", MusicPrevious, false),
+            ],
+        });
+        items.push(Separator);
+    }
+    items.extend([
         item("Save a picture of the screen\tF12", Picture, false),
         item("Keys and mouse\tF1", Help, false),
         Separator,
         item("Close\tAlt+F4", Close, false),
-    ]
+    ]);
+    items
 }
 
 /// What "Keys and mouse" shows.
@@ -929,6 +1009,46 @@ mod tests {
         let mut seen = Vec::new();
         walk(&menu(&muted), &mut seen);
         assert!(seen.contains(&(MenuAction::Mute, true)) && !seen.contains(&(MenuAction::Volume(100), true)));
+        assert!(!seen.iter().any(|(a, _)| music_command(*a).is_some()), "no music lines without a song");
+
+        // With a song on, its lines are there too, each with its own number.
+        let playing = MenuState { music: Some(NowPlaying { title: "Rock & Roll".into(), playing: true }), ..muted };
+        let items = menu(&playing);
+        let sub = items.iter().find_map(|i| match i {
+            MenuItem::Sub { label, items } if label.starts_with("Music") => Some((label.clone(), items.clone())),
+            _ => None,
+        });
+        let (label, sub) = sub.expect("a Music menu");
+        assert_eq!(label, "Music: Rock && Roll");
+        assert!(matches!(&sub[0], MenuItem::Action { label, action: MenuAction::MusicPlayPause, .. } if label == "Pause the music"));
+        let mut seen = Vec::new();
+        walk(&items, &mut seen);
+        let mut ids: Vec<u32> = seen.iter().map(|(a, _)| a.id()).collect();
+        for (a, _) in &seen {
+            assert_eq!(MenuAction::from_id(a.id()), Some(*a));
+        }
+        ids.sort();
+        let n = ids.len();
+        ids.dedup();
+        assert_eq!(ids.len(), n);
+    }
+
+    #[test]
+    fn the_game_window_and_the_music_player_understand_each_other() {
+        for a in [MenuAction::MusicPlayPause, MenuAction::MusicNext, MenuAction::MusicPrevious] {
+            let line = music_command(a).unwrap();
+            assert!(parse_music_command(&format!("{line}\r\n")).is_some());
+        }
+        assert_eq!(music_command(MenuAction::Pause), None);
+        assert_eq!(parse_music_command("kakusei-music:rm -rf"), None);
+        assert_eq!(parse_music_command("hello"), None);
+
+        let n = NowPlaying { title: "Night\tDrive\n".into(), playing: true };
+        let line = now_playing_line(Some(&n));
+        assert_eq!(line.matches('\n').count(), 1, "one line, whatever the title");
+        assert_eq!(parse_now_playing(&line), Some(Some(NowPlaying { title: "NightDrive".into(), playing: true })));
+        assert_eq!(parse_now_playing(&now_playing_line(None)), Some(None));
+        assert_eq!(parse_now_playing("something else"), None);
     }
 
     #[test]

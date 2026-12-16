@@ -3,6 +3,7 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import type {
   Look,
   LooksStatus,
+  MusicStatus,
   Cheat,
   TermsStatus,
   CheatInput,
@@ -548,3 +549,36 @@ export const looksImport = (): Promise<{ status: LooksStatus; name: string } | n
   isDesktop ? call("looks_import") : demo().then((d) => d.looksImport());
 /** The address the page loads a wallpaper from: Kakusei's looks folder in the app, the picture itself in the preview. */
 export const wallpaperUrl = (path: string): string => (isDesktop ? convertFileSrc(path) : path);
+
+// ---------------------------------------------------------------- music
+
+export const musicStatus = (): Promise<MusicStatus> => (isDesktop ? call("music_status") : demo().then((d) => d.musicStatus()));
+/** Asks for a music folder and reads it; null if the user cancelled. */
+export const musicAddFolder = (): Promise<MusicStatus | null> => (isDesktop ? call("music_add_folder") : demo().then((d) => d.musicAddFolder()));
+export const musicRemoveFolder = (path: string): Promise<MusicStatus> =>
+  isDesktop ? call("music_remove_folder", { path }) : demo().then((d) => d.musicRemoveFolder(path));
+export const musicRescan = (): Promise<MusicStatus> => (isDesktop ? call("music_rescan") : demo().then((d) => d.musicRescan()));
+export const musicPlaylistCreate = (name: string, tracks: string[]): Promise<{ status: MusicStatus; id: string }> =>
+  isDesktop ? call("music_playlist_create", { name, tracks }) : demo().then((d) => d.musicPlaylistCreate(name, tracks));
+export const musicPlaylistRename = (id: string, name: string): Promise<MusicStatus> =>
+  isDesktop ? call("music_playlist_rename", { id, name }) : demo().then((d) => d.musicPlaylistRename(id, name));
+export const musicPlaylistSet = (id: string, tracks: string[]): Promise<MusicStatus> =>
+  isDesktop ? call("music_playlist_set", { id, tracks }) : demo().then((d) => d.musicPlaylistSet(id, tracks));
+export const musicPlaylistDelete = (id: string): Promise<MusicStatus> =>
+  isDesktop ? call("music_playlist_delete", { id }) : demo().then((d) => d.musicPlaylistDelete(id));
+/** Saves a playlist as an .m3u8 file; its name, or null if cancelled. */
+export const musicExportPlaylist = (id: string, name: string): Promise<string | null> =>
+  isDesktop ? call("music_export_playlist", { id, name }) : demo().then((d) => d.musicExportPlaylist(id, name));
+export const musicImportPlaylist = (): Promise<{ status: MusicStatus; name: string; missing: number } | null> =>
+  isDesktop ? call("music_import_playlist") : demo().then((d) => d.musicImportPlaylist());
+/** Tells game windows the song, for their Music menu. */
+export const musicNow = (title: string | null, playing: boolean): Promise<void> =>
+  isDesktop ? call("music_now", { title, playing }) : Promise.resolve();
+/** Play/pause, next and previous picked in a game window's Music menu. */
+export async function onMusicCommand(f: (cmd: "play-pause" | "next" | "previous") => void): Promise<() => void> {
+  if (!isDesktop) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<"play-pause" | "next" | "previous">("music-command", (e) => f(e.payload));
+}
+/** The address the page plays a song from. */
+export const trackUrl = (path: string): string => (isDesktop ? convertFileSrc(path) : path);

@@ -42,6 +42,8 @@ crc32fast = "1"
 # Creature maker: the user's own 64×64 pictures, kept as base64 PNGs.
 png = "0.18"
 base64 = "0.22"
+# Music: song titles, artists, albums and lengths from the user's own files (no cover art read).
+lofty = "0.26"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

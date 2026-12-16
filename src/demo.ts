@@ -23,6 +23,8 @@ import { DEFAULT_LOOK, THEMES, withTheme } from "./looks";
 import type {
   Look,
   LooksStatus,
+  MusicStatus,
+  Track,
   BackupReason,
   TermsStatus,
   Cheat,
@@ -2575,4 +2577,183 @@ export async function looksImport(): Promise<{ status: LooksStatus; name: string
   const look = { ...withTheme(demoLooks.look, "neon"), accent: "#ff2bd6", accent2: "#00e5ff", wallpaper: "live" as const, scene: "grid" as const, dim: 20 };
   if (demoLooks.look.file) demoRemember(demoLooks.look.file);
   return { status: demoLooksSet({ ...look, file: null }), name: "Night drive" };
+}
+
+// ---------------------------------------------------------------- music
+
+/**
+ * Songs for the preview: short tunes made right here (Kakusei's own), as WAV
+ * files in memory. Their "paths" are the addresses the page plays them from.
+ */
+const DEMO_SONGS: { title: string; artist: string; album: string; folder: string; seed: number; bpm: number; root: number; minor: boolean }[] = [
+  { title: "Neon Drive", artist: "Kakusei Sound", album: "Night City", folder: "C:\\Users\\You\\Music", seed: 1, bpm: 118, root: 57, minor: true },
+  { title: "Sakura Rain", artist: "Kakusei Sound", album: "Seasons", folder: "C:\\Users\\You\\Music", seed: 2, bpm: 84, root: 62, minor: false },
+  { title: "Awakening", artist: "Kakusei Sound", album: "Power Up", folder: "C:\\Users\\You\\Music", seed: 3, bpm: 140, root: 55, minor: true },
+  { title: "Midnight Signal", artist: "Lo-Fi Club", album: "After Hours", folder: "C:\\Users\\You\\Music", seed: 4, bpm: 76, root: 60, minor: true },
+  { title: "Code Rain", artist: "Lo-Fi Club", album: "After Hours", folder: "C:\\Users\\You\\Music", seed: 5, bpm: 96, root: 53, minor: true },
+  { title: "Aurora", artist: "Lo-Fi Club", album: "Seasons", folder: "C:\\Users\\You\\Music", seed: 6, bpm: 70, root: 64, minor: false },
+  { title: "Pixel Dawn", artist: "8-Bit Heroes", album: "Save Point", folder: "C:\\Users\\You\\Music", seed: 7, bpm: 132, root: 60, minor: false },
+  { title: "Last Save Point", artist: "8-Bit Heroes", album: "Save Point", folder: "C:\\Users\\You\\Music", seed: 8, bpm: 108, root: 57, minor: false },
+];
+const DEMO_MORE: typeof DEMO_SONGS = [
+  { title: "Boss Rush", artist: "8-Bit Heroes", album: "Arcade", folder: "D:\\Soundtracks", seed: 9, bpm: 150, root: 52, minor: true },
+  { title: "High Score", artist: "8-Bit Heroes", album: "Arcade", folder: "D:\\Soundtracks", seed: 10, bpm: 124, root: 59, minor: false },
+  { title: "Continue?", artist: "8-Bit Heroes", album: "Arcade", folder: "D:\\Soundtracks", seed: 11, bpm: 90, root: 62, minor: true },
+];
+const DEMO_SONG_SECS = 32;
+
+/** A little chiptune: square-wave melody over a bass line, as a WAV file. */
+function demoSong(seed: number, bpm: number, root: number, minor: boolean): Blob {
+  const rate = 16000;
+  const n = rate * DEMO_SONG_SECS;
+  const data = new Uint8Array(44 + n);
+  const v = new DataView(data.buffer);
+  const str = (o: number, t: string) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, "RIFF");
+  v.setUint32(4, 36 + n, true);
+  str(8, "WAVEfmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate, true);
+  v.setUint16(32, 1, true);
+  v.setUint16(34, 8, true);
+  str(36, "data");
+  v.setUint32(40, n, true);
+  let a = seed * 7919;
+  const rnd = () => ((a = (a * 1103515245 + 12345) & 0x7fffffff), a / 0x7fffffff);
+  const scale = minor ? [0, 2, 3, 5, 7, 8, 10, 12] : [0, 2, 4, 5, 7, 9, 11, 12];
+  const step = (60 / bpm / 2) * rate;
+  const melody = Array.from({ length: 16 }, () => (rnd() < 0.15 ? -1 : scale[Math.floor(rnd() * scale.length)]));
+  const chords = [0, minor ? 8 : 5, minor ? 3 : 7, minor ? 10 : 9].map((c) => c - 12);
+  const hz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+  for (let i = 0; i < n; i++) {
+    const s = Math.floor(i / step);
+    const inStep = (i % step) / step;
+    const note = melody[s % 16];
+    const bar = Math.floor(s / 8) % 4;
+    const t = i / rate;
+    let x = 0;
+    if (note >= 0) {
+      const env = Math.max(0, 1 - inStep * 1.4);
+      x += (Math.sin(2 * Math.PI * hz(root + 12 + note) * t) > 0 ? 1 : -1) * 0.16 * env;
+    }
+    const b = hz(root + chords[bar] - 12);
+    x += (2 * Math.abs(2 * ((t * b) % 1) - 1) - 1) * 0.22;
+    if (s % 4 === 0 && inStep < 0.12) x += (rnd() * 2 - 1) * 0.25 * (1 - inStep / 0.12);
+    const fade = Math.min(1, t / 0.5, (DEMO_SONG_SECS - t) / 1.5);
+    data[44 + i] = Math.max(0, Math.min(255, Math.round(128 + x * fade * 127)));
+  }
+  return new Blob([data], { type: "audio/wav" });
+}
+
+function demoTrack(d: (typeof DEMO_SONGS)[number]): Track {
+  const path = typeof URL.createObjectURL === "function" ? URL.createObjectURL(demoSong(d.seed, d.bpm, d.root, d.minor)) : "";
+  return { id: `demo-${d.seed}`, path, title: d.title, artist: d.artist, album: d.album, secs: DEMO_SONG_SECS, folder: d.folder, size: 16000 * DEMO_SONG_SECS, modified: 0 };
+}
+
+let demoMusicState: MusicStatus | null = null;
+
+function demoMusic(): MusicStatus {
+  if (!demoMusicState) {
+    const tracks = DEMO_SONGS.map(demoTrack);
+    demoMusicState = {
+      folders: [{ path: "C:\\Users\\You\\Music", name: "Music", tracks: tracks.length, missing: false }],
+      tracks,
+      playlists: [
+        { id: "pl-gaming", name: "Gaming", tracks: ["demo-3", "demo-1", "demo-7", "demo-5"], created: Math.floor(Date.now() / 1000) - 86400 * 3 },
+        { id: "pl-chill", name: "Chill", tracks: ["demo-4", "demo-6", "demo-2"], created: Math.floor(Date.now() / 1000) - 86400 },
+      ],
+      scanned: Math.floor(Date.now() / 1000) - 3600,
+      capped: false,
+    };
+  }
+  return demoMusicState;
+}
+
+const demoMusicCopy = (): MusicStatus => structuredClone(demoMusic());
+function demoFolderCounts() {
+  const m = demoMusic();
+  m.folders = m.folders.map((f) => ({ ...f, tracks: m.tracks.filter((t) => t.folder === f.path).length }));
+}
+
+export async function musicStatus(): Promise<MusicStatus> {
+  return demoMusicCopy();
+}
+
+/** As if the user picked D:\Soundtracks. */
+export async function musicAddFolder(): Promise<MusicStatus> {
+  await wait(300);
+  const m = demoMusic();
+  if (m.folders.some((f) => f.path === "D:\\Soundtracks")) throw new Error("That's already in your music: it's in Soundtracks.");
+  m.folders.push({ path: "D:\\Soundtracks", name: "Soundtracks", tracks: 0, missing: false });
+  m.tracks.push(...DEMO_MORE.map(demoTrack));
+  demoFolderCounts();
+  m.scanned = Math.floor(Date.now() / 1000);
+  return demoMusicCopy();
+}
+
+export async function musicRemoveFolder(path: string): Promise<MusicStatus> {
+  const m = demoMusic();
+  if (!m.folders.some((f) => f.path === path)) throw new Error("That folder isn't in your music.");
+  m.folders = m.folders.filter((f) => f.path !== path);
+  m.tracks = m.tracks.filter((t) => t.folder !== path);
+  return demoMusicCopy();
+}
+
+export async function musicRescan(): Promise<MusicStatus> {
+  await wait(400);
+  demoMusic().scanned = Math.floor(Date.now() / 1000);
+  return demoMusicCopy();
+}
+
+const demoKnown = (ids: string[]) => ids.filter((id) => demoMusic().tracks.some((t) => t.id === id)).slice(0, 5000);
+function demoPlaylistName(name: string): string {
+  const n = [...name].filter((c) => c >= " ").join("").slice(0, 60).trim();
+  if (!n) throw new Error("Give the playlist a name.");
+  return n;
+}
+
+export async function musicPlaylistCreate(name: string, tracks: string[]): Promise<{ status: MusicStatus; id: string }> {
+  const m = demoMusic();
+  const id = `pl-${Math.random().toString(16).slice(2, 14)}`;
+  m.playlists.push({ id, name: demoPlaylistName(name), tracks: demoKnown(tracks), created: Math.floor(Date.now() / 1000) });
+  return { status: demoMusicCopy(), id };
+}
+
+function demoPlaylist(id: string) {
+  const p = demoMusic().playlists.find((p) => p.id === id);
+  if (!p) throw new Error("That playlist isn't there any more.");
+  return p;
+}
+
+export async function musicPlaylistRename(id: string, name: string): Promise<MusicStatus> {
+  demoPlaylist(id).name = demoPlaylistName(name);
+  return demoMusicCopy();
+}
+
+export async function musicPlaylistSet(id: string, tracks: string[]): Promise<MusicStatus> {
+  const p = demoPlaylist(id);
+  p.tracks = tracks.filter((t) => p.tracks.includes(t) || demoMusic().tracks.some((x) => x.id === t)).slice(0, 5000);
+  return demoMusicCopy();
+}
+
+export async function musicPlaylistDelete(id: string): Promise<MusicStatus> {
+  demoPlaylist(id);
+  const m = demoMusic();
+  m.playlists = m.playlists.filter((p) => p.id !== id);
+  return demoMusicCopy();
+}
+
+export async function musicExportPlaylist(_id: string, _name: string): Promise<string | null> {
+  await wait(100);
+  throw new Error("The preview can't save files. In the app this saves an .m3u8 playlist that other music players open too.");
+}
+
+/** As if the user opened a playlist from another player: 3 of its 5 songs are in their music. */
+export async function musicImportPlaylist(): Promise<{ status: MusicStatus; name: string; missing: number }> {
+  await wait(200);
+  const { status } = await musicPlaylistCreate("Road trip", ["demo-1", "demo-8", "demo-2"]);
+  return { status, name: "Road trip", missing: 2 };
 }

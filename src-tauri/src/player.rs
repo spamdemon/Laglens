@@ -52,6 +52,23 @@ pub fn run(ticket: &Path) -> i32 {
     play(t.title, session)
 }
 
+/// The song in Kakusei's music player: the main window sends a line on this
+/// window's standard input whenever it changes (`controls::now_playing_line`).
+fn listen_for_music() -> Arc<std::sync::Mutex<Option<controls::NowPlaying>>> {
+    let now = Arc::new(std::sync::Mutex::new(None));
+    let set = now.clone();
+    std::thread::spawn(move || {
+        use std::io::BufRead;
+        for line in std::io::stdin().lock().lines() {
+            let Ok(line) = line else { break };
+            if let (Some(n), Ok(mut m)) = (controls::parse_now_playing(&line), set.lock()) {
+                *m = n;
+            }
+        }
+    });
+    now
+}
+
 fn key_button(k: KeyCode) -> u16 {
     match k {
         KeyCode::ArrowUp => button::UP,
@@ -162,6 +179,7 @@ fn play(title: String, session: Session) -> i32 {
     let (game_w, game_h) = (bh as f64 * aspect, bh as f64);
     let event_loop = EventLoopBuilder::<()>::with_user_event().build();
     let mut prefs = core::WindowPrefs::load();
+    let music = listen_for_music();
     let size_key = core::WindowPrefs::size_key(bw, bh);
     let (width, height) = prefs.sizes.get(&size_key).copied().unwrap_or((game_w * 3.0, game_h * 3.0));
     let mut builder = WindowBuilder::new()
@@ -502,6 +520,7 @@ fn play(title: String, session: Session) -> i32 {
                 mouse_play: prefs.mouse_play,
                 buttons_bar: prefs.buttons_bar,
                 pause_in_background: prefs.pause_in_background,
+                music: music.lock().ok().and_then(|m| m.clone()),
             };
             act = controls::show_menu(hwnd, &controls::menu(&state));
             window.request_redraw();
@@ -601,6 +620,15 @@ fn play(title: String, session: Session) -> i32 {
                             Ok(format!("Picture saved: Pictures\\Kakusei\\{}", path.file_name().unwrap_or_default().to_string_lossy()))
                         })
                         .map_err(|e| format!("Couldn't save the picture: {e}")));
+                    }
+                }
+                MenuAction::MusicPlayPause | MenuAction::MusicNext | MenuAction::MusicPrevious => {
+                    saved = false;
+                    if let Some(line) = controls::music_command(a) {
+                        use std::io::Write;
+                        let mut out = std::io::stdout();
+                        let _ = writeln!(out, "{line}");
+                        let _ = out.flush();
                     }
                 }
                 MenuAction::Help => {

@@ -1444,3 +1444,46 @@ export interface LooksStatus {
   wallpaperPath: string | null;
   recent: RecentWallpaper[];
 }
+
+// ---------------------------------------------------------------- music
+
+/** A song in the user's own music folders. */
+export interface Track {
+  id: string;
+  /** Where it is on this PC (in the preview, a made-up song's address). */
+  path: string;
+  title: string;
+  artist: string;
+  album: string;
+  /** Length in seconds; 0 when the file doesn't say. */
+  secs: number;
+  /** The music folder it's in. */
+  folder: string;
+  size: number;
+  modified: number;
+}
+
+export interface Playlist {
+  id: string;
+  name: string;
+  /** Song ids, in order. */
+  tracks: string[];
+  created: number;
+}
+
+export interface MusicFolder {
+  path: string;
+  name: string;
+  tracks: number;
+  /** Not there right now (a USB drive that's out, say). */
+  missing: boolean;
+}
+
+export interface MusicStatus {
+  folders: MusicFolder[];
+  tracks: Track[];
+  playlists: Playlist[];
+  scanned: number;
+  /** The library stopped at its most songs. */
+  capped: boolean;
+}
