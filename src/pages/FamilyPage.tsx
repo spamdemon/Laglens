@@ -103,8 +103,8 @@ export function FamilyPage(props: { notify: (m: string) => void; active: boolean
           <h1>Family controls</h1>
           <p className="muted">
             Block websites, keep browsing history from being deleted, turn on SafeSearch and lock down site permissions
-            in Chrome, Edge, Brave and Firefox on this PC. Protected by an admin password, and every change also needs
-            Windows administrator approval.
+            in Chrome, Edge, Brave and Firefox on this PC. Protected by the admin password, and Windows also asks a Windows
+            administrator to approve each change, because the rules apply to every account on this PC.
           </p>
         </div>
         {password && (
@@ -319,8 +319,9 @@ function Setup(props: { status: FamilyStatus; working: boolean; onTurnOn: (pw: s
       <section className="card panel">
         <h4>2. Set an admin password</h4>
         <p className="panel-text muted">
-          Needed to change the rules, view history or turn Family controls off. Use one your child doesn't know, and not
-          your Windows password.
+          Anyone who knows this password is an admin in Kakusei: you, and anyone you give it to. Admins can change the
+          rules, see the history and turn Family controls off, and unlock the built-in emulator, cheats, mods, creatures
+          and the save editor. Keep it from anyone the rules are for, and don't use your Windows password.
         </p>
         <div className="pw-grid">
           <label>
@@ -884,6 +885,9 @@ function Account(props: {
     <>
       <form className="card panel" onSubmit={submit}>
         <h4>Change the admin password</h4>
+        <p className="panel-text muted">
+          Anyone you gave the old password to isn't an admin any more, until you give them the new one.
+        </p>
         <div className="pw-grid three">
           <label>
             Current password

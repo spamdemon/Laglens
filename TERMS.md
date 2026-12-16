@@ -16,6 +16,10 @@ companies, and the licenses of the code Kakusei is made with, are in the [Legal 
 - If you're under the age at which you can agree to terms like these where you live, a parent or guardian has to agree for you,
   and is responsible for how Kakusei is used on your PC.
 - If you use Kakusei for an organization, such as a school or a business, you agree for it and confirm you're allowed to.
+- **Admins.** Some things in Kakusei are locked with an admin password that you choose. An admin is anyone who knows it: you,
+  and anyone you give it to. Kakusei can't tell admins apart, so give the password only to people you trust with what it
+  unlocks, and change it when someone shouldn't have it any more. Whoever sets the password is responsible for who they give it
+  to.
 
 ## 2. Kakusei is free software
 
@@ -49,8 +53,9 @@ have.
 
 ## 5. Family controls and My devices
 
-- Family controls (time limits, blocked sites, the sites visited on the PC) and My devices (check-ins and, if you turn it on,
-  location) are for a parent or guardian looking after their own children's PCs, and for keeping track of your own devices.
+- Family controls (blocked sites, SafeSearch, the sites visited on the PC) are for the PC's admins looking after a PC they're
+  responsible for, such as a parent for their children's PC. My devices (check-ins and, if you turn it on, location) is for
+  keeping track of your own devices.
 - Use them only on devices you own or are responsible for, only for people who know about them, and only as the law where you live
   allows. Never use Kakusei to watch, track or control someone in secret, or an adult without their agreement.
 - Kakusei shows on each tracked device that it's tracked, and it has no way to send commands to a device. Don't try to hide that or
