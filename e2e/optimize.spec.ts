@@ -63,6 +63,15 @@ test("hardware limits are listed apart and never cost points", async ({ page }, 
   await shot(page, info, "hardware tab");
 });
 
+test("the RAM line (Windows · your apps) sits under its bar, not on it", async ({ page }) => {
+  await scanned(page);
+  const legend = page.locator(".ram-legend");
+  await expect(legend).toContainText("your apps");
+  const bar = page.locator(".meter", { hasText: "RAM" }).locator(".bar");
+  const [b, l] = [await bar.boundingBox(), await legend.boundingBox()];
+  expect(b && l && l.y >= b.y + b.height, "the legend starts below the bar").toBe(true);
+});
+
 test("closing background apps frees RAM and undo opens them again", async ({ page }, info) => {
   await scanned(page);
   await expect(page.locator(".ram-legend")).toHaveText("Windows 6.0 GB · your apps 8.0 GB");

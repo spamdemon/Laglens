@@ -1013,7 +1013,7 @@ input[type="password"]:focus-visible, input[type="search"]:focus-visible, .site-
 .opt-stat strong { font-size: 20px; letter-spacing: -0.02em; color: var(--good); font-variant-numeric: tabular-nums; }
 .opt-errors { margin: 10px 0; padding: 10px 12px; border-radius: 9px; background: rgba(255, 181, 71, 0.08); font-size: 13px; }
 .opt-errors ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
-.ram-split { margin: -6px 0 12px; }
+.ram-split { margin: 5px 0 12px; }
 .ram-legend { margin: 0; font-size: 11.5px; }
 .ram-lost { margin: 6px 0 0; font-size: 11.5px; color: var(--warning); }
 
