@@ -21,6 +21,14 @@ import demoAdmin from "./demo-admin.json";
 import demoRoblox from "./demo-roblox.json";
 import { DEFAULT_LOOK, THEMES, withTheme } from "./looks";
 import type {
+  JournalEntry,
+  JournalEntryInput,
+  JournalImported,
+  JournalLogEvent,
+  JournalSettings,
+  JournalSetUp,
+  JournalStatus,
+  JournalView,
   Look,
   LooksStatus,
   MusicStatus,
@@ -2964,4 +2972,369 @@ export async function spotifyControl(c: SpotifyControl): Promise<SpotifyNow> {
 export async function spotifyOpenPlaylist(_id: string): Promise<void> {
   await wait(100);
   throw new Error("The preview can't open Spotify. In the app this opens the playlist in your Spotify app.");
+}
+
+// ---------------------------------------------------------------- journal
+// Made-up entries. `?journal=new` starts with no journal; `?journal=open` starts unlocked.
+
+/** The preview's journal password (the lock screen says so in the preview only). */
+export const DEMO_JOURNAL_PASSWORD = "kakusei-demo";
+const DEMO_RECOVERY = "7K2M-QH4D-9XRT-B3WN-F6PE-J8CV-2YAG-5ZS1";
+const JOURNAL_LOCKED = "Your journal is locked. Unlock it to carry on.";
+const demoJournalParam = typeof location !== "undefined" ? new URLSearchParams(location.search).get("journal") : null;
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+/** The local calendar day of a time, YYYY-MM-DD. */
+function localDay(unix: number): string {
+  const d = new Date(unix * 1000);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+/** Noon (local) a number of days ago. */
+function noonDaysAgo(days: number, hour = 12): number {
+  const d = new Date();
+  d.setHours(hour, 0, 0, 0);
+  d.setDate(d.getDate() - days);
+  return Math.floor(d.getTime() / 1000);
+}
+
+const DEMO_DAYS: { title: string; body: string; mood: number; tags: string[] }[] = [
+  { title: "Second boss, finally", body: "Beat the second boss after an hour of tries. Hands still a bit shaky. Going to bed early for once.", mood: 5, tags: ["games"] },
+  { title: "Rainy Sunday", body: "Rained all day. Cleaned my desk and found three cables I'd been looking for since summer.", mood: 3, tags: [] },
+  { title: "", body: "Long day. Need to start the science project this weekend, not next week. Writing it here so future me can't pretend he didn't know.", mood: 2, tags: ["school"] },
+  { title: "Bridge glitch", body: "Played with Kai and Mo tonight. The bridge glitch launched all three of us into the sky at once. Couldn't breathe from laughing.", mood: 5, tags: ["games", "friends"] },
+  { title: "", body: "Tired. Didn't do much. That's fine.", mood: 2, tags: [] },
+  { title: "New way home", body: "Tried the back road on my bike. Twelve minutes faster and there's a dog at the corner house that waves its whole body at you.", mood: 4, tags: [] },
+  { title: "Pancakes", body: "Made pancakes. The first one was a disaster, the rest were great. That's how it always goes, apparently.", mood: 4, tags: [] },
+  { title: "", body: "Bad sleep, grumpy morning, better afternoon. Music helped.", mood: 3, tags: [] },
+  { title: "Test back", body: "Got the maths test back. Better than I thought. Still don't get question 6.", mood: 4, tags: ["school"] },
+  { title: "", body: "Argued with my brother about nothing. Said sorry later. He did too.", mood: 2, tags: ["family"] },
+  { title: "Speedrun practice", body: "Shaved four seconds off the first level. The jump at the waterfall is the whole trick.", mood: 4, tags: ["games"] },
+  { title: "", body: "Quiet day. Read for two hours and forgot my phone existed.", mood: 4, tags: [] },
+];
+
+function demoJournalEntries(): JournalEntry[] {
+  const out: JournalEntry[] = [];
+  let n = 0;
+  const id = () => `demo${String(++n).padStart(8, "0")}`;
+  // Journal entries over the last 12 weeks: every day lately, now and then before that.
+  for (let ago = 0; ago < 84; ago++) {
+    const written = ago < 7 || (ago * 7 + 3) % 5 < 3;
+    if (!written) continue;
+    const t = DEMO_DAYS[(ago * 5) % DEMO_DAYS.length];
+    // Today's was written a little while ago, whatever the time is now.
+    const at = ago === 0 ? Math.floor(Date.now() / 1000) - 1800 : noonDaysAgo(ago, 21);
+    out.push({ id: id(), kind: "journal", title: t.title, body: t.body, tags: t.tags, pinned: false, mood: ago === 0 ? 4 : t.mood, day: localDay(at), created: at, updated: at + 300, deleted: null });
+  }
+  // On this day, a year ago.
+  const yearAgo = noonDaysAgo(365, 20);
+  out.push({
+    id: id(), kind: "journal", title: "First day with the new PC", body: "Set up the new PC today. Everything is so fast. Promised myself I'd keep it clean this time.",
+    tags: ["pc"], pinned: false, mood: 5, day: localDay(yearAgo), created: yearAgo, updated: yearAgo, deleted: null,
+  });
+  const note = (title: string, body: string, tags: string[], pinned: boolean, ago: number) => {
+    const at = noonDaysAgo(ago, 17);
+    out.push({ id: id(), kind: "note", title, body, tags, pinned, mood: null, day: null, created: at, updated: at + 3600, deleted: null });
+  };
+  note("Game ideas", "A puzzle game where the level is a clock and you turn time instead of walking.\n\n- Enemies that only move when you look away\n- Co-op: one player sees the map, the other plays blind\n- A boss that copies your last ten moves", ["ideas", "games"], true, 3);
+  note("PC upgrade list", "1. More RAM (16 → 32 GB)\n2. A bigger SSD for games\n3. A headset with a better mic", ["pc"], false, 12);
+  note("Things to remember", "Library books back on Friday.\nBring the charger to Mo's.\nSign up for the club before the 20th.", [], true, 1);
+  const dump = (body: string, ago: number) => {
+    const at = noonDaysAgo(ago, 23);
+    out.push({ id: id(), kind: "dump", title: "", body, tags: [], pinned: false, mood: null, day: null, created: at, updated: at, deleted: null });
+  };
+  dump("can't sleep. thinking about the test, the trip, whether I left the light on in the garage... I didn't. ok. head empty now.", 2);
+  dump("random: why do cats push things off tables. need: new mouse pad. idea: a lo-fi playlist just for homework", 9);
+  const binned = noonDaysAgo(4, 15);
+  out.push({ id: id(), kind: "note", title: "Old shopping list", body: "Milk, batteries (AA), tape", tags: [], pinned: false, mood: null, day: null, created: binned - 86_400 * 10, updated: binned - 86_400 * 10, deleted: binned });
+  return out;
+}
+
+const demoJournal = {
+  setUp: demoJournalParam !== "new",
+  unlocked: demoJournalParam === "open",
+  password: DEMO_JOURNAL_PASSWORD,
+  recovery: DEMO_RECOVERY,
+  touched: Date.now() / 1000,
+  failures: [] as number[],
+  entries: demoJournalParam === "new" ? ([] as JournalEntry[]) : demoJournalEntries(),
+  settings: { autoLockMinutes: 5, lockWhenHidden: true, hideFromCapture: true, dailyBackups: true } as JournalSettings,
+  log: [] as JournalLogEvent[],
+  imported: false,
+  seq: 1000,
+};
+if (demoJournal.setUp) {
+  demoJournal.log = [
+    { at: noonDaysAgo(400, 19), kind: "made" },
+    { at: noonDaysAgo(2, 22) + 1800, kind: "wrong-password" },
+    { at: noonDaysAgo(2, 22) + 1860, kind: "unlocked" },
+    { at: noonDaysAgo(1, 21), kind: "unlocked" },
+    { at: noonDaysAgo(1, 21) + 600, kind: "backup-saved" },
+  ];
+  if (demoJournal.unlocked) demoJournal.log.push({ at: Math.floor(Date.now() / 1000) - 60, kind: "unlocked" });
+}
+
+const nowSecs = () => Math.floor(Date.now() / 1000);
+const journalWaitAfter = (n: number) => (n <= 2 ? 0 : n === 3 ? 5 : n === 4 ? 15 : n === 5 ? 30 : n === 6 ? 60 : n <= 9 ? 120 : 300);
+function journalWaitNow(): number {
+  const last = demoJournal.failures[demoJournal.failures.length - 1];
+  return last === undefined ? 0 : Math.max(0, last + journalWaitAfter(demoJournal.failures.length) - nowSecs());
+}
+const secsText = (s: number) => (s < 60 ? `${s} second${s === 1 ? "" : "s"}` : `${Math.ceil(s / 60)} minute${Math.ceil(s / 60) === 1 ? "" : "s"}`);
+function journalCheckWait() {
+  const w = journalWaitNow();
+  if (w > 0) throw new Error(`Too many wrong passwords. Wait ${secsText(w)} before trying again.`);
+}
+function journalFailure(): never {
+  demoJournal.failures.push(nowSecs());
+  const w = journalWaitAfter(demoJournal.failures.length);
+  throw new Error(w > 0 ? `That isn't the journal password. Wait ${secsText(w)} before trying again.` : "That isn't the journal password.");
+}
+function journalOpen() {
+  const s = demoJournal.settings;
+  if (demoJournal.unlocked && s.autoLockMinutes > 0 && nowSecs() - demoJournal.touched > s.autoLockMinutes * 60) demoJournal.unlocked = false;
+  if (!demoJournal.unlocked) throw new Error(JOURNAL_LOCKED);
+  demoJournal.touched = nowSecs();
+}
+function journalLog(kind: JournalLogEvent["kind"]) {
+  demoJournal.log.push({ at: nowSecs(), kind });
+}
+function demoBackups() {
+  if (!demoJournal.settings.dailyBackups) return [];
+  return [0, 1, 2, 3, 5, 6, 8].map((ago) => {
+    const day = localDay(noonDaysAgo(ago));
+    return { name: `journal-${day}.kj`, day, size: 48_000 - ago * 900 };
+  });
+}
+function journalViewNow(notice: string | null = null): JournalView {
+  return {
+    entries: demoJournal.entries.map((e) => ({ ...e, tags: [...e.tags] })),
+    settings: { ...demoJournal.settings },
+    log: [...demoJournal.log].sort((a, b) => b.at - a.at),
+    backups: demoBackups(),
+    notice,
+  };
+}
+function journalStart(kind: JournalLogEvent["kind"]): JournalView {
+  const fails = demoJournal.failures.length;
+  for (const at of demoJournal.failures) demoJournal.log.push({ at, kind: "wrong-password" });
+  demoJournal.failures = [];
+  journalLog(kind);
+  demoJournal.unlocked = true;
+  demoJournal.touched = nowSecs();
+  const cutoff = nowSecs() - 30 * 86_400;
+  demoJournal.entries = demoJournal.entries.filter((e) => e.deleted === null || e.deleted > cutoff);
+  return journalViewNow(
+    fails ? `${fails} wrong password${fails === 1 ? " was tried" : "s were tried"} since your journal was last unlocked. See When it was opened in Protection.` : null,
+  );
+}
+function journalCheckPassword(pw: string) {
+  if ([...pw].length < 8) throw new Error("Make the journal password at least 8 characters. A few words you'll remember work well.");
+  if ([...pw].every((c) => c === pw[0])) throw new Error("That password is just one character again and again. Pick something harder to guess.");
+}
+const recoveryNorm = (k: string) => k.toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+function demoRecoveryKey(): string {
+  const A = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  const chars = Array.from({ length: 32 }, () => A[Math.floor(Math.random() * 32)]);
+  return chars.join("").match(/.{4}/g)!.join("-");
+}
+
+export async function journalStatus(): Promise<JournalStatus> {
+  const s = demoJournal.settings;
+  if (demoJournal.unlocked && s.autoLockMinutes > 0 && nowSecs() - demoJournal.touched > s.autoLockMinutes * 60) demoJournal.unlocked = false;
+  return { setUp: demoJournal.setUp, unlocked: demoJournal.unlocked, waitSecs: journalWaitNow(), failedAttempts: demoJournal.failures.length };
+}
+
+export async function journalSetUp(password: string): Promise<JournalSetUp> {
+  await wait(500);
+  if (demoJournal.setUp) throw new Error("There's already a journal on this PC. Unlock it, or start over from the lock screen.");
+  journalCheckPassword(password);
+  demoJournal.setUp = true;
+  demoJournal.password = password;
+  demoJournal.recovery = demoRecoveryKey();
+  demoJournal.entries = [];
+  demoJournal.log = [];
+  demoJournal.failures = [];
+  journalLog("made");
+  demoJournal.unlocked = true;
+  demoJournal.touched = nowSecs();
+  return { recoveryKey: demoJournal.recovery, view: journalViewNow() };
+}
+
+export async function journalUnlock(password: string): Promise<JournalView> {
+  await wait(450);
+  journalCheckWait();
+  if (!demoJournal.setUp) throw new Error("There's no journal there.");
+  if (password !== demoJournal.password) journalFailure();
+  return journalStart("unlocked");
+}
+
+export async function journalRecover(recoveryKey: string, newPassword: string): Promise<JournalView> {
+  await wait(450);
+  journalCheckWait();
+  journalCheckPassword(newPassword);
+  if (recoveryNorm(recoveryKey).length !== 32) throw new Error("That isn't a recovery key: it's 32 letters and numbers in groups of 4.");
+  if (recoveryNorm(recoveryKey) !== recoveryNorm(demoJournal.recovery)) {
+    demoJournal.failures.push(nowSecs());
+    throw new Error("That recovery key doesn't open this journal.");
+  }
+  demoJournal.password = newPassword;
+  return journalStart("recovered");
+}
+
+export async function journalLock(): Promise<void> {
+  demoJournal.unlocked = false;
+}
+
+export async function journalTouch(): Promise<void> {
+  journalOpen();
+}
+
+export async function journalView(): Promise<JournalView> {
+  journalOpen();
+  return journalViewNow();
+}
+
+export async function journalSave(input: JournalEntryInput): Promise<JournalEntry> {
+  await wait(60);
+  if ([...input.title].length > 200) throw new Error("Keep the title under 200 characters.");
+  if ([...input.body].length > 200_000) throw new Error("That entry is too long: the most is 200000 characters. Split it into two.");
+  journalOpen();
+  const tags: string[] = [];
+  for (const raw of input.tags) {
+    const t = raw.trim().replace(/^#+/, "").slice(0, 40).trim();
+    if (t && !tags.some((x) => x.toLowerCase() === t.toLowerCase())) tags.push(t);
+    if (tags.length === 20) break;
+  }
+  const now = nowSecs();
+  if (input.id) {
+    const e = demoJournal.entries.find((x) => x.id === input.id);
+    if (!e) throw new Error("That entry isn't in the journal any more.");
+    Object.assign(e, { kind: input.kind, title: input.title, body: input.body, tags, pinned: input.pinned, mood: input.mood, day: input.day ?? e.day, updated: now });
+    return { ...e, tags: [...e.tags] };
+  }
+  const e: JournalEntry = {
+    id: `demo${++demoJournal.seq}`,
+    kind: input.kind,
+    title: input.title,
+    body: input.body,
+    tags,
+    pinned: input.pinned,
+    mood: input.mood,
+    day: input.day ?? (input.kind === "journal" ? localDay(now) : null),
+    created: now,
+    updated: now,
+    deleted: null,
+  };
+  demoJournal.entries.push(e);
+  return { ...e, tags: [...e.tags] };
+}
+
+function journalEntry(id: string): JournalEntry {
+  journalOpen();
+  const e = demoJournal.entries.find((x) => x.id === id);
+  if (!e) throw new Error("That entry isn't in the journal any more.");
+  return e;
+}
+
+export async function journalDelete(id: string): Promise<JournalView> {
+  journalEntry(id).deleted = nowSecs();
+  return journalViewNow();
+}
+
+export async function journalRestore(id: string): Promise<JournalView> {
+  journalEntry(id).deleted = null;
+  return journalViewNow();
+}
+
+export async function journalPurge(id: string): Promise<JournalView> {
+  const e = journalEntry(id);
+  if (e.deleted === null) throw new Error("Move it to the Trash first.");
+  demoJournal.entries = demoJournal.entries.filter((x) => x.id !== id);
+  return journalViewNow();
+}
+
+export async function journalEmptyTrash(): Promise<JournalView> {
+  journalOpen();
+  demoJournal.entries = demoJournal.entries.filter((x) => x.deleted === null);
+  return journalViewNow();
+}
+
+export async function journalSetSettings(settings: JournalSettings): Promise<JournalView> {
+  journalOpen();
+  demoJournal.settings = { ...settings, autoLockMinutes: Math.min(240, settings.autoLockMinutes) };
+  return journalViewNow();
+}
+
+export async function journalChangePassword(old: string, next: string): Promise<JournalView> {
+  await wait(450);
+  journalCheckPassword(next);
+  journalCheckWait();
+  journalOpen();
+  if (old !== demoJournal.password) {
+    try {
+      journalFailure();
+    } catch (e) {
+      throw new Error(errText(e).replace("journal password", "current journal password"));
+    }
+  }
+  demoJournal.password = next;
+  journalLog("password-changed");
+  return journalViewNow();
+}
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export async function journalNewRecoveryKey(): Promise<string> {
+  await wait(300);
+  journalOpen();
+  demoJournal.recovery = demoRecoveryKey();
+  journalLog("recovery-key-made");
+  return demoJournal.recovery;
+}
+
+export async function journalExportBackup(): Promise<string | null> {
+  await wait(300);
+  journalOpen();
+  journalLog("backup-saved");
+  return "My journal.kakusei-journal";
+}
+
+export async function journalPickBackup(): Promise<string | null> {
+  journalOpen();
+  return "My journal (summer).kakusei-journal";
+}
+
+export async function journalImportBackup(secret: string, automatic: string | null): Promise<JournalImported> {
+  await wait(450);
+  journalCheckWait();
+  journalOpen();
+  if (secret !== demoJournal.password && recoveryNorm(secret) !== recoveryNorm(demoJournal.recovery)) {
+    try {
+      journalFailure();
+    } catch (e) {
+      throw new Error(errText(e).replace("the journal password", "this backup's password or recovery key"));
+    }
+  }
+  let added = 0;
+  if (!automatic && !demoJournal.imported) {
+    demoJournal.imported = true;
+    const at = noonDaysAgo(150, 18);
+    demoJournal.entries.push({
+      id: `demo${++demoJournal.seq}`, kind: "note", title: "Summer trip packing list", body: "Sunscreen, the good headphones, charger, two books, the card game.",
+      tags: ["trip"], pinned: false, mood: null, day: null, created: at, updated: at, deleted: null,
+    });
+    added = 1;
+  }
+  journalLog("backup-opened");
+  return { view: journalViewNow(), added, updated: 0 };
+}
+
+export async function journalExportEntry(id: string): Promise<string | null> {
+  const e = journalEntry(id);
+  const title = e.title.trim() || e.body.split("\n")[0].slice(0, 60).trim() || "Journal entry";
+  return `${title.replace(/[^\p{L}\p{N} -]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "Journal entry"}.md`;
+}
+
+export async function journalErase(): Promise<void> {
+  await wait(200);
+  Object.assign(demoJournal, { setUp: false, unlocked: false, entries: [], log: [], failures: [], imported: false });
 }

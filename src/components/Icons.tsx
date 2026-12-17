@@ -113,6 +113,14 @@ const PATHS: Record<string, ReactNode> = {
       <circle cx="17.5" cy="16" r="2.5" />
     </>
   ),
+  journal: (
+    <>
+      <path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z" />
+      <path d="M9 3v18" />
+      <path d="M13 8h3" />
+      <path d="M13 12h3" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof PATHS;

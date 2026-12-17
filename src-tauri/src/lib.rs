@@ -1358,6 +1358,196 @@ async fn looks_import(app: tauri::AppHandle) -> Result<Option<ImportedLook>, Str
     blocking(move || kakusei_core::looks::import(&path)).await.map(|(status, name)| Some(ImportedLook { status, name }))
 }
 
+// ---------------------------------------------------------------- journal
+
+use kakusei_core::journal::{self, EntryInput, JournalStatus, JournalView};
+
+/// The backup file the user picked to open, kept here so the page never hands Kakusei a path.
+#[derive(Default)]
+struct JournalState {
+    picked: std::sync::Mutex<Option<std::path::PathBuf>>,
+}
+
+#[tauri::command]
+fn journal_status() -> JournalStatus {
+    journal::status()
+}
+
+#[tauri::command]
+async fn journal_set_up(password: String) -> Result<journal::SetUp, String> {
+    blocking(move || {
+        let r = journal::set_up(&password);
+        journal::wipe(password);
+        r
+    })
+    .await
+}
+
+#[tauri::command]
+async fn journal_unlock(password: String) -> Result<JournalView, String> {
+    blocking(move || {
+        let r = journal::unlock(&password);
+        journal::wipe(password);
+        r
+    })
+    .await
+}
+
+#[tauri::command]
+async fn journal_recover(recovery_key: String, new_password: String) -> Result<JournalView, String> {
+    blocking(move || {
+        let r = journal::recover(&recovery_key, &new_password);
+        journal::wipe(recovery_key);
+        journal::wipe(new_password);
+        r
+    })
+    .await
+}
+
+#[tauri::command]
+fn journal_lock() {
+    journal::lock();
+}
+
+#[tauri::command]
+fn journal_touch() -> Result<(), String> {
+    journal::touch()
+}
+
+#[tauri::command]
+fn journal_view() -> Result<JournalView, String> {
+    journal::view()
+}
+
+#[tauri::command]
+async fn journal_save(entry: EntryInput) -> Result<journal::Entry, String> {
+    blocking(move || journal::save_entry(entry)).await
+}
+
+#[tauri::command]
+async fn journal_delete(id: String) -> Result<JournalView, String> {
+    blocking(move || journal::delete_entry(&id)).await
+}
+
+#[tauri::command]
+async fn journal_restore(id: String) -> Result<JournalView, String> {
+    blocking(move || journal::restore_entry(&id)).await
+}
+
+#[tauri::command]
+async fn journal_purge(id: String) -> Result<JournalView, String> {
+    blocking(move || journal::purge_entry(&id)).await
+}
+
+#[tauri::command]
+async fn journal_empty_trash() -> Result<JournalView, String> {
+    blocking(journal::empty_trash).await
+}
+
+#[tauri::command]
+async fn journal_settings(settings: journal::Settings) -> Result<JournalView, String> {
+    blocking(move || journal::set_settings(settings)).await
+}
+
+#[tauri::command]
+async fn journal_change_password(old: String, new: String) -> Result<JournalView, String> {
+    blocking(move || {
+        let r = journal::change_password(&old, &new);
+        journal::wipe(old);
+        journal::wipe(new);
+        r
+    })
+    .await
+}
+
+#[tauri::command]
+async fn journal_new_recovery_key() -> Result<String, String> {
+    blocking(journal::new_recovery_key).await
+}
+
+/// Saves an encrypted copy of the journal wherever the user picks. Returns its name.
+#[tauri::command]
+async fn journal_export_backup(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    journal::touch()?;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Save an encrypted copy of your journal")
+            .set_file_name("My journal.kakusei-journal")
+            .add_filter("Kakusei journal backups", &["kakusei-journal"])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    let shown = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    blocking(move || journal::export_backup(&path)).await.map(|_| Some(shown))
+}
+
+/// Picks a saved backup to open. Returns its name; the password comes next.
+#[tauri::command]
+async fn journal_pick_backup(app: tauri::AppHandle, state: State<'_, JournalState>) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    journal::touch()?;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Open a journal backup").add_filter("Kakusei journal backups", &["kakusei-journal", "kj"]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    let shown = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    *state.picked.lock().map_err(|_| "Internal error.".to_string())? = Some(path);
+    Ok(Some(shown))
+}
+
+/// Brings in the entries from the backup just picked, or from an automatic backup by name.
+#[tauri::command]
+async fn journal_import_backup(state: State<'_, JournalState>, secret: String, automatic: Option<String>) -> Result<journal::Imported, String> {
+    let path = match automatic {
+        Some(name) => journal::backup_path(&name)?,
+        None => state.picked.lock().map_err(|_| "Internal error.".to_string())?.clone().ok_or("Choose the backup first.")?,
+    };
+    blocking(move || {
+        let r = journal::import_backup(&path, &secret);
+        journal::wipe(secret);
+        r
+    })
+    .await
+}
+
+/// Saves one entry as a plain-text (Markdown) file where the user picks. The page warns first: it isn't encrypted.
+#[tauri::command]
+async fn journal_export_entry(app: tauri::AppHandle, id: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (file_name, text) = journal::entry_text(&id)?;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Save this entry as a text file").set_file_name(&file_name).add_filter("Text", &["md", "txt"]).blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    let shown = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    std::fs::write(&path, text).map_err(|e| format!("Couldn't save it: {e}"))?;
+    Ok(Some(shown))
+}
+
+/// Starts over: the journal goes to the Recycle Bin, still encrypted.
+#[tauri::command]
+async fn journal_erase() -> Result<(), String> {
+    blocking(journal::erase).await
+}
+
+/// Keeps the window out of screenshots, recordings and screen sharing while the journal is open.
+#[tauri::command]
+fn journal_protect(app: tauri::AppHandle, on: bool) -> Result<(), String> {
+    let w = app.get_webview_window("main").ok_or("No main window.")?;
+    w.set_content_protected(on).map_err(|e| format!("Couldn't change screen-capture protection: {e}"))
+}
+
 pub fn run() {
     kakusei_core::retro::builtin::provide(BUILTIN_CORE);
     let builder = tauri::Builder::default();
@@ -1380,6 +1570,7 @@ pub fn run() {
         .manage(AnalyzeState::default())
         .manage(PhoneScanState::default())
         .manage(AskState::default())
+        .manage(JournalState::default())
         .setup(|app| {
             // Self-updates: the UI calls check() on launch; updates are verified
             // against the public key in tauri.conf.json before installing.
@@ -1434,6 +1625,27 @@ pub fn run() {
             spotify_now,
             spotify_control,
             spotify_open_playlist,
+            journal_status,
+            journal_set_up,
+            journal_unlock,
+            journal_recover,
+            journal_lock,
+            journal_touch,
+            journal_view,
+            journal_save,
+            journal_delete,
+            journal_restore,
+            journal_purge,
+            journal_empty_trash,
+            journal_settings,
+            journal_change_password,
+            journal_new_recovery_key,
+            journal_export_backup,
+            journal_pick_backup,
+            journal_import_backup,
+            journal_export_entry,
+            journal_erase,
+            journal_protect,
             is_portable,
             apply_fix,
             list_changes,
@@ -1555,6 +1767,15 @@ pub fn run() {
             roblox_uninstall_library,
             roblox_library_source
         ])
+        // Minimizing Kakusei locks the journal (unless the user turned that off).
+        .on_window_event(|window, event| {
+            use tauri::Emitter;
+            if let tauri::WindowEvent::Resized(_) = event {
+                if window.label() == "main" && window.is_minimized().unwrap_or(false) && journal::hidden() {
+                    let _ = window.emit("journal-locked", ());
+                }
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running Kakusei");
 }

@@ -1534,3 +1534,83 @@ export type SpotifyControl =
   /** From one of its songs (a spotify:track: address), or from the top. */
   | { kind: "playlist"; id: string; from: string | null }
   | { kind: "track"; uri: string };
+
+// ---------------------------------------------------------------- journal
+
+export type JournalKind = "note" | "journal" | "dump";
+
+export interface JournalEntry {
+  id: string;
+  kind: JournalKind;
+  title: string;
+  body: string;
+  tags: string[];
+  pinned: boolean;
+  /** 1 (awful) to 5 (great). */
+  mood: number | null;
+  /** The day a journal entry is for, YYYY-MM-DD. */
+  day: string | null;
+  created: number;
+  updated: number;
+  /** In the Trash since then. */
+  deleted: number | null;
+}
+
+/** An entry as the page sends it: new without an id. */
+export interface JournalEntryInput {
+  id: string | null;
+  kind: JournalKind;
+  title: string;
+  body: string;
+  tags: string[];
+  pinned: boolean;
+  mood: number | null;
+  day: string | null;
+}
+
+export interface JournalSettings {
+  /** Locks after this many idle minutes (0 = only by hand). */
+  autoLockMinutes: number;
+  lockWhenHidden: boolean;
+  hideFromCapture: boolean;
+  dailyBackups: boolean;
+}
+
+export interface JournalLogEvent {
+  at: number;
+  kind: "made" | "unlocked" | "wrong-password" | "recovered" | "password-changed" | "recovery-key-made" | "backup-saved" | "backup-opened" | "last-good-used";
+}
+
+export interface JournalBackup {
+  name: string;
+  day: string;
+  size: number;
+}
+
+export interface JournalStatus {
+  setUp: boolean;
+  unlocked: boolean;
+  /** Seconds before another password can be tried. */
+  waitSecs: number;
+  failedAttempts: number;
+}
+
+export interface JournalView {
+  entries: JournalEntry[];
+  settings: JournalSettings;
+  /** Newest first. */
+  log: JournalLogEvent[];
+  backups: JournalBackup[];
+  notice: string | null;
+}
+
+export interface JournalSetUp {
+  recoveryKey: string;
+  view: JournalView;
+}
+
+export interface JournalImported {
+  view: JournalView;
+  added: number;
+  updated: number;
+}

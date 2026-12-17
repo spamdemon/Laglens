@@ -30,6 +30,7 @@ import { Icon } from "./components/Icons";
 import { Wallpaper, useStill } from "./components/Wallpaper";
 import { useLook } from "./useLook";
 import { MusicPage } from "./pages/MusicPage";
+import { JournalPage } from "./pages/JournalPage";
 import { PlayerBar } from "./components/PlayerBar";
 import { PlayerContext, usePlayerState } from "./usePlayer";
 import { getVersion } from "@tauri-apps/api/app";
@@ -41,7 +42,7 @@ type State =
   | { kind: "done"; report: ScanReport }
   | { kind: "error"; message: string };
 
-type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks" | "music";
+type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks" | "music" | "journal";
 
 const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
   { group: null, items: [{ id: "ask", label: "Ask Kakusei" }] },
@@ -82,6 +83,7 @@ const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
     items: [
       { id: "looks", label: "Looks" },
       { id: "music", label: "Music" },
+      { id: "journal", label: "Journal" },
     ],
   },
 ];
@@ -497,6 +499,11 @@ export default function App() {
             <MusicPage notify={notify} />
           </div>
         )}
+        {visited.has("journal") && (
+          <div hidden={page !== "journal"}>
+            <JournalPage notify={notify} active={page === "journal"} />
+          </div>
+        )}
       </main>
       <PlayerBar onOpen={() => go("music")} />
       </div>
@@ -587,8 +594,22 @@ export default function App() {
 }
 
 function NavItem(props: { active: boolean; onClick: () => void; children: ReactNode; accent?: boolean }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  // The page that's open stays in sight in a sidebar that scrolls (a short window, or opening on the last page).
+  useEffect(() => {
+    const el = ref.current;
+    const box = el?.closest(".sidebar");
+    if (!props.active || !el || !box) return;
+    // Scrolls the sidebar only, never the page.
+    const r = el.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    const bottom = Math.min(b.bottom, window.innerHeight);
+    if (r.bottom > bottom) box.scrollTop += r.bottom - bottom + 12;
+    else if (r.top < b.top) box.scrollTop -= b.top - r.top + 12;
+  }, [props.active]);
   return (
     <button
+      ref={ref}
       className={`nav-item ${props.active ? "active" : ""} ${props.accent ? "accent" : ""}`}
       aria-current={props.active ? "page" : undefined}
       onClick={props.onClick}

@@ -1,6 +1,13 @@
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import type {
+  JournalEntry,
+  JournalEntryInput,
+  JournalImported,
+  JournalSettings,
+  JournalSetUp,
+  JournalStatus,
+  JournalView,
   Look,
   LooksStatus,
   MusicStatus,
@@ -611,3 +618,46 @@ export const spotifyControl = (control: SpotifyControl): Promise<SpotifyNow> =>
   isDesktop ? call("spotify_control", { control }) : demo().then((d) => d.spotifyControl(control));
 export const spotifyOpenPlaylist = (id: string): Promise<void> =>
   isDesktop ? call("spotify_open_playlist", { id }) : demo().then((d) => d.spotifyOpenPlaylist(id));
+
+// ---------------------------------------------------------------- journal
+
+export const journalStatus = (): Promise<JournalStatus> => (isDesktop ? call("journal_status") : demo().then((d) => d.journalStatus()));
+export const journalSetUp = (password: string): Promise<JournalSetUp> =>
+  isDesktop ? call("journal_set_up", { password }) : demo().then((d) => d.journalSetUp(password));
+export const journalUnlock = (password: string): Promise<JournalView> =>
+  isDesktop ? call("journal_unlock", { password }) : demo().then((d) => d.journalUnlock(password));
+export const journalRecover = (recoveryKey: string, newPassword: string): Promise<JournalView> =>
+  isDesktop ? call("journal_recover", { recoveryKey, newPassword }) : demo().then((d) => d.journalRecover(recoveryKey, newPassword));
+export const journalLock = (): Promise<void> => (isDesktop ? call("journal_lock") : demo().then((d) => d.journalLock()));
+export const journalTouch = (): Promise<void> => (isDesktop ? call("journal_touch") : demo().then((d) => d.journalTouch()));
+export const journalView = (): Promise<JournalView> => (isDesktop ? call("journal_view") : demo().then((d) => d.journalView()));
+export const journalSave = (entry: JournalEntryInput): Promise<JournalEntry> =>
+  isDesktop ? call("journal_save", { entry }) : demo().then((d) => d.journalSave(entry));
+export const journalDelete = (id: string): Promise<JournalView> => (isDesktop ? call("journal_delete", { id }) : demo().then((d) => d.journalDelete(id)));
+export const journalRestore = (id: string): Promise<JournalView> => (isDesktop ? call("journal_restore", { id }) : demo().then((d) => d.journalRestore(id)));
+export const journalPurge = (id: string): Promise<JournalView> => (isDesktop ? call("journal_purge", { id }) : demo().then((d) => d.journalPurge(id)));
+export const journalEmptyTrash = (): Promise<JournalView> => (isDesktop ? call("journal_empty_trash") : demo().then((d) => d.journalEmptyTrash()));
+export const journalSetSettings = (settings: JournalSettings): Promise<JournalView> =>
+  isDesktop ? call("journal_settings", { settings }) : demo().then((d) => d.journalSetSettings(settings));
+export const journalChangePassword = (old: string, next: string): Promise<JournalView> =>
+  isDesktop ? call("journal_change_password", { old, new: next }) : demo().then((d) => d.journalChangePassword(old, next));
+export const journalNewRecoveryKey = (): Promise<string> => (isDesktop ? call("journal_new_recovery_key") : demo().then((d) => d.journalNewRecoveryKey()));
+/** Saves an encrypted copy where the user picks. Returns its name, or null if cancelled. */
+export const journalExportBackup = (): Promise<string | null> => (isDesktop ? call("journal_export_backup") : demo().then((d) => d.journalExportBackup()));
+/** Picks a saved backup to open. Returns its name, or null if cancelled. */
+export const journalPickBackup = (): Promise<string | null> => (isDesktop ? call("journal_pick_backup") : demo().then((d) => d.journalPickBackup()));
+/** Opens the backup just picked, or an automatic backup by name, with its password or recovery key. */
+export const journalImportBackup = (secret: string, automatic: string | null): Promise<JournalImported> =>
+  isDesktop ? call("journal_import_backup", { secret, automatic }) : demo().then((d) => d.journalImportBackup(secret, automatic));
+/** Saves one entry as a plain-text file. Returns its name, or null if cancelled. */
+export const journalExportEntry = (id: string): Promise<string | null> =>
+  isDesktop ? call("journal_export_entry", { id }) : demo().then((d) => d.journalExportEntry(id));
+export const journalErase = (): Promise<void> => (isDesktop ? call("journal_erase") : demo().then((d) => d.journalErase()));
+/** Keeps Kakusei out of screenshots and screen sharing (desktop only; the preview can't). */
+export const journalProtect = (on: boolean): Promise<void> => (isDesktop ? call("journal_protect", { on }) : Promise.resolve());
+/** Kakusei was minimized and the journal locked itself. */
+export async function onJournalLocked(f: () => void): Promise<() => void> {
+  if (!isDesktop) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen("journal-locked", () => f());
+}
