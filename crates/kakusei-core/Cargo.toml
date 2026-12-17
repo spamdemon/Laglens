@@ -44,6 +44,8 @@ png = "0.18"
 base64 = "0.22"
 # Music: song titles, artists, albums and lengths from the user's own files (no cover art read).
 lofty = "0.26"
+# Journal: wipes the journal's key and text from memory when it locks.
+zeroize = "1"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

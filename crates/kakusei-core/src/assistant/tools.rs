@@ -232,6 +232,14 @@ const DEFS: &[Def] = &[
         schema: no_input,
     },
     Def {
+        name: "journal_status",
+        label: "Checking whether your journal is locked",
+        description: "Only whether the user has made a Journal (on the Journal page) and whether it's unlocked right now. \
+                      Never anything in it: Kakusei doesn't give the journal's entries, titles, tags, moods, password or \
+                      recovery key to Ask Kakusei, so you can't read or search it.",
+        schema: no_input,
+    },
+    Def {
         name: "app_look",
         label: "Looking at Kakusei's look",
         description: "Kakusei's own look from the Looks page: theme, accent colours, corners, wallpaper (none, a live \
@@ -318,6 +326,7 @@ impl ToolRunner for KakuseiTools {
             "security_overview" => to_json(&crate::admin::security()?),
             "music" => json!({ "onThisPc": crate::music::summary(), "spotify": crate::spotify::summary() }),
             "app_look" => look_for_claude(&crate::looks::status().look),
+            "journal_status" => crate::journal::summary(),
             "change_history" => changes_for_claude(&crate::changes::list()?),
             "roblox_game" => {
                 let status = crate::roblox::status();
@@ -870,6 +879,31 @@ mod tests {
         let m = crate::music::MusicSummary { folders: 2, songs: 30, hours: 1.5, artists: 4, playlists: vec![("Gaming".into(), 12)] };
         let v = serde_json::to_string(&m).unwrap();
         assert!(v.contains("Gaming") && !v.contains('\\') && !v.contains(":/"), "{v}");
+    }
+
+    #[test]
+    fn the_journal_tool_says_only_whether_it_is_locked() {
+        crate::changes::tests::with_temp_data_dir(|| {
+            let none: Value = serde_json::from_str(&KakuseiTools.run("journal_status", &json!({})).unwrap()).unwrap();
+            assert_eq!((none["setUp"].clone(), none["unlocked"].clone()), (json!(false), json!(false)));
+            crate::journal::set_up("correct horse battery").unwrap();
+            let entry = crate::journal::EntryInput {
+                id: None,
+                kind: crate::journal::Kind::Journal,
+                title: "Secret plans".into(),
+                body: "The treasure is under the oak".into(),
+                tags: vec!["private".into()],
+                pinned: false,
+                mood: Some(2),
+                day: None,
+            };
+            crate::journal::save_entry(entry).unwrap();
+            let text = KakuseiTools.run("journal_status", &json!({})).unwrap();
+            crate::journal::lock();
+            assert!(!text.contains("Secret") && !text.contains("treasure") && !text.contains("private") && !text.contains("horse"), "{text}");
+            let open: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!((open["setUp"].clone(), open["unlocked"].clone()), (json!(true), json!(true)));
+        });
     }
 
     #[test]
