@@ -3011,16 +3011,35 @@ const DEMO_DAYS: { title: string; body: string; mood: number; tags: string[] }[]
   { title: "Speedrun practice", body: "Shaved four seconds off the first level. The jump at the waterfall is the whole trick.", mood: 4, tags: ["games"] },
   { title: "", body: "Quiet day. Read for two hours and forgot my phone existed.", mood: 4, tags: [] },
 ];
+/** Older days, so the list doesn't repeat the recent ones. */
+const DEMO_OLDER: { title: string; body: string; mood: number; tags: string[] }[] = [
+  { title: "Snow!", body: "First snow. Half the class was at the window instead of listening.", mood: 5, tags: ["school"] },
+  { title: "", body: "Headache all afternoon. Early night.", mood: 2, tags: [] },
+  { title: "New level", body: "Built a level with moving platforms. Mo said it was too hard, which means it's perfect.", mood: 4, tags: ["games", "friends"] },
+  { title: "", body: "Normal day. Homework, dinner, one episode, bed.", mood: 3, tags: [] },
+  { title: "Grandma's", body: "Visited Grandma. She still beats everyone at cards and pretends she doesn't keep score.", mood: 5, tags: ["family"] },
+  { title: "", body: "Forgot my PE kit again. Lost my lunch money. Not the best.", mood: 2, tags: ["school"] },
+  { title: "Fixed the lag", body: "Figured out why my games stuttered: the monitor was set to 60 Hz the whole time.", mood: 4, tags: ["pc", "games"] },
+  { title: "", body: "Walked the long way home with headphones on. Needed that.", mood: 4, tags: [] },
+  { title: "Group project", body: "Our group finally agreed on a topic. Volcanoes. Of course.", mood: 3, tags: ["school"] },
+  { title: "", body: "Didn't feel like talking to anyone today.", mood: 2, tags: [] },
+  { title: "Movie night", body: "Watched an old film with Dad. He knew every line.", mood: 4, tags: ["family"] },
+  { title: "", body: "Tried drawing again. Hands are terrible. Eyes are good though.", mood: 3, tags: ["ideas"] },
+  { title: "Tournament", body: "Came third out of sixteen. Lost the semi on the last round.", mood: 4, tags: ["games"] },
+  { title: "", body: "Woke up before the alarm for once. Felt like cheating.", mood: 4, tags: [] },
+];
 
 function demoJournalEntries(): JournalEntry[] {
   const out: JournalEntry[] = [];
   let n = 0;
   const id = () => `demo${String(++n).padStart(8, "0")}`;
   // Journal entries over the last 12 weeks: every day lately, now and then before that.
+  let k = 0;
   for (let ago = 0; ago < 84; ago++) {
     const written = ago < 7 || (ago * 7 + 3) % 5 < 3;
     if (!written) continue;
-    const t = DEMO_DAYS[(ago * 5) % DEMO_DAYS.length];
+    const t = k < DEMO_DAYS.length ? DEMO_DAYS[(k * 5) % DEMO_DAYS.length] : DEMO_OLDER[(k - DEMO_DAYS.length) % DEMO_OLDER.length];
+    k++;
     // Today's was written a little while ago, whatever the time is now.
     const at = ago === 0 ? Math.floor(Date.now() / 1000) - 1800 : noonDaysAgo(ago, 21);
     out.push({ id: id(), kind: "journal", title: t.title, body: t.body, tags: t.tags, pinned: false, mood: ago === 0 ? 4 : t.mood, day: localDay(at), created: at, updated: at + 300, deleted: null });

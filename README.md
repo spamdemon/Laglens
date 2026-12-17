@@ -14,6 +14,8 @@ Since v0.6 there's **Optimize everything**: one checklist of every fix, cleanup 
 
 Since v0.12 you can play the games in Kakusei's window **with the mouse** (click for A, right-click for B, the wheel to move) or with **on-screen buttons**, and a **right-click menu** holds its settings. Kakusei also fixes a round of annoyances people report about apps like it on forums (a game opened twice, an update closing a game, a window opening off-screen, the screen going dark while playing with a controller), and asks you to agree to its **Terms of Use and Privacy notice** once.
 
+Since v0.14 there's a **Journal**: notes, a diary with your mood for each day, and quick dumps for whatever's on your mind, locked with a password of its own and encrypted on your PC. Nobody gets in without that password or your recovery key: not the admin password, not Ask Kakusei, not us.
+
 Since v0.5 Kakusei is also a toolkit for **your own Roblox game**: an admin panel (players, bans, saved data, live servers, announcements), the **Kakusei Luau library** installed straight into your Rojo project, and a Roblox lag fixer for players.
 
 ## What it does
@@ -168,7 +170,7 @@ How it stays safe: the password is stored only as an Argon2id hash. The rules fi
 
 ![Family controls history (sample data)](docs/family.png)
 
-**Ask Kakusei.** A built-in assistant powered by Claude, an AI made by Anthropic. Ask in your own words ("Why is my PC lagging in games?", "Has my PC crashed this week?", "Is my PC secure?", "How are my devices doing?") and it runs Kakusei's own checks to answer: a scan, the network check, the route check, your VPNs, your PlayStation controller and PS Remote Play, your Fortnite and Roblox settings, your retro games and emulators, storage, crashes and errors, installed apps, the security check, your devices, the change history, your music and Spotify playlists (names and counts, never where your files are) and Kakusei's look. Every finding has an **Ask about this** link, and the Admin and Devices pages have Ask buttons too.
+**Ask Kakusei.** A built-in assistant powered by Claude, an AI made by Anthropic. Ask in your own words ("Why is my PC lagging in games?", "Has my PC crashed this week?", "Is my PC secure?", "How are my devices doing?") and it runs Kakusei's own checks to answer: a scan, the network check, the route check, your VPNs, your PlayStation controller and PS Remote Play, your Fortnite and Roblox settings, your retro games and emulators, storage, crashes and errors, installed apps, the security check, your devices, the change history, your music and Spotify playlists (names and counts, never where your files are), Kakusei's look, and whether your journal is set up and locked (never what's in it). Every finding has an **Ask about this** link, and the Admin and Devices pages have Ask buttons too.
 
 **Explain something in plain English**: paste code, a script, a command someone sent you or an error message, and it says what it does, step by step, and whether it's safe to run.
 
@@ -250,6 +252,23 @@ Ask Kakusei knows about your game too ("Why is my Roblox game lagging?") and can
 
 ![Spotify on the Music page (sample data)](docs/spotify.png)
 
+**Journal.** A private place to write, under *Make it yours* in the sidebar. Three kinds of entry: **Journal** (one for each day, with how the day felt from 1 to 5), **Note** (anything you want to keep) and **Dump** (empty your head into the box at the top and press Ctrl+Enter; no title needed). Everything saves itself as you type. Search everything, or type `#school` to see one tag; pin entries to the top; **Save as text…** saves one entry as a Markdown file. **Memories** shows your writing streak, a calendar of the last 12 weeks, your moods over the last 30 days, and what you wrote a week, a month and a year ago today.
+
+How it's protected:
+
+- **Its own password.** The first time, you choose a journal password (at least 8 characters; a meter says how strong it is) and get a **recovery key**, eight groups of four letters and numbers, shown once to write down or save. Either one opens the journal; nothing else does. The admin password doesn't, Ask Kakusei can't, and there's no back door, so if you lose both, what you wrote can't be got back.
+- **Encrypted on your PC.** The journal is one file, `journal\journal.kj` in Kakusei's data folder, sealed with ChaCha20-Poly1305 under a random key. That key is locked twice: once with a key made from your password and once with one made from the recovery key, both by Argon2id (64 MB of memory and three passes per try, so every guess is slow). Copying the file gets someone nothing they can read.
+- **Guessing is slowed down.** After 3 wrong passwords in a row each try has to wait longer (5 seconds, 15, 30, a minute, 2 minutes, then 5 minutes), and the wait carries on when Kakusei is closed and opened again. The next time you open the journal it tells you how many wrong passwords were tried, and **When it was opened** under Protection lists the last 200 events: each time it was opened (and with what), wrong passwords, a new password or recovery key, and backups saved or opened.
+- **Changes are caught.** Each save keeps the copy before it (`journal.last-good.kj`). If the file has been edited or damaged outside Kakusei it fails its check, and Kakusei opens the last good copy and says so.
+- **It locks itself** after a few minutes without typing or clicking (5 to start with; 1 minute to an hour, or only when you lock it), when Kakusei is minimized, when the PC sleeps, and with **Lock** or Ctrl+L. Locking wipes the key and your writing from Kakusei's memory.
+- **Hidden from screen capture.** While the journal page is showing, screenshots, recordings and screen sharing show Kakusei's window blank (Windows 10 version 2004 or later). Turn it off under Protection to take a screenshot yourself.
+- **Never sent anywhere.** It isn't in reports, diagnostics or Copy report for Claude, and Ask Kakusei only learns whether there's a journal and whether it's open.
+- **Backups.** An encrypted backup the first time you open it each day (the last 7 are kept), and **Save an encrypted copy…** for a backup you keep yourself, on a USB stick say. **Open a backup…** brings entries back from either, with its password or recovery key: missing entries are added and the newer copy of each entry wins, so nothing you've written since is lost. Deleted entries wait in **Trash** for 30 days. Changing the password or making a new recovery key relocks the automatic backups too, so the old ones stop working; copies you saved yourself keep the password they were saved with.
+
+What it can't promise, and the page says so: malware already running on your PC (a keylogger, say) can see what you type while the journal is open; a short or common password can still be guessed by someone who copies the file; and a text file you save from an entry isn't encrypted. *What it changes:* nothing on your PC outside the `journal` folder, so it isn't in Changes. *Undo:* **Restore** in Trash for 30 days, and **Open a backup…** for anything older. To delete it all, **Erase the journal** under Protection (or **Start over…** on the lock screen if you can't get in) sends the journal and its backups to the Recycle Bin, after you type ERASE.
+
+![Journal page (sample data)](docs/journal.png)
+
 **Small things.** Kakusei opens on the page you last used. Messages at the bottom stay longer when they have more to say (up to 10 seconds), stay while the pointer is on them, and close with ×.
 
 - **One Kakusei at a time**: opening Kakusei while it's already open brings the open one to the front (minimized or not) instead of starting a second copy, so two copies never save over each other's settings and history.
@@ -319,6 +338,7 @@ crates/kakusei-core/     Rust scanner (no UI). Fully unit-tested.
   src/looks.rs           Looks: theme, colours, wallpaper, the user's own pictures and videos, .kakusei-look files
   src/music.rs           Music: folders, reading songs' tags, playlists, .m3u8 import and export
   src/spotify.rs         Spotify: sign-in (PKCE), playlists, search, playing, through the user's own Spotify app
+  src/journal/           Journal: encryption and the recovery key (crypto.rs), entries, locking, wrong-password waits, backups, the access log
   src/secret.rs          Secrets saved with Windows DPAPI (API keys, device key, Spotify sign-in key)
   src/reports.rs         .kakusei report files
   src/diagnostics.rs     The link to the diagnostics form for "Send to the developer"
@@ -411,7 +431,8 @@ UI tests: `npm run test:e2e` builds the preview, starts it on port 4173 and runs
 - **v0.11** Less hassle: one admin unlock for the whole app (Lock in the sidebar, locks itself after 10 minutes, "Forgot the admin password?" everywhere), PS4 and PS5 controllers in Kakusei's game window, the window remembers its place, size, full screen and volume (M mutes, − and + for volume), Recently played and Find a game on Retro games, Keep a save backup for good with a name, messages you can close that stay long enough to read, and Kakusei opens on the page you last used ✅
 - **v0.12** Forum fixes and the mouse: play with the mouse or on-screen buttons in Kakusei's game window, a right-click menu (fast-forward speed, Turbo A, window size, volume, pause in the background), F12 pictures, a game never open twice or in two emulators at once, updates wait for open games, the screen stays on while playing with a controller, one Kakusei at a time that opens where you left it, no white flash, and a Terms of Use and Privacy notice agreed to once ✅
 - **v0.13** Make it yours: a new look for the whole app, six themes with your own colours and shareable look files, live wallpapers or your own picture or video, music from your own files (playlists, a player bar on every page, Music in the game window's menu), and Spotify (your playlists, search, play from Kakusei) ✅
-- **v0.14** YouTube playlists (your own, played on YouTube), free music you're allowed to download (Creative Commons catalogues), Game profiles (when a game starts, apply fixes like power mode, pausing updates and closing background apps, and put them back when it exits, all logged and undoable), FPS and frame-time capture with before/after benchmarks, temperatures and throttling
+- **v0.14** Journal: notes, a diary with moods and quick dumps, search and tags, Memories (streak, calendar, on this day), locked with its own password and encrypted on your PC, a recovery key, slower tries after wrong passwords, an access log, locks itself, hidden from screen capture, tamper check, daily encrypted backups and a 30-day Trash ✅
+- **v0.15** YouTube playlists (your own, played on YouTube), free music you're allowed to download (Creative Commons catalogues), Game profiles (when a game starts, apply fixes like power mode, pausing updates and closing background apps, and put them back when it exits, all logged and undoable), FPS and frame-time capture with before/after benchmarks, temperatures and throttling
 - **Later** Per-game recommendations, comparing saved reports, community-shared results
 
 ## Legal
