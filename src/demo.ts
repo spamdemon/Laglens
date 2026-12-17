@@ -1038,8 +1038,8 @@ export async function retroPlay(id: string): Promise<string> {
 // ---------------------------------------------------------------- terms
 
 /** The preview has agreed already, unless opened with ?terms (to see the first-run agreement). */
-const TERMS_VERSION = 2;
-const TERMS_DATE = "16 December 2026";
+const TERMS_VERSION = 3;
+const TERMS_DATE = "17 December 2026";
 let demoTermsAgreed: number | null = typeof location !== "undefined" && new URLSearchParams(location.search).has("terms") ? null : TERMS_VERSION;
 
 export async function termsStatus(): Promise<TermsStatus> {

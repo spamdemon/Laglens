@@ -1,6 +1,6 @@
 # Kakusei Terms of Use
 
-**Version 2 · 16 December 2026**
+**Version 3 · 17 December 2026**
 
 These terms are the agreement between you and the people who make Kakusei ("we", "us") about using the Kakusei app. They're
 written to be read. Kakusei asks you to agree to them the first time it opens, and again only when they change.
@@ -36,6 +36,9 @@ have.
   deleted. Anything that can't be undone asks first.
 - Use Kakusei only on PCs you own or are allowed to manage. Keep backups of anything you can't afford to lose: no tool can promise
   that nothing goes wrong.
+- The Journal is locked with a password you choose and a recovery key it gives you once. Nobody can open it without one of them,
+  including the people who make Kakusei, so if you lose both, what you wrote can't be got back. Its protections make it much harder
+  for someone else to read, but they can't stop harmful software already running on your PC while the journal is open.
 - Don't use Kakusei to get around rules set by whoever manages the PC, such as an employer, a school or a parent.
 
 ## 4. Games, saves and mods

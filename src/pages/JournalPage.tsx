@@ -1481,6 +1481,12 @@ function Protection(props: {
   const [allLog, setAllLog] = useState(false);
   const s = view.settings;
 
+  /** The log after something that only returns a name or key. */
+  async function refresh() {
+    const v = await run(journalView);
+    if (v) setView(v);
+  }
+
   async function set(change: Partial<JournalSettings>) {
     const v = await run(() => journalSetSettings({ ...s, ...change }));
     if (v) setView(v);
@@ -1611,7 +1617,10 @@ function Protection(props: {
               className="btn small"
               onClick={async () => {
                 const name = await run(journalExportBackup);
-                if (name) notify(`Saved ${name}. It's encrypted: it opens with your journal password or recovery key.`);
+                if (name) {
+                  notify(`Saved ${name}. It's encrypted: it opens with your journal password or recovery key.`);
+                  await refresh();
+                }
               }}
             >
               Save an encrypted copy…
@@ -1669,7 +1678,10 @@ function Protection(props: {
                 onClick={async () => {
                   setDialog(null);
                   const k = await run(journalNewRecoveryKey);
-                  if (k) setDialog({ kind: "newkey", key: k });
+                  if (k) {
+                    setDialog({ kind: "newkey", key: k });
+                    await refresh();
+                  }
                 }}
               >
                 Make a new key
