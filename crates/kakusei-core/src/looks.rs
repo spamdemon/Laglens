@@ -19,10 +19,14 @@ use sha2::{Digest, Sha256};
 use crate::changes::data_dir;
 
 /// The themes the UI knows, each with its colours and a wallpaper to start from.
-pub const THEMES: [&str; 6] = ["kakusei", "neon", "sakura", "awakening", "midnight", "terminal"];
+pub const THEMES: [&str; 10] = ["kakusei", "neon", "sakura", "awakening", "midnight", "terminal", "crimson", "lantern", "enso", "hologram"];
 /// The live wallpapers Kakusei draws itself.
-pub const SCENES: [&str; 6] = ["grid", "petals", "aura", "stars", "rain", "aurora"];
+pub const SCENES: [&str; 9] = ["grid", "petals", "aura", "stars", "rain", "aurora", "eclipse", "lanterns", "enso"];
 pub const CORNERS: [&str; 3] = ["round", "sharp", "bevel"];
+/// How buttons look, how panels look, and the fonts Kakusei carries.
+pub const BUTTONS: [&str; 4] = ["solid", "glass", "outline", "blade"];
+pub const PANELS: [&str; 2] = ["plain", "glass"];
+pub const FONTS: [&str; 5] = ["kakusei", "tech", "classic", "rounded", "mono"];
 pub const WALLPAPERS: [&str; 4] = ["none", "live", "picture", "video"];
 
 /// Pictures Kakusei takes as a wallpaper, and the largest.
@@ -63,6 +67,10 @@ pub struct Look {
     pub pause_on_battery: bool,
     /// Tighter spacing, so more fits on a small screen.
     pub compact: bool,
+    /// One of `BUTTONS`, `PANELS` and `FONTS`.
+    pub buttons: String,
+    pub panels: String,
+    pub font: String,
 }
 
 impl Default for Look {
@@ -82,6 +90,9 @@ impl Default for Look {
             pause_in_game: true,
             pause_on_battery: true,
             compact: false,
+            buttons: "solid".into(),
+            panels: "plain".into(),
+            font: "kakusei".into(),
         }
     }
 }
@@ -204,6 +215,15 @@ fn clean(mut l: Look) -> Look {
     }
     if !SCENES.contains(&l.scene.as_str()) {
         l.scene = d.scene.clone();
+    }
+    if !BUTTONS.contains(&l.buttons.as_str()) {
+        l.buttons = d.buttons.clone();
+    }
+    if !PANELS.contains(&l.panels.as_str()) {
+        l.panels = d.panels.clone();
+    }
+    if !FONTS.contains(&l.font.as_str()) {
+        l.font = d.font.clone();
     }
     if !WALLPAPERS.contains(&l.wallpaper.as_str()) {
         l.wallpaper = d.wallpaper.clone();
@@ -455,6 +475,9 @@ mod tests {
                 dim: 200,
                 blur: 99,
                 glass: 5,
+                buttons: "<script>".into(),
+                panels: "chrome".into(),
+                font: "Comic Sans".into(),
                 ..Look::default()
             };
             let s = save(bad).unwrap();
@@ -466,7 +489,28 @@ mod tests {
             assert_eq!(l.scene, "aurora");
             assert_eq!((l.wallpaper.as_str(), l.file), ("none", None));
             assert_eq!((l.dim, l.blur, l.glass), (85, 24, 40));
+            assert_eq!((l.buttons.as_str(), l.panels.as_str(), l.font.as_str()), ("solid", "plain", "kakusei"));
             assert!(s.wallpaper_path.is_none());
+        });
+    }
+
+    #[test]
+    fn the_v015_themes_scenes_buttons_and_fonts_are_kept() {
+        crate::changes::tests::with_temp_data_dir(|| {
+            for (theme, scene, buttons, panels, font) in [
+                ("crimson", "eclipse", "blade", "plain", "classic"),
+                ("lantern", "lanterns", "solid", "plain", "kakusei"),
+                ("enso", "enso", "outline", "plain", "rounded"),
+                ("hologram", "stars", "glass", "glass", "tech"),
+                ("terminal", "rain", "solid", "plain", "mono"),
+            ] {
+                let l = Look { theme: theme.into(), scene: scene.into(), buttons: buttons.into(), panels: panels.into(), font: font.into(), ..Look::default() };
+                let saved = save(l.clone()).unwrap().look;
+                assert_eq!(saved, l);
+            }
+            // A look.json from before v0.15 gets the plain buttons, panels and font.
+            let old: Look = serde_json::from_str(r#"{"theme":"neon","scene":"grid"}"#).unwrap();
+            assert_eq!((old.buttons.as_str(), old.panels.as_str(), old.font.as_str()), ("solid", "plain", "kakusei"));
         });
     }
 

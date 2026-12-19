@@ -2,7 +2,7 @@
 // for the colours, and data attributes for corners, compact spacing and
 // whether there's a wallpaper behind the panels. The themes, their colours and
 // the live wallpapers are Kakusei's own.
-import type { Corners, Look, SceneId, ThemeId } from "./types";
+import type { ButtonStyle, Corners, FontId, Look, PanelStyle, SceneId, ThemeId } from "./types";
 
 export interface Theme {
   name: string;
@@ -19,9 +19,12 @@ export interface Theme {
   faint: string;
   accent: string;
   accent2: string;
-  /** The live wallpaper and corners it starts with. */
+  /** The live wallpaper, corners, buttons, panels and font it starts with. */
   scene: SceneId;
   corners: Corners;
+  buttons: ButtonStyle;
+  panels: PanelStyle;
+  font: FontId;
 }
 
 export const THEMES: Record<ThemeId, Theme> = {
@@ -30,36 +33,70 @@ export const THEMES: Record<ThemeId, Theme> = {
     blurb: "Kakusei's own: mint and blue, with an aurora over the night.",
     bg: "#0a0d13", surface: "#11161f", surface2: "#161d29", surface3: "#1d2635", border: "#212a3a", border2: "#2c3850",
     text: "#e7ecf3", muted: "#8d99ad", faint: "#5d6880", accent: "#4fe3b8", accent2: "#38a8ff", scene: "aurora", corners: "round",
+    buttons: "solid", panels: "plain", font: "kakusei",
   },
   neon: {
     name: "Neon",
     blurb: "High-tech: cyan and magenta, a glowing grid to the horizon.",
     bg: "#07060f", surface: "#0f0d1d", surface2: "#151229", surface3: "#1d1938", border: "#261f45", border2: "#3a2f66",
     text: "#ecebff", muted: "#9a97c4", faint: "#625e8f", accent: "#00e5ff", accent2: "#ff2bd6", scene: "grid", corners: "bevel",
+    buttons: "solid", panels: "plain", font: "kakusei",
   },
   sakura: {
     name: "Sakura",
     blurb: "Anime-style: pink and lavender, petals falling under the moon.",
     bg: "#110a12", surface: "#1a111c", surface2: "#221626", surface3: "#2b1c30", border: "#33223a", border2: "#4a3052",
     text: "#fbeef6", muted: "#c3a3b8", faint: "#8a6c80", accent: "#ff8fc7", accent2: "#b48cff", scene: "petals", corners: "round",
+    buttons: "solid", panels: "plain", font: "kakusei",
   },
   awakening: {
     name: "Awakening",
     blurb: "Anime power-up: gold and flame, an aura rising with embers.",
     bg: "#0e0806", surface: "#180f0b", surface2: "#21150f", surface3: "#2b1c14", border: "#36231a", border2: "#4d3224",
     text: "#fff3e6", muted: "#c9a58a", faint: "#8c6c58", accent: "#ffb020", accent2: "#ff4d2e", scene: "aura", corners: "bevel",
+    buttons: "solid", panels: "plain", font: "kakusei",
   },
   midnight: {
     name: "Midnight",
     blurb: "Calm: soft blue and violet, stars drifting by.",
     bg: "#05070d", surface: "#0c1019", surface2: "#111725", surface3: "#182031", border: "#1c2436", border2: "#2a3550",
     text: "#e6ebf7", muted: "#8f9bb8", faint: "#5b6683", accent: "#7aa2ff", accent2: "#b48cff", scene: "stars", corners: "round",
+    buttons: "solid", panels: "plain", font: "kakusei",
   },
   terminal: {
     name: "Terminal",
     blurb: "High-tech: green on black, code raining down.",
     bg: "#020805", surface: "#07120c", surface2: "#0b1a11", surface3: "#102318", border: "#14301f", border2: "#1f4a30",
     text: "#dcffe9", muted: "#86b89a", faint: "#4f7a60", accent: "#39ff88", accent2: "#00c2ff", scene: "rain", corners: "sharp",
+    buttons: "solid", panels: "plain", font: "kakusei",
+  },
+  crimson: {
+    name: "Crimson",
+    blurb: "Black and red: an eclipse burning over a sleeping city.",
+    bg: "#070304", surface: "#110709", surface2: "#170a0d", surface3: "#200e12", border: "#2a1217", border2: "#3d1a21",
+    text: "#f7e9ea", muted: "#b8959a", faint: "#7a5a5f", accent: "#ff2e43", accent2: "#ff7a45", scene: "eclipse", corners: "sharp",
+    buttons: "blade", panels: "plain", font: "classic",
+  },
+  lantern: {
+    name: "Lantern",
+    blurb: "Warm amber and red: lanterns glowing down a rainy lane.",
+    bg: "#0a0807", surface: "#141010", surface2: "#1b1514", surface3: "#241c1a", border: "#2e2421", border2: "#43342f",
+    text: "#f8efe6", muted: "#bda89a", faint: "#7e6b60", accent: "#ffa53d", accent2: "#e8402f", scene: "lanterns", corners: "round",
+    buttons: "solid", panels: "plain", font: "kakusei",
+  },
+  enso: {
+    name: "Ensō",
+    blurb: "Ink black and white, a red moon inside a brush circle.",
+    bg: "#060606", surface: "#0f0f10", surface2: "#151516", surface3: "#1c1c1e", border: "#262628", border2: "#38383b",
+    text: "#f3f1ec", muted: "#a9a6a0", faint: "#6c6a66", accent: "#ff3b3b", accent2: "#ff8a6e", scene: "enso", corners: "sharp",
+    buttons: "blade", panels: "plain", font: "classic",
+  },
+  hologram: {
+    name: "Hologram",
+    blurb: "Icy blue glass with lit corners, like a game's status window.",
+    bg: "#03060c", surface: "#081120", surface2: "#0c1829", surface3: "#112035", border: "#16304a", border2: "#21466a",
+    text: "#e3f4ff", muted: "#86a9c4", faint: "#527089", accent: "#5fd4ff", accent2: "#3a7bff", scene: "stars", corners: "sharp",
+    buttons: "glass", panels: "glass", font: "tech",
   },
 };
 
@@ -72,6 +109,24 @@ export const SCENES: { id: SceneId; name: string }[] = [
   { id: "aura", name: "Awakening aura" },
   { id: "stars", name: "Starfield" },
   { id: "rain", name: "Code rain" },
+  { id: "eclipse", name: "Crimson eclipse" },
+  { id: "lanterns", name: "Lantern rain" },
+  { id: "enso", name: "Ensō moon" },
+];
+
+export const BUTTONS: { id: ButtonStyle; name: string; blurb: string }[] = [
+  { id: "solid", name: "Solid", blurb: "Filled, with a gradient on the main one." },
+  { id: "glass", name: "Glass", blurb: "See-through, with a glowing edge." },
+  { id: "outline", name: "Neon outline", blurb: "Just a lit line around them." },
+  { id: "blade", name: "Blade", blurb: "Slanted ends and capitals." },
+];
+
+export const FONTS: { id: FontId; name: string; blurb: string }[] = [
+  { id: "kakusei", name: "Kakusei", blurb: "Segoe UI, Windows' own" },
+  { id: "tech", name: "Tech", blurb: "Rajdhani and Exo 2" },
+  { id: "classic", name: "Classic", blurb: "Cinzel and EB Garamond" },
+  { id: "rounded", name: "Rounded", blurb: "Nunito" },
+  { id: "mono", name: "Mono", blurb: "JetBrains Mono" },
 ];
 
 export const CORNERS: { id: Corners; name: string }[] = [
@@ -98,13 +153,27 @@ export const DEFAULT_LOOK: Look = {
   pauseInGame: true,
   pauseOnBattery: true,
   compact: false,
+  buttons: "solid",
+  panels: "plain",
+  font: "kakusei",
 };
 
-/** A look switched to another theme: its colours, corners and live wallpaper (the user's own picture or video stays). */
+/** A look switched to another theme: its colours, corners, buttons, panels, font and live wallpaper (the user's own picture or video stays). */
 export function withTheme(look: Look, id: ThemeId): Look {
   const t = THEMES[id];
   const own = look.wallpaper === "picture" || look.wallpaper === "video";
-  return { ...look, theme: id, accent: t.accent, accent2: t.accent2, corners: t.corners, scene: t.scene, wallpaper: own ? look.wallpaper : "live" };
+  return {
+    ...look,
+    theme: id,
+    accent: t.accent,
+    accent2: t.accent2,
+    corners: t.corners,
+    scene: t.scene,
+    buttons: t.buttons,
+    panels: t.panels,
+    font: t.font,
+    wallpaper: own ? look.wallpaper : "live",
+  };
 }
 
 /** Puts a look on the page. */
@@ -127,6 +196,9 @@ export function applyLook(look: Look, root: HTMLElement = document.documentEleme
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.dataset.theme = look.theme;
   root.dataset.corners = look.corners;
+  root.dataset.buttons = look.buttons ?? "solid";
+  root.dataset.panels = look.panels ?? "plain";
+  root.dataset.font = look.font ?? "kakusei";
   root.dataset.wallpaper = look.wallpaper === "none" ? "off" : "on";
   if (look.compact) root.dataset.compact = "";
   else delete root.dataset.compact;

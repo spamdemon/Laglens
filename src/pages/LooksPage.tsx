@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { looksExport, looksImport, looksPickWallpaper, looksReset, looksUseRecent, wallpaperUrl } from "../api";
-import { CORNERS, SCENES, SWATCHES, THEMES, THEME_IDS, withTheme } from "../looks";
+import { BUTTONS, CORNERS, FONTS, SCENES, SWATCHES, THEMES, THEME_IDS, withTheme } from "../looks";
 import { ScenePreview } from "../components/Wallpaper";
 import { Toggle } from "../components/Toggle";
 import { Modal } from "../components/Modal";
@@ -127,7 +127,7 @@ export function LooksPage(props: { look: LookState; still: string | null; notify
 
       <section className="card looks-section">
         <h2>Theme</h2>
-        <p className="sub">Each one has its own colours, corners and live wallpaper. Your own picture or video stays when you switch.</p>
+        <p className="sub">Each one has its own colours, corners, buttons, font and live wallpaper. Your own picture or video stays when you switch.</p>
         <div className="theme-grid">
           {THEME_IDS.map((id) => {
             const t = THEMES[id];
@@ -197,6 +197,47 @@ export function LooksPage(props: { look: LookState; still: string | null; notify
             label="Compact"
             help="Smaller text and spacing, to fit more on the screen."
           />
+        </section>
+      </div>
+
+      <div className="looks-two">
+        <section className="card looks-section">
+          <h2>Buttons</h2>
+          <div className="style-pick" role="radiogroup" aria-label="Buttons">
+            {BUTTONS.map((b) => (
+              <button key={b.id} role="radio" aria-checked={look.buttons === b.id} className={`style-opt ${look.buttons === b.id ? "active" : ""}`} onClick={() => set({ buttons: b.id })}>
+                <span className="style-sample" data-buttons={b.id} aria-hidden>
+                  <span className="btn primary small">Start</span>
+                  <span className="btn small">Later</span>
+                </span>
+                <span className="style-name">{b.name}</span>
+                <span className="sub">{b.blurb}</span>
+              </button>
+            ))}
+          </div>
+          <Toggle
+            checked={look.panels === "glass"}
+            onChange={(g) => set({ panels: g ? "glass" : "plain" })}
+            label="Glass panels"
+            help="See-through panels with lit corners, like a game's status window."
+          />
+        </section>
+
+        <section className="card looks-section">
+          <h2>Font</h2>
+          <div className="font-pick" role="radiogroup" aria-label="Font">
+            {FONTS.map((f) => (
+              <button key={f.id} role="radio" aria-checked={look.font === f.id} className={`font-opt ${look.font === f.id ? "active" : ""}`} onClick={() => set({ font: f.id })}>
+                <span className="font-sample" data-font={f.id} aria-hidden>
+                  Aa
+                </span>
+                <span className="font-text">
+                  <span className="style-name">{f.name}</span>
+                  <span className="sub">{f.blurb}</span>
+                </span>
+              </button>
+            ))}
+          </div>
         </section>
       </div>
 
@@ -376,7 +417,7 @@ function ShareDialog(props: { initial: string; look: Look; busy: boolean; onShar
         <input data-autofocus value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
       </label>
       <p className="sub">
-        Saves a .kakusei-look file with your theme, colours, corners and wallpaper settings.{" "}
+        Saves a .kakusei-look file with your theme, colours, corners, buttons, font and wallpaper settings.{" "}
         {picture && "Your picture goes in it too (up to 8 MB). "}
         {video && "Your video stays on this PC: the file has no wallpaper instead. "}
         Nothing else goes in it.

@@ -43,6 +43,40 @@ test("a theme changes the whole app, and a shared look can be tried and undone",
   await expect(theme(page, "Neon")).toHaveAttribute("aria-pressed", "true");
 });
 
+test("v0.15 themes bring their own buttons, panels and font, and each can be changed on its own", async ({ page }) => {
+  await nav(page, "Looks");
+  await expect(root(page)).toHaveAttribute("data-buttons", "solid");
+  await expect(root(page)).toHaveAttribute("data-panels", "plain");
+  await expect(root(page)).toHaveAttribute("data-font", "kakusei");
+
+  await theme(page, "Hologram").click();
+  await expect(root(page)).toHaveAttribute("data-theme", "hologram");
+  await expect(root(page)).toHaveAttribute("data-buttons", "glass");
+  await expect(root(page)).toHaveAttribute("data-panels", "glass");
+  await expect(root(page)).toHaveAttribute("data-font", "tech");
+
+  const buttons = page.getByRole("radiogroup", { name: "Buttons" });
+  await buttons.getByRole("radio", { name: /^Blade/ }).click();
+  await expect(buttons.getByRole("radio", { name: /^Blade/ })).toHaveAttribute("aria-checked", "true");
+  await expect(root(page)).toHaveAttribute("data-buttons", "blade");
+  await page.getByRole("switch", { name: /Glass panels/ }).uncheck();
+  await expect(root(page)).toHaveAttribute("data-panels", "plain");
+  await page.getByRole("radiogroup", { name: "Font" }).getByRole("radio", { name: /^Classic/ }).click();
+  await expect(root(page)).toHaveAttribute("data-font", "classic");
+  // The theme itself stays chosen; only those parts changed.
+  await expect(root(page)).toHaveAttribute("data-theme", "hologram");
+
+  // The three new wallpapers can be picked like the others.
+  for (const scene of ["Crimson eclipse", "Lantern rain", "Ensō moon"]) {
+    await page.getByRole("button", { name: scene }).click();
+    await expect(page.getByRole("button", { name: scene })).toHaveAttribute("aria-pressed", "true");
+  }
+
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(root(page)).toHaveAttribute("data-buttons", "solid");
+  await expect(root(page)).toHaveAttribute("data-font", "kakusei");
+});
+
 test("your own picture as the wallpaper, and Reset can be undone", async ({ page }) => {
   await nav(page, "Looks");
   // With nothing chosen before, "Your picture or video" asks for one straight away.

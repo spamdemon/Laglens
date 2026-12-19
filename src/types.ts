@@ -1405,8 +1405,13 @@ export interface TermsStatus {
 
 // ---------------------------------------------------------------- looks (v0.13)
 
-export type ThemeId = "kakusei" | "neon" | "sakura" | "awakening" | "midnight" | "terminal";
-export type SceneId = "grid" | "petals" | "aura" | "stars" | "rain" | "aurora";
+export type ThemeId = "kakusei" | "neon" | "sakura" | "awakening" | "midnight" | "terminal" | "crimson" | "lantern" | "enso" | "hologram";
+export type SceneId = "grid" | "petals" | "aura" | "stars" | "rain" | "aurora" | "eclipse" | "lanterns" | "enso";
+/** How buttons look (v0.15). */
+export type ButtonStyle = "solid" | "glass" | "outline" | "blade";
+/** How panels look: plain, or glass with lit corners like a game's status window. */
+export type PanelStyle = "plain" | "glass";
+export type FontId = "kakusei" | "tech" | "classic" | "rounded" | "mono";
 export type Corners = "round" | "sharp" | "bevel";
 export type WallpaperKind = "none" | "live" | "picture" | "video";
 
@@ -1431,6 +1436,9 @@ export interface Look {
   pauseInGame: boolean;
   pauseOnBattery: boolean;
   compact: boolean;
+  buttons: ButtonStyle;
+  panels: PanelStyle;
+  font: FontId;
 }
 
 export interface RecentWallpaper {

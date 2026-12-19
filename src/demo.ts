@@ -19,7 +19,7 @@ import demoCreatures from "./demo-creatures.json";
 import demoDevices from "./demo-devices.json";
 import demoAdmin from "./demo-admin.json";
 import demoRoblox from "./demo-roblox.json";
-import { DEFAULT_LOOK, THEMES, withTheme } from "./looks";
+import { BUTTONS, DEFAULT_LOOK, FONTS, SCENES, THEMES, withTheme } from "./looks";
 import type {
   JournalEntry,
   JournalEntryInput,
@@ -2493,7 +2493,10 @@ function demoCleanLook(l: Look): Look {
     accent: hex(l.accent, d.accent),
     accent2: hex(l.accent2, d.accent2),
     corners: ["round", "sharp", "bevel"].includes(l.corners) ? l.corners : d.corners,
-    scene: ["grid", "petals", "aura", "stars", "rain", "aurora"].includes(l.scene) ? l.scene : d.scene,
+    scene: SCENES.some((x) => x.id === l.scene) ? l.scene : d.scene,
+    buttons: BUTTONS.some((x) => x.id === l.buttons) ? l.buttons : d.buttons,
+    panels: l.panels === "glass" ? "glass" : "plain",
+    font: FONTS.some((x) => x.id === l.font) ? l.font : d.font,
     wallpaper: ["none", "live", "picture", "video"].includes(l.wallpaper) ? l.wallpaper : d.wallpaper,
     file: l.file && demoPictures.has(l.file) ? l.file : null,
     dim: Math.min(85, Math.max(0, Math.round(l.dim))),

@@ -22,7 +22,9 @@
   --panel: color-mix(in srgb, var(--surface) var(--glass), transparent);
   --panel-2: color-mix(in srgb, var(--surface-2) var(--glass), transparent);
   color-scheme: dark;
-  font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-body: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-head: var(--font-body);
+  font-family: var(--font-body);
   font-size: 14px;
   line-height: 1.5;
   color: var(--text);
@@ -69,16 +71,17 @@ main { flex: 1; padding: 24px 28px 40px; max-width: 1280px; width: 100%; margin:
 /* ---------------------------------------------------------------- buttons */
 
 .btn {
-  border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
-  border-radius: 9px; padding: 8px 14px; cursor: pointer; font-weight: 500;
-  transition: background 0.15s, border-color 0.15s, transform 0.05s;
+  border: 1px solid var(--btn-border); background: var(--btn-bg); color: var(--btn-color);
+  border-radius: 9px; padding: 8px 14px; cursor: pointer; font-weight: var(--btn-weight);
+  box-shadow: var(--btn-shadow); clip-path: var(--btn-clip); letter-spacing: var(--btn-track); text-transform: var(--btn-case);
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.05s;
 }
-.btn:hover { background: var(--surface-3); border-color: var(--border-2); }
+.btn:hover { background: var(--btn-hover-bg); border-color: var(--btn-hover-border); box-shadow: var(--btn-hover-shadow); }
 .btn:active { transform: translateY(1px); }
 .btn:focus-visible, .tab:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 .btn.primary {
-  background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink);
-  border-color: transparent; font-weight: 650;
+  background: var(--btn-p-bg); color: var(--btn-p-color);
+  border-color: var(--btn-p-border); font-weight: 650; text-shadow: var(--btn-p-text);
 }
 .btn.primary:hover { filter: brightness(1.08); }
 .btn.ghost { background: transparent; }
@@ -1344,8 +1347,8 @@ main > div:not([hidden]) { animation: page-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 
   background: linear-gradient(100deg, var(--text) 30%, color-mix(in srgb, var(--accent) 55%, var(--text)));
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.btn.primary { box-shadow: 0 4px 18px -6px color-mix(in srgb, var(--accent) 60%, transparent); }
-.btn.primary:hover { box-shadow: 0 6px 24px -6px color-mix(in srgb, var(--accent) 80%, transparent); }
+.btn.primary { box-shadow: var(--btn-p-shadow); }
+.btn.primary:hover { box-shadow: var(--btn-p-hover-shadow); }
 .card { transition: border-color 0.2s; }
 .hero-mark { filter: drop-shadow(0 8px 30px color-mix(in srgb, var(--accent) 35%, transparent)); }
 
@@ -1798,3 +1801,109 @@ button.cal-day.on:hover { transform: scale(1.15); }
   .memory-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .back-cols { grid-template-columns: 1fr; }
 }
+
+/* ---------------------------------------------------------------- button styles, panels and fonts (v0.15) */
+
+/* Each style sets these, so a sample on the Looks page can show one style inside another. */
+:root, [data-buttons="solid"] {
+  --btn-bg: var(--panel-2); --btn-border: var(--border); --btn-color: var(--text);
+  --btn-hover-bg: var(--surface-3); --btn-hover-border: var(--border-2);
+  --btn-shadow: none; --btn-hover-shadow: none; --btn-clip: none; --btn-track: normal; --btn-case: none; --btn-weight: 500;
+  --btn-p-bg: linear-gradient(135deg, var(--accent), var(--accent-2)); --btn-p-color: var(--accent-ink); --btn-p-border: transparent;
+  --btn-p-text: none;
+  --btn-p-shadow: 0 4px 18px -6px color-mix(in srgb, var(--accent) 60%, transparent);
+  --btn-p-hover-shadow: 0 6px 24px -6px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+[data-buttons="glass"] {
+  --btn-bg: linear-gradient(180deg, color-mix(in srgb, var(--accent-2) 16%, transparent), color-mix(in srgb, var(--accent-2) 4%, transparent));
+  --btn-border: color-mix(in srgb, var(--accent) 42%, transparent); --btn-color: var(--text);
+  --btn-hover-bg: linear-gradient(180deg, color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--accent) 8%, transparent));
+  --btn-hover-border: color-mix(in srgb, var(--accent) 80%, transparent);
+  --btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 10px -4px color-mix(in srgb, var(--accent) 55%, transparent);
+  --btn-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 16px -3px color-mix(in srgb, var(--accent) 80%, transparent);
+  --btn-clip: none; --btn-track: 0.03em; --btn-case: none; --btn-weight: 500;
+  --btn-p-bg: linear-gradient(180deg, color-mix(in srgb, var(--accent) 40%, transparent), color-mix(in srgb, var(--accent-2) 18%, transparent));
+  --btn-p-color: #fff; --btn-p-border: color-mix(in srgb, var(--accent) 80%, #fff);
+  --btn-p-text: 0 0 8px color-mix(in srgb, var(--accent) 90%, transparent);
+  --btn-p-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), inset 0 0 14px color-mix(in srgb, var(--accent) 35%, transparent), 0 0 18px -4px var(--accent);
+  --btn-p-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 26px -2px var(--accent);
+}
+[data-buttons="outline"] {
+  --btn-bg: transparent; --btn-border: color-mix(in srgb, var(--accent) 45%, var(--border)); --btn-color: var(--text);
+  --btn-hover-bg: color-mix(in srgb, var(--accent) 10%, transparent); --btn-hover-border: var(--accent);
+  --btn-shadow: none; --btn-hover-shadow: 0 0 14px -4px var(--accent), inset 0 0 10px -6px var(--accent);
+  --btn-clip: none; --btn-track: 0.02em; --btn-case: none; --btn-weight: 500;
+  --btn-p-bg: transparent; --btn-p-color: var(--accent); --btn-p-border: var(--accent);
+  --btn-p-text: 0 0 8px color-mix(in srgb, var(--accent) 70%, transparent);
+  --btn-p-shadow: 0 0 12px -4px var(--accent), inset 0 0 12px -8px var(--accent);
+  --btn-p-hover-shadow: 0 0 22px -2px var(--accent), inset 0 0 14px -6px var(--accent);
+}
+[data-buttons="blade"] {
+  --btn-bg: var(--panel-2); --btn-border: color-mix(in srgb, var(--accent) 18%, var(--border)); --btn-color: var(--text);
+  --btn-hover-bg: color-mix(in srgb, var(--accent) 14%, var(--surface-2)); --btn-hover-border: color-mix(in srgb, var(--accent) 50%, var(--border));
+  --btn-shadow: none; --btn-hover-shadow: none;
+  --btn-clip: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); --btn-track: 0.08em; --btn-case: uppercase; --btn-weight: 600;
+  --btn-p-bg: linear-gradient(100deg, var(--accent), color-mix(in srgb, var(--accent) 65%, var(--accent-2))); --btn-p-color: #fff;
+  --btn-p-border: transparent; --btn-p-text: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --btn-p-shadow: none; --btn-p-hover-shadow: none;
+}
+[data-buttons="blade"] .btn { font-size: 0.92em; padding-left: 18px; padding-right: 18px; }
+[data-buttons="blade"] .btn:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent-2); }
+[data-buttons="glass"] .tab.active, [data-buttons="glass"] .seg.active {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--accent) 6%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 12px -4px var(--accent);
+}
+[data-buttons="outline"] .tab.active, [data-buttons="outline"] .seg.active {
+  background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent), 0 0 10px -4px var(--accent);
+}
+
+/* Glass panels: see-through, with lit corners, like a game's status window. */
+[data-panels="glass"] .card, [data-panels="glass"] .modal {
+  --hud: color-mix(in srgb, var(--accent) 75%, transparent);
+  --hud-len: 14px;
+  background:
+    linear-gradient(var(--hud), var(--hud)) left top / var(--hud-len) 2px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) left top / 2px var(--hud-len) no-repeat,
+    linear-gradient(var(--hud), var(--hud)) right top / var(--hud-len) 2px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) right top / 2px var(--hud-len) no-repeat,
+    linear-gradient(var(--hud), var(--hud)) left bottom / var(--hud-len) 2px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) left bottom / 2px var(--hud-len) no-repeat,
+    linear-gradient(var(--hud), var(--hud)) right bottom / var(--hud-len) 2px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) right bottom / 2px var(--hud-len) no-repeat,
+    linear-gradient(165deg, color-mix(in srgb, var(--accent-2) 10%, var(--panel)) 0%, var(--panel) 45%, color-mix(in srgb, var(--accent) 6%, var(--panel)) 100%);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+  box-shadow: inset 0 0 32px -14px color-mix(in srgb, var(--accent) 45%, transparent), 0 0 24px -16px var(--accent);
+}
+[data-panels="glass"] .page-head h1 { text-shadow: none; filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 40%, transparent)); }
+
+/* Fonts: each a pair, for headings and for text. All carried with Kakusei (SIL Open Font License). */
+[data-font="kakusei"] { --font-body: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif; --font-head: var(--font-body); }
+[data-font="tech"] { --font-body: "Exo 2", "Segoe UI", sans-serif; --font-head: "Rajdhani", "Exo 2", sans-serif; }
+[data-font="classic"] { --font-body: "EB Garamond", Georgia, serif; --font-head: "Cinzel", Georgia, serif; }
+[data-font="rounded"] { --font-body: "Nunito", "Segoe UI", sans-serif; --font-head: "Nunito", "Segoe UI", sans-serif; }
+[data-font="mono"] { --font-body: "JetBrains Mono", ui-monospace, Consolas, monospace; --font-head: "JetBrains Mono", ui-monospace, monospace; }
+html[data-font] { font-family: var(--font-body); }
+html[data-font="classic"] { font-size: 15px; }
+html[data-font="mono"] { font-size: 13px; }
+:is(h1, h2, h3, .theme-name, .brand-name) { font-family: var(--font-head); }
+[data-font="tech"] :is(h1, h2) { letter-spacing: 0.04em; }
+[data-font="tech"] h1 { text-transform: uppercase; font-weight: 700; }
+[data-font="classic"] :is(h1, h2) { letter-spacing: 0.02em; font-weight: 600; }
+
+.style-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+.style-opt, .font-opt {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 12px;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; color: var(--text); cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.style-opt:hover, .font-opt:hover { border-color: var(--border-2); }
+.style-opt.active, .font-opt.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.style-opt:focus-visible, .font-opt:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.style-sample { display: flex; gap: 8px; margin-bottom: 6px; pointer-events: none; }
+.style-sample .btn { display: inline-block; }
+.style-name { font-weight: 600; }
+.style-opt .sub, .font-opt .sub { font-size: 12px; }
+.font-pick { display: flex; flex-direction: column; gap: 8px; }
+.font-opt { flex-direction: row; align-items: center; gap: 14px; padding: 8px 12px; }
+.font-sample { font-family: var(--font-head); font-size: 24px; line-height: 1; width: 44px; text-align: center; color: var(--accent); }
+.font-text { display: flex; flex-direction: column; }
