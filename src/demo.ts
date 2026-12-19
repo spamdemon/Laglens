@@ -3360,3 +3360,6 @@ export async function journalErase(): Promise<void> {
   await wait(200);
   Object.assign(demoJournal, { setUp: false, unlocked: false, entries: [], log: [], failures: [], imported: false });
 }
+
+// The Dojo (v0.15): sample progress and texts, in its own file.
+export { dojoStatus, dojoRecord, dojoReset, dojoTexts, dojoSaveText, dojoDeleteText } from "./dojo/demo";

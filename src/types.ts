@@ -1622,3 +1622,72 @@ export interface JournalImported {
   added: number;
   updated: number;
 }
+
+// ---------------------------------------------------------------- Dojo
+
+export type DojoSkill = "typing" | "memory" | "focus" | "control" | "speed" | "logic" | "awareness";
+export type DojoGameId =
+  | "typing-passage"
+  | "typing-sprint"
+  | "typing-falling"
+  | "memory-grid"
+  | "focus-table"
+  | "control-colors"
+  | "speed-draw"
+  | "logic-math"
+  | "awareness-tactics";
+
+/** A level: the level, and the XP into it out of the XP it takes. */
+export interface DojoLevel {
+  level: number;
+  into: number;
+  need: number;
+}
+
+export interface DojoPlayed {
+  game: DojoGameId;
+  score: number;
+  accuracy: number | null;
+  xp: number;
+  at: number;
+  day: string;
+}
+
+export interface DojoStatus extends DojoLevel {
+  day: string;
+  totalXp: number;
+  title: string;
+  skills: ({ id: DojoSkill; xp: number } & DojoLevel)[];
+  games: { id: DojoGameId; skill: DojoSkill; best: number | null; plays: number; lowerIsBetter: boolean }[];
+  daily: { game: DojoGameId; done: boolean }[];
+  dailyBonus: number;
+  dailyDone: boolean;
+  streak: number;
+  daysTrained: number;
+  recent: DojoPlayed[];
+}
+
+/** What finishing a game earned. */
+export interface DojoRecorded {
+  status: DojoStatus;
+  xp: number;
+  bonus: number;
+  newBest: boolean;
+  skillLevelUp: number | null;
+  levelUp: number | null;
+}
+
+export interface DojoSession {
+  game: DojoGameId;
+  score: number;
+  accuracy?: number | null;
+  day: string;
+}
+
+/** A text the user pasted in to practise typing. */
+export interface OwnText {
+  id: string;
+  title: string;
+  body: string;
+  added: number;
+}

@@ -1358,6 +1358,40 @@ async fn looks_import(app: tauri::AppHandle) -> Result<Option<ImportedLook>, Str
     blocking(move || kakusei_core::looks::import(&path)).await.map(|(status, name)| Some(ImportedLook { status, name }))
 }
 
+// ---------------------------------------------------------------- dojo
+
+use kakusei_core::dojo::{self, DojoStatus, OwnText, Recorded, Session};
+
+#[tauri::command]
+async fn dojo_status(day: String) -> Result<DojoStatus, String> {
+    blocking(move || dojo::status(&day)).await
+}
+
+#[tauri::command]
+async fn dojo_record(session: Session) -> Result<Recorded, String> {
+    blocking(move || dojo::record(session)).await
+}
+
+#[tauri::command]
+async fn dojo_reset(day: String) -> Result<DojoStatus, String> {
+    blocking(move || dojo::reset(&day)).await
+}
+
+#[tauri::command]
+async fn dojo_texts() -> Result<Vec<OwnText>, String> {
+    blocking(|| Ok(dojo::texts())).await
+}
+
+#[tauri::command]
+async fn dojo_save_text(id: Option<String>, title: String, body: String) -> Result<Vec<OwnText>, String> {
+    blocking(move || dojo::save_text(id.as_deref(), &title, &body)).await
+}
+
+#[tauri::command]
+async fn dojo_delete_text(id: String) -> Result<Vec<OwnText>, String> {
+    blocking(move || dojo::delete_text(&id)).await
+}
+
 // ---------------------------------------------------------------- journal
 
 use kakusei_core::journal::{self, EntryInput, JournalStatus, JournalView};
@@ -1646,6 +1680,12 @@ pub fn run() {
             journal_export_entry,
             journal_erase,
             journal_protect,
+            dojo_status,
+            dojo_record,
+            dojo_reset,
+            dojo_texts,
+            dojo_save_text,
+            dojo_delete_text,
             is_portable,
             apply_fix,
             list_changes,

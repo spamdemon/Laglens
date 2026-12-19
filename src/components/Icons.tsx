@@ -121,6 +121,15 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M13 12h3" />
     </>
   ),
+  dojo: (
+    <>
+      <path d="M3 5c3 1 15 1 18 0" />
+      <path d="M5 9h14" />
+      <path d="M7 5.8V21" />
+      <path d="M17 5.8V21" />
+      <path d="M12 6v3" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof PATHS;

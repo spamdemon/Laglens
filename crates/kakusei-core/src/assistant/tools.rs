@@ -243,6 +243,15 @@ const DEFS: &[Def] = &[
         schema: no_input,
     },
     Def {
+        name: "dojo",
+        label: "Looking at your Dojo training",
+        description: "The Dojo page: the user's level and title, each skill's level and XP (typing, memory, focus, control, \
+                      speed, logic, awareness), each game's plays and best score (times are lower-is-better), today's three \
+                      training games and which are done, and their streak. Only how many texts they pasted in, never the texts. \
+                      Use for questions about their training, what to practise next, or how they're doing.",
+        schema: no_input,
+    },
+    Def {
         name: "app_look",
         label: "Looking at Kakusei's look",
         description: "Kakusei's own look from the Looks page: theme, accent colours, corners, button style, glass panels, \
@@ -329,6 +338,7 @@ impl ToolRunner for KakuseiTools {
             "security_overview" => to_json(&crate::admin::security()?),
             "music" => json!({ "onThisPc": crate::music::summary(), "spotify": crate::spotify::summary() }),
             "app_look" => look_for_claude(&crate::looks::status().look),
+            "dojo" => crate::dojo::for_claude(),
             "journal_status" => crate::journal::summary(),
             "change_history" => changes_for_claude(&crate::changes::list()?),
             "roblox_game" => {

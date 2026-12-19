@@ -1,6 +1,10 @@
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import type {
+  DojoRecorded,
+  DojoSession,
+  DojoStatus,
+  OwnText,
   JournalEntry,
   JournalEntryInput,
   JournalImported,
@@ -661,3 +665,21 @@ export async function onJournalLocked(f: () => void): Promise<() => void> {
   const { listen } = await import("@tauri-apps/api/event");
   return listen("journal-locked", () => f());
 }
+
+// ---------------------------------------------------------------- Dojo
+
+/** Today on the user's own clock, `YYYY-MM-DD`: the Dojo's days follow it. */
+export function localDay(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+export const dojoStatus = (): Promise<DojoStatus> => (isDesktop ? call("dojo_status", { day: localDay() }) : demo().then((d) => d.dojoStatus(localDay())));
+export const dojoRecord = (session: Omit<DojoSession, "day">): Promise<DojoRecorded> => {
+  const s = { ...session, day: localDay() };
+  return isDesktop ? call("dojo_record", { session: s }) : demo().then((d) => d.dojoRecord(s));
+};
+export const dojoReset = (): Promise<DojoStatus> => (isDesktop ? call("dojo_reset", { day: localDay() }) : demo().then((d) => d.dojoReset(localDay())));
+export const dojoTexts = (): Promise<OwnText[]> => (isDesktop ? call("dojo_texts") : demo().then((d) => d.dojoTexts()));
+export const dojoSaveText = (id: string | null, title: string, body: string): Promise<OwnText[]> =>
+  isDesktop ? call("dojo_save_text", { id, title, body }) : demo().then((d) => d.dojoSaveText(id, title, body));
+export const dojoDeleteText = (id: string): Promise<OwnText[]> =>
+  isDesktop ? call("dojo_delete_text", { id }) : demo().then((d) => d.dojoDeleteText(id));

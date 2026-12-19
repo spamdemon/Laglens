@@ -13,6 +13,7 @@ pub mod collect;
 pub mod devices;
 pub mod diagnostics;
 pub mod diskmap;
+pub mod dojo;
 pub mod family;
 pub mod fixes;
 pub mod games;
