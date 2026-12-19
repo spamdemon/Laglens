@@ -4,11 +4,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 export const IDLE_LOCK_MS = 10 * 60 * 1000;
 
 /**
- * Kakusei's admin password while it's unlocked: one unlock for the whole app
- * (Family controls, cheats, mods, creatures, the save editor, the built-in
- * emulator), so an admin isn't asked again on every page. It locks after
+ * The owner's admin password while it's unlocked (admin mode): one unlock for
+ * the whole app (the built-in emulator, cheats, mods, creatures, the save
+ * editor), so an admin isn't asked again on every page. It locks after
  * `IDLE_LOCK_MS` without a click or key press, or with Lock in the sidebar.
- * The password is only ever held in memory.
+ * The password is only ever held in memory. Family controls use a session of
+ * their own for the family password (`useAdminSession` on that page).
  */
 export interface AdminSession {
   password: string | null;

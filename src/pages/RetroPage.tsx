@@ -72,7 +72,6 @@ export function RetroPage(props: {
   active: boolean;
   /** A change was logged (a save edit): the Changes page should reload. */
   onLogged: () => void;
-  onOpenFamily: () => void;
 }) {
   const { notify, active } = props;
   const [s, setS] = useState<RetroStatus | null>(null);
@@ -466,8 +465,8 @@ export function RetroPage(props: {
           <h5>Cheats, mods, creatures and saves</h5>
           <p className="muted small-text">
             The built-in emulator, cheats, mods (patch files you add to a game), creatures (your own, in Pokémon Emerald, FireRed and
-            LeafGreen) and changes to saves are locked with Kakusei's admin password, the one Family controls use. Save backups aren't:
-            anyone can put one back, and Changes can undo it.{" "}
+            LeafGreen) and changes to saves are admin mode: locked with the owner's admin password, which only Kakusei's owner and the
+            people they give it to know. Save backups aren't: anyone can put one back, and Changes can undo it.{" "}
             {password ? (
               <>
                 Unlocked now.{" "}
@@ -478,13 +477,7 @@ export function RetroPage(props: {
             ) : s.adminPassword ? (
               "You'll be asked for it."
             ) : (
-              <>
-                There isn't one yet.{" "}
-                <button className="linkish" onClick={props.onOpenFamily}>
-                  Turn on Family controls
-                </button>{" "}
-                to set one.
-              </>
+              "This copy was built without one, so admin mode is off."
             )}
           </p>
           {s.windowOnly && (
@@ -509,10 +502,6 @@ export function RetroPage(props: {
           <AdminUnlock
             hasPassword={s?.adminPassword ?? false}
             what={LOCKED_NAME[dialog.then]}
-            onOpenFamily={() => {
-              setDialog(null);
-              props.onOpenFamily();
-            }}
             onUnlock={(pw) => {
               admin.unlock(pw);
               setDialog({ kind: dialog.then, game: dialog.game, system: dialog.system });
@@ -554,10 +543,6 @@ export function RetroPage(props: {
           password={password}
           hasPassword={s.adminPassword}
           onUnlock={admin.unlock}
-          onOpenFamily={() => {
-            setDialog(null);
-            props.onOpenFamily();
-          }}
           onDone={(v) => {
             setS(v);
             props.onLogged();
@@ -572,10 +557,6 @@ export function RetroPage(props: {
           password={password}
           hasPassword={s?.adminPassword ?? false}
           onUnlock={admin.unlock}
-          onOpenFamily={() => {
-            setDialog(null);
-            props.onOpenFamily();
-          }}
           notify={notify}
           onClose={() => setDialog(null)}
           onChanged={props.onLogged}

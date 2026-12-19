@@ -338,7 +338,7 @@ pub fn on_for(id: &str) -> Vec<(String, PathBuf)> {
 
 /// A game's patches. Needs the admin password.
 pub fn list(password: &str, id: &str) -> Result<Vec<Patch>, String> {
-    crate::family::check_admin(password)?;
+    crate::owner::check(password)?;
     Ok(load().games.get(id).cloned().unwrap_or_default())
 }
 
@@ -346,7 +346,7 @@ pub fn list(password: &str, id: &str) -> Result<Vec<Patch>, String> {
 /// password. The file is checked against the game (with the patches that are
 /// already on applied first) before Kakusei keeps a copy.
 pub fn add(password: &str, id: &str, from: &Path) -> Result<Vec<Patch>, String> {
-    crate::family::check_admin(password)?;
+    crate::owner::check(password)?;
     let system = super::game_system(id)?;
     if !system.window_plays() {
         return Err(format!("Patches work in Kakusei's window, which doesn't play {} games.", system.name()));
@@ -392,7 +392,7 @@ fn add_for(id: &str, game: &Path, from: &Path) -> Result<Vec<Patch>, String> {
 /// out. Needs the admin password. Refused if the patches that would be on
 /// don't fit together in that order.
 pub fn set(password: &str, id: &str, states: &[PatchState]) -> Result<Vec<Patch>, String> {
-    crate::family::check_admin(password)?;
+    crate::owner::check(password)?;
     let game = super::game_path(id)?;
     set_for(id, &game, states)
 }

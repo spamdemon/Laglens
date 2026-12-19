@@ -48,6 +48,7 @@ A new integration (like Roblox) is done only when it has:
 
 - Every change Kakusei makes is logged in `changes.rs` with undo data; anything that can't be undone asks first.
 - Ask Kakusei can only read. It never gets a tool that changes anything.
+- Admin mode (built-in emulator, cheats, mods, creatures, save editor) unlocks only with the owner's admin password: one password, chosen by the owner, built in at release from the `KAKUSEI_OWNER_HASH` secret (`owner.rs`). Never add a way to set, reset or bypass it on a PC, and never make installing Kakusei an admin. Family controls keep their own per-PC family password and the Journal its own; the owner's password opens neither.
 - Device tracking stays visible on each tracked device, with no way to send commands to a device.
 - Secrets (API keys, device key) are stored with Windows DPAPI via `secret.rs` and are never logged or sent to Claude.
 - Don't put model names or IDs in commits, PRs, code comments or docs.

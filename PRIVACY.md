@@ -31,8 +31,11 @@ Kakusei keeps its files in `%LOCALAPPDATA%\Kakusei`:
 
 Elsewhere on the PC:
 
-- Family controls keep their rules in `C:\Program Files\Kakusei Family`, where only an administrator can change them. The admin
+- Family controls keep their rules in `C:\Program Files\Kakusei Family`, where only an administrator can change them. The family
   password is kept only as a salted hash (Argon2), never as the password itself.
+- The admin password (admin mode) isn't kept on your PC at all: Kakusei.exe contains a salted hash of it (Argon2id), made by
+  Kakusei's owner. What you type to unlock is only checked and held in memory while it's unlocked, and is never saved, logged or
+  sent anywhere.
 - The main window's size and place, and the page you were on, are kept in `%APPDATA%\app.laglens.desktop` and
   `%LOCALAPPDATA%\app.laglens.desktop`.
 - Games save next to the game file (`<game>.sav`). Pictures of the game screen go to `Pictures\Kakusei`. Reports you save go where
@@ -87,7 +90,7 @@ controls, and what they show stays on the family's PC.
 1. If you want Kakusei's changes reversed, undo them on the Changes page first.
 2. Remove your API keys on the Ask Kakusei and Roblox pages, disconnect Spotify on the Music page, and leave My devices on its
    page. To take away the Spotify app's access on Spotify's side too, remove it under Manage apps in your Spotify account.
-3. Turn family controls off with the admin password. To delete your Journal and its backups, choose Erase the journal under Protection
+3. Turn family controls off with the family password. To delete your Journal and its backups, choose Erase the journal under Protection
    on its page, or Start over on its lock screen (it goes to the Recycle Bin), or delete the `journal` folder. Encrypted copies you saved elsewhere stay where you put them. To clear the Dojo, use Start over on its Status tab and Delete on each of
    your texts, or delete the `dojo` folder.
 4. Uninstall Kakusei from Windows Settings → Apps, then delete `%LOCALAPPDATA%\Kakusei`, `%APPDATA%\app.laglens.desktop` and

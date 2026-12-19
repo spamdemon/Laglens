@@ -15,7 +15,7 @@ import type { FamilySettings, FamilyStatus, HistoryEntry, HistoryResult, Shortcu
 import { Modal } from "../components/Modal";
 import { Toggle } from "../components/Toggle";
 import { ago, errMsg } from "../format";
-import { useAdmin } from "../admin";
+import { useAdminSession } from "../admin";
 
 export const DEFAULT_SETTINGS: FamilySettings = {
   blockedSites: [],
@@ -48,8 +48,12 @@ export function FamilyPage(props: { notify: (m: string) => void; active: boolean
   const { notify, active, onStatus } = props;
   const [status, setStatus] = useState<FamilyStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  /** The admin password while it's unlocked (one unlock for the whole app). */
-  const admin = useAdmin();
+  /**
+   * The family password while it's unlocked here (it locks after 10 minutes
+   * without use, or with Lock). It's this PC's own password, chosen by the
+   * parent: not the owner's admin password, which doesn't open Family controls.
+   */
+  const admin = useAdminSession();
   const password = admin.password;
   const [tab, setTab] = useState<Tab>("rules");
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -103,7 +107,7 @@ export function FamilyPage(props: { notify: (m: string) => void; active: boolean
           <h1>Family controls</h1>
           <p className="muted">
             Block websites, keep browsing history from being deleted, turn on SafeSearch and lock down site permissions
-            in Chrome, Edge, Brave and Firefox on this PC. Protected by the admin password, and Windows also asks a Windows
+            in Chrome, Edge, Brave and Firefox on this PC. Protected by a family password you choose, and Windows also asks a Windows
             administrator to approve each change, because the rules apply to every account on this PC.
           </p>
         </div>
@@ -195,7 +199,7 @@ export function FamilyPage(props: { notify: (m: string) => void; active: boolean
               status={status}
               working={working !== null}
               onChangePassword={async (old, next) => {
-                const ok = await change("Changing the admin password", () => familyChangePassword(old, next), "Admin password changed.");
+                const ok = await change("Changing the family password", () => familyChangePassword(old, next), "Family password changed.");
                 if (ok) admin.unlock(next);
                 return ok;
               }}
@@ -212,7 +216,7 @@ export function FamilyPage(props: { notify: (m: string) => void; active: boolean
           busy={working !== null}
           onClose={() => setDialog(null)}
           onReset={async (next) => {
-            const ok = await change("Resetting the admin password", () => familyResetPassword(next), "Admin password reset.");
+            const ok = await change("Resetting the family password", () => familyResetPassword(next), "Family password reset.");
             if (ok) {
               setDialog(null);
               admin.unlock(next);
@@ -317,15 +321,15 @@ function Setup(props: { status: FamilyStatus; working: boolean; onTurnOn: (pw: s
       </section>
 
       <section className="card panel">
-        <h4>2. Set an admin password</h4>
+        <h4>2. Set a family password</h4>
         <p className="panel-text muted">
-          Anyone who knows this password is an admin in Kakusei: you, and anyone you give it to. Admins can change the
-          rules, see the history and turn Family controls off, and unlock the built-in emulator, cheats, mods, creatures
-          and the save editor. Keep it from anyone the rules are for, and don't use your Windows password.
+          This PC's own password for Family controls: whoever knows it can change the rules, see the history and turn Family
+          controls off. Keep it from anyone the rules are for, and don't use your Windows password. It isn't Kakusei's admin
+          password (admin mode, which only Kakusei's owner gives out) and doesn't unlock it.
         </p>
         <div className="pw-grid">
           <label>
-            Admin password
+            Family password
             <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" disabled={props.working} />
           </label>
           <label>
@@ -357,8 +361,8 @@ function Setup(props: { status: FamilyStatus; working: boolean; onTurnOn: (pw: s
 }
 
 function passwordProblem(pw: string, confirm: string): string | null {
-  if ([...pw].length < 6) return "Use at least 6 characters for the admin password.";
-  if (pw.trim() !== pw) return "The admin password can't start or end with a space.";
+  if ([...pw].length < 6) return "Use at least 6 characters for the family password.";
+  if (pw.trim() !== pw) return "The family password can't start or end with a space.";
   if (pw !== confirm) return "The two passwords don't match.";
   return null;
 }
@@ -429,8 +433,8 @@ function Locked(props: { status: FamilyStatus; onUnlock: (pw: string) => void; o
         <div className="unlock-row">
           <input
             type="password"
-            placeholder="Admin password"
-            aria-label="Admin password"
+            placeholder="Family password"
+            aria-label="Family password"
             value={pw}
             onChange={(e) => setPw(e.target.value)}
             autoComplete="current-password"
@@ -442,7 +446,7 @@ function Locked(props: { status: FamilyStatus; onUnlock: (pw: string) => void; o
         </div>
         {error && <p className="form-error">{error}</p>}
         <button type="button" className="linkish" onClick={props.onForgot}>
-          Forgot the admin password?
+          Forgot the family password?
         </button>
       </form>
     </>
@@ -499,7 +503,7 @@ function ResetDialog(props: { busy: boolean; onClose: () => void; onReset: (pw: 
   }
   return (
     <Modal
-      title="Reset the admin password"
+      title="Reset the family password"
       busy={props.busy}
       onClose={props.onClose}
       footer={
@@ -514,11 +518,11 @@ function ResetDialog(props: { busy: boolean; onClose: () => void; onReset: (pw: 
       }
     >
       <p>
-        A Windows administrator can set a new admin password. The rules stay as they are.
+        A Windows administrator can set a new family password. The rules stay as they are.
       </p>
       <div className="pw-grid">
         <label>
-          New admin password
+          New family password
           <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" data-autofocus />
         </label>
         <label>
@@ -884,9 +888,9 @@ function Account(props: {
   return (
     <>
       <form className="card panel" onSubmit={submit}>
-        <h4>Change the admin password</h4>
+        <h4>Change the family password</h4>
         <p className="panel-text muted">
-          Anyone you gave the old password to isn't an admin any more, until you give them the new one.
+          Anyone you gave the old password to can't change the rules any more, until you give them the new one.
         </p>
         <div className="pw-grid three">
           <label>

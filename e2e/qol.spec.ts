@@ -1,5 +1,5 @@
 // v0.11 quality of life, against the browser preview's sample PC: one admin
-// unlock for the whole app, Recently played and finding a game, keeping a
+// unlock for the whole app (the owner's admin password, built into the preview), Recently played and finding a game, keeping a
 // save backup for good, messages that can be closed, and opening on the page
 // last used.
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
@@ -117,14 +117,14 @@ test("keep a save backup for good, with a name, and stop keeping it", async ({ p
 
 test("one unlock for the whole app, locked from the sidebar", async ({ page }, info) => {
   await expect(page.locator(".side-admin")).toHaveCount(0);
-  await nav(page, "Family");
-  const pw = page.locator(".pw-grid input[type=password]");
-  await pw.nth(0).fill("letmein22");
-  await pw.nth(1).fill("letmein22");
-  await page.getByRole("button", { name: "Turn on Family controls" }).click();
-  await expect(toast(page)).toContainText("Family controls are on");
+  // Unlock admin mode on the Admin page with the owner's password.
+  await nav(page, "Admin");
+  await page.getByRole("tab", { name: "Admin mode" }).click();
+  await page.getByPlaceholder("Admin password").fill("owner-demo-1");
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(toast(page)).toHaveText("Admin mode unlocked.");
 
-  // Setting the password unlocks it; Retro games doesn't ask again.
+  // Retro games doesn't ask again.
   const pill = page.locator(".side-admin");
   await expect(pill).toContainText("Admin unlocked");
   await chooseFolder(page);
@@ -134,26 +134,20 @@ test("one unlock for the whole app, locked from the sidebar", async ({ page }, i
   await expect(section(page, "Kakusei's window")).toContainText("Unlocked now.");
   await shot(page, info, "admin unlocked");
 
-  // Lock from the sidebar: Family and Retro games both ask again.
+  // Lock from the sidebar: Retro games asks again, with no way to reset it here.
   await pill.getByRole("button", { name: "Lock" }).click();
   await expect(pill).toHaveCount(0);
   await expect(section(page, "Kakusei's window")).toContainText("You'll be asked for it.");
   await page.getByRole("button", { name: "Mods for Goodboy Galaxy (Demo)" }).click();
   await expect(dialog(page).getByLabel("Admin password")).toBeVisible();
   await expect(dialog(page)).toContainText("One unlock is enough for all of Kakusei");
-  await shot(page, info, "unlock with forgot link");
-  // Forgot it: to the Family page, where it's reset.
-  await dialog(page).getByRole("button", { name: "Forgot the admin password?" }).click();
-  await expect(page.getByRole("heading", { name: "Family controls", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Forgot the admin password?" })).toBeVisible();
-
-  // Unlocking on the Family page unlocks the rest too.
-  await page.getByPlaceholder("Admin password").fill("letmein22");
-  await page.getByRole("button", { name: "Unlock" }).click();
-  await expect(pill).toContainText("Admin unlocked");
-  await nav(page, "Retro games");
-  await page.getByRole("button", { name: "Mods for Goodboy Galaxy (Demo)" }).click();
+  await expect(dialog(page)).toContainText("Only Kakusei's owner, and the people they give it to, know the admin password.");
+  await expect(dialog(page).getByRole("button", { name: /Forgot/ })).toHaveCount(0);
+  await shot(page, info, "unlock asks the owner's password");
+  await dialog(page).getByLabel("Admin password").fill("owner-demo-1");
+  await dialog(page).getByRole("button", { name: "Unlock" }).click();
   await expect(dialog(page).getByRole("heading")).toHaveText("Mods for Goodboy Galaxy (Demo)");
+  await expect(pill).toContainText("Admin unlocked");
 });
 
 test("messages can be closed, and the app opens on the page last used", async ({ page }, info) => {

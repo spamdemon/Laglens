@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  familyUnlock,
+  adminUnlock,
   isDesktop,
   pokemonAdd,
   pokemonCatalog,
@@ -34,34 +34,45 @@ import type {
 import { errMsg } from "../format";
 import { Modal } from "./Modal";
 
+/** What the lock says in a copy built without the owner's admin password. */
+export function NoAdminMode(props: { what: string }) {
+  const what = props.what.charAt(0).toLowerCase() + props.what.slice(1);
+  return (
+    <div className="notice retro-lock">
+      <p>
+        Admin mode is off: this copy of Kakusei was built without the owner's admin password, so {what} can't be unlocked. It can't
+        be set up on this PC: only Kakusei's owner can, in the copies they publish.
+      </p>
+    </div>
+  );
+}
+
+/** Below a password box: who has the password, and that it can't be reset here. */
+export function AdminHelp() {
+  return (
+    <p className="muted small-text">
+      Only Kakusei's owner, and the people they give it to, know the admin password. Don't know it? Ask the owner: it can't be reset
+      or changed on this PC.
+    </p>
+  );
+}
+
 /**
- * Asks for Kakusei's admin password (the one Family controls set) before
- * cheats or a save can be changed. Without one yet, says how to set it.
+ * Asks for the owner's admin password (admin mode) before cheats, mods,
+ * creatures or a save can be changed. In a copy without one, says so.
  */
-export function AdminUnlock(props: { hasPassword: boolean; what: string; onUnlock: (pw: string) => void; onOpenFamily: () => void }) {
+export function AdminUnlock(props: { hasPassword: boolean; what: string; onUnlock: (pw: string) => void }) {
   const [pw, setPw] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
 
-  if (!props.hasPassword) {
-    return (
-      <div className="notice retro-lock">
-        <p>
-          {props.what} are locked with Kakusei's admin password, and there isn't one yet. Turn on Family controls to set one: every
-          rule can stay off.
-        </p>
-        <button className="btn small" onClick={props.onOpenFamily}>
-          Open Family controls
-        </button>
-      </div>
-    );
-  }
+  if (!props.hasPassword) return <NoAdminMode what={props.what} />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setChecking(true);
     try {
-      await familyUnlock(pw);
+      await adminUnlock(pw);
       setError(null);
       props.onUnlock(pw);
     } catch (err) {
@@ -74,7 +85,7 @@ export function AdminUnlock(props: { hasPassword: boolean; what: string; onUnloc
 
   return (
     <form className="retro-lock" onSubmit={submit}>
-      <p className="muted small-text">{props.what} are locked with Kakusei's admin password (the one Family controls use).</p>
+      <p className="muted small-text">{props.what} are locked with the owner's admin password (admin mode).</p>
       <div className="unlock-row">
         <input
           type="password"
@@ -91,12 +102,8 @@ export function AdminUnlock(props: { hasPassword: boolean; what: string; onUnloc
         </button>
       </div>
       {error && <p className="form-error">{error}</p>}
-      <p className="muted small-text">
-        One unlock is enough for all of Kakusei until it locks again after 10 minutes without use.{" "}
-        <button type="button" className="linkish" onClick={props.onOpenFamily}>
-          Forgot the admin password?
-        </button>
-      </p>
+      <p className="muted small-text">One unlock is enough for all of Kakusei until it locks again after 10 minutes without use.</p>
+      <AdminHelp />
     </form>
   );
 }
@@ -698,7 +705,6 @@ export function PokemonDialog(props: {
   password: string | null;
   hasPassword: boolean;
   onUnlock: (pw: string) => void;
-  onOpenFamily: () => void;
   onClose: () => void;
   onChanged: () => void;
   notify: (m: string) => void;
@@ -829,7 +835,6 @@ export function PokemonDialog(props: {
           <AdminUnlock
             hasPassword={props.hasPassword}
             what="Changes to saves"
-            onOpenFamily={props.onOpenFamily}
             onUnlock={(pw) => {
               props.onUnlock(pw);
               if (mode.then === "import") {

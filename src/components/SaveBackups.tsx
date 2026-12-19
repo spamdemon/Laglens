@@ -3,6 +3,7 @@ import { isDesktop, retroBackUp, retroBuiltinSet, retroExportBackup, retroKeepBa
 import type { BackupReason, BuiltinEmulator, GameSaves, RetroGame, RetroStatus, SaveBackup, SaveFileView } from "../types";
 import { ago, errMsg } from "../format";
 import { Modal } from "./Modal";
+import { AdminHelp } from "./RetroDialogs";
 
 const REASON: Record<BackupReason, string> = {
   beforePlaying: "Before playing",
@@ -199,9 +200,9 @@ export function SaveBackupsDialog(props: { game: RetroGame; notify: (m: string) 
 }
 
 /**
- * Turns Kakusei's built-in emulator (mGBA) on or off. Both need the admin
- * password; turning it on also needs the admin to confirm the games played
- * are their own or free homebrew.
+ * Turns Kakusei's built-in emulator (mGBA) on or off. Both need the owner's
+ * admin password; turning it on also needs the admin to confirm the games
+ * played are their own or free homebrew.
  */
 export function BuiltinDialog(props: {
   builtin: BuiltinEmulator;
@@ -210,7 +211,6 @@ export function BuiltinDialog(props: {
   password: string | null;
   hasPassword: boolean;
   onUnlock: (pw: string) => void;
-  onOpenFamily: () => void;
   onDone: (s: RetroStatus) => void;
   notify: (m: string) => void;
   onClose: () => void;
@@ -282,23 +282,26 @@ export function BuiltinDialog(props: {
         )}
         {!props.hasPassword ? (
           <div className="notice retro-lock">
-            <p>The built-in emulator is locked with Kakusei's admin password, and there isn't one yet. Turn on Family controls to set one: every rule can stay off.</p>
-            <button type="button" className="btn small" onClick={props.onOpenFamily}>
-              Open Family controls
-            </button>
+            <p>
+              Admin mode is off: this copy of Kakusei was built without the owner's admin password, so the built-in emulator can't be
+              turned on or off. It can't be set up on this PC: only Kakusei's owner can, in the copies they publish.
+            </p>
           </div>
         ) : props.password ? (
           <p className="muted small-text">The admin password is unlocked.</p>
         ) : (
-          <input
-            type="password"
-            placeholder="Admin password"
-            aria-label="Admin password"
-            value={pw}
-            onChange={(e) => setPw(e.target.value)}
-            autoComplete="current-password"
-            disabled={working}
-          />
+          <>
+            <input
+              type="password"
+              placeholder="Admin password"
+              aria-label="Admin password"
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+              autoComplete="current-password"
+              disabled={working}
+            />
+            <AdminHelp />
+          </>
         )}
         {error && <div className="notice error">{error}</div>}
       </form>

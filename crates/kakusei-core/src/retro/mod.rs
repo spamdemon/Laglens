@@ -888,8 +888,8 @@ pub struct RetroStatus {
     pub systems: Vec<SystemView>,
     pub emulators: Vec<EmulatorView>,
     pub gb_studio: GbStudioView,
-    /// There's an admin password (Family controls are on), so cheats and save
-    /// editing can be unlocked.
+    /// This copy has the owner's admin password built in (`owner.rs`), so
+    /// cheats, mods, creatures and save editing can be unlocked.
     pub admin_password: bool,
     /// Family controls keep the games Kakusei's window can play in it: Play
     /// doesn't open them in other emulators.
@@ -1108,7 +1108,7 @@ pub fn status() -> RetroStatus {
     };
     let mut s = status_from(library, &emus, gb_studio().map(|(v, _)| v), &window);
     let family = crate::family::load().ok().flatten();
-    s.admin_password = family.is_some();
+    s.admin_password = crate::owner::is_set();
     s.window_only = family.is_some_and(|f| f.settings.retro_window_only);
     s.builtin = builtin::status();
     s

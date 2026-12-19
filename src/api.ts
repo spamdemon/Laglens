@@ -68,6 +68,7 @@ import type {
   CheckIns,
   FamilySettings,
   FamilyStatus,
+  OwnerStatus,
   HistoryResult,
   NetworkReport,
   RouteReport,
@@ -300,6 +301,17 @@ export const adminApps = (): Promise<InstalledApp[]> => (isDesktop ? call("admin
 
 export const adminSecurity = (): Promise<SecurityReport> =>
   isDesktop ? call("admin_security") : demo().then((d) => d.adminSecurity());
+
+/** Admin mode: does this copy have the owner's admin password built in. */
+export const adminOwner = (): Promise<OwnerStatus> => (isDesktop ? call("admin_owner") : demo().then((d) => d.adminOwner()));
+
+/** Checks the owner's admin password without changing anything. */
+export const adminUnlock = (password: string): Promise<void> =>
+  isDesktop ? call("admin_unlock", { password }) : demo().then((d) => d.adminUnlock(password));
+
+/** Makes an owner code for a new admin password (for the owner's GitHub secret). Nothing is kept. */
+export const adminMakeOwnerCode = (password: string): Promise<string> =>
+  isDesktop ? call("admin_make_owner_code", { password }) : demo().then((d) => d.adminMakeOwnerCode(password));
 
 // ---------------------------------------------------------------- roblox
 

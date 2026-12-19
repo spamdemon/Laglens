@@ -76,7 +76,7 @@ pub(crate) fn status_of(c: &Config) -> BuiltinStatus {
 /// Turns the built-in emulator on or off. Needs the admin password. Turning
 /// it on also needs the admin to confirm the games played are their own.
 pub fn set(password: &str, on: bool, own_games: bool) -> Result<BuiltinStatus, String> {
-    crate::family::check_admin(password)?;
+    crate::owner::check(password)?;
     set_checked(on, own_games)
 }
 

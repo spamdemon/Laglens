@@ -614,6 +614,12 @@ export interface FamilySettings {
   retroWindowOnly: boolean;
 }
 
+/** Admin mode: whether this copy has the owner's admin password built in. */
+export interface OwnerStatus {
+  builtIn: boolean;
+  minPassword: number;
+}
+
 export interface FamilyStatus {
   supported: boolean;
   enabled: boolean;
@@ -1142,7 +1148,7 @@ export interface RetroStatus {
   systems: RetroSystemView[];
   emulators: EmulatorView[];
   gbStudio: { installed: boolean; version: string | null };
-  /** There's an admin password, so cheats and save editing can be unlocked. */
+  /** This copy has the owner's admin password built in, so admin mode can be unlocked. */
   adminPassword: boolean;
   /** Family controls keep the games Kakusei's window plays in it. */
   windowOnly: boolean;

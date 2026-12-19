@@ -340,7 +340,7 @@ export default function App() {
               className="btn small ghost"
               onClick={() => {
                 admin.lock();
-                notify("Locked. The admin password is needed again for cheats, mods, the save editor and Family controls.");
+                notify("Locked. The admin password is needed again for the built-in emulator, cheats, mods, creatures and the save editor.");
               }}
             >
               Lock
@@ -442,7 +442,7 @@ export default function App() {
         )}
         {visited.has("retro") && (
           <div hidden={page !== "retro"}>
-            <RetroPage notify={notify} active={page === "retro"} onLogged={logged} onOpenFamily={() => go("family")} />
+            <RetroPage notify={notify} active={page === "retro"} onLogged={logged} />
           </div>
         )}
         {visited.has("playstation") && (

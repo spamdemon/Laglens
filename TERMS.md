@@ -16,10 +16,13 @@ companies, and the licenses of the code Kakusei is made with, are in the [Legal 
 - If you're under the age at which you can agree to terms like these where you live, a parent or guardian has to agree for you,
   and is responsible for how Kakusei is used on your PC.
 - If you use Kakusei for an organization, such as a school or a business, you agree for it and confirm you're allowed to.
-- **Admins.** Some things in Kakusei are locked with an admin password that you choose. An admin is anyone who knows it: you,
-  and anyone you give it to. Kakusei can't tell admins apart, so give the password only to people you trust with what it
-  unlocks, and change it when someone shouldn't have it any more. Whoever sets the password is responsible for who they give it
-  to.
+- **Admins.** Kakusei's admin features (the built-in emulator, cheats, mods, creatures and the save editor) are locked with one
+  admin password, chosen by Kakusei's owner, the person who publishes it, and built into the copies they publish. An admin is
+  the owner and anyone the owner gives the password to. Installing Kakusei doesn't make you an admin, and you can't set, reset or
+  change that password on your PC. If you were given it, keep it to yourself: Kakusei can't tell admins apart. Don't try to get
+  around the lock in a copy the owner published.
+- **Family controls** have a separate family password, which the parent chooses on that PC. An admin is anyone who knows it: you,
+  and anyone you give it to, so keep it from anyone the rules are for. Whoever sets it is responsible for who they give it to.
 
 ## 2. Kakusei is free software
 

@@ -248,7 +248,7 @@ pub fn picture(bytes: &[u8]) -> Result<Picture, String> {
 
 /// Reads and checks a picture file the user picked. Needs the admin password.
 pub fn picture_file(password: &str, path: &std::path::Path) -> Result<Picture, String> {
-    crate::family::check_admin(password)?;
+    crate::owner::check(password)?;
     let size = fs::metadata(path).map_err(|e| format!("Couldn't read the picture: {e}"))?.len();
     if size > MAX_PICTURE {
         return Err("That file is too big for a 64×64 picture. Pick a PNG under 1 MB.".into());
@@ -768,7 +768,7 @@ fn game_of(id: &str) -> Result<PathBuf, String> {
 
 /// A game's creatures. Needs the admin password.
 pub fn list(password: &str, id: &str) -> Result<Vec<Creature>, String> {
-    crate::family::check_admin(password)?;
+    crate::owner::check(password)?;
     Ok(load().games.get(id).cloned().unwrap_or_default())
 }
 
@@ -786,7 +786,7 @@ fn try_on(game: &std::path::Path, id: &str, creatures: &[Creature]) -> Result<()
 
 /// Adds a creature, or changes one (same id). Needs the admin password.
 pub fn save(password: &str, id: &str, c: &Creature) -> Result<Vec<Creature>, String> {
-    crate::family::check_admin(password)?;
+    crate::owner::check(password)?;
     let game = game_of(id)?;
     save_for(id, &game, c)
 }
@@ -818,7 +818,7 @@ fn save_for(id: &str, game: &std::path::Path, c: &Creature) -> Result<Vec<Creatu
 /// Turns a game's creatures on or off, and removes the ones left out.
 /// Needs the admin password.
 pub fn set(password: &str, id: &str, states: &[CreatureState]) -> Result<Vec<Creature>, String> {
-    crate::family::check_admin(password)?;
+    crate::owner::check(password)?;
     let game = game_of(id)?;
     set_for(id, &game, states)
 }

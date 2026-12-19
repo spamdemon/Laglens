@@ -327,7 +327,7 @@ pub struct PokemonSave {
     pub problem: Option<String>,
     /// Why it can't be changed right now (the game is open).
     pub busy: Option<String>,
-    /// There's an admin password, so changes can be unlocked.
+    /// This copy has the owner's admin password, so changes can be unlocked.
     pub admin_password: bool,
 }
 
@@ -507,7 +507,7 @@ fn page(id: &str, game: Game, save: &Path) -> PokemonSave {
         party,
         problem,
         busy: busy(save),
-        admin_password: matches!(crate::family::load(), Ok(Some(_))),
+        admin_password: crate::owner::is_set(),
     }
 }
 
@@ -591,7 +591,7 @@ fn import_file(game: Game, save: &Path, from: &Path) -> Result<(), String> {
 }
 
 pub fn edit(password: &str, id: &str, slot: usize, e: &MonEdit) -> Result<PokemonSave, String> {
-    crate::family::check_admin(password)?;
+    crate::owner::check(password)?;
     let (game, save) = locate(id)?;
     let _ = super::saves::snapshot(id, &save, super::saves::Reason::BeforeChange);
     edit_file(game, &save, slot, e)?;
@@ -599,7 +599,7 @@ pub fn edit(password: &str, id: &str, slot: usize, e: &MonEdit) -> Result<Pokemo
 }
 
 pub fn add(password: &str, id: &str, e: &MonEdit) -> Result<PokemonSave, String> {
-    crate::family::check_admin(password)?;
+    crate::owner::check(password)?;
     let (game, save) = locate(id)?;
     let _ = super::saves::snapshot(id, &save, super::saves::Reason::BeforeChange);
     add_file(game, &save, e)?;
@@ -609,7 +609,7 @@ pub fn add(password: &str, id: &str, e: &MonEdit) -> Result<PokemonSave, String>
 /// Replaces the game's save with a file the user picked (a backup, or a save
 /// from another emulator).
 pub fn import(password: &str, id: &str, from: &str) -> Result<PokemonSave, String> {
-    crate::family::check_admin(password)?;
+    crate::owner::check(password)?;
     let (game, save) = locate(id)?;
     let _ = super::saves::snapshot(id, &save, super::saves::Reason::BeforeChange);
     import_file(game, &save, Path::new(from))?;

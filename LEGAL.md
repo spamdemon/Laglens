@@ -80,7 +80,7 @@ Mozilla Public License 2.0; the core also contains blip_buf (GNU LGPL 2.1) and i
 source are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). You may build the core yourself, changed or not, and add it with
 **Add a core file…**: Kakusei's window then uses yours instead. mGBA's developers don't make, sponsor or endorse Kakusei.
 
-The built-in emulator is off until an admin turns it on with Kakusei's admin password and confirms that the games played on the
+The built-in emulator is off until an admin turns it on with the owner's admin password (admin mode) and confirms that the games played on the
 PC are their own (copied from their cartridges) or free homebrew. That confirmation is a reminder, not a check: Kakusei can't tell
 where a game file came from, and you remain responsible for the files you play. mGBA needs no BIOS file; Kakusei includes none.
 

@@ -1,8 +1,9 @@
 // Retro games against the browser preview's sample PC: a games folder of
 // homebrew and a Pokémon Emerald save, mGBA and RetroArch (with Game Boy, GBA
 // and SNES cores but no NES core) installed, and GB Studio not installed.
-// Nothing starts in the preview. Cheats and save changes need the admin
-// password, which the preview only has once Family controls are on.
+// Nothing starts in the preview. Cheats and save changes need the owner's
+// admin password, which the preview has built in (OWNER); ?noowner is a copy
+// built without one.
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 let consoleErrors: string[] = [];
@@ -93,17 +94,8 @@ async function chooseFolder(page: Page) {
   await expect(section(page, "Your games").locator(".ps-verdict")).toHaveText("6 of 8 games ready to play");
 }
 
-/** Turns Family controls on in the preview, which sets the admin password
- * (and leaves it unlocked), then locks it so the test unlocks where it needs to. */
-async function setAdminPassword(page: Page, password: string) {
-  await nav(page, "Family");
-  const pw = page.locator(".pw-grid input[type=password]");
-  await pw.nth(0).fill(password);
-  await pw.nth(1).fill(password);
-  await page.getByRole("button", { name: "Turn on Family controls" }).click();
-  await expect(page.locator(".toast")).toContainText("Family controls are on");
-  await lockAdmin(page);
-}
+/** The owner's admin password the preview has built in. */
+const OWNER = "owner-demo-1";
 
 /** Locks the admin password with the sidebar's Lock. */
 async function lockAdmin(page: Page) {
@@ -126,11 +118,11 @@ test("Kakusei's window: keys, cores, and the lock", async ({ page }, info) => {
   await expect(win).toContainText("or the libretro cores RetroArch already downloaded (Kakusei doesn't download any)");
   await expect(win.locator(".retro-keys tr").filter({ hasText: "before that" })).toContainText("F7");
   await expect(win.locator(".retro-keys tr").filter({ hasText: "Quick save / load" })).toContainText("F5 / F8");
-  await expect(win).toContainText("There isn't one yet.");
+  await expect(win).toContainText("are admin mode: locked with the owner's admin password");
+  await expect(win).toContainText("You'll be asked for it.");
+  await expect(win.getByRole("button", { name: "Turn on Family controls" })).toHaveCount(0);
   await win.getByRole("button", { name: "Add a core file…" }).click();
   await expect(page.locator(".toast")).toContainText("a libretro core file (like mgba_libretro.dll)");
-  await win.getByRole("button", { name: "Turn on Family controls" }).click();
-  await expect(page.getByRole("heading", { name: "Family controls", exact: true })).toBeVisible();
   await shot(page, info, "retro window section");
 });
 
@@ -140,19 +132,15 @@ test("cheats are locked with the admin password", async ({ page }, info) => {
   await expect(goodboy).toHaveText("Cheats (2)");
   await expect(page.locator(".retro-games li").filter({ hasText: "Goodboy Galaxy (Demo)" })).toContainText("2 cheats on");
 
-  // No admin password yet: the dialog says how to get one.
+  // Locked with the owner's admin password: no reset, and a family password doesn't open it.
   await goodboy.click();
-  await expect(dialog(page)).toContainText("there isn't one yet");
-  await shot(page, info, "cheats without a password");
-  await dialog(page).getByRole("button", { name: "Open Family controls" }).click();
-  await expect(dialog(page)).toHaveCount(0);
-  await setAdminPassword(page, "letmein22");
-
-  await nav(page, "Retro games");
-  await goodboy.click();
+  await expect(dialog(page)).toContainText("Cheats are locked with the owner's admin password (admin mode).");
+  await expect(dialog(page)).toContainText("Don't know it? Ask the owner: it can't be reset or changed on this PC.");
+  await expect(dialog(page).getByRole("button", { name: /Forgot/ })).toHaveCount(0);
+  await shot(page, info, "cheats locked with the owner password");
   await unlock(page, "wrong one");
   await expect(dialog(page).locator(".form-error")).toHaveText("That's not the admin password.");
-  await unlock(page, "letmein22");
+  await unlock(page, OWNER);
   await expect(dialog(page).getByRole("heading")).toHaveText("Cheats for Goodboy Galaxy (Demo)");
   await expect(dialog(page).getByLabel("Cheat name")).toHaveCount(3);
   await expect(dialog(page)).toContainText("Cheats only work in Kakusei's window");
@@ -188,10 +176,11 @@ test("cheats are locked with the admin password", async ({ page }, info) => {
   await expect(dialog(page).getByRole("heading")).toHaveText("Cheats for Goodboy Galaxy (Demo)");
   await dialog(page).getByRole("button", { name: "Cancel" }).click();
   await lockAdmin(page);
-  await expect(page.locator(".toast")).toHaveText("Locked. The admin password is needed again for cheats, mods, the save editor and Family controls.");
+  await expect(page.locator(".toast")).toHaveText(
+    "Locked. The admin password is needed again for the built-in emulator, cheats, mods, creatures and the save editor.",
+  );
   await goodboy.click();
   await expect(dialog(page).getByLabel("Admin password")).toBeVisible();
-  await expect(dialog(page).getByRole("button", { name: "Forgot the admin password?" })).toBeVisible();
 });
 
 test("mods: patch files, locked with the admin password, and the window-only rule", async ({ page }, info) => {
@@ -211,7 +200,8 @@ test("mods: patch files, locked with the admin password, and the window-only rul
   await page.getByRole("button", { name: "Turn on Family controls" }).click();
   await expect(page.locator(".toast")).toContainText("Family controls are on");
   await expect(page.getByRole("switch", { name: /^Retro games only in Kakusei's window/ })).toBeChecked();
-  await lockAdmin(page);
+  // The family password is Family controls' own: it doesn't unlock admin mode.
+  await expect(page.locator(".side-admin")).toHaveCount(0);
 
   await nav(page, "Retro games");
   await expect(page.getByRole("button", { name: "Play Goodboy Galaxy (Demo) in mGBA" })).toHaveCount(0);
@@ -220,6 +210,8 @@ test("mods: patch files, locked with the admin password, and the window-only rul
   await goodboy.click();
   await expect(dialog(page).getByRole("heading")).toHaveText("Mods for Goodboy Galaxy (Demo)");
   await unlock(page, "letmein22");
+  await expect(dialog(page).locator(".form-error")).toHaveText("That's not the admin password.");
+  await unlock(page, OWNER);
   const patch = (name: string) => dialog(page).getByRole("listitem", { name });
   await expect(patch("Brighter colors")).toContainText("IPS · 3 KB · IPS files don't say which game they're for");
   await expect(dialog(page).locator("code")).toHaveText("Goodboy Galaxy (Demo) [Brighter colors].sav");
@@ -258,7 +250,6 @@ test("mods: patch files, locked with the admin password, and the window-only rul
 });
 
 test("Pokémon party: read it, change it with the password, undo in Changes", async ({ page }, info) => {
-  await setAdminPassword(page, "letmein22");
   await chooseFolder(page);
   await page.getByRole("button", { name: "Pokémon party in Pokemon Emerald" }).click();
   await expect(dialog(page).getByRole("heading")).toHaveText("Pokémon Emerald: your party");
@@ -271,7 +262,7 @@ test("Pokémon party: read it, change it with the password, undo in Changes", as
 
   // Changing it asks for the admin password first.
   await swampert.getByRole("button", { name: "Edit SWAMPERT" }).click();
-  await unlock(page, "letmein22");
+  await unlock(page, OWNER);
   const form = dialog(page).getByRole("form", { name: "Edit SWAMPERT" });
   await expect(form.getByLabel("Level")).toHaveValue("38");
   await form.getByLabel("Level").fill("50");
@@ -332,11 +323,9 @@ test("creatures: the user's own creatures in a Pokémon game, locked with the ad
   // Only Emerald, FireRed and LeafGreen get the button.
   await expect(page.getByRole("button", { name: "Creatures for Goodboy Galaxy (Demo)" })).toHaveCount(0);
 
-  await setAdminPassword(page, "letmein22");
-  await nav(page, "Retro games");
   await button.click();
   await expect(dialog(page).getByRole("heading")).toHaveText("Creatures for Pokemon Emerald");
-  await unlock(page, "letmein22");
+  await unlock(page, OWNER);
   const creature = (name: string) => dialog(page).getByRole("listitem", { name });
   await expect(creature("Pyrokit")).toContainText("Takes the place of Zigzagoon · Fire/Normal · base stat total 370");
   await expect(creature("Pyrokit")).toContainText("Blaze or Run Away · 10 moves");
@@ -415,14 +404,6 @@ test("built-in emulator: off until an admin turns it on, and undo turns it off",
   await expect(row.locator(".tag")).toHaveText("Off");
   await expect(row).toContainText("mGBA 0.10.5, for Game Boy, Game Boy Color, Game Boy Advance games. It's off until an admin turns it on.");
 
-  // No admin password yet: the dialog says how to get one, and can't turn it on.
-  await row.getByRole("button", { name: "Turn on…" }).click();
-  await expect(dialog(page)).toContainText("there isn't one yet");
-  await expect(dialog(page).getByRole("button", { name: "Turn on", exact: true })).toBeDisabled();
-  await dialog(page).getByRole("button", { name: "Cancel" }).click();
-
-  await setAdminPassword(page, "letmein1");
-  await nav(page, "Retro games");
   await row.getByRole("button", { name: "Turn on…" }).click();
   await expect(dialog(page)).toContainText("Kakusei has mGBA 0.10.5 built in.");
   await expect(dialog(page)).toContainText("Kakusei still never downloads games");
@@ -433,7 +414,8 @@ test("built-in emulator: off until an admin turns it on, and undo turns it off",
   await shot(page, info, "builtin turn on dialog");
   await turnOn.click();
   await expect(dialog(page).locator(".notice.error")).toContainText("password");
-  await dialog(page).getByLabel("Admin password").fill("letmein1");
+  await expect(dialog(page)).toContainText("Ask the owner: it can't be reset or changed on this PC.");
+  await dialog(page).getByLabel("Admin password").fill(OWNER);
   await turnOn.click();
   await expect(page.locator(".toast")).toHaveText("Turned on the built-in emulator. Undo it in Changes.");
   await expect(row.locator(".tag")).toHaveText("On");

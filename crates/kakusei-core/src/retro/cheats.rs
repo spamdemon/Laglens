@@ -197,14 +197,14 @@ pub fn codes_on(id: &str) -> Vec<String> {
 
 /// A game's cheats. Needs the admin password.
 pub fn list(password: &str, id: &str) -> Result<Vec<Cheat>, String> {
-    crate::family::check_admin(password)?;
+    crate::owner::check(password)?;
     Ok(load().games.get(id).cloned().unwrap_or_default())
 }
 
 /// Replaces a game's cheats. Needs the admin password; every code is checked
 /// for the game's system first, and nothing is saved if one is wrong.
 pub fn save(password: &str, id: &str, inputs: &[CheatInput]) -> Result<Vec<Cheat>, String> {
-    crate::family::check_admin(password)?;
+    crate::owner::check(password)?;
     let system = super::game_system(id)?;
     store_for(id, system, inputs)
 }

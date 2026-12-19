@@ -684,7 +684,7 @@ async fn retro_add_patch(
 ) -> Result<Option<Vec<kakusei_core::retro::patches::Patch>>, String> {
     use tauri_plugin_dialog::DialogExt;
     let check = password.clone();
-    blocking(move || kakusei_core::family::check_admin(&check)).await?;
+    blocking(move || kakusei_core::owner::check(&check)).await?;
     let picked = tauri::async_runtime::spawn_blocking(move || {
         app.dialog().file().set_title("Choose a patch file").add_filter("Patches", &["ips", "ups", "bps"]).blocking_pick_file()
     })
@@ -748,7 +748,7 @@ async fn retro_creature_picture(
 ) -> Result<Option<kakusei_core::retro::pokemon::creatures::Picture>, String> {
     use tauri_plugin_dialog::DialogExt;
     let check = password.clone();
-    blocking(move || kakusei_core::family::check_admin(&check)).await?;
+    blocking(move || kakusei_core::owner::check(&check)).await?;
     let picked = tauri::async_runtime::spawn_blocking(move || {
         app.dialog().file().set_title("Choose a 64×64 picture").add_filter("PNG pictures", &["png"]).blocking_pick_file()
     })
@@ -804,7 +804,7 @@ async fn pokemon_import(
 ) -> Result<Option<kakusei_core::retro::pokemon::PokemonSave>, String> {
     use tauri_plugin_dialog::DialogExt;
     let check = password.clone();
-    blocking(move || kakusei_core::family::check_admin(&check)).await?;
+    blocking(move || kakusei_core::owner::check(&check)).await?;
     let picked = tauri::async_runtime::spawn_blocking(move || {
         app.dialog().file().set_title("Choose the save to import").add_filter("Game saves", &["sav", "srm"]).blocking_pick_file()
     })
@@ -912,7 +912,7 @@ async fn family_status() -> Result<FamilyStatus, String> {
     blocking(|| Ok(family::status())).await
 }
 
-/// Checks the admin password without changing anything.
+/// Checks the family password without changing anything.
 #[tauri::command]
 async fn family_unlock(password: String) -> Result<(), String> {
     blocking(move || {
@@ -1122,6 +1122,25 @@ async fn admin_apps() -> Result<Vec<InstalledApp>, String> {
 #[tauri::command]
 async fn admin_security() -> Result<SecurityReport, String> {
     blocking(admin::security).await
+}
+
+/// Whether this copy has the owner's admin password built in.
+#[tauri::command]
+fn admin_owner() -> kakusei_core::owner::OwnerStatus {
+    kakusei_core::owner::status()
+}
+
+/// Checks the owner's admin password without changing anything (admin mode).
+#[tauri::command]
+async fn admin_unlock(password: String) -> Result<(), String> {
+    blocking(move || kakusei_core::owner::check(&password)).await
+}
+
+/// Makes an owner code for a new admin password, for the owner's GitHub
+/// secret. Nothing is kept, and this copy's own password doesn't change.
+#[tauri::command]
+async fn admin_make_owner_code(password: String) -> Result<String, String> {
+    blocking(move || kakusei_core::owner::make_code(&password)).await
 }
 
 // ---------------------------------------------------------------- roblox
@@ -1783,6 +1802,9 @@ pub fn run() {
             admin_problems,
             admin_apps,
             admin_security,
+            admin_owner,
+            admin_unlock,
+            admin_make_owner_code,
             roblox_status,
             roblox_link,
             roblox_unlink,

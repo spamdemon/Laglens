@@ -1,10 +1,12 @@
-//! Family controls: a parent sets rules for this PC behind an admin password.
+//! Family controls: a parent sets rules for this PC behind a family password.
 //!
 //! How it stays put: the rules are machine-wide browser policies and hosts-file
 //! entries, which only a Windows administrator can change. Every change goes
 //! through one Windows administrator approval (UAC). On a child's standard
 //! account, that's the parent's password, so the child can't undo the rules,
-//! even by deleting Kakusei. The Kakusei admin password guards the app itself.
+//! even by deleting Kakusei. The family password, chosen by the parent on this
+//! PC, guards the rules in Kakusei. It isn't the owner's admin password
+//! (`owner.rs`), which doesn't open Family controls.
 //!
 //! Visible by design: browsers say "Managed by your organization", the app
 //! shows that Family controls are on and lists every rule to whoever opens it.
@@ -208,10 +210,10 @@ fn check_plan(plan: &Plan) -> Result<(), String> {
 
 pub fn check_new_password(pw: &str) -> Result<(), String> {
     if pw.chars().count() < MIN_PASSWORD {
-        return Err(format!("Use at least {MIN_PASSWORD} characters for the admin password."));
+        return Err(format!("Use at least {MIN_PASSWORD} characters for the family password."));
     }
     if pw.trim() != pw {
-        return Err("The admin password can't start or end with a space.".into());
+        return Err("The family password can't start or end with a space.".into());
     }
     Ok(())
 }
@@ -228,7 +230,7 @@ pub fn hash_password(pw: &str) -> Result<String, String> {
 
 static FAILURES: Mutex<(u32, Option<Instant>)> = Mutex::new((0, None));
 
-/// Checks the admin password, slowing down guessing after a few wrong tries.
+/// Checks the family password, slowing down guessing after a few wrong tries.
 pub fn verify_password(cfg: &FamilyConfig, pw: &str) -> Result<(), String> {
     use argon2::password_hash::{PasswordHash, PasswordVerifier};
     let mut f = FAILURES.lock().unwrap_or_else(|e| e.into_inner());
@@ -250,7 +252,7 @@ pub fn verify_password(cfg: &FamilyConfig, pw: &str) -> Result<(), String> {
         if f.0 >= MAX_FAILURES {
             *f = (0, Some(Instant::now() + LOCKOUT));
         }
-        Err("That's not the admin password.".into())
+        Err("That's not the family password.".into())
     }
 }
 
@@ -447,24 +449,13 @@ pub fn turn_on(password: &str, settings: &FamilySettings) -> Result<FamilyStatus
     Ok(status())
 }
 
-/// What features locked with the admin password say when there isn't one yet.
-pub const NO_ADMIN_PASSWORD: &str =
-    "This is locked with Kakusei's admin password, and there isn't one yet. Set one by turning on Family controls (every rule can stay off).";
-
-/// Checks the admin password for the other things it locks (cheats, save
-/// editing). Same slow-down after wrong tries as unlocking Family controls.
-pub fn check_admin(password: &str) -> Result<(), String> {
-    let cfg = load()?.ok_or(NO_ADMIN_PASSWORD)?;
-    verify_password(&cfg, password)
-}
-
 fn existing(password: &str) -> Result<FamilyConfig, String> {
     let cfg = load()?.ok_or("Family controls aren't on.")?;
     verify_password(&cfg, password)?;
     Ok(cfg)
 }
 
-/// Changes the rules. Needs the admin password and Windows administrator approval.
+/// Changes the rules. Needs the family password and Windows administrator approval.
 pub fn update(password: &str, settings: &FamilySettings) -> Result<FamilyStatus, String> {
     let cfg = existing(password)?;
     let s = clean(settings)?;
@@ -495,7 +486,7 @@ pub fn turn_off(password: &str) -> Result<FamilyStatus, String> {
     Ok(status())
 }
 
-/// Browsing history of this Windows account. Only with Family controls on and the admin password.
+/// Browsing history of this Windows account. Only with Family controls on and the family password.
 pub fn history(password: &str, days: u32) -> Result<history::HistoryResult, String> {
     existing(password)?;
     Ok(history::recent(days.clamp(1, 90), 1000))
@@ -785,7 +776,7 @@ mod tests {
         assert!(!cfg.password_hash.contains("correct"));
         assert!(verify_password(&cfg, "correct horse").is_ok());
         for _ in 0..MAX_FAILURES {
-            assert_eq!(verify_password(&cfg, "wrong").unwrap_err(), "That's not the admin password.");
+            assert_eq!(verify_password(&cfg, "wrong").unwrap_err(), "That's not the family password.");
         }
         let e = verify_password(&cfg, "correct horse").unwrap_err();
         assert!(e.starts_with("Too many wrong passwords"), "{e}");

@@ -106,6 +106,9 @@ jobs:
         shell: bash
         env:
           KAKUSEI_REQUIRE_CORE: "1"
+          # The owner's admin password (owner.rs), when the secret is set:
+          # test builds then unlock admin mode like the release does.
+          KAKUSEI_OWNER_HASH: ${{ secrets.KAKUSEI_OWNER_HASH }}
       # Kakusei was called LagLens before v0.2.1. Install the real LagLens v0.2.0,
       # put this build on top the way the updater does (/UPDATE), and check the
       # old app is gone while its change history stays for Kakusei to pick up.

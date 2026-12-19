@@ -675,7 +675,7 @@ fn retro_for_claude(s: &crate::retro::RetroStatus) -> Value {
             "emulator": format!("mGBA {}", s.builtin.version),
             "plays": s.builtin.systems,
         },
-        "adminPasswordSet": s.admin_password,
+        "adminModeInThisCopy": s.admin_password,
         "familyControlsKeepGamesInKakuseisWindow": s.window_only,
         "emulators": s.emulators.iter().map(|e| json!({
             "name": e.name,

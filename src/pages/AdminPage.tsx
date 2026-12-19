@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { adminApps, adminOverview, adminProblems, adminSecurity, openShortcut } from "../api";
 import type { AdminOverview, InstalledApp, ProblemsReport, SecurityReport, Severity, ShortcutId } from "../types";
 import { ago, bytes, duration, errMsg } from "../format";
+import { AdminMode } from "../components/AdminMode";
 
-type Tab = "security" | "problems" | "apps";
+type Tab = "security" | "problems" | "apps" | "mode";
 type Load<T> = { kind: "idle" } | { kind: "loading" } | { kind: "done"; value: T } | { kind: "error"; message: string };
 
 const SEV: Record<Severity, string> = { critical: "Fix now", warning: "Warning", info: "Note", good: "OK" };
@@ -45,7 +46,10 @@ export function AdminPage(props: { notify: (m: string) => void; active: boolean;
       <div className="page-head">
         <div>
           <h1>Admin</h1>
-          <p className="muted">What an administrator checks: security, crashes and errors, and what's installed. Everything here only reads.</p>
+          <p className="muted">
+            What an administrator checks: security, crashes and errors, and what's installed, which only read. Admin mode is where the
+            owner's admin password unlocks Kakusei's admin features.
+          </p>
         </div>
       </div>
 
@@ -73,6 +77,7 @@ export function AdminPage(props: { notify: (m: string) => void; active: boolean;
             ["security", "Security check"],
             ["problems", "Crashes & errors"],
             ["apps", "Installed apps"],
+            ["mode", "Admin mode"],
           ] as const
         ).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} className={`tab ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>
@@ -116,6 +121,8 @@ export function AdminPage(props: { notify: (m: string) => void; active: boolean;
           {(list) => <AppsView apps={list} open={open} onAsk={onAsk} />}
         </Loaded>
       )}
+
+      {tab === "mode" && <AdminMode notify={notify} active={active} />}
     </div>
   );
 }

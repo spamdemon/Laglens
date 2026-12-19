@@ -92,6 +92,7 @@ import type {
   CheckIns,
   FamilySettings,
   FamilyStatus,
+  OwnerStatus,
   HistoryResult,
   NetworkReport,
   PingStats,
@@ -956,7 +957,7 @@ let demoPatchPick = 0;
 
 function retroNow(): RetroStatus {
   const s = structuredClone((retroFolder ? demoRetro : demoRetroEmpty) as RetroStatus);
-  s.adminPassword = family !== null;
+  s.adminPassword = demoOwner;
   s.windowOnly = family?.settings.retroWindowOnly ?? false;
   for (const sys of s.systems)
     for (const g of sys.games) {
@@ -986,12 +987,46 @@ function retroGame(id: string) {
   throw new Error("That game isn't in your games folder any more. Press Check again.");
 }
 
-const NO_ADMIN_PASSWORD =
-  "This is locked with Kakusei's admin password, and there isn't one yet. Set one by turning on Family controls (every rule can stay off).";
+/** The owner's admin password the preview has built in (`?noowner`: a copy built without one). */
+export const DEMO_OWNER_PASSWORD = "owner-demo-1";
+const demoOwner = !(typeof location !== "undefined" && new URLSearchParams(location.search).has("noowner"));
+const NOT_SET =
+  "Admin mode isn't set up in this copy of Kakusei. It unlocks only with the owner's admin password, and this copy was built without one.";
+let ownerFailures = 0;
 
 function checkAdmin(pw: string) {
-  if (!family) throw new Error(NO_ADMIN_PASSWORD);
-  checkPassword(pw);
+  if (!demoOwner) throw new Error(NOT_SET);
+  if (ownerFailures >= 5) throw new Error("Too many wrong passwords. Try again in 60 seconds.");
+  if (pw !== DEMO_OWNER_PASSWORD) {
+    ownerFailures++;
+    throw new Error("That's not the admin password.");
+  }
+  ownerFailures = 0;
+}
+
+export async function adminOwner(): Promise<OwnerStatus> {
+  return { builtIn: demoOwner, minPassword: 10 };
+}
+
+export async function adminUnlock(password: string): Promise<void> {
+  await wait(250);
+  checkAdmin(password);
+}
+
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+/** `n` characters of base64 for `bits` bits, the spare bits at the end zero (as a real code has). */
+const randomB64 = (n: number, bits: number) =>
+  Array.from({ length: n }, (_, i) => {
+    const spare = i === n - 1 ? n * 6 - bits : 0;
+    return B64[(Math.floor(Math.random() * 64) >> spare) << spare];
+  }).join("");
+
+/** A made-up code in the shape of a real one: the preview hashes nothing. */
+export async function adminMakeOwnerCode(password: string): Promise<string> {
+  await wait(600);
+  if ([...password].length < 10) throw new Error("Use at least 10 characters for the admin password: a few random words work well.");
+  if (password.trim() !== password) throw new Error("The admin password can't start or end with a space.");
+  return ["", "argon2id", "v=19", "m=65536,t=3,p=1", randomB64(22, 128), randomB64(43, 256)].join("$");
 }
 
 export async function retroStatus(): Promise<RetroStatus> {
@@ -1245,7 +1280,7 @@ const pokemonCat = demoPokemon.catalog as PokemonCatalog;
 const NATURES = pokemonCat.natures.map((n) => n.name);
 
 function pokemonNow(): PokemonSave {
-  return { ...(structuredClone(demoPokemon.save) as PokemonSave), party: structuredClone(pokemonParty), adminPassword: family !== null };
+  return { ...(structuredClone(demoPokemon.save) as PokemonSave), party: structuredClone(pokemonParty), adminPassword: demoOwner };
 }
 
 function pokemonCheck(id: string) {
@@ -1739,7 +1774,7 @@ function checkPassword(pw: string) {
   if (failures >= 5) throw new Error("Too many wrong passwords. Try again in 30 seconds.");
   if (pw !== family.password) {
     failures++;
-    throw new Error("That's not the admin password.");
+    throw new Error("That's not the family password.");
   }
   failures = 0;
 }
@@ -1757,8 +1792,8 @@ function cleanSites(sites: string[]): string[] {
 }
 
 function checkNewPassword(pw: string) {
-  if (pw.length < 6) throw new Error("Use at least 6 characters for the admin password.");
-  if (pw.trim() !== pw) throw new Error("The admin password can't start or end with a space.");
+  if (pw.length < 6) throw new Error("Use at least 6 characters for the family password.");
+  if (pw.trim() !== pw) throw new Error("The family password can't start or end with a space.");
 }
 
 const adminApproval = () => wait(1200); // stands in for the Windows approval prompt
@@ -3131,7 +3166,8 @@ function journalViewNow(notice: string | null = null): JournalView {
   return {
     entries: demoJournal.entries.map((e) => ({ ...e, tags: [...e.tags] })),
     settings: { ...demoJournal.settings },
-    log: [...demoJournal.log].sort((a, b) => b.at - a.at),
+    // Newest first, like the app; events in the same second keep their order (latest first).
+    log: [...demoJournal.log].reverse().sort((a, b) => b.at - a.at),
     backups: demoBackups(),
     notice,
   };

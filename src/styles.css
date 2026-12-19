@@ -2093,3 +2093,15 @@ html[data-font="mono"] { font-size: 13px; }
 .dojo-page > .card + .card, .dojo-page > .hud + .dojo-two, .dojo-page > .card + .dojo-two { margin-top: 16px; }
 .dojo-page .page-head { margin-bottom: 16px; }
 .dojo-page :is(.pack-card, .mode-card, .train-card, .daily-text, .own-pick, .type-head) .sub { margin-left: 0; }
+
+/* Admin mode (Admin page) */
+.admin-mode { display: grid; gap: 14px; }
+.admin-mode .retro-lock { margin-top: 6px; }
+.owner-code-text {
+  width: 100%;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12.5px;
+  word-break: break-all;
+  resize: none;
+  margin: 8px 0 4px;
+}
