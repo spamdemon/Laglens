@@ -1,6 +1,6 @@
 # Kakusei Privacy notice
 
-**Version 3 · 17 December 2026**
+**Version 3 · 19 December 2026**
 
 The short version: Kakusei has no account, no server of its own, no ads and no analytics. What it learns about your PC stays on
 your PC, except when you use one of the features listed under "What leaves your PC", and then only what's listed.
@@ -23,6 +23,9 @@ Kakusei keeps its files in `%LOCALAPPDATA%\Kakusei`:
 - your Journal, encrypted with a key made from the journal password you choose, with its automatic backups and the times it was
   opened and locked and wrong passwords were tried (`journal`). Without that password or its recovery key nobody can read it,
   including us, and it's never sent anywhere, not even to Ask Kakusei;
+- the Dojo: your levels, XP, best scores, the days you trained and your last 50 games (`dojo\progress.json`), and the texts you
+  paste in to practise typing, kept as plain text, not encrypted (`dojo\texts.json`). Ask Kakusei can see your levels and scores,
+  never your texts;
 - your Anthropic and Roblox API keys, your Spotify sign-in key and your device key, encrypted with Windows (DPAPI), so only your
   Windows account can read them (`secrets`).
 
@@ -85,7 +88,8 @@ controls, and what they show stays on the family's PC.
 2. Remove your API keys on the Ask Kakusei and Roblox pages, disconnect Spotify on the Music page, and leave My devices on its
    page. To take away the Spotify app's access on Spotify's side too, remove it under Manage apps in your Spotify account.
 3. Turn family controls off with the admin password. To delete your Journal and its backups, choose Erase the journal under Protection
-   on its page, or Start over on its lock screen (it goes to the Recycle Bin), or delete the `journal` folder. Encrypted copies you saved elsewhere stay where you put them.
+   on its page, or Start over on its lock screen (it goes to the Recycle Bin), or delete the `journal` folder. Encrypted copies you saved elsewhere stay where you put them. To clear the Dojo, use Start over on its Status tab and Delete on each of
+   your texts, or delete the `dojo` folder.
 4. Uninstall Kakusei from Windows Settings → Apps, then delete `%LOCALAPPDATA%\Kakusei`, `%APPDATA%\app.laglens.desktop` and
    `%LOCALAPPDATA%\app.laglens.desktop`. Save files next to your games and pictures in `Pictures\Kakusei` are yours, and stay.
 

@@ -1,6 +1,6 @@
 # Kakusei Terms of Use
 
-**Version 3 · 17 December 2026**
+**Version 3 · 19 December 2026**
 
 These terms are the agreement between you and the people who make Kakusei ("we", "us") about using the Kakusei app. They're
 written to be read. Kakusei asks you to agree to them the first time it opens, and again only when they change.
