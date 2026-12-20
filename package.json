@@ -23,8 +23,21 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-collaboration": "^3.35.3",
+    "@tiptap/extension-collaboration-caret": "^3.35.3",
+    "@tiptap/extension-text-align": "^3.35.3",
+    "@tiptap/extension-typography": "^3.35.3",
+    "@tiptap/extensions": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "@tiptap/y-tiptap": "^3.3.3",
+    "lib0": "^0.2.121",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

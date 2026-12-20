@@ -1,6 +1,6 @@
 # Kakusei Terms of Use
 
-**Version 3 · 19 December 2026**
+**Version 4 · 19 December 2026**
 
 These terms are the agreement between you and the people who make Kakusei ("we", "us") about using the Kakusei app. They're
 written to be read. Kakusei asks you to agree to them the first time it opens, and again only when they change.
@@ -42,6 +42,12 @@ have.
 - The Journal is locked with a password you choose and a recovery key it gives you once. Nobody can open it without one of them,
   including the people who make Kakusei, so if you lose both, what you wrote can't be got back. Its protections make it much harder
   for someone else to read, but they can't stop harmful software already running on your PC while the journal is open.
+- What you write in Books is yours: we claim no rights in it. Books are kept as plain files on your PC, so save a copy (Save as)
+  of anything you can't afford to lose. The punctuation and grammar check is a set of suggestions made by rules on your PC; it can
+  miss mistakes and flag things you meant, and what you keep is your choice.
+- Co-write only with people you trust. Anyone you let into a session sees the chapter and can copy it, and can change it if you let
+  them write. Share only writing you have the right to share, and agree between you who owns what you write together: Kakusei
+  doesn't decide that. Co-writing works only on your local network; use it on networks you trust, such as your home's.
 - Don't use Kakusei to get around rules set by whoever manages the PC, such as an employer, a school or a parent.
 
 ## 4. Games, saves and mods

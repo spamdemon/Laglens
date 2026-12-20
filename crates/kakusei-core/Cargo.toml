@@ -46,6 +46,8 @@ base64 = "0.22"
 lofty = "0.26"
 # Journal: wipes the journal's key and text from memory when it locks.
 zeroize = "1"
+# Books: reads Word files (.docx) to import; already used by the PNG reader.
+miniz_oxide = "0.8"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

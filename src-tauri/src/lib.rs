@@ -1411,6 +1411,219 @@ async fn dojo_delete_text(id: String) -> Result<Vec<OwnText>, String> {
     blocking(move || dojo::delete_text(&id)).await
 }
 
+// ---------------------------------------------------------------- books
+
+use kakusei_core::books::share::{self as cowrite, Nearby, Role as ShareRole, ShareStatus};
+use kakusei_core::books::{self, BookView, Goal, ImportResult, Library, Saved, VersionInfo};
+
+/// A new chapter or note: its id and the book as it is now.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Added {
+    id: String,
+    book: BookView,
+}
+
+#[tauri::command]
+async fn books_library(day: String) -> Result<Library, String> {
+    blocking(move || books::library(&day)).await
+}
+
+#[tauri::command]
+async fn books_create(title: String, author: String, day: String) -> Result<BookView, String> {
+    blocking(move || books::create(&title, &author, &day)).await
+}
+
+#[tauri::command]
+async fn books_open(id: String, day: String) -> Result<BookView, String> {
+    blocking(move || books::open(&id, &day)).await
+}
+
+#[tauri::command]
+async fn books_update(id: String, title: String, author: String, goal: Goal, day: String) -> Result<BookView, String> {
+    blocking(move || books::update_book(&id, &title, &author, goal, &day)).await
+}
+
+#[tauri::command]
+async fn books_delete(id: String, day: String) -> Result<Library, String> {
+    blocking(move || books::delete_book(&id, &day)).await
+}
+
+#[tauri::command]
+async fn books_restore(id: String, day: String) -> Result<Library, String> {
+    blocking(move || books::restore_book(&id, &day)).await
+}
+
+/// Deletes a book in Trash for good. The page asks first.
+#[tauri::command]
+async fn books_purge(id: String, day: String) -> Result<Library, String> {
+    blocking(move || books::purge_book(&id, &day)).await
+}
+
+#[tauri::command]
+async fn books_chapter(id: String, chapter: String) -> Result<books::Chapter, String> {
+    blocking(move || books::chapter(&id, &chapter)).await
+}
+
+#[tauri::command]
+async fn books_add_chapter(id: String, title: String, after: Option<String>, day: String) -> Result<Added, String> {
+    blocking(move || books::add_chapter(&id, &title, after.as_deref(), &day).map(|(id, book)| Added { id, book })).await
+}
+
+#[tauri::command]
+async fn books_save_chapter(id: String, chapter: String, content: serde_json::Value, day: String) -> Result<Saved, String> {
+    blocking(move || books::save_chapter(&id, &chapter, &content, &day)).await
+}
+
+#[tauri::command]
+async fn books_update_chapter(id: String, chapter: String, title: String, synopsis: String, status: String, day: String) -> Result<BookView, String> {
+    blocking(move || books::update_chapter(&id, &chapter, &title, &synopsis, &status, &day)).await
+}
+
+#[tauri::command]
+async fn books_move_chapter(id: String, chapter: String, to: usize, day: String) -> Result<BookView, String> {
+    blocking(move || books::move_chapter(&id, &chapter, to, &day)).await
+}
+
+#[tauri::command]
+async fn books_delete_chapter(id: String, chapter: String, day: String) -> Result<BookView, String> {
+    blocking(move || books::delete_chapter(&id, &chapter, &day)).await
+}
+
+#[tauri::command]
+async fn books_restore_chapter(id: String, chapter: String, day: String) -> Result<BookView, String> {
+    blocking(move || books::restore_chapter(&id, &chapter, &day)).await
+}
+
+#[tauri::command]
+async fn books_save_note(id: String, note: Option<String>, kind: String, title: String, body: String, day: String) -> Result<Added, String> {
+    blocking(move || books::save_note(&id, note.as_deref(), &kind, &title, &body, &day).map(|(id, book)| Added { id, book })).await
+}
+
+#[tauri::command]
+async fn books_delete_note(id: String, note: String, day: String) -> Result<BookView, String> {
+    blocking(move || books::delete_note(&id, &note, &day)).await
+}
+
+#[tauri::command]
+async fn books_versions(id: String, chapter: String) -> Result<Vec<VersionInfo>, String> {
+    blocking(move || books::versions(&id, &chapter)).await
+}
+
+#[tauri::command]
+async fn books_save_version(id: String, chapter: String, label: String) -> Result<Vec<VersionInfo>, String> {
+    blocking(move || books::save_version(&id, &chapter, &label)).await
+}
+
+#[tauri::command]
+async fn books_version(id: String, chapter: String, at: u64) -> Result<serde_json::Value, String> {
+    blocking(move || books::version(&id, &chapter, at)).await
+}
+
+#[tauri::command]
+async fn books_restore_version(id: String, chapter: String, at: u64, day: String) -> Result<books::Chapter, String> {
+    blocking(move || books::restore_version(&id, &chapter, at, &day)).await
+}
+
+/// Saves the book as a file where the user picks. Returns the file's name.
+#[tauri::command]
+async fn books_export(app: tauri::AppHandle, id: String, format: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let f = books::export::Format::parse(&format)?;
+    let (name, bytes) = blocking(move || books::export(&id, &format)).await?;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Save the book").set_file_name(&name).add_filter(f.label(), &[f.extension()]).blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    let shown = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    blocking(move || std::fs::write(&path, bytes).map_err(|e| format!("Couldn't save it: {e}"))).await?;
+    Ok(Some(shown))
+}
+
+/// A new book from a co-written chapter kept when leaving.
+#[tauri::command]
+async fn books_create_from(title: String, author: String, content: serde_json::Value, day: String) -> Result<books::BookView, String> {
+    blocking(move || books::create_from(&title, &author, &content, &day)).await
+}
+
+/// Imports a .txt, .md or .docx file: as a new book, or as chapters at the end of one.
+#[tauri::command]
+async fn books_import(app: tauri::AppHandle, id: Option<String>, day: String) -> Result<Option<ImportResult>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Import writing").add_filter("Writing", &["docx", "md", "markdown", "txt"]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    blocking(move || {
+        let size = std::fs::metadata(&path).map_err(|e| format!("Couldn't read it: {e}"))?.len();
+        if size > books::import::MAX_FILE as u64 {
+            return Err("That file is too big to import (the most is 32 MB).".into());
+        }
+        let bytes = std::fs::read(&path).map_err(|e| format!("Couldn't read it: {e}"))?;
+        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        books::import_file(id.as_deref(), &name, &bytes, &day).map(Some)
+    })
+    .await
+}
+
+// ---------------------------------------------------------------- co-writing
+
+fn share_sink(app: tauri::AppHandle) -> cowrite::Sink {
+    use tauri::Emitter;
+    Arc::new(move |e| {
+        let _ = app.emit("share", e);
+    })
+}
+
+#[tauri::command]
+fn share_status() -> ShareStatus {
+    cowrite::status()
+}
+
+/// Starts sharing the open chapter on this network. Windows may ask to let Kakusei through its firewall.
+#[tauri::command]
+async fn share_host(app: tauri::AppHandle, name: String, title: String) -> Result<ShareStatus, String> {
+    blocking(move || cowrite::host(&name, &title, share_sink(app))).await
+}
+
+#[tauri::command]
+async fn share_join(app: tauri::AppHandle, address: String, code: String, name: String) -> Result<ShareStatus, String> {
+    blocking(move || cowrite::join(&address, &code, &name, share_sink(app))).await
+}
+
+/// Looks for PCs sharing on this network for a few seconds.
+#[tauri::command]
+async fn share_nearby() -> Result<Vec<Nearby>, String> {
+    blocking(|| cowrite::nearby(std::time::Duration::from_millis(2500))).await
+}
+
+#[tauri::command]
+async fn share_set_role(peer: u32, role: ShareRole) -> Result<ShareStatus, String> {
+    blocking(move || cowrite::set_role(peer, role)).await
+}
+
+#[tauri::command]
+async fn share_remove(peer: u32) -> Result<ShareStatus, String> {
+    blocking(move || cowrite::remove(peer)).await
+}
+
+/// Editor sync bytes (base64) to one person or everyone.
+#[tauri::command]
+async fn share_send(data: String, to: Option<u32>) -> Result<(), String> {
+    blocking(move || cowrite::send(&data, to)).await
+}
+
+#[tauri::command]
+async fn share_stop() -> ShareStatus {
+    blocking(|| Ok(cowrite::stop())).await.unwrap_or_else(|_| cowrite::status())
+}
+
 // ---------------------------------------------------------------- journal
 
 use kakusei_core::journal::{self, EntryInput, JournalStatus, JournalView};
@@ -1705,6 +1918,37 @@ pub fn run() {
             dojo_texts,
             dojo_save_text,
             dojo_delete_text,
+            books_library,
+            books_create,
+            books_open,
+            books_update,
+            books_delete,
+            books_restore,
+            books_purge,
+            books_chapter,
+            books_add_chapter,
+            books_save_chapter,
+            books_update_chapter,
+            books_move_chapter,
+            books_delete_chapter,
+            books_restore_chapter,
+            books_save_note,
+            books_delete_note,
+            books_versions,
+            books_save_version,
+            books_version,
+            books_restore_version,
+            books_export,
+            books_import,
+            books_create_from,
+            share_status,
+            share_host,
+            share_join,
+            share_nearby,
+            share_set_role,
+            share_remove,
+            share_send,
+            share_stop,
             is_portable,
             apply_fix,
             list_changes,

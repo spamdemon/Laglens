@@ -1697,3 +1697,147 @@ export interface OwnText {
   body: string;
   added: number;
 }
+
+// ---------------------------------------------------------------- Books (v0.16)
+
+/** A chapter's text in the editor's format (a small, checked subset). */
+export interface DocNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: DocNode[];
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
+  text?: string;
+}
+
+export type ChapterStatus = "draft" | "revised" | "done";
+export type NoteKind = "character" | "place" | "research" | "other";
+export type BookFormat = "docx" | "epub" | "html" | "md" | "txt";
+
+export interface BookGoal {
+  /** Words a day to aim for; 0 for none. */
+  dailyWords: number;
+  /** The whole book's length to aim for; 0 for none. */
+  targetWords: number;
+  /** `YYYY-MM-DD`, or empty. */
+  deadline: string;
+}
+
+export interface BookSummary {
+  id: string;
+  title: string;
+  author: string;
+  words: number;
+  chapters: number;
+  updated: number;
+  deleted: number | null;
+}
+
+export interface BookLibrary {
+  books: BookSummary[];
+  trash: BookSummary[];
+  /** Words added today across all books (less when text was cut). */
+  today: number;
+  streak: number;
+  totalWords: number;
+}
+
+export interface ChapterInfo {
+  id: string;
+  title: string;
+  synopsis: string;
+  status: ChapterStatus;
+  words: number;
+  updated: number;
+  deleted: number | null;
+}
+
+export interface BookNote {
+  id: string;
+  kind: NoteKind;
+  title: string;
+  body: string;
+  updated: number;
+}
+
+export interface BookView {
+  id: string;
+  title: string;
+  author: string;
+  created: number;
+  updated: number;
+  words: number;
+  chapters: ChapterInfo[];
+  trash: ChapterInfo[];
+  notes: BookNote[];
+  goal: BookGoal;
+  today: number;
+  streak: number;
+  /** The last 30 days, oldest first. */
+  days: { day: string; words: number }[];
+}
+
+export interface ChapterDoc {
+  id: string;
+  title: string;
+  content: DocNode;
+  words: number;
+  updated: number;
+}
+
+export interface ChapterSaved {
+  words: number;
+  bookWords: number;
+  today: number;
+  updated: number;
+  /** This save also kept a version (one every 15 minutes of writing). */
+  versioned: boolean;
+}
+
+export interface VersionInfo {
+  at: number;
+  label: string;
+  words: number;
+}
+
+export interface BookImported {
+  book: BookView;
+  chapters: number;
+  words: number;
+}
+
+// ---------------------------------------------------------------- co-writing (v0.16)
+
+export type ShareRole = "write" | "read";
+
+export interface SharePeer {
+  id: number;
+  name: string;
+  address: string;
+  /** null while they wait for a yes or no. */
+  role: ShareRole | null;
+}
+
+export interface ShareStatus {
+  mode: "off" | "host" | "guest";
+  code: string | null;
+  /** Where others can join by hand, like `192.168.1.20:53211`. */
+  addresses: string[];
+  peers: SharePeer[];
+  host: string | null;
+  role: ShareRole | null;
+  title: string | null;
+}
+
+export interface ShareNearby {
+  name: string;
+  address: string;
+}
+
+export type ShareEvent =
+  | { kind: "request"; peer: number; name: string; address: string }
+  | { kind: "joined"; peer: number; name: string; role: ShareRole }
+  | { kind: "welcome"; host: string; role: ShareRole; title: string }
+  | { kind: "role"; role: ShareRole }
+  | { kind: "left"; peer: number; name: string }
+  | { kind: "data"; peer: number; data: string }
+  | { kind: "ended"; reason: string };

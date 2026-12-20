@@ -1073,7 +1073,7 @@ export async function retroPlay(id: string): Promise<string> {
 // ---------------------------------------------------------------- terms
 
 /** The preview has agreed already, unless opened with ?terms (to see the first-run agreement). */
-const TERMS_VERSION = 3;
+const TERMS_VERSION = 4;
 const TERMS_DATE = "19 December 2026";
 let demoTermsAgreed: number | null = typeof location !== "undefined" && new URLSearchParams(location.search).has("terms") ? null : TERMS_VERSION;
 
@@ -3079,7 +3079,8 @@ function demoJournalEntries(): JournalEntry[] {
     const t = k < DEMO_DAYS.length ? DEMO_DAYS[(k * 5) % DEMO_DAYS.length] : DEMO_OLDER[(k - DEMO_DAYS.length) % DEMO_OLDER.length];
     k++;
     // Today's was written a little while ago, whatever the time is now.
-    const at = ago === 0 ? Math.floor(Date.now() / 1000) - 1800 : noonDaysAgo(ago, 21);
+    // Today's: half an hour ago, but never before midnight (just after midnight it would land on yesterday).
+    const at = ago === 0 ? Math.max(noonDaysAgo(0, 0), Math.floor(Date.now() / 1000) - 1800) : noonDaysAgo(ago, 21);
     out.push({ id: id(), kind: "journal", title: t.title, body: t.body, tags: t.tags, pinned: false, mood: ago === 0 ? 4 : t.mood, day: localDay(at), created: at, updated: at + 300, deleted: null });
   }
   // On this day, a year ago.
@@ -3399,3 +3400,39 @@ export async function journalErase(): Promise<void> {
 
 // The Dojo (v0.15): sample progress and texts, in its own file.
 export { dojoStatus, dojoRecord, dojoReset, dojoTexts, dojoSaveText, dojoDeleteText } from "./dojo/demo";
+
+// Books and co-writing (v0.16): sample books and a pretend co-writer, in their own files.
+export {
+  booksLibrary,
+  booksCreate,
+  booksOpen,
+  booksUpdate,
+  booksDelete,
+  booksRestore,
+  booksPurge,
+  booksChapter,
+  booksAddChapter,
+  booksSaveChapter,
+  booksUpdateChapter,
+  booksMoveChapter,
+  booksDeleteChapter,
+  booksRestoreChapter,
+  booksSaveNote,
+  booksDeleteNote,
+  booksVersions,
+  booksSaveVersion,
+  booksVersion,
+  booksRestoreVersion,
+  booksExport,
+  booksImport,
+  booksCreateFrom,
+  onShareDemo,
+  shareHost,
+  shareJoin,
+  shareNearby,
+  shareRemove,
+  shareSend,
+  shareSetRole,
+  shareStatus,
+  shareStop,
+} from "./books/demo";

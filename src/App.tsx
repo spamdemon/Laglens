@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { applyFix, familyStatus, isDesktop, openShortcut, runScan, saveReport, undoChange } from "./api";
 import type { Action, ChangeRecord, FamilyStatus, Finding, FixRequest, ScanReport, Severity } from "./types";
 import { ScoreRing } from "./components/ScoreRing";
@@ -32,6 +32,8 @@ import { useLook } from "./useLook";
 import { MusicPage } from "./pages/MusicPage";
 import { JournalPage } from "./pages/JournalPage";
 import { DojoPage } from "./pages/DojoPage";
+// Books carries a large editor, so it loads only when opened.
+const BooksPage = lazy(() => import("./pages/BooksPage"));
 import { PlayerBar } from "./components/PlayerBar";
 import { PlayerContext, usePlayerState } from "./usePlayer";
 import { getVersion } from "@tauri-apps/api/app";
@@ -43,7 +45,7 @@ type State =
   | { kind: "done"; report: ScanReport }
   | { kind: "error"; message: string };
 
-type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks" | "music" | "journal" | "dojo";
+type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks" | "music" | "journal" | "books" | "dojo";
 
 const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
   { group: null, items: [{ id: "ask", label: "Ask Kakusei" }] },
@@ -87,6 +89,7 @@ const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
       { id: "journal", label: "Journal" },
     ],
   },
+  { group: "Write", items: [{ id: "books", label: "Books" }] },
   { group: "Train", items: [{ id: "dojo", label: "Dojo" }] },
 ];
 
@@ -504,6 +507,13 @@ export default function App() {
         {visited.has("journal") && (
           <div hidden={page !== "journal"}>
             <JournalPage notify={notify} active={page === "journal"} />
+          </div>
+        )}
+        {visited.has("books") && (
+          <div hidden={page !== "books"}>
+            <Suspense fallback={<div className="page"><p className="sub">Opening Books…</p></div>}>
+              <BooksPage notify={notify} active={page === "books"} />
+            </Suspense>
           </div>
         )}
         {visited.has("dojo") && (

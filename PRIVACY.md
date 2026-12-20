@@ -1,6 +1,6 @@
 # Kakusei Privacy notice
 
-**Version 3 · 19 December 2026**
+**Version 4 · 19 December 2026**
 
 The short version: Kakusei has no account, no server of its own, no ads and no analytics. What it learns about your PC stays on
 your PC, except when you use one of the features listed under "What leaves your PC", and then only what's listed.
@@ -26,6 +26,10 @@ Kakusei keeps its files in `%LOCALAPPDATA%\Kakusei`:
 - the Dojo: your levels, XP, best scores, the days you trained and your last 50 games (`dojo\progress.json`), and the texts you
   paste in to practise typing, kept as plain text, not encrypted (`dojo\texts.json`). Ask Kakusei can see your levels and scores,
   never your texts;
+- your Books: each book's chapters, notes, goal, words written each day, saved versions and a copy for each of its last 7 writing
+  days (`books`). They're plain files, not encrypted (for private writing, use the Journal), and Ask Kakusei only gets counts,
+  never titles, names, notes or text. The punctuation and grammar check in Books and the Journal runs on your PC: none of your text
+  is sent anywhere for it, and what you ignore in the Journal's check is forgotten when Kakusei closes;
 - your Anthropic and Roblox API keys, your Spotify sign-in key and your device key, encrypted with Windows (DPAPI), so only your
   Windows account can read them (`secrets`).
 
@@ -36,7 +40,8 @@ Elsewhere on the PC:
 - The admin password (admin mode) isn't kept on your PC at all: Kakusei.exe contains a salted hash of it (Argon2id), made by
   Kakusei's owner. What you type to unlock is only checked and held in memory while it's unlocked, and is never saved, logged or
   sent anywhere.
-- The main window's size and place, and the page you were on, are kept in `%APPDATA%\app.laglens.desktop` and
+- The main window's size and place, the page you were on, the Books editor's settings, the name you co-write under, and which
+  kinds of suggestion the Journal's check shows, are kept in `%APPDATA%\app.laglens.desktop` and
   `%LOCALAPPDATA%\app.laglens.desktop`.
 - Games save next to the game file (`<game>.sav`). Pictures of the game screen go to `Pictures\Kakusei`. Reports you save go where
   you choose.
@@ -72,6 +77,11 @@ None of this is uploaded unless you send it with one of the features below.
   A PC's public IP address (looked up at api.ipify.org) and its location are included only if you turn them on for that PC. Map
   links open OpenStreetMap in your browser. Check-ins run on a schedule in Windows Task Scheduler, which the My devices page sets
   up and removes.
+- **Co-writing** (only while you share a chapter or join one) sends the chapter's text, your changes, your name, where your cursor
+  is, and its own messages to the other PCs in the session, over your local network only: Kakusei only connects to private and
+  link-local addresses, never through the internet or a server. It's encrypted with a key made from the join code. While you share,
+  your PC announces your chosen name and a port to the local network every 2 seconds so nearby PCs can find it, never the book's
+  title or text. Anyone you let in sees the chapter and can copy it, and someone who joins can keep a copy when it ends.
 - **Links you click** (help pages, driver downloads, store pages) open in your browser.
 
 ## What Kakusei doesn't do
@@ -92,7 +102,9 @@ controls, and what they show stays on the family's PC.
    page. To take away the Spotify app's access on Spotify's side too, remove it under Manage apps in your Spotify account.
 3. Turn family controls off with the family password. To delete your Journal and its backups, choose Erase the journal under Protection
    on its page, or Start over on its lock screen (it goes to the Recycle Bin), or delete the `journal` folder. Encrypted copies you saved elsewhere stay where you put them. To clear the Dojo, use Start over on its Status tab and Delete on each of
-   your texts, or delete the `dojo` folder.
+   your texts, or delete the `dojo` folder. To delete a book, choose Move to Trash in its settings and then Delete for good in
+   Trash on the Books page, or delete the `books` folder. Copies you saved as files, and copies people kept after co-writing with
+   you, stay where they are.
 4. Uninstall Kakusei from Windows Settings → Apps, then delete `%LOCALAPPDATA%\Kakusei`, `%APPDATA%\app.laglens.desktop` and
    `%LOCALAPPDATA%\app.laglens.desktop`. Save files next to your games and pictures in `Pictures\Kakusei` are yours, and stay.
 

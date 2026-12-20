@@ -23,7 +23,7 @@ products and trademarks belong to them, and Kakusei uses them only to say what i
 
 | Owner | Names used in Kakusei |
 | --- | --- |
-| Microsoft | Windows, Xbox, Edge, OneDrive, Microsoft Store, WebView2 |
+| Microsoft | Windows, Xbox, Edge, OneDrive, Microsoft Store, WebView2, Microsoft Word |
 | Apple | iPhone, iCloud, iTunes, Apple Devices, Shortcuts |
 | Sony Interactive Entertainment | PlayStation, PS5, PS4, PS2, DualSense, DualShock, PS Remote Play |
 | Nintendo | Nintendo, Game Boy, Game Boy Color, Game Boy Advance, NES, SNES, Nintendo 64, Nintendo DS, GameCube, Wii |
@@ -38,6 +38,7 @@ products and trademarks belong to them, and Kakusei uses them only to say what i
 | NVIDIA, AMD, Intel | their graphics drivers and apps |
 | Anthropic | Claude |
 | GitHub | GitHub |
+| W3C (World Wide Web Consortium) | EPUB |
 
 The emulators and apps Kakusei can find or link to (RetroArch, mGBA, melonDS, DuckStation, PCSX2, PPSSPP, Dolphin, GB Studio
 and others) are made by their own developers, under their own licenses. Kakusei doesn't include them, apart from mGBA's libretro
@@ -98,6 +99,8 @@ you turn them on or ask:
   the app you make, apply.
 - **Send to the developer** opens a **public** GitHub issue that you submit yourself. GitHub's terms apply.
 - **Updates** are checked and downloaded from this project's GitHub releases.
+- **Co-writing** in Books isn't an online service: it connects PCs on your own local network directly, never through the
+  internet or a server, and only while you share a chapter or join one.
 - **My devices** shares encrypted check-ins only between PCs that have your device key, through a folder you already sync
   (OneDrive, iCloud Drive, Dropbox or Google Drive). There is no Kakusei server. Location and public IP are off unless you turn them
   on for each PC.

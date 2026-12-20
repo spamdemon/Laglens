@@ -2526,6 +2526,7 @@ dependencies = [
  "idevice",
  "libloading 0.8.9",
  "lofty",
+ "miniz_oxide 0.8.9",
  "mlua",
  "plist",
  "png",

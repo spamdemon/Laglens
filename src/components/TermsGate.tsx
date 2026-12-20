@@ -54,7 +54,7 @@ export function TermsGate(props: { status: TermsStatus; onAgreed: (s: TermsStatu
         <ul className="terms-points">
           <li>
             <strong>Free, with no account, ads or analytics.</strong> What Kakusei learns about your PC stays on it, unless you use a
-            feature that sends something (Ask Kakusei, Roblox tools, Send to the developer, updates, My devices).
+            feature that sends something (Ask Kakusei, Roblox tools, Send to the developer, updates, My devices, co-writing on your network).
           </li>
           <li>
             <strong>It changes your PC only when you ask.</strong> Every change is logged and can be undone, but Kakusei comes as is,

@@ -18,6 +18,8 @@ Since v0.14 there's a **Journal**: notes, a diary with your mood for each day, a
 
 Since v0.15 there's a **Dojo**: typing games built from old books of strategy (Musashi, Sun Tzu, Marcus Aurelius, Epictetus, the samurai virtues) or your own notes, and short games that train memory, focus, self-control, speed, logic and awareness, with a status window that levels you up. **Looks** gained three new live wallpapers (Crimson eclipse, Lantern rain, Ensō moon), four themes, glass and blade buttons, glass panels and five fonts. And **admin mode** (the built-in emulator, cheats, mods, creatures, the save editor) now unlocks with one admin password, the owner's, built into the copies they publish: installing Kakusei doesn't make anyone an admin.
 
+Since v0.16 there's **Books**: write a book in chapters, with notes for characters and places, word goals, a streak and saved versions, and save it as a Word manuscript or an e-book. A punctuation and grammar check runs on your PC as you write, in Books and in the Journal, and **Co-write** lets people on the same network write in the same chapter at the same time.
+
 Since v0.5 Kakusei is also a toolkit for **your own Roblox game**: an admin panel (players, bans, saved data, live servers, announcements), the **Kakusei Luau library** installed straight into your Rojo project, and a Roblox lag fixer for players.
 
 ## What it does
@@ -288,6 +290,17 @@ Ask Kakusei can see your levels, best scores and streak to suggest what to pract
 
 ![Dojo status window (sample data)](docs/dojo.png)
 
+**Books.** A place to write a novel, a story or anything long, under *Write* in the sidebar. Each book has chapters (move them up and down, mark each Draft, Revised or Done, with a short synopsis), **Notes** for characters, places and research, and a **Goal**: words a day, a length for the whole book and a date to finish by, with a chart of the last 30 days and a writing streak. The editor has headings, bold, italic, underline, strikethrough, quotes, lists, a scene break and alignment, with **Aa** for the font, line spacing and page width, and **Smart typing** turns straight quotes into curly ones and `--` into a dash as you type. Everything saves itself as you write.
+
+- **Punctuation and grammar, checked on your PC.** Suggestions are underlined as you write and listed on the right: capital letters, *a*/*an*, *I*, mixed-up words like *could of*, end marks, commas in dialogue, quotes and brackets that don't match, double spaces and spaces before punctuation, common misspellings (*recieve*, *alot*, *dont*), curly quotes and dashes, and very long sentences or a word twice in a row. Click one for **Use…** or **Ignore**, or **Fix all**; **What to check** turns each kind on or off. It's a set of rules for English that runs inside Kakusei, not a full grammar engine, so it misses things and sometimes flags something you meant: you decide. None of your text leaves the PC for it. The **Journal** has the same check under its writing box (grammar, punctuation, spacing and misspellings to start with), and what you ignore there is forgotten when Kakusei closes, so no words from your journal are kept outside it.
+- **Versions.** Each chapter keeps a version every 15 minutes of writing, plus any you keep yourself with a name (50 a chapter). **Versions** lets you read each one, and **Put back** keeps the current text as a version first, so nothing is lost.
+- **Save as.** A **Word document** (.docx) in standard manuscript format (double spaced, a title page, each chapter on a new page), an **E-book** (.epub) for e-readers and book stores, a **web page**, **Markdown** or **plain text**, saved where you pick. **Print or save as PDF…** opens the print window. **Import chapters from a file…** adds the chapters of a Word (.docx), Markdown or text file to the end of a book, and **Import a file** on the Books page makes a new book from one; lines like "Chapter 3" and headings start new chapters.
+- **Co-write.** Write in the same chapter at the same time as people on the same Wi-Fi or wired network, each with their own named cursor. **Co-write** shows a 10-character join code; the others choose **Join co-writing** on their Books page, pick you under **Sharing nearby** (or type the address you see) and enter the code. You say yes to each person, as **Can write** or **Can read**, and can change that or remove them at any time; Kakusei drops changes from anyone who can only read. Up to 8 people. Only the sharing PC saves the chapter, and someone who joined can **Keep a copy** in their own books when it ends (it doesn't count toward their words today). How it's kept to the people you choose: it works only on the local network (Kakusei only talks to private and link-local addresses, never through the internet or a server); everything after the first hello is encrypted with ChaCha20-Poly1305 under a key made from the code (Argon2id) and fresh random numbers from both PCs; 10 wrong codes end the session; and the announcement nearby PCs see carries only your name and a port, never the book's title or text. The first time, Windows Firewall may ask whether Kakusei can use private networks; nearby PCs find each other on UDP port 47120. Anyone you let in can copy what they see, so share with people you trust.
+
+Ask Kakusei only gets counts (books, words, words today, your streak, whether co-writing is on), never titles, names, notes or the text. *What it changes:* nothing on your PC. Each book is a folder in `books` in Kakusei's data folder, with its versions and a copy for each of its last 7 writing days; they're plain files, not encrypted (for private writing, use the Journal). *Undo:* deleted chapters and books wait in **Trash** for 30 days (**Restore**); **Delete for good** asks first.
+
+![Books (sample data)](docs/books.png)
+
 **Small things.** Kakusei opens on the page you last used. Messages at the bottom stay longer when they have more to say (up to 10 seconds), stay while the pointer is on them, and close with ×.
 
 - **One Kakusei at a time**: opening Kakusei while it's already open brings the open one to the front (minimized or not) instead of starting a second copy, so two copies never save over each other's settings and history.
@@ -359,6 +372,8 @@ crates/kakusei-core/     Rust scanner (no UI). Fully unit-tested.
   src/spotify.rs         Spotify: sign-in (PKCE), playlists, search, playing, through the user's own Spotify app
   src/dojo.rs            Dojo: games, XP and levels, the day's training, the streak, the user's own texts
   src/journal/           Journal: encryption and the recovery key (crypto.rs), entries, locking, wrong-password waits, backups, the access log
+  src/books/             Books: chapters, notes, goals, versions, Trash (mod.rs), checking saved documents (doc.rs), Word/EPUB/web page/Markdown/text
+                         (export.rs), import (import.rs), live co-writing on the local network (share.rs)
   src/secret.rs          Secrets saved with Windows DPAPI (API keys, device key, Spotify sign-in key)
   src/reports.rs         .kakusei report files
   src/diagnostics.rs     The link to the diagnostics form for "Send to the developer"
@@ -374,6 +389,7 @@ TERMS.md, PRIVACY.md     Terms of Use and Privacy notice (shown in the app the f
 LEGAL.md                 Legal notices: no warranty, trademarks, your games and art, online services
 scripts/weekly-diagnostics.mjs  The weekly diagnostics summary (tests: npm run test:scripts)
 src/                     React + TypeScript UI (src/diagnostics.ts writes the report for Claude and the developer)
+src/books/, src/writing/ The Books page's editor (TipTap and Yjs) and co-writing sync; the punctuation and grammar check (tests: npm run test:scripts)
 e2e/                     UI tests (Playwright) against the browser preview's sample data
 .github/workflows/       build.yml: tests, UI tests and a test installer on every push; release.yml: signed release once a new version passes on main; diagnostics-weekly.yml: the weekly summary
 .github/ISSUE_TEMPLATE/  diagnostics.yml: the form "Send to the developer" opens
@@ -453,7 +469,8 @@ UI tests: `npm run test:e2e` builds the preview, starts it on port 4173 and runs
 - **v0.13** Make it yours: a new look for the whole app, six themes with your own colours and shareable look files, live wallpapers or your own picture or video, music from your own files (playlists, a player bar on every page, Music in the game window's menu), and Spotify (your playlists, search, play from Kakusei) ✅
 - **v0.14** Journal: notes, a diary with moods and quick dumps, search and tags, Memories (streak, calendar, on this day), locked with its own password and encrypted on your PC, a recovery key, slower tries after wrong passwords, an access log, locks itself, hidden from screen capture, tamper check, daily encrypted backups and a 30-day Trash ✅
 - **v0.15** Dojo & looks, and admin mode with one admin password, the owner's (Family controls get a family password of their own): three new live wallpapers (Crimson eclipse, Lantern rain, Ensō moon) and four themes, button styles (Glass, Neon outline, Blade), glass panels and fonts, the Dojo's typing games (passages from old books of strategy, a sprint, falling words, your own texts) and training games for memory, focus, self-control, speed, logic and awareness, with a status window, levels, the day's training and a streak ✅
-- **v0.16** YouTube playlists (your own, played on YouTube), free music you're allowed to download (Creative Commons catalogues), Game profiles (when a game starts, apply fixes like power mode, pausing updates and closing background apps, and put them back when it exits, all logged and undoable), FPS and frame-time capture with before/after benchmarks, temperatures and throttling
+- **v0.16** Books: write books in chapters with notes, goals, a streak and versions; a punctuation and grammar check on your PC, in Books and the Journal; live co-writing with people on the same network; save as Word, EPUB, a web page, Markdown or text, print, and import from Word, Markdown and text ✅
+- **v0.17** YouTube playlists (your own, played on YouTube), free music you're allowed to download (Creative Commons catalogues), Game profiles (when a game starts, apply fixes like power mode, pausing updates and closing background apps, and put them back when it exits, all logged and undoable), FPS and frame-time capture with before/after benchmarks, temperatures and throttling
 - **Later** Per-game recommendations, comparing saved reports, community-shared results
 
 ## Legal

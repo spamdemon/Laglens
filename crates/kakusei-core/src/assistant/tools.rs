@@ -252,6 +252,15 @@ const DEFS: &[Def] = &[
         schema: no_input,
     },
     Def {
+        name: "books",
+        label: "Looking at your writing",
+        description: "The Books page: how many books the user is writing (and how many are in its Trash), their total words, \
+                      chapters and notes, words written today, their writing streak in days, how many books have a daily goal, \
+                      and whether a co-writing session on their network is on (hosting or joined) with how many people. \
+                      Counts only: never book or chapter titles, author names, notes, the text itself, or co-writers' names or addresses.",
+        schema: no_input,
+    },
+    Def {
         name: "app_look",
         label: "Looking at Kakusei's look",
         description: "Kakusei's own look from the Looks page: theme, accent colours, corners, button style, glass panels, \
@@ -339,6 +348,10 @@ impl ToolRunner for KakuseiTools {
             "music" => json!({ "onThisPc": crate::music::summary(), "spotify": crate::spotify::summary() }),
             "app_look" => look_for_claude(&crate::looks::status().look),
             "dojo" => crate::dojo::for_claude(),
+            "books" => json!({
+                "writing": crate::books::for_claude(&crate::dojo::utc_today()),
+                "coWriting": crate::books::share::for_claude(),
+            }),
             "journal_status" => crate::journal::summary(),
             "change_history" => changes_for_claude(&crate::changes::list()?),
             "roblox_game" => {
@@ -916,6 +929,25 @@ mod tests {
             assert!(!text.contains("Secret") && !text.contains("treasure") && !text.contains("private") && !text.contains("horse"), "{text}");
             let open: Value = serde_json::from_str(&text).unwrap();
             assert_eq!((open["setUp"].clone(), open["unlocked"].clone()), (json!(true), json!(true)));
+        });
+    }
+
+    #[test]
+    fn the_books_tool_gives_counts_not_words() {
+        crate::changes::tests::with_temp_data_dir(|| {
+            let day = crate::dojo::utc_today();
+            let b = crate::books::create("The Hidden Door", "Quill Penrose", &day).unwrap();
+            let doc = json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Marigold whispered the password."}]}]});
+            crate::books::save_chapter(&b.id, &b.chapters[0].id, &doc, &day).unwrap();
+            crate::books::save_note(&b.id, None, "character", "Marigold", "Keeps the lighthouse key.", &day).unwrap();
+            let text = KakuseiTools.run("books", &json!({})).unwrap();
+            for secret in ["Hidden", "Quill", "Penrose", "Marigold", "whispered", "lighthouse", "Chapter 1"] {
+                assert!(!text.contains(secret), "{secret} leaked: {text}");
+            }
+            let v: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!((v["writing"]["books"].clone(), v["writing"]["totalWords"].clone()), (json!(1), json!(4)));
+            assert_eq!((v["writing"]["notes"].clone(), v["writing"]["wordsToday"].clone()), (json!(1), json!(4)));
+            assert_eq!(v["coWriting"]["mode"], "off");
         });
     }
 

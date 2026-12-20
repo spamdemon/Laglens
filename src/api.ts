@@ -1,6 +1,21 @@
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import type {
+  BookFormat,
+  BookGoal,
+  BookImported,
+  BookLibrary,
+  BookView,
+  ChapterDoc,
+  ChapterSaved,
+  ChapterStatus,
+  DocNode,
+  NoteKind,
+  ShareEvent,
+  ShareNearby,
+  ShareRole,
+  ShareStatus,
+  VersionInfo,
   DojoRecorded,
   DojoSession,
   DojoStatus,
@@ -695,3 +710,75 @@ export const dojoSaveText = (id: string | null, title: string, body: string): Pr
   isDesktop ? call("dojo_save_text", { id, title, body }) : demo().then((d) => d.dojoSaveText(id, title, body));
 export const dojoDeleteText = (id: string): Promise<OwnText[]> =>
   isDesktop ? call("dojo_delete_text", { id }) : demo().then((d) => d.dojoDeleteText(id));
+
+// ---------------------------------------------------------------- Books
+
+export const booksLibrary = (): Promise<BookLibrary> => (isDesktop ? call("books_library", { day: localDay() }) : demo().then((d) => d.booksLibrary(localDay())));
+export const booksCreate = (title: string, author: string): Promise<BookView> =>
+  isDesktop ? call("books_create", { title, author, day: localDay() }) : demo().then((d) => d.booksCreate(title, author, localDay()));
+export const booksOpen = (id: string): Promise<BookView> => (isDesktop ? call("books_open", { id, day: localDay() }) : demo().then((d) => d.booksOpen(id, localDay())));
+export const booksUpdate = (id: string, title: string, author: string, goal: BookGoal): Promise<BookView> =>
+  isDesktop ? call("books_update", { id, title, author, goal, day: localDay() }) : demo().then((d) => d.booksUpdate(id, title, author, goal, localDay()));
+export const booksDelete = (id: string): Promise<BookLibrary> => (isDesktop ? call("books_delete", { id, day: localDay() }) : demo().then((d) => d.booksDelete(id, localDay())));
+export const booksRestore = (id: string): Promise<BookLibrary> => (isDesktop ? call("books_restore", { id, day: localDay() }) : demo().then((d) => d.booksRestore(id, localDay())));
+export const booksPurge = (id: string): Promise<BookLibrary> => (isDesktop ? call("books_purge", { id, day: localDay() }) : demo().then((d) => d.booksPurge(id, localDay())));
+export const booksChapter = (id: string, chapter: string): Promise<ChapterDoc> =>
+  isDesktop ? call("books_chapter", { id, chapter }) : demo().then((d) => d.booksChapter(id, chapter));
+export const booksAddChapter = (id: string, title: string, after: string | null): Promise<{ id: string; book: BookView }> =>
+  isDesktop ? call("books_add_chapter", { id, title, after, day: localDay() }) : demo().then((d) => d.booksAddChapter(id, title, after, localDay()));
+export const booksSaveChapter = (id: string, chapter: string, content: DocNode): Promise<ChapterSaved> =>
+  isDesktop ? call("books_save_chapter", { id, chapter, content, day: localDay() }) : demo().then((d) => d.booksSaveChapter(id, chapter, content, localDay()));
+export const booksUpdateChapter = (id: string, chapter: string, title: string, synopsis: string, status: ChapterStatus): Promise<BookView> =>
+  isDesktop
+    ? call("books_update_chapter", { id, chapter, title, synopsis, status, day: localDay() })
+    : demo().then((d) => d.booksUpdateChapter(id, chapter, title, synopsis, status, localDay()));
+export const booksMoveChapter = (id: string, chapter: string, to: number): Promise<BookView> =>
+  isDesktop ? call("books_move_chapter", { id, chapter, to, day: localDay() }) : demo().then((d) => d.booksMoveChapter(id, chapter, to, localDay()));
+export const booksDeleteChapter = (id: string, chapter: string): Promise<BookView> =>
+  isDesktop ? call("books_delete_chapter", { id, chapter, day: localDay() }) : demo().then((d) => d.booksDeleteChapter(id, chapter, localDay()));
+export const booksRestoreChapter = (id: string, chapter: string): Promise<BookView> =>
+  isDesktop ? call("books_restore_chapter", { id, chapter, day: localDay() }) : demo().then((d) => d.booksRestoreChapter(id, chapter, localDay()));
+export const booksSaveNote = (id: string, note: string | null, kind: NoteKind, title: string, body: string): Promise<{ id: string; book: BookView }> =>
+  isDesktop ? call("books_save_note", { id, note, kind, title, body, day: localDay() }) : demo().then((d) => d.booksSaveNote(id, note, kind, title, body, localDay()));
+export const booksDeleteNote = (id: string, note: string): Promise<BookView> =>
+  isDesktop ? call("books_delete_note", { id, note, day: localDay() }) : demo().then((d) => d.booksDeleteNote(id, note, localDay()));
+export const booksVersions = (id: string, chapter: string): Promise<VersionInfo[]> =>
+  isDesktop ? call("books_versions", { id, chapter }) : demo().then((d) => d.booksVersions(id, chapter));
+export const booksSaveVersion = (id: string, chapter: string, label: string): Promise<VersionInfo[]> =>
+  isDesktop ? call("books_save_version", { id, chapter, label }) : demo().then((d) => d.booksSaveVersion(id, chapter, label));
+export const booksVersion = (id: string, chapter: string, at: number): Promise<DocNode> =>
+  isDesktop ? call("books_version", { id, chapter, at }) : demo().then((d) => d.booksVersion(id, chapter, at));
+export const booksRestoreVersion = (id: string, chapter: string, at: number): Promise<ChapterDoc> =>
+  isDesktop ? call("books_restore_version", { id, chapter, at, day: localDay() }) : demo().then((d) => d.booksRestoreVersion(id, chapter, at, localDay()));
+/** Saves the book as a file where the user picks. Returns the file's name, or null if cancelled. */
+export const booksExport = (id: string, format: BookFormat): Promise<string | null> =>
+  isDesktop ? call("books_export", { id, format }) : demo().then((d) => d.booksExport(id, format));
+/** Imports a .txt, .md or .docx file, as a new book (no id) or as chapters at the end of one. Null if cancelled. */
+/** A new book from a co-written chapter (not counted as today's writing). */
+export const booksCreateFrom = (title: string, author: string, content: DocNode): Promise<BookView> =>
+  isDesktop ? call("books_create_from", { title, author, content, day: localDay() }) : demo().then((d) => d.booksCreateFrom(title, author, content, localDay()));
+export const booksImport = (id: string | null): Promise<BookImported | null> =>
+  isDesktop ? call("books_import", { id, day: localDay() }) : demo().then((d) => d.booksImport(id, localDay()));
+
+// ---------------------------------------------------------------- co-writing
+
+export const shareStatus = (): Promise<ShareStatus> => (isDesktop ? call("share_status") : demo().then((d) => d.shareStatus()));
+/** Shares the open chapter on this network. Windows may ask to let Kakusei through its firewall. */
+export const shareHost = (name: string, title: string): Promise<ShareStatus> =>
+  isDesktop ? call("share_host", { name, title }) : demo().then((d) => d.shareHost(name, title));
+export const shareJoin = (address: string, code: string, name: string): Promise<ShareStatus> =>
+  isDesktop ? call("share_join", { address, code, name }) : demo().then((d) => d.shareJoin(address, code, name));
+/** Looks for PCs sharing on this network for a few seconds. */
+export const shareNearby = (): Promise<ShareNearby[]> => (isDesktop ? call("share_nearby") : demo().then((d) => d.shareNearby()));
+export const shareSetRole = (peer: number, role: ShareRole): Promise<ShareStatus> =>
+  isDesktop ? call("share_set_role", { peer, role }) : demo().then((d) => d.shareSetRole(peer, role));
+export const shareRemove = (peer: number): Promise<ShareStatus> => (isDesktop ? call("share_remove", { peer }) : demo().then((d) => d.shareRemove(peer)));
+/** Editor sync bytes (base64) to one person, or everyone when `to` is null. */
+export const shareSend = (data: string, to: number | null): Promise<void> =>
+  isDesktop ? call("share_send", { data, to }) : demo().then((d) => d.shareSend(data, to));
+export const shareStop = (): Promise<ShareStatus> => (isDesktop ? call("share_stop") : demo().then((d) => d.shareStop()));
+export async function onShare(f: (e: ShareEvent) => void): Promise<() => void> {
+  if (!isDesktop) return demo().then((d) => d.onShareDemo(f));
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<ShareEvent>("share", (e) => f(e.payload));
+}

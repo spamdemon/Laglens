@@ -31,6 +31,7 @@ import { ago, bytes, errMsg } from "../format";
 /** A file size: KB under a megabyte. */
 const size = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : b < 10 * 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : bytes(b));
 import type { JournalEntry, JournalEntryInput, JournalKind, JournalLogEvent, JournalSettings, JournalStatus, JournalView } from "../types";
+import { JournalCheck } from "../writing/JournalCheck";
 
 const LOCKED = /journal is locked/i;
 const MIN_PASSWORD = 8;
@@ -1228,6 +1229,7 @@ function Editor(props: {
         onChange={(e) => setDraft({ body: e.target.value })}
         placeholder={d.kind === "journal" ? "What happened today? How did it feel?" : d.kind === "dump" ? "Empty your head here." : "Write anything."}
       />
+      <JournalCheck text={d.body} onChange={(body) => setDraft({ body })} target={bodyRef} />
       <div className="journal-editor-foot">
         <label className="journal-tags">
           <span className="sub">Tags</span>

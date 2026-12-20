@@ -121,6 +121,13 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M13 12h3" />
     </>
   ),
+  books: (
+    <>
+      <path d="M4 19V5a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2z" />
+      <path d="M4 19a2 2 0 0 0 2 2h12v-3" />
+      <path d="M14.5 6.5l2 2L11 14H9v-2z" />
+    </>
+  ),
   dojo: (
     <>
       <path d="M3 5c3 1 15 1 18 0" />

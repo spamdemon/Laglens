@@ -7,6 +7,7 @@ pub mod admin;
 pub mod analyze;
 pub mod apps;
 pub mod assistant;
+pub mod books;
 pub mod changes;
 pub mod cleanup;
 pub mod collect;

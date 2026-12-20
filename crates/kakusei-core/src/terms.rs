@@ -11,7 +11,7 @@ use crate::changes::{data_dir, now_unix};
 
 /// The version at the top of TERMS.md and PRIVACY.md. Raise it (and the
 /// date in both) whenever either changes, so everyone is asked again.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 /// The date at the top of both.
 pub const DATE: &str = "19 December 2026";
 
