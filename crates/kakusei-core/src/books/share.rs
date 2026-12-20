@@ -480,6 +480,11 @@ struct Ctx {
 impl Ctx {
     /// The first hello with someone joining: checks their code, then asks the writer.
     fn welcome(self, mut stream: TcpStream, addr: SocketAddr, base: &[u8; 32], salt: &[u8]) {
+        // On Windows a connection takes the listener's non-blocking mode, and every read
+        // before the other PC's message arrives fails (it looked like a wrong code). Wait instead.
+        if stream.set_nonblocking(false).is_err() {
+            return;
+        }
         let _ = stream.set_nodelay(true);
         let _ = stream.set_read_timeout(Some(HANDSHAKE_TIME));
         let _ = stream.set_write_timeout(Some(HANDSHAKE_TIME));
