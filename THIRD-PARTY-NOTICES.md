@@ -379,7 +379,7 @@ Libraries under the Mozilla Public License 2.0 are used unchanged; their source 
 | [zlib-rs](https://github.com/trifectatechfoundation/zlib-rs) | 0.6.9 | Zlib |
 | [zmij](https://github.com/dtolnay/zmij) | 1.0.23 | MIT |
 
-## npm packages in the interface (12)
+## npm packages in the interface (70)
 
 | Package | Version | License |
 | --- | --- | --- |
@@ -392,9 +392,67 @@ Libraries under the Mozilla Public License 2.0 are used unchanged; their source 
 | [@tauri-apps/api](https://github.com/tauri-apps/tauri.git) | 2.13.0 | Apache-2.0 OR MIT |
 | [@tauri-apps/plugin-process](https://github.com/tauri-apps/plugins-workspace) | 2.4.0 | MIT OR Apache-2.0 |
 | [@tauri-apps/plugin-updater](https://github.com/tauri-apps/plugins-workspace) | 2.14.1 | MIT OR Apache-2.0 |
+| [@tiptap/core](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-blockquote](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-bold](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-bullet-list](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-code](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-code-block](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-collaboration](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-collaboration-caret](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-document](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-dropcursor](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-gapcursor](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-hard-break](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-heading](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-horizontal-rule](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-italic](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-link](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-list](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-list-item](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-list-keymap](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-ordered-list](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-paragraph](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-strike](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-text](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-text-align](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-typography](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extension-underline](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/extensions](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/pm](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/react](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/starter-kit](https://github.com/ueberdosis/tiptap) | 3.35.3 | MIT |
+| [@tiptap/y-tiptap](https://github.com/ueberdosis/tiptap) | 3.3.3 | MIT |
+| [@types/react](https://github.com/DefinitelyTyped/DefinitelyTyped.git) | 19.3.3 | MIT |
+| [@types/react-dom](https://github.com/DefinitelyTyped/DefinitelyTyped.git) | 19.3.0 | MIT |
+| [@types/use-sync-external-store](https://github.com/DefinitelyTyped/DefinitelyTyped.git) | 0.0.6 | MIT |
+| [csstype](https://github.com/frenic/csstype) | 3.2.4 | MIT |
+| [fast-equals](https://github.com/planttheidea/fast-equals.git) | 5.4.8 | MIT |
+| [isomorphic.js](https://github.com/dmonad/isomorphic.js.git) | 0.2.5 | MIT |
+| [lib0](https://github.com/dmonad/lib0.git) | 0.2.121 | MIT |
+| [linkifyjs](https://github.com/nfrasser/linkifyjs.git) | 4.4.0 | MIT |
+| [orderedmap](https://github.com/marijnh/orderedmap.git) | 2.1.1 | MIT |
+| [prosemirror-changeset](https://code.haverbeke.berlin/prosemirror/prosemirror-changeset.git) | 2.4.7 | MIT |
+| [prosemirror-commands](https://code.haverbeke.berlin/prosemirror/prosemirror-commands.git) | 1.7.2 | MIT |
+| [prosemirror-dropcursor](https://code.haverbeke.berlin/prosemirror/prosemirror-dropcursor.git) | 1.8.4 | MIT |
+| [prosemirror-gapcursor](git://github.com/prosemirror/prosemirror-gapcursor.git) | 1.4.1 | MIT |
+| [prosemirror-history](https://code.haverbeke.berlin/prosemirror/prosemirror-history.git) | 1.5.3 | MIT |
+| [prosemirror-inputrules](https://code.haverbeke.berlin/prosemirror/prosemirror-inputrules.git) | 1.7.0 | MIT |
+| [prosemirror-keymap](git://github.com/prosemirror/prosemirror-keymap.git) | 1.2.3 | MIT |
+| [prosemirror-model](https://code.haverbeke.berlin/prosemirror/prosemirror-model.git) | 1.25.13 | MIT |
+| [prosemirror-schema-list](https://code.haverbeke.berlin/prosemirror/prosemirror-schema-list.git) | 1.6.1 | MIT |
+| [prosemirror-state](git://github.com/prosemirror/prosemirror-state.git) | 1.4.4 | MIT |
+| [prosemirror-tables](https://github.com/ProseMirror/prosemirror-tables.git) | 1.8.5 | MIT |
+| [prosemirror-transform](https://code.haverbeke.berlin/prosemirror/prosemirror-transform.git) | 1.13.0 | MIT |
+| [prosemirror-view](https://code.haverbeke.berlin/prosemirror/prosemirror-view.git) | 1.44.4 | MIT |
 | [react](https://github.com/react/react.git) | 19.3.1 | MIT |
 | [react-dom](https://github.com/react/react.git) | 19.3.1 | MIT |
+| [rope-sequence](https://github.com/marijnh/rope-sequence.git) | 1.3.4 | MIT |
 | [scheduler](https://github.com/react/react.git) | 0.28.0 | MIT |
+| [use-sync-external-store](https://github.com/react/react.git) | 1.7.0 | MIT |
+| [w3c-keyname](https://github.com/marijnh/w3c-keyname.git) | 2.2.8 | MIT |
+| [y-protocols](https://github.com/yjs/y-protocols.git) | 1.0.7 | MIT |
+| [yjs](https://github.com/yjs/yjs.git) | 13.6.33 | MIT |
 
 ## Built-in emulator core
 
@@ -1005,6 +1063,59 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+```
+
+### @tiptap/core 3.35.3 (LICENSE.md), @tiptap/extension-blockquote 3.35.3 (LICENSE.md), @tiptap/extension-bold 3.35.3 (LICENSE.md), @tiptap/extension-bullet-list 3.35.3 (LICENSE.md), @tiptap/extension-code 3.35.3 (LICENSE.md), @tiptap/extension-code-block 3.35.3 (LICENSE.md), @tiptap/extension-collaboration 3.35.3 (LICENSE.md), @tiptap/extension-collaboration-caret 3.35.3 (LICENSE.md), @tiptap/extension-document 3.35.3 (LICENSE.md), @tiptap/extension-dropcursor 3.35.3 (LICENSE.md), @tiptap/extension-gapcursor 3.35.3 (LICENSE.md), @tiptap/extension-hard-break 3.35.3 (LICENSE.md), @tiptap/extension-heading 3.35.3 (LICENSE.md), @tiptap/extension-horizontal-rule 3.35.3 (LICENSE.md), @tiptap/extension-italic 3.35.3 (LICENSE.md), @tiptap/extension-link 3.35.3 (LICENSE.md), @tiptap/extension-list 3.35.3 (LICENSE.md), @tiptap/extension-list-item 3.35.3 (LICENSE.md), @tiptap/extension-list-keymap 3.35.3 (LICENSE.md), @tiptap/extension-ordered-list 3.35.3 (LICENSE.md), @tiptap/extension-paragraph 3.35.3 (LICENSE.md), @tiptap/extension-strike 3.35.3 (LICENSE.md), @tiptap/extension-text 3.35.3 (LICENSE.md), @tiptap/extension-text-align 3.35.3 (LICENSE.md), @tiptap/extension-typography 3.35.3 (LICENSE.md), @tiptap/extension-underline 3.35.3 (LICENSE.md), @tiptap/extensions 3.35.3 (LICENSE.md), @tiptap/pm 3.35.3 (LICENSE), @tiptap/react 3.35.3 (LICENSE.md), @tiptap/starter-kit 3.35.3 (LICENSE.md)
+
+```text
+MIT License
+
+Copyright (c) 2025, Tiptap GmbH
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### @tiptap/y-tiptap 3.3.3 (LICENSE)
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2019 Kevin Jahns <kevin.jahns@protonmail.com>.
+Copyright (c) 2025 Tiptap GmbH.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### adler2 2.0.1 (LICENSE-0BSD)
@@ -5399,6 +5510,30 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 ```
 
+### csstype 3.2.4 (LICENSE)
+
+```text
+Copyright (c) 2017-2018 Fredrik Nicol
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ### ctor 1.0.14 (LICENSE-MIT), tinyvec 1.13.3 (LICENSE-MIT.md)
 
 ```text
@@ -6536,6 +6671,32 @@ SOFTWARE.
 
 ```text
 Copyright (c) 2016 The fallible-streaming-iterator Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### fast-equals 5.4.8 (LICENSE)
+
+```text
+MIT License
+
+Copyright (c) 2025 Tony Quetano
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -8500,6 +8661,32 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+### isomorphic.js 0.2.5 (LICENSE)
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2020 Kevin Jahns <kevin.jahns@protonmail.com>.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ### json-patch 5.0.0 (LICENSE-MIT)
 
 ```text
@@ -8780,6 +8967,32 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+```
+
+### lib0 0.2.121 (LICENSE), y-protocols 1.0.7 (LICENSE)
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2019 Kevin Jahns <kevin.jahns@protonmail.com>.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### libc 0.2.191 (LICENSE-MIT)
@@ -9096,6 +9309,30 @@ Copyright notices are retained in src/* files where relevant.
 
 ```text
 Copyright (c) 2014 The rusqlite developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### linkifyjs 4.4.0 (LICENSE)
+
+```text
+Copyright (c) 2024 Nick Frasser
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -9840,6 +10077,30 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 ```
 
+### orderedmap 2.1.1 (LICENSE), w3c-keyname 2.2.8 (LICENSE)
+
+```text
+Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ### parking 2.2.1 (LICENSE-THIRD-PARTY)
 
 ```text
@@ -10515,6 +10776,78 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### prosemirror-changeset 2.4.7 (LICENSE)
+
+```text
+Copyright (C) 2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### prosemirror-commands 1.7.2 (LICENSE), prosemirror-dropcursor 1.8.4 (LICENSE), prosemirror-gapcursor 1.4.1 (LICENSE), prosemirror-history 1.5.3 (LICENSE), prosemirror-inputrules 1.7.0 (LICENSE), prosemirror-keymap 1.2.3 (LICENSE), prosemirror-model 1.25.13 (LICENSE), prosemirror-schema-list 1.6.1 (LICENSE), prosemirror-state 1.4.4 (LICENSE), prosemirror-transform 1.13.0 (LICENSE), prosemirror-view 1.44.4 (LICENSE)
+
+```text
+Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### prosemirror-tables 1.8.5 (LICENSE)
+
+```text
+Copyright (C) 2015-2016 by Marijn Haverbeke <marijnh@gmail.com> and others
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ### quick-xml 0.42.0 (LICENSE-MIT.md)
 
 ```text
@@ -11050,7 +11383,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### react 19.3.1 (LICENSE), react-dom 19.3.1 (LICENSE), scheduler 0.28.0 (LICENSE)
+### react 19.3.1 (LICENSE), react-dom 19.3.1 (LICENSE), scheduler 0.28.0 (LICENSE), use-sync-external-store 1.7.0 (LICENSE)
 
 ```text
 MIT License
@@ -11638,6 +11971,30 @@ license. In each case, the license info is at the top of the file.
 
 See src/polyfill/once_cell/LICENSE-APACHE and src/polyfill/once_cell/LICENSE-MIT
 for the license to code that was sourced from the once_cell project.
+```
+
+### rope-sequence 1.3.4 (LICENSE)
+
+```text
+Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```
 
 ### rustls-pki-types 1.16.0 (LICENSE-APACHE)
@@ -14584,7 +14941,7 @@ Apache License
    limitations under the License.
 ```
 
-### windows 0.54.0 (license-mit), windows 0.61.3 (license-mit), windows 0.62.2 (license-mit), windows_x86_64_msvc 0.52.6 (license-mit), windows-collections 0.2.0 (license-mit), windows-collections 0.3.2 (license-mit), windows-core 0.54.0 (license-mit), windows-core 0.61.2 (license-mit), windows-core 0.62.2 (license-mit), windows-future 0.2.1 (license-mit), windows-future 0.3.2 (license-mit), windows-implement 0.60.2 (license-mit), windows-interface 0.59.3 (license-mit), windows-link 0.1.3 (license-mit), windows-link 0.101.0 (license-mit), windows-link 0.2.1 (license-mit), windows-numerics 0.2.0 (license-mit), windows-numerics 0.3.1 (license-mit), windows-registry 0.6.1 (license-mit), windows-result 0.1.2 (license-mit), windows-result 0.3.4 (license-mit), windows-result 0.4.1 (license-mit), windows-strings 0.4.2 (license-mit), windows-strings 0.5.1 (license-mit), windows-sys 0.101.0 (license-mit), windows-sys 0.59.0 (license-mit), windows-sys 0.61.2 (license-mit), windows-targets 0.52.6 (license-mit), windows-threading 0.1.0 (license-mit), windows-threading 0.2.1 (license-mit), windows-version 0.1.7 (license-mit)
+### windows 0.54.0 (license-mit), windows 0.61.3 (license-mit), windows 0.62.2 (license-mit), windows_x86_64_msvc 0.52.6 (license-mit), windows-collections 0.2.0 (license-mit), windows-collections 0.3.2 (license-mit), windows-core 0.54.0 (license-mit), windows-core 0.61.2 (license-mit), windows-core 0.62.2 (license-mit), windows-future 0.2.1 (license-mit), windows-future 0.3.2 (license-mit), windows-implement 0.60.2 (license-mit), windows-interface 0.59.3 (license-mit), windows-link 0.1.3 (license-mit), windows-link 0.101.0 (license-mit), windows-link 0.2.1 (license-mit), windows-numerics 0.2.0 (license-mit), windows-numerics 0.3.1 (license-mit), windows-registry 0.6.1 (license-mit), windows-result 0.1.2 (license-mit), windows-result 0.3.4 (license-mit), windows-result 0.4.1 (license-mit), windows-strings 0.4.2 (license-mit), windows-strings 0.5.1 (license-mit), windows-sys 0.101.0 (license-mit), windows-sys 0.59.0 (license-mit), windows-sys 0.61.2 (license-mit), windows-targets 0.52.6 (license-mit), windows-threading 0.1.0 (license-mit), windows-threading 0.2.1 (license-mit), windows-version 0.1.7 (license-mit), @types/react 19.3.3 (LICENSE), @types/react-dom 19.3.0 (LICENSE), @types/use-sync-external-store 0.0.6 (LICENSE)
 
 ```text
 MIT License
@@ -14706,6 +15063,34 @@ PackageDownloadLocation: git://github.com/tauri-apps/wry
 PackageDownloadLocation: git+https://github.com/tauri-apps/wry.git
 PackageDownloadLocation: git+ssh://github.com/tauri-apps/wry.git
 Creator: Person: Daniel Thompson-Yvetot
+```
+
+### yjs 13.6.33 (LICENSE)
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2023
+  - Kevin Jahns <kevin.jahns@protonmail.com>.
+  - Chair of Computer Science 5 (Databases & Information Systems), RWTH Aachen University, Germany
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### zerocopy 0.8.66 (LICENSE-APACHE)
