@@ -1698,6 +1698,27 @@ export interface OwnText {
   added: number;
 }
 
+// ---------------------------------------------------------------- Kakusei Life (v0.18)
+
+/** A life that ended, in the graveyard (`life.rs`). */
+export interface LifeGrave {
+  name: string;
+  world: string;
+  worldName: string;
+  born: number;
+  died: number;
+  age: number;
+  cause: string;
+  tier: number;
+  tierName: string;
+  rank: string;
+  renown: number;
+  founded: string[];
+  generation: number;
+  /** When it was buried (Unix seconds). */
+  at: number;
+}
+
 // ---------------------------------------------------------------- Books (v0.16)
 
 /** A chapter's text in the editor's format (a small, checked subset). */

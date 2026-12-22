@@ -148,10 +148,10 @@ test("Your data: what's kept, what goes, and deleting it all starts fresh", asyn
   await page.getByRole("button", { name: "Your data" }).click();
   const dialog = page.getByRole("dialog", { name: "Your data" });
   const groups = dialog.getByRole("list", { name: "What Kakusei keeps" });
-  await expect(groups.getByRole("listitem")).toHaveCount(10);
+  await expect(groups.getByRole("listitem")).toHaveCount(11);
   await expect(groups.getByRole("listitem").first()).toContainText("Games");
   await expect(groups.getByRole("listitem").filter({ hasText: /^Saved keys/ })).toContainText("3 KB");
-  await expect(dialog.locator(".data-total")).toContainText("in 319 files");
+  await expect(dialog.locator(".data-total")).toContainText("in 321 files");
 
   await dialog.getByRole("button", { name: "Delete everything…" }).click();
   await expect(dialog.locator(".data-warnings")).toContainText("Your Journal, with its backups.");
@@ -165,7 +165,7 @@ test("Your data: what's kept, what goes, and deleting it all starts fresh", asyn
   await dialog.getByRole("button", { name: "Delete everything…" }).click();
   await dialog.getByLabel("Type DELETE to confirm").fill("DELETE");
   await go.click();
-  await expect(page.getByRole("dialog", { name: "Your data is deleted" })).toContainText("Deleted 51 MB in 319 files. Kakusei is closing now.");
+  await expect(page.getByRole("dialog", { name: "Your data is deleted" })).toContainText("Deleted 51 MB in 321 files. Kakusei is closing now.");
   // The preview starts over instead of closing: the window's storage is empty, so it opens on Scan.
   await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 10_000 });
   await expect(page.getByRole("navigation").getByRole("button", { name: "Scan", exact: true })).toHaveClass(/active/);

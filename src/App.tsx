@@ -35,6 +35,7 @@ import { JournalPage } from "./pages/JournalPage";
 import { CalendarPage, type WriteRequest } from "./pages/CalendarPage";
 import { Reminders } from "./calendar/Reminders";
 import { DojoPage } from "./pages/DojoPage";
+import { LifePage } from "./pages/LifePage";
 // Books carries a large editor, so it loads only when opened.
 const BooksPage = lazy(() => import("./pages/BooksPage"));
 import { PlayerBar } from "./components/PlayerBar";
@@ -48,7 +49,7 @@ type State =
   | { kind: "done"; report: ScanReport }
   | { kind: "error"; message: string };
 
-type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks" | "music" | "journal" | "calendar" | "books" | "dojo";
+type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks" | "music" | "journal" | "calendar" | "books" | "dojo" | "life";
 
 const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
   { group: null, items: [{ id: "ask", label: "Ask Kakusei" }] },
@@ -94,7 +95,13 @@ const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
     ],
   },
   { group: "Write", items: [{ id: "books", label: "Books" }] },
-  { group: "Train", items: [{ id: "dojo", label: "Dojo" }] },
+  {
+    group: "Train and play",
+    items: [
+      { id: "dojo", label: "Dojo" },
+      { id: "life", label: "Life" },
+    ],
+  },
 ];
 
 /** The question "Ask about this" sends for a finding. */
@@ -546,6 +553,11 @@ export default function App() {
         {visited.has("dojo") && (
           <div hidden={page !== "dojo"}>
             <DojoPage notify={notify} active={page === "dojo"} />
+          </div>
+        )}
+        {visited.has("life") && (
+          <div hidden={page !== "life"}>
+            <LifePage notify={notify} active={page === "life"} />
           </div>
         )}
       </main>

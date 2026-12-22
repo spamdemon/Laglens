@@ -148,6 +148,14 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M12 6v3" />
     </>
   ),
+  life: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 3a4.5 4.5 0 0 1 0 9a4.5 4.5 0 0 0 0 9" />
+      <circle cx="12" cy="7.5" r="1.2" />
+      <circle cx="12" cy="16.5" r="1.2" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof PATHS;

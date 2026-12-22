@@ -21,6 +21,7 @@ pub mod fixes;
 pub mod games;
 pub mod holding;
 pub mod journal;
+pub mod life;
 pub mod looks;
 pub mod music;
 pub mod spotify;

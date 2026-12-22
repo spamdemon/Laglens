@@ -1377,6 +1377,40 @@ async fn looks_import(app: tauri::AppHandle) -> Result<Option<ImportedLook>, Str
     blocking(move || kakusei_core::looks::import(&path)).await.map(|(status, name)| Some(ImportedLook { status, name }))
 }
 
+// ---------------------------------------------------------------- life
+
+use kakusei_core::life::{self, GraveEntry};
+
+#[tauri::command]
+async fn life_load() -> Result<Option<serde_json::Value>, String> {
+    blocking(|| Ok(life::load())).await
+}
+
+#[tauri::command]
+async fn life_save(life: serde_json::Value) -> Result<(), String> {
+    blocking(move || life::save(&life)).await
+}
+
+#[tauri::command]
+async fn life_abandon() -> Result<(), String> {
+    blocking(life::abandon).await
+}
+
+#[tauri::command]
+async fn life_graveyard() -> Result<Vec<GraveEntry>, String> {
+    blocking(|| Ok(life::graveyard())).await
+}
+
+#[tauri::command]
+async fn life_bury(entry: GraveEntry) -> Result<Vec<GraveEntry>, String> {
+    blocking(move || life::bury(entry)).await
+}
+
+#[tauri::command]
+async fn life_clear_graveyard() -> Result<(), String> {
+    blocking(life::clear_graveyard).await
+}
+
 // ---------------------------------------------------------------- dojo
 
 use kakusei_core::dojo::{self, DojoStatus, OwnText, Recorded, Session};
@@ -2079,6 +2113,12 @@ pub fn run() {
             your_data_show,
             your_data_delete,
             your_data_quit,
+            life_load,
+            life_save,
+            life_abandon,
+            life_graveyard,
+            life_bury,
+            life_clear_graveyard,
             dojo_status,
             dojo_record,
             dojo_reset,

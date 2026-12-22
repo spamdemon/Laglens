@@ -71,6 +71,7 @@ const GROUPS: &[(&str, &str, &str, &[&str])] = &[
     ("changes", "Changes and Clean up", "The list of changes Kakusei made to Windows with what's needed to undo them, and files from Clean up waiting in the holding folder.", &["changes.json", "Holding", "backups"]),
     ("looks", "Looks and music", "Themes, wallpapers and look files, your music library list (not the songs themselves) and the Spotify link.", &["looks", "music", "spotify"]),
     ("dojo", "Dojo", "Typing and mind-training scores and your own practice texts.", &["dojo"]),
+    ("life", "Life game", "The life you're playing in Kakusei Life and its graveyard of lives that ended.", &["life"]),
     ("devices", "My devices", "This PC's My devices settings. The device key is with the saved keys.", &["devices.json"]),
     ("keys", "Saved keys", "API keys, the device key and the Spotify sign-in, encrypted so only your Windows account can read them.", &["secrets"]),
     ("settings", "Settings", "Your settings, the Terms you agreed to, network check history and what Kakusei last showed you.", &["config.json", "terms.json", "window.json", "network-history.json"]),

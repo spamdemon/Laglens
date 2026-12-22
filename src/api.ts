@@ -1,7 +1,10 @@
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
+import type { Life } from "./life/core";
+import type { GraveEntry } from "./life/engine";
 import type {
   DataDeleted,
+  LifeGrave,
   YourData,
   CalendarEventInput,
   CalendarEventView,
@@ -719,6 +722,15 @@ export const dojoSaveText = (id: string | null, title: string, body: string): Pr
   isDesktop ? call("dojo_save_text", { id, title, body }) : demo().then((d) => d.dojoSaveText(id, title, body));
 export const dojoDeleteText = (id: string): Promise<OwnText[]> =>
   isDesktop ? call("dojo_delete_text", { id }) : demo().then((d) => d.dojoDeleteText(id));
+
+// ---------------------------------------------------------------- Kakusei Life
+
+export const lifeLoad = (): Promise<Life | null> => (isDesktop ? call("life_load") : demo().then((d) => d.lifeLoad()));
+export const lifeSave = (life: Life): Promise<void> => (isDesktop ? call("life_save", { life }) : demo().then((d) => d.lifeSave(life)));
+export const lifeAbandon = (): Promise<void> => (isDesktop ? call("life_abandon") : demo().then((d) => d.lifeAbandon()));
+export const lifeGraveyard = (): Promise<LifeGrave[]> => (isDesktop ? call("life_graveyard") : demo().then((d) => d.lifeGraveyard()));
+export const lifeBury = (entry: GraveEntry): Promise<LifeGrave[]> => (isDesktop ? call("life_bury", { entry }) : demo().then((d) => d.lifeBury(entry)));
+export const lifeClearGraveyard = (): Promise<void> => (isDesktop ? call("life_clear_graveyard") : demo().then((d) => d.lifeClearGraveyard()));
 
 // ---------------------------------------------------------------- Books
 
