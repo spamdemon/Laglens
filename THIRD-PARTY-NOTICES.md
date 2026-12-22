@@ -6,7 +6,7 @@ their license and notice files follow, one copy of each distinct text. This file
 
 Libraries under the Mozilla Public License 2.0 are used unchanged; their source code is available from the links below.
 
-## Rust crates (368)
+## Rust crates (371)
 
 | Crate | Version | License |
 | --- | --- | --- |
@@ -169,6 +169,7 @@ Libraries under the Mozilla Public License 2.0 are used unchanged; their source 
 | [mio](https://github.com/tokio-rs/mio) | 1.2.5 | MIT |
 | [muda](https://github.com/tauri-apps/muda) | 0.22.2 | Apache-2.0 OR MIT |
 | [new_debug_unreachable](https://github.com/mbrubeck/rust-debug-unreachable) | 1.0.6 | MIT |
+| [notify-rust](https://github.com/hoodie/notify-rust) | 4.19.1 | MIT OR Apache-2.0 |
 | [ntapi](https://github.com/MSxDOS/ntapi) | 0.4.3 | Apache-2.0 OR MIT |
 | [num-bigint-dig](https://github.com/dignifiedquire/num-bigint) | 0.8.6 | MIT/Apache-2.0 |
 | [num-conv](https://github.com/jhpratt/num-conv) | 0.2.2 | MIT OR Apache-2.0 |
@@ -273,6 +274,7 @@ Libraries under the Mozilla Public License 2.0 are used unchanged; their source 
 | [tauri-macros](https://github.com/tauri-apps/tauri) | 2.8.0 | Apache-2.0 OR MIT |
 | [tauri-plugin-dialog](https://github.com/tauri-apps/plugins-workspace) | 2.9.0 | Apache-2.0 OR MIT |
 | [tauri-plugin-fs](https://github.com/tauri-apps/plugins-workspace) | 2.8.0 | Apache-2.0 OR MIT |
+| [tauri-plugin-notification](https://github.com/tauri-apps/plugins-workspace) | 2.8.1 | Apache-2.0 OR MIT |
 | [tauri-plugin-process](https://github.com/tauri-apps/plugins-workspace) | 2.4.0 | Apache-2.0 OR MIT |
 | [tauri-plugin-single-instance](https://github.com/tauri-apps/plugins-workspace) | 2.5.5 | Apache-2.0 OR MIT |
 | [tauri-plugin-updater](https://github.com/tauri-apps/plugins-workspace) | 2.14.1 | Apache-2.0 OR MIT |
@@ -280,6 +282,7 @@ Libraries under the Mozilla Public License 2.0 are used unchanged; their source 
 | [tauri-runtime](https://github.com/tauri-apps/tauri) | 2.13.0 | Apache-2.0 OR MIT |
 | [tauri-runtime-wry](https://github.com/tauri-apps/tauri) | 2.13.0 | Apache-2.0 OR MIT |
 | [tauri-utils](https://github.com/tauri-apps/tauri) | 2.11.0 | Apache-2.0 OR MIT |
+| [tauri-winrt-notification](https://github.com/tauri-apps/winrt-notification) | 0.8.1 | MIT OR Apache-2.0 |
 | [tempfile](https://github.com/Stebalien/tempfile) | 3.27.0 | MIT OR Apache-2.0 |
 | [tendril](https://github.com/servo/html5ever) | 0.5.1 | MIT OR Apache-2.0 |
 | [thiserror](https://github.com/dtolnay/thiserror) | 2.0.21 | MIT OR Apache-2.0 |
@@ -4210,7 +4213,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### crc32fast 1.5.6 (LICENSE-APACHE), ctor 1.0.14 (LICENSE-APACHE), dpi 0.1.2 (LICENSE), fallible-iterator 0.3.0 (LICENSE-APACHE), fallible-streaming-iterator 0.1.9 (LICENSE-APACHE), hex 0.4.3 (LICENSE-APACHE), json-patch 5.0.0 (LICENSE-APACHE), tao 0.38.0 (LICENSE), winapi 0.3.9 (LICENSE-APACHE)
+### crc32fast 1.5.6 (LICENSE-APACHE), ctor 1.0.14 (LICENSE-APACHE), dpi 0.1.2 (LICENSE), fallible-iterator 0.3.0 (LICENSE-APACHE), fallible-streaming-iterator 0.1.9 (LICENSE-APACHE), hex 0.4.3 (LICENSE-APACHE), json-patch 5.0.0 (LICENSE-APACHE), notify-rust 4.19.1 (LICENSE-Apache), tao 0.38.0 (LICENSE), winapi 0.3.9 (LICENSE-APACHE)
 
 ```text
 Apache License
@@ -6717,7 +6720,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### fdeflate 0.3.7 (LICENSE-APACHE), miniz_oxide 0.8.9 (LICENSE-APACHE.md), miniz_oxide 0.9.1 (LICENSE-APACHE.md), num-conv 0.2.2 (LICENSE-Apache), pin-project 1.2.0 (LICENSE-APACHE), pin-project-internal 1.2.0 (LICENSE-APACHE), pin-project-lite 0.2.19 (LICENSE-APACHE), raw-window-handle 0.6.2 (LICENSE-APACHE.md), sync_wrapper 1.0.3 (LICENSE), tauri 2.13.0 (LICENSE-APACHE-2.0), tauri-codegen 2.8.0 (LICENSE-APACHE-2.0), tauri-macros 2.8.0 (LICENSE-APACHE-2.0), tauri-plugin-dialog 2.9.0 (LICENSE_APACHE-2.0), tauri-plugin-fs 2.8.0 (LICENSE_APACHE-2.0), tauri-plugin-process 2.4.0 (LICENSE_APACHE-2.0), tauri-plugin-single-instance 2.5.5 (LICENSE_APACHE-2.0), tauri-plugin-updater 2.14.1 (LICENSE_APACHE-2.0), tauri-plugin-window-state 2.5.1 (LICENSE_APACHE-2.0), tauri-runtime 2.13.0 (LICENSE-APACHE-2.0), tauri-runtime-wry 2.13.0 (LICENSE-APACHE-2.0), tauri-utils 2.11.0 (LICENSE-APACHE-2.0), time 0.3.55 (LICENSE-Apache), time-core 0.1.9 (LICENSE-Apache), time-macros 0.2.32 (LICENSE-Apache), @tauri-apps/api 2.13.0 (LICENSE-APACHE-2.0)
+### fdeflate 0.3.7 (LICENSE-APACHE), miniz_oxide 0.8.9 (LICENSE-APACHE.md), miniz_oxide 0.9.1 (LICENSE-APACHE.md), num-conv 0.2.2 (LICENSE-Apache), pin-project 1.2.0 (LICENSE-APACHE), pin-project-internal 1.2.0 (LICENSE-APACHE), pin-project-lite 0.2.19 (LICENSE-APACHE), raw-window-handle 0.6.2 (LICENSE-APACHE.md), sync_wrapper 1.0.3 (LICENSE), tauri 2.13.0 (LICENSE-APACHE-2.0), tauri-codegen 2.8.0 (LICENSE-APACHE-2.0), tauri-macros 2.8.0 (LICENSE-APACHE-2.0), tauri-plugin-dialog 2.9.0 (LICENSE_APACHE-2.0), tauri-plugin-fs 2.8.0 (LICENSE_APACHE-2.0), tauri-plugin-notification 2.8.1 (LICENSE_APACHE-2.0), tauri-plugin-process 2.4.0 (LICENSE_APACHE-2.0), tauri-plugin-single-instance 2.5.5 (LICENSE_APACHE-2.0), tauri-plugin-updater 2.14.1 (LICENSE_APACHE-2.0), tauri-plugin-window-state 2.5.1 (LICENSE_APACHE-2.0), tauri-runtime 2.13.0 (LICENSE-APACHE-2.0), tauri-runtime-wry 2.13.0 (LICENSE-APACHE-2.0), tauri-utils 2.11.0 (LICENSE-APACHE-2.0), tauri-winrt-notification 0.8.1 (LICENSE_APACHE-2.0), time 0.3.55 (LICENSE-Apache), time-core 0.1.9 (LICENSE-Apache), time-macros 0.2.32 (LICENSE-Apache), @tauri-apps/api 2.13.0 (LICENSE-APACHE-2.0)
 
 ```text
 Apache License
@@ -9651,6 +9654,32 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+```
+
+### notify-rust 4.19.1 (LICENSE-MIT)
+
+```text
+MIT License
+
+Copyright (c) 2017 Hendrik Sollich
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### ntapi 0.4.3 (LICENSE-MIT)
@@ -13305,7 +13334,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tao.git
 Creator: Person: Daniel Thompson-Yvetot
 ```
 
-### tauri 2.13.0 (LICENSE-MIT), tauri-codegen 2.8.0 (LICENSE-MIT), tauri-macros 2.8.0 (LICENSE-MIT), tauri-plugin-dialog 2.9.0 (LICENSE_MIT), tauri-plugin-fs 2.8.0 (LICENSE_MIT), tauri-plugin-process 2.4.0 (LICENSE_MIT), tauri-plugin-updater 2.14.1 (LICENSE_MIT), tauri-plugin-window-state 2.5.1 (LICENSE_MIT), tauri-runtime 2.13.0 (LICENSE-MIT), tauri-runtime-wry 2.13.0 (LICENSE-MIT), tauri-utils 2.11.0 (LICENSE-MIT), @tauri-apps/api 2.13.0 (LICENSE-MIT)
+### tauri 2.13.0 (LICENSE-MIT), tauri-codegen 2.8.0 (LICENSE-MIT), tauri-macros 2.8.0 (LICENSE-MIT), tauri-plugin-dialog 2.9.0 (LICENSE_MIT), tauri-plugin-fs 2.8.0 (LICENSE_MIT), tauri-plugin-notification 2.8.1 (LICENSE_MIT), tauri-plugin-process 2.4.0 (LICENSE_MIT), tauri-plugin-updater 2.14.1 (LICENSE_MIT), tauri-plugin-window-state 2.5.1 (LICENSE_MIT), tauri-runtime 2.13.0 (LICENSE-MIT), tauri-runtime-wry 2.13.0 (LICENSE-MIT), tauri-utils 2.11.0 (LICENSE-MIT), tauri-winrt-notification 0.8.1 (LICENSE_MIT), @tauri-apps/api 2.13.0 (LICENSE-MIT)
 
 ```text
 MIT License
@@ -13331,7 +13360,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### tauri-plugin-dialog 2.9.0 (LICENSE.spdx), tauri-plugin-fs 2.8.0 (LICENSE.spdx), tauri-plugin-process 2.4.0 (LICENSE.spdx), tauri-plugin-single-instance 2.5.5 (LICENSE.spdx), tauri-plugin-updater 2.14.1 (LICENSE.spdx), tauri-plugin-window-state 2.5.1 (LICENSE.spdx), @tauri-apps/plugin-process 2.4.0 (LICENSE.spdx), @tauri-apps/plugin-updater 2.14.1 (LICENSE.spdx)
+### tauri-plugin-dialog 2.9.0 (LICENSE.spdx), tauri-plugin-fs 2.8.0 (LICENSE.spdx), tauri-plugin-notification 2.8.1 (LICENSE.spdx), tauri-plugin-process 2.4.0 (LICENSE.spdx), tauri-plugin-single-instance 2.5.5 (LICENSE.spdx), tauri-plugin-updater 2.14.1 (LICENSE.spdx), tauri-plugin-window-state 2.5.1 (LICENSE.spdx), @tauri-apps/plugin-process 2.4.0 (LICENSE.spdx), @tauri-apps/plugin-updater 2.14.1 (LICENSE.spdx)
 
 ```text
 SPDXVersion: SPDX-2.1
@@ -13380,6 +13409,30 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+### tauri-winrt-notification 0.8.1 (LICENSE.spdx)
+
+```text
+SPDXVersion: SPDX-2.1
+DataLicense: CC0-1.0
+PackageName: winrt-notification
+DataFormat: SPDXRef-1
+PackageSupplier: Organization: The Tauri Programme in the Commons Conservancy
+PackageHomePage: https://tauri.app
+PackageLicenseDeclared: Apache-2.0
+PackageLicenseDeclared: MIT
+PackageCopyrightText: 2022-2022, The Tauri Programme in the Commons Conservancy
+PackageSummary: <text>An incomplete wrapper over the WinRT toast api.
+                </text>
+PackageComment: <text>The package includes the following libraries; see
+Relationship information.
+                </text>
+Created: 2019-05-20T09:00:00Z
+PackageDownloadLocation: git://github.com/tauri-apps/winrt-notification
+PackageDownloadLocation: git+https://github.com/tauri-apps/winrt-notification.git
+PackageDownloadLocation: git+ssh://github.com/tauri-apps/winrt-notification.git
+Creator: Person: Daniel Thompson-Yvetot
 ```
 
 ### tempfile 3.27.0 (LICENSE-MIT)
