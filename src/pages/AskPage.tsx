@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { AgeConsent } from "../components/AgeConsent";
 import { askNewChat, askRemoveKey, askSend, askSetKey, askStatus, askStop, openShortcut } from "../api";
 import type { AskEvent, AskStatus, Effort } from "../types";
 import { Markdown } from "../components/Markdown";
@@ -364,6 +365,7 @@ function ExchangeView({ x, onRetry }: { x: Exchange; onRetry: () => void }) {
 
 function KeySetup({ onSaved, notify }: { onSaved: () => void; notify: (m: string) => void }) {
   const [key, setKey] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -397,6 +399,7 @@ function KeySetup({ onSaved, notify }: { onSaved: () => void; notify: (m: string
       <button className="btn small ghost" onClick={() => openShortcut("anthropicConsole").catch((e) => notify(errMsg(e)))}>
         Open the Anthropic console →
       </button>
+      <AgeConsent company="Anthropic" checked={agreed} onChange={setAgreed} />
       <form
         className="key-row"
         onSubmit={(e) => {
@@ -413,7 +416,7 @@ function KeySetup({ onSaved, notify }: { onSaved: () => void; notify: (m: string
           spellCheck={false}
           aria-label="Anthropic API key"
         />
-        <button className="btn primary" disabled={saving || key.trim().length < 10}>
+        <button className="btn primary" disabled={saving || key.trim().length < 10 || !agreed}>
           {saving ? "Checking…" : "Save key"}
         </button>
       </form>

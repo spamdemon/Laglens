@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AgeConsent } from "../components/AgeConsent";
 import {
   openShortcut,
   spotifyAddTracks,
@@ -132,6 +133,7 @@ function SpotifySetup(props: { st: SpotifyStatus; notify: (msg: string) => void;
 function SpotifyConnect(props: { st: SpotifyStatus; notify: (msg: string) => void; onStatus: (s: SpotifyStatus) => void; onEdit: () => void }) {
   const { notify } = props;
   const [waiting, setWaiting] = useState(false);
+  const [agreed, setAgreed] = useState(false);
 
   async function connect() {
     setWaiting(true);
@@ -162,14 +164,17 @@ function SpotifyConnect(props: { st: SpotifyStatus; notify: (msg: string) => voi
           </span>
         </div>
       ) : (
+        <>
+        <AgeConsent company="Spotify" checked={agreed} onChange={setAgreed} />
         <div className="row-actions">
-          <button className="btn primary" onClick={connect}>
+          <button className="btn primary" onClick={connect} disabled={!agreed}>
             Connect Spotify
           </button>
           <button className="btn ghost" onClick={props.onEdit}>
             Change the Client ID
           </button>
         </div>
+        </>
       )}
       <p className="sub">
         If Spotify says the address isn't allowed, check the app's Redirect URIs has <code>{props.st.redirectUri}</code> exactly. The sign-in key

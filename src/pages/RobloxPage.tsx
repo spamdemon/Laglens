@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AgeConsent } from "../components/AgeConsent";
 import {
   isDesktop,
   networkCheck,
@@ -1344,6 +1345,7 @@ function AccessTag({ a }: { a: Access }) {
 
 function KeyTab({ status, notify, onStatus }: { status: RobloxStatus; notify: (m: string) => void; onStatus: (s: RobloxStatus) => void }) {
   const [key, setKey] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const perms = status.link?.permissions ?? null;
 
@@ -1437,8 +1439,9 @@ function KeyTab({ status, notify, onStatus }: { status: RobloxStatus; notify: (m
           <span className="field-label">API key</span>
           <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} placeholder="Paste the key" />
         </label>
+        <AgeConsent company="Roblox" checked={agreed} onChange={setAgreed} />
         <div className="row-actions">
-          <button className="btn primary" disabled={busy !== null || key.trim().length < 20}>
+          <button className="btn primary" disabled={busy !== null || key.trim().length < 20 || !agreed}>
             {busy === "save" ? "Checking it with Roblox…" : "Save key"}
           </button>
         </div>

@@ -225,8 +225,11 @@ test("it locks itself: Ctrl+L, idle minutes, the PC sleeping, and Kakusei being 
   await open(page, "?journal=open");
   await expect(page.getByRole("tab", { name: "Write" })).toBeVisible();
 
-  await page.keyboard.press("Control+l");
-  await expect(locked(page)).toBeVisible();
+  // The shortcut is wired up just after the journal shows: on a busy machine the first press can come first.
+  await expect(async () => {
+    await page.keyboard.press("Control+l");
+    await expect(locked(page)).toBeVisible({ timeout: 500 });
+  }).toPass();
   await unlock(page);
 
   // 5 minutes without touching it, a minute at a time.

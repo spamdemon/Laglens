@@ -26,6 +26,8 @@ tauri-plugin-process = "2"
 # Folder picker for the Roblox page (used from Rust only).
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
+# Calendar reminders as Windows notifications (used from Rust only).
+tauri-plugin-notification = "2"
 # One Kakusei at a time: opening it again brings the open one to the front.
 tauri-plugin-single-instance = "2"
 # The main window opens where it was, as big as it was.

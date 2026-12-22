@@ -1,12 +1,13 @@
 Kakusei - Terms of Use, Privacy notice and legal notices
 
-By installing and using Kakusei you agree to its Terms of Use and Privacy notice (version 4, 19 December 2026). They are
+By installing and using Kakusei you agree to its Terms of Use and Privacy notice (version 5, 22 December 2026). They are
 installed with the app, in its "legal" folder (TERMS.md and PRIVACY.md), and Kakusei shows them in full the first time it
 opens. If you don't agree, choose Cancel. If you're not an adult yet, a parent or guardian needs to agree for you.
 
 The main points:
 
-- Kakusei is free, with no account, ads or analytics. What it learns about your PC stays on it, unless you use a feature that
+- Kakusei is free, with nothing to buy, no subscription and nothing to refund. It has no account, ads, analytics, cookies
+  or trackers, and never asks for your email address. What it learns about your PC stays on it, unless you use a feature that
   sends something (Ask Kakusei, Roblox tools, Send to the developer, updates, My devices).
 - It changes your PC only when you ask. Every change is logged and can be undone from its Changes page, but it comes as is,
   without warranty: keep backups of anything you can't afford to lose.
@@ -14,8 +15,10 @@ The main points:
   any emulator core apart from the one below. Cheats and mods are for your own offline games.
 - Family controls and My devices are only for devices you own or look after, for people who know about them, and never in
   secret.
-- Ask Kakusei uses your own Anthropic API key, which costs money for each question. Other companies' terms apply to their
-  services.
+- Ask Kakusei uses your own Anthropic API key, which costs money for each question and must belong to an adult. Other
+  companies' terms, and their age rules, apply to their services.
+- "Your data" in the app shows and deletes everything Kakusei keeps on your PC. Uninstalling with "Delete the application
+  data" ticked removes it too.
 
 Kakusei is an independent project, not made, sponsored or endorsed by Microsoft, Apple, Sony Interactive Entertainment,
 Nintendo, The Pokemon Company, Creatures Inc., GAME FREAK inc., Sega, Roblox Corporation, Epic Games, Valve, Discord,

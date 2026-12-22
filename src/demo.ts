@@ -1,6 +1,7 @@
 // Browser-preview stand-ins for the desktop commands. Nothing here touches
 // a real PC; it only lets the UI be developed and demoed without Windows.
 
+import { makeCalendarDemo } from "./calendar/demo";
 import demoReport from "./demo-report.json";
 import demoPhone from "./demo-phone.json";
 import demoNetwork from "./demo-network.json";
@@ -21,6 +22,9 @@ import demoAdmin from "./demo-admin.json";
 import demoRoblox from "./demo-roblox.json";
 import { BUTTONS, DEFAULT_LOOK, FONTS, SCENES, THEMES, withTheme } from "./looks";
 import type {
+  DataDeleted,
+  DataGroup,
+  YourData,
   JournalEntry,
   JournalEntryInput,
   JournalImported,
@@ -1073,8 +1077,8 @@ export async function retroPlay(id: string): Promise<string> {
 // ---------------------------------------------------------------- terms
 
 /** The preview has agreed already, unless opened with ?terms (to see the first-run agreement). */
-const TERMS_VERSION = 4;
-const TERMS_DATE = "19 December 2026";
+const TERMS_VERSION = 5;
+const TERMS_DATE = "22 December 2026";
 let demoTermsAgreed: number | null = typeof location !== "undefined" && new URLSearchParams(location.search).has("terms") ? null : TERMS_VERSION;
 
 export async function termsStatus(): Promise<TermsStatus> {
@@ -1746,7 +1750,18 @@ export async function sendDiagnostics(title: string): Promise<void> {
 // ---------------------------------------------------------------- family
 // Preview only: the password is kept in memory, nothing is hashed or applied.
 
-let family: { password: string; settings: FamilySettings; updatedAtUnix: number } | null = null;
+// ?family starts with family controls on (password "family-demo").
+let family: { password: string; settings: FamilySettings; updatedAtUnix: number } | null =
+  typeof location !== "undefined" && new URLSearchParams(location.search).has("family")
+    ? {
+        password: "family-demo",
+        settings: {
+          blockedSites: [], blockPrivateBrowsing: true, keepHistory: true, safeSearch: true, youtube: "moderate", blockLocation: true,
+          blockNotifications: true, blockCameraMic: false, blockPopups: true, blockExtensions: false, blockInAllApps: true, retroWindowOnly: false,
+        },
+        updatedAtUnix: Math.floor(Date.now() / 1000) - 86_400,
+      }
+    : null;
 let failures = 0;
 
 const SITE_GROUPS = [
@@ -3398,6 +3413,36 @@ export async function journalErase(): Promise<void> {
   Object.assign(demoJournal, { setUp: false, unlocked: false, entries: [], log: [], failures: [], imported: false });
 }
 
+// The calendar (v0.17): sample events around today, in its own file. It sees
+// the journal only as the real one does: entries while it's unlocked.
+const calendarDemo = makeCalendarDemo({
+  setUp: () => demoJournal.setUp,
+  unlocked: () => {
+    const st = demoJournal.settings;
+    if (demoJournal.unlocked && st.autoLockMinutes > 0 && nowSecs() - demoJournal.touched > st.autoLockMinutes * 60) demoJournal.unlocked = false;
+    return demoJournal.unlocked;
+  },
+  entries: () => {
+    journalOpen();
+    return demoJournal.entries;
+  },
+  hideFromCapture: () => demoJournal.settings.hideFromCapture,
+});
+export const {
+  calendarRange,
+  calendarEvent,
+  calendarSave,
+  calendarDelete,
+  calendarRestore,
+  calendarPurge,
+  calendarSkip,
+  calendarTrash,
+  calendarSetSettings,
+  calendarMemories,
+  calendarImport,
+  calendarExport,
+} = calendarDemo;
+
 // The Dojo (v0.15): sample progress and texts, in its own file.
 export { dojoStatus, dojoRecord, dojoReset, dojoTexts, dojoSaveText, dojoDeleteText } from "./dojo/demo";
 
@@ -3436,3 +3481,42 @@ export {
   shareStatus,
   shareStop,
 } from "./books/demo";
+
+// ---------------------------------------------------------------- your data
+
+export async function yourData(): Promise<YourData> {
+  const groups: DataGroup[] = [
+    { id: "games", label: "Games", about: "Retro game list, save backups, patches, creatures, cheats, the game window's settings, Roblox game link and its player-data backups.", bytes: 48_300_000, files: 212 },
+    { id: "books", label: "Books", about: "Your books, chapters, notes, versions and the Books trash.", bytes: 2_840_000, files: 64 },
+    { id: "journal", label: "Journal", about: "Your entries, moods and private calendar events, encrypted with your Journal password.", bytes: 1_210_000, files: 6 },
+    { id: "looks", label: "Looks and music", about: "Themes, wallpapers and look files, your music library list (not the songs themselves) and the Spotify link.", bytes: 930_000, files: 14 },
+    { id: "changes", label: "Changes and Clean up", about: "The list of changes Kakusei made to Windows with what's needed to undo them, and files from Clean up waiting in the holding folder.", bytes: 412_000 + held.reduce((n, h) => n + h.bytes, 0), files: 3 + held.reduce((n, h) => n + h.files, 0) },
+    { id: "calendar", label: "Calendar", about: "Your events, repeats, reminders and their backups.", bytes: 96_000, files: 9 },
+    { id: "dojo", label: "Dojo", about: "Typing and mind-training scores and your own practice texts.", bytes: 41_000, files: 3 },
+    { id: "settings", label: "Settings", about: "Your settings, the Terms you agreed to, network check history and what Kakusei last showed you.", bytes: 22_000, files: 4 },
+    { id: "keys", label: "Saved keys", about: "API keys, the device key and the Spotify sign-in, encrypted so only your Windows account can read them.", bytes: 3_100, files: 3 },
+    { id: "devices", label: "My devices", about: "This PC's My devices settings. The device key is with the saved keys.", bytes: 1_400, files: 1 },
+  ].sort((a, b) => b.bytes - a.bytes);
+  const undoable = (await listChanges()).filter((c) => c.undo && !c.undoneAtUnix && !c.expired).length;
+  return {
+    folder: "C:\\Users\\alex\\AppData\\Local\\Kakusei",
+    totalBytes: groups.reduce((n, g) => n + g.bytes, 0),
+    totalFiles: groups.reduce((n, g) => n + g.files, 0),
+    groups,
+    familyOn: family !== null,
+    undoableChanges: undoable,
+    heldFiles: held.reduce((n, h) => n + h.files, 0),
+    heldBytes: held.reduce((n, h) => n + h.bytes, 0),
+    deviceTracked: enrolled,
+    journal: demoJournal.setUp,
+    legacyFolder: false,
+  };
+}
+
+export async function yourDataDelete(confirm: string): Promise<DataDeleted> {
+  await wait(500);
+  if (confirm.trim() !== "DELETE") throw new Error("Type DELETE to confirm.");
+  if (family !== null) throw new Error("Family controls are on. Turn them off in Family first (it needs the family password), then delete your data.");
+  const d = await yourData();
+  return { bytes: d.totalBytes, files: d.totalFiles, left: [] };
+}

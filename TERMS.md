@@ -1,8 +1,9 @@
 # Kakusei Terms of Use
 
-**Version 4 · 19 December 2026**
+**Version 5 · 22 December 2026**
 
-These terms are the agreement between you and the people who make Kakusei ("we", "us") about using the Kakusei app. They're
+These terms are the agreement between you and the people who make Kakusei ("we", "us"), a free, non-commercial, open-source
+project published by the GitHub account **spamdemon** at https://github.com/spamdemon/Laglens, about using the Kakusei app. They're
 written to be read. Kakusei asks you to agree to them the first time it opens, and again only when they change.
 
 How Kakusei handles information is in the [Privacy notice](PRIVACY.md), which is part of these terms. Which names belong to other
@@ -26,7 +27,12 @@ companies, and the licenses of the code Kakusei is made with, are in the [Legal 
 
 ## 2. Kakusei is free software
 
-Kakusei is free, and its source code is released under the [MIT License](LICENSE). These terms are about using the app. They don't
+Kakusei is free: there's no price, nothing to buy inside it, no subscription or trial that turns into one, nothing that renews,
+no ads and no hidden fees. Because you never pay us, there's nothing for us to refund. Other companies' services you choose to
+connect may cost money (Anthropic charges for Ask Kakusei's questions, and Spotify may need Premium); you pay them, under their
+terms, and refunds for those are between you and them.
+
+Its source code is released under the [MIT License](LICENSE). These terms are about using the app. They don't
 take away any right the MIT License gives you to use, copy, change or share the source code; where the two disagree about the code,
 the MIT License wins. If you share a changed version, please give it a different name and icon, so people can tell which one they
 have.
@@ -48,6 +54,8 @@ have.
 - Co-write only with people you trust. Anyone you let into a session sees the chapter and can copy it, and can change it if you let
   them write. Share only writing you have the right to share, and agree between you who owns what you write together: Kakusei
   doesn't decide that. Co-writing works only on your local network; use it on networks you trust, such as your home's.
+- The Calendar's reminders are a help, not a guarantee: they need Kakusei running, and Windows can hide notifications (for example in
+  Do not disturb). Don't rely on them alone for anything where missing it could cause harm, such as medicine.
 - Don't use Kakusei to get around rules set by whoever manages the PC, such as an employer, a school or a parent.
 
 ## 4. Games, saves and mods
@@ -98,6 +106,9 @@ merchantability, fitness for a particular purpose or non-infringement, as far as
 of mistakes, that it will make your PC faster or find every problem, or that it will keep working with future versions of Windows,
 games or other services.
 
+Scores, estimates and suggestions in Kakusei (such as your PC's score, how much space a cleanup frees, or whether a gaming VPN might
+help) come from checks on your PC at that moment. They're our best estimate, not a promise of a result.
+
 ## 8. Limits on liability
 
 As far as the law allows, the people who make Kakusei aren't liable for any indirect, incidental, special or consequential damages,
@@ -107,18 +118,26 @@ might happen. Kakusei is free: where liability can't be excluded, it's limited t
 Nothing in these terms limits rights you have as a consumer that the law where you live says can't be limited or excluded, or
 liability that can't be limited, such as for fraud.
 
-## 9. Changes to these terms
+## 9. Copyright and complaints
+
+- Kakusei has no servers and hosts nothing you or anyone else uploads: what you make stays on your PC, and co-writing goes straight
+  between PCs on your own network.
+- If you believe something in this project's code, releases or pages uses your work without permission, report it through GitHub's
+  copyright (DMCA) process at https://docs.github.com/en/site-policy/content-removal-policies/dmca-takedown-policy, or open an
+  issue. We'll take down what shouldn't be there.
+
+## 10. Changes to these terms
 
 We may change these terms as Kakusei changes. The version and date are at the top. When they change, Kakusei shows you the new terms
 and asks you to agree before you carry on; if you don't agree, stop using Kakusei. Changes don't apply to what happened before them.
 
-## 10. Stopping
+## 11. Stopping
 
 You can stop using Kakusei at any time. Undo any changes you want reversed on the Changes page first, then uninstall it from Windows
-Settings → Apps. How to delete what Kakusei keeps on your PC is in the [Privacy notice](PRIVACY.md#deleting-your-information). If you
+Settings → Apps. **Your data**, at the bottom of the sidebar, deletes everything Kakusei keeps on your PC in one go. How to delete what Kakusei keeps on your PC is in the [Privacy notice](PRIVACY.md#deleting-your-information). If you
 break these terms, you may no longer use the app under them; the MIT License still applies to the source code as it says.
 
-## 11. Everything else
+## 12. Everything else
 
 - If part of these terms can't be enforced, the rest still applies.
 - These terms, the Privacy notice, the Legal notices and the MIT License are the whole agreement about Kakusei.

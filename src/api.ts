@@ -1,6 +1,15 @@
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import type {
+  DataDeleted,
+  YourData,
+  CalendarEventInput,
+  CalendarEventView,
+  CalendarImported,
+  CalendarRange,
+  CalendarSaved,
+  CalendarSettings,
+  JournalDayMark,
   BookFormat,
   BookGoal,
   BookImported,
@@ -782,3 +791,37 @@ export async function onShare(f: (e: ShareEvent) => void): Promise<() => void> {
   const { listen } = await import("@tauri-apps/api/event");
   return listen<ShareEvent>("share", (e) => f(e.payload));
 }
+
+// ---------------------------------------------------------------- calendar
+
+/** The calendar for the days from..=to (YYYY-MM-DD). `journal`: also what the Journal keeps for it, when it's open. */
+export const calendarRange = (from: string, to: string, journal = true): Promise<CalendarRange> =>
+  isDesktop ? call("calendar_range", { from, to, journal }) : demo().then((d) => d.calendarRange(from, to, journal));
+export const calendarEvent = (id: string): Promise<CalendarEventView> => (isDesktop ? call("calendar_event", { id }) : demo().then((d) => d.calendarEvent(id)));
+export const calendarSave = (event: CalendarEventInput): Promise<CalendarEventView> =>
+  isDesktop ? call("calendar_save", { event }) : demo().then((d) => d.calendarSave(event));
+export const calendarDelete = (id: string): Promise<void> => (isDesktop ? call("calendar_delete", { id }) : demo().then((d) => d.calendarDelete(id)));
+export const calendarRestore = (id: string): Promise<void> => (isDesktop ? call("calendar_restore", { id }) : demo().then((d) => d.calendarRestore(id)));
+/** Deletes from Trash for good: one event, or (null) all of them. */
+export const calendarPurge = (id: string | null): Promise<number> => (isDesktop ? call("calendar_purge", { id }) : demo().then((d) => d.calendarPurge(id)));
+export const calendarSkip = (id: string, day: string, skip: boolean): Promise<void> =>
+  isDesktop ? call("calendar_skip", { id, day, skip }) : demo().then((d) => d.calendarSkip(id, day, skip));
+export const calendarTrash = (): Promise<CalendarEventView[]> => (isDesktop ? call("calendar_trash") : demo().then((d) => d.calendarTrash()));
+export const calendarSetSettings = (settings: CalendarSettings): Promise<CalendarSettings> =>
+  isDesktop ? call("calendar_settings", { settings }) : demo().then((d) => d.calendarSetSettings(settings));
+/** Journal entries from this day in earlier years (the Journal must be open). */
+export const calendarMemories = (day: string): Promise<JournalDayMark[]> => (isDesktop ? call("calendar_memories", { day }) : demo().then((d) => d.calendarMemories(day)));
+export const calendarImport = (): Promise<CalendarImported | null> => (isDesktop ? call("calendar_import") : demo().then((d) => d.calendarImport()));
+export const calendarExport = (): Promise<CalendarSaved | null> => (isDesktop ? call("calendar_export") : demo().then((d) => d.calendarExport()));
+/** A reminder as a Windows notification (the browser preview shows none). */
+export const calendarNotify = (title: string, body: string): Promise<void> => (isDesktop ? call("calendar_notify", { title, body }) : Promise.resolve());
+
+// ---------------------------------------------------------------- your data
+
+export const yourData = (): Promise<YourData> => (isDesktop ? call("your_data") : demo().then((d) => d.yourData()));
+export const yourDataShow = (): Promise<void> =>
+  isDesktop ? call("your_data_show") : Promise.reject(new Error("The preview has no folder to show. In the desktop app this opens it in Explorer."));
+export const yourDataDelete = (confirm: string): Promise<DataDeleted> =>
+  isDesktop ? call("your_data_delete", { confirm }) : demo().then((d) => d.yourDataDelete(confirm));
+/** After deleting: the app quits; the preview starts over. */
+export const yourDataQuit = (): Promise<void> => (isDesktop ? call("your_data_quit") : Promise.resolve(location.reload()));

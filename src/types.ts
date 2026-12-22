@@ -1841,3 +1841,165 @@ export type ShareEvent =
   | { kind: "left"; peer: number; name: string }
   | { kind: "data"; peer: number; data: string }
   | { kind: "ended"; reason: string };
+
+// ---------------------------------------------------------------- calendar (v0.17)
+
+export type CalendarFreq = "daily" | "weekly" | "monthly" | "yearly";
+
+export interface CalendarRepeat {
+  freq: CalendarFreq;
+  /** Every `interval` days, weeks, months or years. */
+  interval: number;
+  /** Weekly: 0 = Monday … 6 = Sunday (empty: the day it starts). */
+  weekdays: number[];
+  /** Monthly or yearly: "the 2nd Tuesday" (1–5) or "the last" (-1); null: the same date. */
+  weekOfMonth: number | null;
+  /** The last day it can start, YYYY-MM-DD. */
+  until: string | null;
+  count: number | null;
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  allDay: boolean;
+  /** YYYY-MM-DD for an all-day event, else YYYY-MM-DDTHH:MM. */
+  start: string;
+  /** The last day of an all-day event; else when it ends. */
+  end: string;
+  /** "" is the theme's accent colour. */
+  colour: string;
+  location: string;
+  notes: string;
+  repeat: CalendarRepeat | null;
+  skip: string[];
+  /** Minutes before (all-day: before 9:00 on the day). */
+  reminders: number[];
+  private: boolean;
+  uid: string;
+  created: number;
+  updated: number;
+  deleted: number | null;
+}
+
+export interface CalendarEventView extends CalendarEvent {
+  /** A private event while the Journal is locked. */
+  hidden: boolean;
+}
+
+export interface CalendarEventInput {
+  id: string | null;
+  title: string;
+  allDay: boolean;
+  start: string;
+  end: string;
+  colour: string;
+  location: string;
+  notes: string;
+  repeat: CalendarRepeat | null;
+  reminders: number[];
+  private: boolean;
+}
+
+export interface CalendarOccurrence {
+  eventId: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  title: string;
+  colour: string;
+  location: string;
+  notes: string;
+  private: boolean;
+  hidden: boolean;
+  repeats: boolean;
+  reminders: number[];
+}
+
+export interface JournalDayMark {
+  day: string;
+  id: string;
+  title: string;
+  mood: number | null;
+  words: number;
+}
+
+export interface CalendarJournalLayer {
+  state: "none" | "locked" | "open" | "off";
+  days: JournalDayMark[];
+  hideFromCapture: boolean;
+}
+
+export interface CalendarSettings {
+  /** 0 = Monday … 6 = Sunday; null: as Windows has it. */
+  weekStart: number | null;
+  showJournal: boolean;
+  showBooks: boolean;
+  defaultReminder: number | null;
+  notifications: boolean;
+  namesInNotifications: boolean;
+}
+
+export interface CalendarRange {
+  from: string;
+  to: string;
+  occurrences: CalendarOccurrence[];
+  journal: CalendarJournalLayer;
+  books: { day: string; words: number }[];
+  settings: CalendarSettings;
+  trash: number;
+  total: number;
+  notice: string | null;
+}
+
+export interface CalendarImported {
+  added: number;
+  updated: number;
+  skipped: number;
+  simplified: number;
+  full: boolean;
+}
+
+export interface CalendarSaved {
+  name: string;
+  privateLeftOut: number;
+}
+
+/** Opens the Journal on a day: its entry, or a new one. */
+export interface JournalRequest {
+  seq: number;
+  day: string;
+  /** A title for a new entry ("How did the dentist go?"). */
+  title?: string;
+  entryId?: string;
+}
+
+// ---------------------------------------------------------------- your data
+
+export interface DataGroup {
+  id: string;
+  label: string;
+  about: string;
+  bytes: number;
+  files: number;
+}
+
+export interface YourData {
+  folder: string;
+  totalBytes: number;
+  totalFiles: number;
+  groups: DataGroup[];
+  familyOn: boolean;
+  undoableChanges: number;
+  heldFiles: number;
+  heldBytes: number;
+  deviceTracked: boolean;
+  journal: boolean;
+  legacyFolder: boolean;
+}
+
+export interface DataDeleted {
+  bytes: number;
+  files: number;
+  left: string[];
+}

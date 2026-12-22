@@ -301,6 +301,18 @@ Ask Kakusei only gets counts (books, words, words today, your streak, whether co
 
 ![Books (sample data)](docs/books.png)
 
+**Calendar.** Plans, birthdays and things to remember, under *Make it yours* in the sidebar, connected to the Journal. **Month**, **Week**, **Day**, **Year** and **Coming up** (the next 60 days) views; the panel on the right shows the day you pick. Click an empty time in a week or day to make an event there, double-click a day in the month, or use **New event**.
+
+- **Events.** All day or from a time to a time, over several days if you like, with a place, notes and one of nine colours. **Repeats**: every day, on the weekdays you pick, every month on the same date or on "the 2nd Wednesday" or "the last Friday", or every year, every so many days, weeks, months or years, until a day or a number of times. To drop one day of a repeat (football's off this Thursday), open it and choose **Skip** that day; skipped days are listed in the event so you can put them back.
+- **Reminders.** Up to five per event (at the time, or 5 minutes to a week before; all-day events count from 9:00 on the day), shown as a card in the corner of Kakusei with **Open**, **5 min**, **15 min** and **Dismiss**, and as a Windows notification. They need Kakusei running: if it was closed, reminders from the last two hours show when it opens. **Settings** turns notifications off, or leaves event names out of them.
+- **Connected to the Journal.** While the Journal is unlocked, each day shows your mood and journal entries (the Year view colours each day by mood), and a day's panel lists what you wrote and **On this day** in other years. **Write about this day**, or **Write about** an event that's over, opens the Journal on that day with the event as the title. The Journal's Write tab shows today's plans, with **Open the calendar**. Lock the Journal and all of that goes from the calendar too. Books shows the words you wrote each day.
+- **Private events.** Tick **Private** and the event's name, place and notes are kept in your Journal, encrypted; the calendar file keeps only its times. While the Journal is locked it shows as "Private event", its reminders say "Private event", and you can still delete it; unlock the Journal to change it. While the Calendar shows Journal entries or private events, it's hidden from screen capture like the Journal (if that's on).
+- **Bring in and save.** **Import** brings in a `.ics` file from Google Calendar, Outlook, Apple Calendar or anywhere else (events it already has aren't added twice) and **Export** saves yours as a `.ics` file; private events are left out of it.
+
+Ask Kakusei only gets times and counts (busy this afternoon, three events this week), never names, places, notes or anything private. *What it changes:* nothing on your PC: events are kept in `calendar` in Kakusei's data folder as plain files, with a copy for each of the last 7 days they changed. *Undo:* deleted events wait in **Trash** (**Put back**); **Delete for good** asks first.
+
+![Calendar, month view with the Journal open (sample data)](docs/calendar.png)
+
 **Small things.** Kakusei opens on the page you last used. Messages at the bottom stay longer when they have more to say (up to 10 seconds), stay while the pointer is on them, and close with ×.
 
 - **One Kakusei at a time**: opening Kakusei while it's already open brings the open one to the front (minimized or not) instead of starting a second copy, so two copies never save over each other's settings and history.
@@ -310,6 +322,14 @@ Ask Kakusei only gets counts (books, words, words today, your streak, whether co
 **Terms of Use and Privacy notice.** The first time Kakusei opens, it shows its [Terms of Use](TERMS.md) and [Privacy notice](PRIVACY.md): the main points in six lines, both documents in full, and a box to tick before **Agree and start**. **Don't agree and close** closes Kakusei. It asks again only when the terms change (they carry a version and a date). The agreement is kept in `terms.json` in Kakusei's data folder (the version and when); delete it and Kakusei asks again. The Legal window links to both documents, and the installer's license page names them. They're written to be read: what stays on your PC, what leaves it and when (only when you use a feature that sends something), no warranty, your own games only, and family controls and device tracking only for devices you own or look after, and never in secret.
 
 ![The first-run Terms of Use and Privacy notice (sample data)](docs/terms.png)
+
+**Your data, and what Kakusei promises about it.** Kakusei has no account, no server, no ads, no analytics, no email and nothing to buy.
+
+- **Your data** (bottom of the sidebar, next to Legal) lists everything Kakusei keeps on your PC, grouped (Journal, Books, Calendar, Games, Changes and Clean up, Looks and music, Dojo, My devices, Saved keys, Settings) with how much room each takes, and **Show the folder**. **Delete everything…** tells you first what can't be undone afterwards (your Journal, changes to Windows that could still be undone, files waiting in the holding folder, My devices check-ins, saved keys), asks you to type DELETE, removes it all, clears the window's own storage and closes Kakusei; next time it starts fresh. Family controls have to be turned off first, because their rules are kept by Windows in an administrator-only folder and would otherwise stay. Files you saved elsewhere (exports, music, pictures, games) are yours and stay.
+- **Uninstalling** removes the My devices background check-in, and with **Delete the application data** ticked also Kakusei's data folder (and the LagLens-era one). Updates never delete anything.
+- **No trackers.** No cookies, analytics, session recording or tracking code, and no fonts or scripts loaded from Google or anyone else: everything Kakusei shows is built in, and the window's security settings block anything remote (the one exception is Spotify's cover pictures, once you connect Spotify). The tests check this for every release: going through every page makes no request off the PC, the security settings allow no remote scripts, fonts or connections, and no analytics or session-replay package is among Kakusei's dependencies.
+- **Other companies' age rules.** Before Kakusei saves an Anthropic or Roblox key or connects Spotify, an unticked box asks you to confirm you're old enough to agree to that company's terms, or that a parent or guardian agreed for you. Anthropic gives API keys to adults only, so for Ask Kakusei the key must be an adult's.
+- **Readable.** Every theme, and any accent colour you pick, keeps small text and accents readable against the panels (at least 4.5:1, the WCAG AA level), and everything works from the keyboard.
 
 ## What the scan checks
 
@@ -374,6 +394,8 @@ crates/kakusei-core/     Rust scanner (no UI). Fully unit-tested.
   src/journal/           Journal: encryption and the recovery key (crypto.rs), entries, locking, wrong-password waits, backups, the access log
   src/books/             Books: chapters, notes, goals, versions, Trash (mod.rs), checking saved documents (doc.rs), Word/EPUB/web page/Markdown/text
                          (export.rs), import (import.rs), live co-writing on the local network (share.rs)
+  src/calendar/          Calendar: events, repeats, reminders, Trash, backups, the Journal layer (mod.rs), dates (date.rs), .ics import and export (ics.rs)
+  src/yourdata.rs        Your data: what Kakusei keeps on this PC, and deleting all of it
   src/secret.rs          Secrets saved with Windows DPAPI (API keys, device key, Spotify sign-in key)
   src/reports.rs         .kakusei report files
   src/diagnostics.rs     The link to the diagnostics form for "Send to the developer"
@@ -390,7 +412,9 @@ LEGAL.md                 Legal notices: no warranty, trademarks, your games and 
 scripts/weekly-diagnostics.mjs  The weekly diagnostics summary (tests: npm run test:scripts)
 src/                     React + TypeScript UI (src/diagnostics.ts writes the report for Claude and the developer)
 src/books/, src/writing/ The Books page's editor (TipTap and Yjs) and co-writing sync; the punctuation and grammar check (tests: npm run test:scripts)
-e2e/                     UI tests (Playwright) against the browser preview's sample data
+src/calendar/            The Calendar's dates and repeats for the page, its sample data, reminders and styles
+src-tauri/windows/hooks.nsh  Installer hooks: replaces a LagLens install; uninstalling removes the check-in task and, if asked, Kakusei's data
+e2e/                     UI tests (Playwright) against the browser preview's sample data; privacy.spec.ts checks for trackers and remote loading
 .github/workflows/       build.yml: tests, UI tests and a test installer on every push; release.yml: signed release once a new version passes on main; diagnostics-weekly.yml: the weekly summary
 .github/ISSUE_TEMPLATE/  diagnostics.yml: the form "Send to the developer" opens
 ```
@@ -470,7 +494,8 @@ UI tests: `npm run test:e2e` builds the preview, starts it on port 4173 and runs
 - **v0.14** Journal: notes, a diary with moods and quick dumps, search and tags, Memories (streak, calendar, on this day), locked with its own password and encrypted on your PC, a recovery key, slower tries after wrong passwords, an access log, locks itself, hidden from screen capture, tamper check, daily encrypted backups and a 30-day Trash ✅
 - **v0.15** Dojo & looks, and admin mode with one admin password, the owner's (Family controls get a family password of their own): three new live wallpapers (Crimson eclipse, Lantern rain, Ensō moon) and four themes, button styles (Glass, Neon outline, Blade), glass panels and fonts, the Dojo's typing games (passages from old books of strategy, a sprint, falling words, your own texts) and training games for memory, focus, self-control, speed, logic and awareness, with a status window, levels, the day's training and a streak ✅
 - **v0.16** Books: write books in chapters with notes, goals, a streak and versions; a punctuation and grammar check on your PC, in Books and the Journal; live co-writing with people on the same network; save as Word, EPUB, a web page, Markdown or text, print, and import from Word, Markdown and text ✅
-- **v0.17** YouTube playlists (your own, played on YouTube), free music you're allowed to download (Creative Commons catalogues), Game profiles (when a game starts, apply fixes like power mode, pausing updates and closing background apps, and put them back when it exits, all logged and undoable), FPS and frame-time capture with before/after benchmarks, temperatures and throttling
+- **v0.17** Calendar & protection: a calendar connected to the Journal (moods and entries on their days, write about any day or event, private events kept in the Journal), repeats, reminders with Windows notifications, a Year view, .ics import and export; Your data (see and delete everything Kakusei keeps), a consent box for other companies' age rules, readable contrast in every theme, no-tracker tests, and Terms and Privacy version 5 ✅
+- **v0.18** YouTube playlists (your own, played on YouTube), free music you're allowed to download (Creative Commons catalogues), Game profiles (when a game starts, apply fixes like power mode, pausing updates and closing background apps, and put them back when it exits, all logged and undoable), FPS and frame-time capture with before/after benchmarks, temperatures and throttling
 - **Later** Per-game recommendations, comparing saved reports, community-shared results
 
 ## Legal

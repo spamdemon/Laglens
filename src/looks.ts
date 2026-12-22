@@ -176,9 +176,34 @@ export function withTheme(look: Look, id: ThemeId): Look {
   };
 }
 
+/** Relative luminance of "#rrggbb" (WCAG). */
+function luminance(hex: string): number {
+  const f = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const [r, g, b] = rgb(hex).map((c) => f(c / 255));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** How far apart two colours are for reading, 1 to 21 (WCAG). */
+export function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+
+/** Mixes `fg` toward `to` until it reads at `min`:1 on every background (WCAG AA is 4.5 for text). */
+export function readable(fg: string, backgrounds: string[], to: string, min = 4.5): string {
+  const [a, b] = [rgb(fg), rgb(to)];
+  for (let i = 0; i <= 20; i++) {
+    const hex = `#${a.map((c, k) => Math.round(c + ((b[k] - c) * i) / 20).toString(16).padStart(2, "0")).join("")}`;
+    if (backgrounds.every((bg) => contrast(hex, bg) >= min)) return hex;
+  }
+  return to;
+}
+
 /** Puts a look on the page. */
 export function applyLook(look: Look, root: HTMLElement = document.documentElement): void {
   const t = THEMES[look.theme] ?? THEMES.kakusei;
+  // Small grey text, links and accent-coloured words stay readable on every panel, whatever accent was picked.
+  const panels = [t.bg, t.surface, t.surface2, t.surface3];
   const vars: Record<string, string> = {
     "--bg": t.bg,
     "--surface": t.surface,
@@ -188,9 +213,9 @@ export function applyLook(look: Look, root: HTMLElement = document.documentEleme
     "--border-2": t.border2,
     "--text": t.text,
     "--muted": t.muted,
-    "--faint": t.faint,
-    "--accent": look.accent,
-    "--accent-2": look.accent2,
+    "--faint": readable(t.faint, panels, t.text),
+    "--accent": readable(look.accent, panels, t.text),
+    "--accent-2": readable(look.accent2, panels, t.text),
     "--glass": `${look.wallpaper === "none" ? 100 : look.glass}%`,
   };
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);

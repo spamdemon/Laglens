@@ -121,6 +121,17 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M13 12h3" />
     </>
   ),
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+      <path d="M3.5 9.5h17" />
+      <path d="M8 3v4" />
+      <path d="M16 3v4" />
+      <path d="M8 13.5h2" />
+      <path d="M14 13.5h2" />
+      <path d="M8 17h2" />
+    </>
+  ),
   books: (
     <>
       <path d="M4 19V5a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2z" />

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { applyFix, familyStatus, isDesktop, openShortcut, runScan, saveReport, undoChange } from "./api";
-import type { Action, ChangeRecord, FamilyStatus, Finding, FixRequest, ScanReport, Severity } from "./types";
+import type { Action, ChangeRecord, FamilyStatus, Finding, FixRequest, JournalRequest, ScanReport, Severity } from "./types";
 import { ScoreRing } from "./components/ScoreRing";
 import { FindingCard } from "./components/FindingCard";
 import { SystemPanel } from "./components/SystemPanel";
@@ -13,6 +13,7 @@ import { AppsPicker } from "./components/AppsPicker";
 import { OptimizeDialog } from "./components/OptimizeDialog";
 import { SendDiagnosticsDialog, copyClaudeReport } from "./components/SendDiagnosticsDialog";
 import { LegalDialog } from "./components/LegalDialog";
+import { YourDataDialog } from "./components/YourDataDialog";
 import { CleanupPage } from "./pages/CleanupPage";
 import { ChangesPage } from "./pages/ChangesPage";
 import { NetworkPage } from "./pages/NetworkPage";
@@ -31,6 +32,8 @@ import { Wallpaper, useStill } from "./components/Wallpaper";
 import { useLook } from "./useLook";
 import { MusicPage } from "./pages/MusicPage";
 import { JournalPage } from "./pages/JournalPage";
+import { CalendarPage, type WriteRequest } from "./pages/CalendarPage";
+import { Reminders } from "./calendar/Reminders";
 import { DojoPage } from "./pages/DojoPage";
 // Books carries a large editor, so it loads only when opened.
 const BooksPage = lazy(() => import("./pages/BooksPage"));
@@ -45,7 +48,7 @@ type State =
   | { kind: "done"; report: ScanReport }
   | { kind: "error"; message: string };
 
-type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks" | "music" | "journal" | "books" | "dojo";
+type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks" | "music" | "journal" | "calendar" | "books" | "dojo";
 
 const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
   { group: null, items: [{ id: "ask", label: "Ask Kakusei" }] },
@@ -87,6 +90,7 @@ const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
       { id: "looks", label: "Looks" },
       { id: "music", label: "Music" },
       { id: "journal", label: "Journal" },
+      { id: "calendar", label: "Calendar" },
     ],
   },
   { group: "Write", items: [{ id: "books", label: "Books" }] },
@@ -150,10 +154,14 @@ export default function App() {
   const [changesKey, setChangesKey] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [legal, setLegal] = useState(false);
+  const [dataOpen, setDataOpen] = useState(false);
   const [version, setVersion] = useState<string>(__APP_VERSION__);
   const [family, setFamily] = useState<FamilyStatus | null>(null);
   const [saving, setSaving] = useState(false);
   const [askRequest, setAskRequest] = useState<AskRequest | null>(null);
+  /** The calendar asking the Journal for a day, and the other way round. */
+  const [journalRequest, setJournalRequest] = useState<JournalRequest | null>(null);
+  const [calendarRequest, setCalendarRequest] = useState<{ seq: number; day: string } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const lastReport = useRef<ScanReport | null>(null);
   const admin = useAdminSession();
@@ -191,6 +199,17 @@ export default function App() {
       // Not remembered this time; nothing else depends on it.
     }
   }
+
+  const writeJournal = useCallback((r: WriteRequest) => {
+    setJournalRequest((x) => ({ ...r, seq: (x?.seq ?? 0) + 1 }));
+    setPage("journal");
+    setVisited((v) => (v.has("journal") ? v : new Set(v).add("journal")));
+  }, []);
+  const openCalendar = useCallback((day: string) => {
+    setCalendarRequest((x) => ({ day, seq: (x?.seq ?? 0) + 1 }));
+    setPage("calendar");
+    setVisited((v) => (v.has("calendar") ? v : new Set(v).add("calendar")));
+  }, []);
 
   /** Opens Ask Kakusei and asks `question`. */
   const ask = useCallback((question: string) => {
@@ -355,6 +374,9 @@ export default function App() {
           <button className="side-legal" onClick={() => setLegal(true)}>
             Legal
           </button>
+          <button className="side-legal" onClick={() => setDataOpen(true)}>
+            Your data
+          </button>
         </div>
       </aside>
 
@@ -506,7 +528,12 @@ export default function App() {
         )}
         {visited.has("journal") && (
           <div hidden={page !== "journal"}>
-            <JournalPage notify={notify} active={page === "journal"} />
+            <JournalPage notify={notify} active={page === "journal"} request={journalRequest} onOpenCalendar={openCalendar} />
+          </div>
+        )}
+        {visited.has("calendar") && (
+          <div hidden={page !== "calendar"}>
+            <CalendarPage notify={notify} active={page === "calendar"} request={calendarRequest} onWrite={writeJournal} onOpenJournal={() => go("journal")} />
           </div>
         )}
         {visited.has("books") && (
@@ -594,6 +621,8 @@ export default function App() {
       )}
 
       {legal && <LegalDialog version={version} notify={notify} onClose={() => setLegal(false)} />}
+      {dataOpen && <YourDataDialog notify={notify} onClose={() => setDataOpen(false)} onOpen={go} />}
+      <Reminders onOpen={openCalendar} />
       {toast && (
         <div className="toast" role="status" onMouseEnter={holdToast} onMouseLeave={releaseToast}>
           {toast}

@@ -21,6 +21,7 @@
 
 mod crypto;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -153,6 +154,17 @@ struct Book {
     settings: Settings,
     log: Vec<LogEvent>,
     last_backup_day: String,
+    /// The names, places and notes of the calendar's private events, by event id.
+    private_events: BTreeMap<String, PrivateText>,
+}
+
+/// A private calendar event's words: the calendar keeps only its time.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PrivateText {
+    pub title: String,
+    pub location: String,
+    pub notes: String,
 }
 
 // ---------------------------------------------------------------- the open journal
@@ -173,6 +185,11 @@ impl Drop for Session {
             for t in &mut e.tags {
                 t.zeroize();
             }
+        }
+        for t in self.book.private_events.values_mut() {
+            t.title.zeroize();
+            t.location.zeroize();
+            t.notes.zeroize();
         }
     }
 }
@@ -929,6 +946,9 @@ pub fn import_backup(from: &Path, secret: &str) -> Result<Imported, String> {
             None => {}
         }
     }
+    for (id, t) in &backup_book.private_events {
+        s.book.private_events.entry(id.clone()).or_insert_with(|| t.clone());
+    }
     log(&mut s.book, "backup-opened");
     save(s)?;
     Ok(Imported { view: view_of(s, None), added, updated })
@@ -975,6 +995,93 @@ pub fn erase() -> Result<(), String> {
     fs::rename(&d, &aside).map_err(|e| format!("Couldn't move the journal: {e}"))?;
     if cfg!(windows) && !cfg!(test) {
         trash::delete(&aside).map_err(|e| format!("The journal was moved to {} but couldn't go to the Recycle Bin: {e}", aside.display()))?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- the calendar
+
+/// A journal entry on the calendar.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DayMark {
+    pub day: String,
+    pub id: String,
+    /// Its title, or its first line.
+    pub title: String,
+    pub mood: Option<u8>,
+    pub words: usize,
+}
+
+fn mark(e: &Entry) -> Option<DayMark> {
+    let day = e.day.clone()?;
+    let title = if e.title.trim().is_empty() { e.body.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().chars().take(80).collect() } else { e.title.trim().to_string() };
+    Some(DayMark { day, id: e.id.clone(), title, mood: e.mood, words: e.body.split_whitespace().count() })
+}
+
+/// The journal entries for the days `from..=to` (`YYYY-MM-DD`), while it's open.
+pub fn marks(from: &str, to: &str) -> Result<Vec<DayMark>, String> {
+    let mut g = session_guard();
+    let s = open_session(&mut g)?;
+    let mut out: Vec<DayMark> = s.book.entries.iter().filter(|e| e.kind == Kind::Journal && e.deleted.is_none()).filter_map(mark).filter(|m| m.day.as_str() >= from && m.day.as_str() <= to).collect();
+    out.sort_by(|a, b| a.day.cmp(&b.day));
+    Ok(out)
+}
+
+/// Journal entries from the same day (month and day) in earlier years, newest first.
+pub fn on_this_day(day: &str) -> Result<Vec<DayMark>, String> {
+    if !check_day(day) {
+        return Err("That isn't a day the journal knows.".into());
+    }
+    let mut g = session_guard();
+    let s = open_session(&mut g)?;
+    let mut out: Vec<DayMark> = s.book.entries.iter().filter(|e| e.kind == Kind::Journal && e.deleted.is_none()).filter_map(mark).filter(|m| m.day[5..] == day[5..] && m.day.as_str() < day).collect();
+    out.sort_by(|a, b| b.day.cmp(&a.day));
+    Ok(out)
+}
+
+/// Whether the open journal keeps itself out of screen captures (false when locked).
+pub fn hides_from_capture() -> bool {
+    session_guard().as_ref().is_some_and(|s| s.book.settings.hide_from_capture)
+}
+
+/// The words of the calendar's private events, while the journal is open.
+pub fn private_texts() -> Result<BTreeMap<String, PrivateText>, String> {
+    let mut g = session_guard();
+    let s = open_session(&mut g)?;
+    Ok(s.book.private_events.clone())
+}
+
+/// Keeps a private calendar event's words in the journal.
+pub fn set_private_text(id: &str, text: PrivateText) -> Result<(), String> {
+    let mut g = session_guard();
+    let s = open_session(&mut g)?;
+    if s.book.private_events.get(id) == Some(&text) {
+        return Ok(());
+    }
+    if let Some(mut old) = s.book.private_events.insert(id.to_string(), text) {
+        old.title.zeroize();
+        old.location.zeroize();
+        old.notes.zeroize();
+    }
+    save(s)
+}
+
+/// Forgets the words of calendar events that are gone or no longer private.
+pub fn drop_private_texts(ids: &[String]) -> Result<(), String> {
+    let mut g = session_guard();
+    let s = open_session(&mut g)?;
+    let mut changed = false;
+    for id in ids {
+        if let Some(mut old) = s.book.private_events.remove(id) {
+            old.title.zeroize();
+            old.location.zeroize();
+            old.notes.zeroize();
+            changed = true;
+        }
+    }
+    if changed {
+        save(s)?;
     }
     Ok(())
 }

@@ -11,7 +11,6 @@ import {
   journalLock,
   journalNewRecoveryKey,
   journalPickBackup,
-  journalProtect,
   journalPurge,
   journalRecover,
   journalRestore,
@@ -23,14 +22,18 @@ import {
   journalUnlock,
   journalView,
   onJournalLocked,
+  calendarRange,
 } from "../api";
+import "../calendar/calendar.css";
+import { announce, CALENDAR_CHANGED, JOURNAL_LOCKED, JOURNAL_OPENED, setCaptureProtection } from "../protect";
+import { parseWhen, timeLabel, now as clockNow, stamp } from "../calendar/dates";
 import { Modal } from "../components/Modal";
 import { Toggle } from "../components/Toggle";
 import { ago, bytes, errMsg } from "../format";
 
 /** A file size: KB under a megabyte. */
 const size = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : b < 10 * 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : bytes(b));
-import type { JournalEntry, JournalEntryInput, JournalKind, JournalLogEvent, JournalSettings, JournalStatus, JournalView } from "../types";
+import type { CalendarOccurrence, JournalEntry, JournalEntryInput, JournalKind, JournalLogEvent, JournalRequest, JournalSettings, JournalStatus, JournalView } from "../types";
 import { JournalCheck } from "../writing/JournalCheck";
 
 const LOCKED = /journal is locked/i;
@@ -121,8 +124,16 @@ const LOG_TEXT: Record<JournalLogEvent["kind"], string> = {
 type Tab = "write" | "memories" | "protection";
 
 /** The journal: notes, journal entries and quick dumps, locked with its own password. */
-export function JournalPage(props: { notify: (msg: string) => void; active: boolean }) {
+export function JournalPage(props: {
+  notify: (msg: string) => void;
+  active: boolean;
+  /** Open a day's entry (or a new one), from the calendar. */
+  request?: JournalRequest | null;
+  onOpenCalendar?: (day: string) => void;
+}) {
   const { notify, active } = props;
+  /** The last request from the calendar already opened. */
+  const handled = useRef(0);
   const [status, setStatus] = useState<JournalStatus | null>(null);
   const [view, setView] = useState<JournalView | null>(null);
   /** The recovery key to show once, right after set-up. */
@@ -135,6 +146,7 @@ export function JournalPage(props: { notify: (msg: string) => void; active: bool
   const showLocked = useCallback((why: string | null) => {
     setView(null);
     setLockedWhy(why);
+    announce(JOURNAL_LOCKED);
     journalStatus().then(setStatus).catch(() => {});
   }, []);
 
@@ -178,12 +190,22 @@ export function JournalPage(props: { notify: (msg: string) => void; active: bool
     [showLocked],
   );
 
+  // Leaving the page saves what's being typed; locked from the calendar, it shows its lock screen.
+  useEffect(() => {
+    if (!active) flushRef.current?.().catch(() => {});
+  }, [active]);
+  useEffect(() => {
+    const locked = () => setView(null);
+    window.addEventListener(JOURNAL_LOCKED, locked);
+    return () => window.removeEventListener(JOURNAL_LOCKED, locked);
+  }, []);
+
   // Out of screenshots, recordings and screen sharing while it's on screen.
   const hideFromCapture = view ? view.settings.hideFromCapture : true;
   useEffect(() => {
-    journalProtect(active && hideFromCapture).catch(() => {});
+    setCaptureProtection("journal", active && hideFromCapture);
   }, [active, hideFromCapture]);
-  useEffect(() => () => void journalProtect(false).catch(() => {}), []);
+  useEffect(() => () => setCaptureProtection("journal", false), []);
 
   // Minimizing Kakusei locks it (the desktop app says when).
   useEffect(() => {
@@ -245,6 +267,7 @@ export function JournalPage(props: { notify: (msg: string) => void; active: bool
     setView(v);
     setLockedWhy(null);
     setNotice(v.notice);
+    announce(JOURNAL_OPENED);
     journalStatus().then(setStatus).catch(() => {});
   }
 
@@ -269,7 +292,7 @@ export function JournalPage(props: { notify: (msg: string) => void; active: bool
       ) : !view ? (
         <LockScreen
           status={status}
-          why={lockedWhy}
+          why={props.request && props.request.seq !== handled.current ? `Unlock it to write about ${dayLabel(props.request.day)}.` : lockedWhy}
           notify={notify}
           onOpened={opened}
           onStatus={setStatus}
@@ -288,6 +311,9 @@ export function JournalPage(props: { notify: (msg: string) => void; active: bool
           notice={notice}
           onDismissNotice={() => setNotice(null)}
           onLock={() => lockNow(null)}
+          request={props.request ?? null}
+          handled={handled}
+          onOpenCalendar={props.onOpenCalendar}
           onErased={() => {
             setView(null);
             setStatus({ setUp: false, unlocked: false, waitSecs: 0, failedAttempts: 0 });
@@ -683,6 +709,9 @@ function OpenJournal(props: {
   onLock: () => void;
   onErased: () => void;
   flushRef: MutableRefObject<(() => Promise<void>) | null>;
+  request: JournalRequest | null;
+  handled: MutableRefObject<number>;
+  onOpenCalendar?: (day: string) => void;
 }) {
   const { view, setView, run, notify } = props;
   const [tab, setTab] = useState<Tab>("write");
@@ -733,6 +762,32 @@ function OpenJournal(props: {
     if (filter === "trash" || (filter !== "all" && filter !== "pinned" && filter !== kind)) setFilter("all");
     setSelected({ key: `n${++selSeq}`, id: null, template: { id: null, kind, title: "", body: "", tags: [], pinned: false, mood: null, day: kind === "journal" ? today() : null } });
   }
+
+  /** A day's journal entry, or a new one for it (with a title, when one's given). */
+  async function openDay(day: string, title?: string, entryId?: string) {
+    await props.flushRef.current?.();
+    setTab("write");
+    setSearch("");
+    setFilter("all");
+    // Writing about an event opens its own entry (one with that title on that day, else a new one).
+    const target =
+      (entryId ? live.find((e) => e.id === entryId) : undefined) ??
+      live.find((e) => e.kind === "journal" && e.day === day && (title === undefined || e.title.trim() === title.trim()));
+    if (target) {
+      setSelected(selectEntry(target));
+      return;
+    }
+    setSelected({ key: `n${++selSeq}`, id: null, template: { id: null, kind: "journal", title: title ?? "", body: "", tags: [], pinned: false, mood: null, day } });
+  }
+
+  const request = props.request;
+  useEffect(() => {
+    if (!request || request.seq === props.handled.current) return;
+    props.handled.current = request.seq;
+    void openDay(request.day, request.title, request.entryId);
+    // Only a new request opens a day.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request]);
 
   async function saveDump() {
     const body = dump.trim();
@@ -795,6 +850,7 @@ function OpenJournal(props: {
 
       {tab === "write" && (
         <>
+          <TodayPlans onOpenCalendar={props.onOpenCalendar} onWrite={(title) => void openDay(today(), title)} />
           <form
             className="card journal-dump"
             onSubmit={(e) => {
@@ -1288,6 +1344,60 @@ export function streakOf(days: Set<string>, from = today()): number {
   }
   return n;
 }
+
+/** Today on the calendar, to write about. Private events show their names here: the journal is open. */
+function TodayPlans(props: { onOpenCalendar?: (day: string) => void; onWrite: (title: string) => void }) {
+  const [events, setEvents] = useState<CalendarOccurrence[] | null>(null);
+  useEffect(() => {
+    let gone = false;
+    const load = () =>
+      calendarRange(today(), today(), true)
+        .then((r) => !gone && setEvents(r.occurrences))
+        .catch(() => !gone && setEvents([]));
+    load();
+    window.addEventListener(CALENDAR_CHANGED, load);
+    return () => {
+      gone = true;
+      window.removeEventListener(CALENDAR_CHANGED, load);
+    };
+  }, []);
+  if (events === null) return null;
+  const n = clockNow();
+  const over = (o: CalendarOccurrence) => {
+    const e = parseWhen(o.end);
+    return !!e && (o.allDay ? e.day < n.day : stamp(e.day, e.min ?? 0) <= stamp(n.day, n.min));
+  };
+  return (
+    <div className="card journal-today" aria-label="Today on your calendar">
+      <span className="journal-today-label">Today</span>
+      {events.length === 0 && <span className="muted">Nothing on your calendar.</span>}
+      <ul className="journal-today-list">
+        {events.map((o) => {
+          const s = parseWhen(o.start);
+          return (
+            <li key={`${o.eventId}-${o.start}`} className={over(o) ? "done" : ""}>
+              <span className={`cal-swatch c-${o.colour || "accent"}`} aria-hidden />
+              <span className="journal-today-time">{o.allDay || !s || s.min === null || s.day < n.day ? "All day" : timeLabel(s.min)}</span>
+              <span className="journal-today-title">{o.title}</span>
+              {over(o) && (
+                <button className="linkish" onClick={() => props.onWrite(o.title)} title={`Write about ${o.title}`}>
+                  Write about it
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {props.onOpenCalendar && (
+        <button className="btn small ghost" onClick={() => props.onOpenCalendar?.(fmtToday())}>
+          Open the calendar
+        </button>
+      )}
+    </div>
+  );
+}
+
+const fmtToday = () => today();
 
 function Memories(props: { entries: JournalEntry[]; onOpen: (e: JournalEntry) => void; onToday: () => void }) {
   const journal = props.entries.filter((e) => e.kind === "journal");

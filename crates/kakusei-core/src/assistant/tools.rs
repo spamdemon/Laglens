@@ -252,6 +252,14 @@ const DEFS: &[Def] = &[
         schema: no_input,
     },
     Def {
+        name: "calendar",
+        label: "Looking at your calendar",
+        description: "The Calendar page: the time on the user's PC now, how many events their calendar has (and how many repeat), \
+                      and for each of the next seven days how many events there are and when they're busy (start and end times, or all day). \
+                      Times only: never event names, places, notes or private events, and nothing from the Journal.",
+        schema: no_input,
+    },
+    Def {
         name: "books",
         label: "Looking at your writing",
         description: "The Books page: how many books the user is writing (and how many are in its Trash), their total words, \
@@ -348,6 +356,7 @@ impl ToolRunner for KakuseiTools {
             "music" => json!({ "onThisPc": crate::music::summary(), "spotify": crate::spotify::summary() }),
             "app_look" => look_for_claude(&crate::looks::status().look),
             "dojo" => crate::dojo::for_claude(),
+            "calendar" => crate::calendar::for_claude(crate::calendar::date::local_now()),
             "books" => json!({
                 "writing": crate::books::for_claude(&crate::dojo::utc_today()),
                 "coWriting": crate::books::share::for_claude(),
@@ -948,6 +957,39 @@ mod tests {
             assert_eq!((v["writing"]["books"].clone(), v["writing"]["totalWords"].clone()), (json!(1), json!(4)));
             assert_eq!((v["writing"]["notes"].clone(), v["writing"]["wordsToday"].clone()), (json!(1), json!(4)));
             assert_eq!(v["coWriting"]["mode"], "off");
+        });
+    }
+
+    #[test]
+    fn the_calendar_tool_gives_times_not_names() {
+        crate::changes::tests::with_temp_data_dir(|| {
+            crate::journal::lock();
+            let (today, _) = crate::calendar::date::local_now();
+            let day = crate::calendar::date::fmt_day(today);
+            let ev = |title: &str, private: bool| crate::calendar::EventInput {
+                id: None,
+                title: title.into(),
+                all_day: false,
+                start: format!("{day}T15:00"),
+                end: format!("{day}T16:00"),
+                colour: String::new(),
+                location: "Harley Street".into(),
+                notes: "Bring the referral letter".into(),
+                repeat: None,
+                reminders: vec![],
+                private,
+            };
+            crate::calendar::save(ev("Dentist with Dr Mo", false)).unwrap();
+            crate::journal::set_up("correct horse battery").unwrap();
+            crate::calendar::save(crate::calendar::EventInput { start: format!("{day}T18:00"), end: format!("{day}T19:00"), ..ev("Therapy", true) }).unwrap();
+            let text = KakuseiTools.run("calendar", &json!({})).unwrap();
+            crate::journal::lock();
+            for secret in ["Dentist", "Dr Mo", "Harley", "referral", "Therapy", "18:00"] {
+                assert!(!text.contains(secret), "{secret} leaked: {text}");
+            }
+            let v: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(v["nextSevenDays"][0]["busy"][0]["from"], format!("{day}T15:00"));
+            assert_eq!(v["nextSevenDays"][0]["events"], 1);
         });
     }
 

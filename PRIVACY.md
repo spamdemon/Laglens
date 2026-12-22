@@ -1,6 +1,6 @@
 # Kakusei Privacy notice
 
-**Version 4 · 19 December 2026**
+**Version 5 · 22 December 2026**
 
 The short version: Kakusei has no account, no server of its own, no ads and no analytics. What it learns about your PC stays on
 your PC, except when you use one of the features listed under "What leaves your PC", and then only what's listed.
@@ -30,6 +30,10 @@ Kakusei keeps its files in `%LOCALAPPDATA%\Kakusei`:
   days (`books`). They're plain files, not encrypted (for private writing, use the Journal), and Ask Kakusei only gets counts,
   never titles, names, notes or text. The punctuation and grammar check in Books and the Journal runs on your PC: none of your text
   is sent anywhere for it, and what you ignore in the Journal's check is forgotten when Kakusei closes;
+- your Calendar: each event's name, times, place, notes, repeats, skipped days and reminders, the Calendar's settings and its Trash,
+  with a copy for each of the last 7 days it changed (`calendar`). They're plain files, not encrypted. A **private** event keeps
+  its name, place and notes in your Journal, encrypted; the calendar file keeps only its times. Ask Kakusei only gets times and
+  counts from the Calendar, never names, places or notes;
 - your Anthropic and Roblox API keys, your Spotify sign-in key and your device key, encrypted with Windows (DPAPI), so only your
   Windows account can read them (`secrets`).
 
@@ -43,6 +47,9 @@ Elsewhere on the PC:
 - The main window's size and place, the page you were on, the Books editor's settings, the name you co-write under, and which
   kinds of suggestion the Journal's check shows, are kept in `%APPDATA%\app.laglens.desktop` and
   `%LOCALAPPDATA%\app.laglens.desktop`.
+- Calendar reminders are shown by Windows as notifications, so Windows keeps them in its notification list until you clear them.
+  They say the event's name unless you turn that off in the Calendar's settings; a private event's never does. Which reminders
+  were already shown is kept in the window's own storage above.
 - Games save next to the game file (`<game>.sav`). Pictures of the game screen go to `Pictures\Kakusei`. Reports you save go where
   you choose.
 
@@ -88,14 +95,46 @@ None of this is uploaded unless you send it with one of the features below.
 
 - No account, sign-in or Kakusei server.
 - No analytics, telemetry, crash uploads, ads or tracking.
+- No email: Kakusei never asks for your email address and never sends you email, newsletters or messages.
+- No payments: Kakusei is free, with nothing to buy and no subscription, so it never asks for card or bank details.
 - It doesn't sell or share information about you: we never receive it in the first place.
+
+## Cookies and trackers
+
+Kakusei is a desktop app, not a website. It uses no cookies, tracking pixels, fingerprinting, session recording or "heatmaps", and
+nothing in it watches how you use it. Its fonts and pictures are built into the app: it doesn't load fonts, scripts or anything
+else from Google or other companies when it starts. The app's security settings block that, and its tests check every release
+for analytics or tracking code. The only things its window loads from the internet are Spotify's cover pictures, once you
+connect Spotify.
+
+The window keeps a few settings in its own storage on your PC (see "Elsewhere on the PC" above). That storage isn't shared with
+anyone and isn't used to track you.
+
+## Who makes Kakusei
+
+Kakusei is a free, open-source, non-commercial project published by the GitHub account **spamdemon** at
+https://github.com/spamdemon/Laglens. It isn't a company and has no office. Because Kakusei never receives information about you,
+there's nothing about you for us to look up, correct, hand over or delete: what Kakusei keeps is on your PC, and you can see and
+delete it yourself (see "Deleting your information").
 
 ## Children
 
-Kakusei isn't made for children to use on their own, and we collect nothing about anyone. A parent or guardian sets up family
-controls, and what they show stays on the family's PC.
+Kakusei isn't made for children to use on their own, and we collect nothing about anyone, children included: no names, ages,
+email addresses or anything else. A parent or guardian sets up family controls, and what they show stays on the family's PC.
+
+Some features connect to another company's account, and those companies have their own age rules. Before Kakusei saves an
+Anthropic key, a Roblox key or connects Spotify, it asks you to confirm that you're old enough to agree to that company's terms, or
+that a parent or guardian agreed for you. Anthropic only gives API keys to adults, so for Ask Kakusei the key must belong to an
+adult.
 
 ## Deleting your information
+
+**Your data**, at the bottom of Kakusei's sidebar, shows everything Kakusei keeps on your PC and how big it is, and can delete all of
+it at once. It tells you first what can't be undone afterwards, asks you to type DELETE, and then closes Kakusei. Turn family
+controls off first: their rules are kept by Windows in an administrator-only folder. Uninstalling Kakusei with **Delete the
+application data** ticked removes the same things.
+
+To remove things one at a time instead:
 
 1. If you want Kakusei's changes reversed, undo them on the Changes page first.
 2. Remove your API keys on the Ask Kakusei and Roblox pages, disconnect Spotify on the Music page, and leave My devices on its
@@ -104,7 +143,8 @@ controls, and what they show stays on the family's PC.
    on its page, or Start over on its lock screen (it goes to the Recycle Bin), or delete the `journal` folder. Encrypted copies you saved elsewhere stay where you put them. To clear the Dojo, use Start over on its Status tab and Delete on each of
    your texts, or delete the `dojo` folder. To delete a book, choose Move to Trash in its settings and then Delete for good in
    Trash on the Books page, or delete the `books` folder. Copies you saved as files, and copies people kept after co-writing with
-   you, stay where they are.
+   you, stay where they are. To delete calendar events, delete them on the Calendar page and then Delete for good in its Trash, or
+   delete the `calendar` folder.
 4. Uninstall Kakusei from Windows Settings → Apps, then delete `%LOCALAPPDATA%\Kakusei`, `%APPDATA%\app.laglens.desktop` and
    `%LOCALAPPDATA%\app.laglens.desktop`. Save files next to your games and pictures in `Pictures\Kakusei` are yours, and stay.
 

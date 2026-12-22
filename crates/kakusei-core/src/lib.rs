@@ -8,6 +8,7 @@ pub mod analyze;
 pub mod apps;
 pub mod assistant;
 pub mod books;
+pub mod calendar;
 pub mod changes;
 pub mod cleanup;
 pub mod collect;
@@ -37,6 +38,7 @@ pub mod secret;
 pub mod shortcuts;
 pub mod snapshot;
 pub mod terms;
+pub mod yourdata;
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};

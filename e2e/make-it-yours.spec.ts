@@ -139,6 +139,7 @@ test("Spotify: set up, sign in, play, change a playlist, disconnect", async ({ p
   await id.fill("0A1B2C3D4E5F60718293A4B5C6D7E8F9");
   await page.getByRole("button", { name: "Save" }).click();
 
+  await page.getByRole("checkbox", { name: /old enough to agree to Spotify's terms/ }).check();
   await page.getByRole("button", { name: "Connect Spotify" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Waiting for you in the browser" })).toBeVisible();
   await expect(toast(page)).toContainText("Connected to Spotify as Demo listener.");

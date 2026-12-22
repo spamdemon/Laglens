@@ -415,6 +415,19 @@ pub fn library(day: &str) -> Result<Library, String> {
     Ok(Library { total_words: books.iter().map(|b| b.words).sum(), today: days.get(day).copied().unwrap_or(0), streak: streak(&days, day), books, trash })
 }
 
+/// Words added each day across all books, for the calendar: days `from..=to`
+/// (`YYYY-MM-DD`) that have any. Counts only.
+pub fn words_by_day(from: &str, to: &str) -> Vec<DayWords> {
+    let _g = lock();
+    let mut days: BTreeMap<String, i64> = BTreeMap::new();
+    for s in all_books() {
+        for (d, w) in s.days.range(from.to_string()..=to.to_string()) {
+            *days.entry(d.clone()).or_default() += w;
+        }
+    }
+    days.into_iter().filter(|(_, w)| *w > 0).map(|(day, words)| DayWords { day, words }).collect()
+}
+
 fn new_chapter(title: &str, content: Value, words: u32) -> StoredChapter {
     let now = now_unix();
     StoredChapter { id: new_id(), title: title.to_string(), synopsis: String::new(), status: draft(), content, words, created: now, updated: now, deleted: None }

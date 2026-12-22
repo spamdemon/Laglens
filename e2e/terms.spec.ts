@@ -22,7 +22,7 @@ test("the agreement comes first, and Agree waits for the tick", async ({ page })
   await page.goto("/?terms");
   await expect(gate(page)).toBeVisible();
   await expect(page.locator(".sidebar")).toHaveCount(0);
-  await expect(gate(page)).toContainText("version 4, 19 December 2026");
+  await expect(gate(page)).toContainText("version 5, 22 December 2026");
   await expect(gate(page)).toContainText("costs money for each question");
 
   // The files' hard-wrapped lines flow as one paragraph.
@@ -59,7 +59,7 @@ test("Agree and start stays in view in the smallest window", async ({ page }) =>
 
 test("the Legal window opens the full Terms and Privacy notice", async ({ page }) => {
   await page.goto("/");
-  await page.locator(".side-legal").click();
+  await page.getByRole("button", { name: "Legal", exact: true }).click();
   const legal = page.getByRole("dialog", { name: "Legal" });
   await expect(legal).toContainText("Terms of Use and Privacy");
   await legal.getByRole("button", { name: "Terms of Use" }).click();

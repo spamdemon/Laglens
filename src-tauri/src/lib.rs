@@ -1814,6 +1814,155 @@ fn journal_protect(app: tauri::AppHandle, on: bool) -> Result<(), String> {
     w.set_content_protected(on).map_err(|e| format!("Couldn't change screen-capture protection: {e}"))
 }
 
+// ---------------------------------------------------------------- calendar
+
+use kakusei_core::calendar::{self, EventInput, EventView, RangeView};
+
+/// The calendar for the days `from..=to`. `journal`: also show what the
+/// Journal keeps for it, when it's open (reminders look without it).
+#[tauri::command]
+async fn calendar_range(from: String, to: String, journal: bool) -> Result<RangeView, String> {
+    blocking(move || calendar::range(&from, &to, journal)).await
+}
+
+#[tauri::command]
+async fn calendar_event(id: String) -> Result<EventView, String> {
+    blocking(move || calendar::event(&id)).await
+}
+
+#[tauri::command]
+async fn calendar_save(event: EventInput) -> Result<EventView, String> {
+    blocking(move || calendar::save(event)).await
+}
+
+#[tauri::command]
+async fn calendar_delete(id: String) -> Result<(), String> {
+    blocking(move || calendar::delete(&id)).await
+}
+
+#[tauri::command]
+async fn calendar_restore(id: String) -> Result<(), String> {
+    blocking(move || calendar::restore(&id)).await
+}
+
+/// Deletes from Trash for good: one event, or all of them.
+#[tauri::command]
+async fn calendar_purge(id: Option<String>) -> Result<usize, String> {
+    blocking(move || calendar::purge(id.as_deref())).await
+}
+
+#[tauri::command]
+async fn calendar_skip(id: String, day: String, skip: bool) -> Result<(), String> {
+    blocking(move || calendar::skip_day(&id, &day, skip)).await
+}
+
+#[tauri::command]
+async fn calendar_trash() -> Result<Vec<EventView>, String> {
+    blocking(|| Ok(calendar::trash())).await
+}
+
+#[tauri::command]
+async fn calendar_settings(settings: calendar::Settings) -> Result<calendar::Settings, String> {
+    blocking(move || calendar::set_settings(settings)).await
+}
+
+/// Journal entries from this day in earlier years, while the Journal is open.
+#[tauri::command]
+async fn calendar_memories(day: String) -> Result<Vec<journal::DayMark>, String> {
+    blocking(move || journal::on_this_day(&day)).await
+}
+
+/// Brings in an .ics file the user picks.
+#[tauri::command]
+async fn calendar_import(app: tauri::AppHandle) -> Result<Option<calendar::Imported>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Bring in a calendar").add_filter("Calendar files", &["ics", "ical", "ifb"]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    blocking(move || {
+        let size = std::fs::metadata(&path).map_err(|e| format!("Couldn't read it: {e}"))?.len();
+        if size > calendar::ics::MAX_FILE {
+            return Err("That calendar file is too big (the most is 20 MB).".into());
+        }
+        let bytes = std::fs::read(&path).map_err(|e| format!("Couldn't read it: {e}"))?;
+        let text = String::from_utf8_lossy(&bytes);
+        calendar::import_ics(&text, &calendar::date::utc_to_local).map(Some)
+    })
+    .await
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CalendarSaved {
+    name: String,
+    /// Private events aren't in the file.
+    private_left_out: usize,
+}
+
+/// Saves the calendar as an .ics file where the user picks.
+#[tauri::command]
+async fn calendar_export(app: tauri::AppHandle) -> Result<Option<CalendarSaved>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (text, private_left_out) = blocking(|| Ok(calendar::export_ics())).await?;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Save the calendar").set_file_name("Kakusei calendar.ics").add_filter("Calendar file", &["ics"]).blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    blocking(move || std::fs::write(&path, text).map_err(|e| format!("Couldn't save it: {e}"))).await?;
+    Ok(Some(CalendarSaved { name, private_left_out }))
+}
+
+/// A reminder as a Windows notification.
+#[tauri::command]
+fn calendar_notify(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    let title: String = title.chars().take(120).collect();
+    let body: String = body.chars().take(300).collect();
+    app.notification().builder().title(title).body(body).show().map_err(|e| format!("Couldn't show a notification: {e}"))
+}
+
+// ---------------------------------------------------------------- your data
+
+/// What Kakusei keeps on this PC, grouped, with sizes.
+#[tauri::command]
+async fn your_data() -> Result<kakusei_core::yourdata::YourData, String> {
+    blocking(|| Ok(kakusei_core::yourdata::overview())).await
+}
+
+/// Shows Kakusei's data folder in Explorer.
+#[tauri::command]
+fn your_data_show() -> Result<(), String> {
+    let dir = changes::data_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't find Kakusei's folder: {e}"))?;
+    diskmap::reveal(&dir)
+}
+
+/// Deletes everything Kakusei keeps on this PC. The UI then clears the
+/// window's own storage and quits; if it can't, Kakusei closes anyway in a
+/// few seconds so nothing is written back.
+#[tauri::command]
+async fn your_data_delete(app: tauri::AppHandle, confirm: String) -> Result<kakusei_core::yourdata::Deleted, String> {
+    let done = blocking(move || kakusei_core::yourdata::delete_everything(&confirm)).await?;
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(6));
+        app.exit(0);
+    });
+    Ok(done)
+}
+
+#[tauri::command]
+fn your_data_quit(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 pub fn run() {
     kakusei_core::retro::builtin::provide(BUILTIN_CORE);
     let builder = tauri::Builder::default();
@@ -1846,6 +1995,7 @@ pub fn run() {
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
                 app.handle().plugin(tauri_plugin_process::init())?;
                 app.handle().plugin(tauri_plugin_dialog::init())?;
+                app.handle().plugin(tauri_plugin_notification::init())?;
             }
             #[cfg(not(desktop))]
             let _ = app;
@@ -1912,6 +2062,23 @@ pub fn run() {
             journal_export_entry,
             journal_erase,
             journal_protect,
+            calendar_range,
+            calendar_event,
+            calendar_save,
+            calendar_delete,
+            calendar_restore,
+            calendar_purge,
+            calendar_skip,
+            calendar_trash,
+            calendar_settings,
+            calendar_memories,
+            calendar_import,
+            calendar_export,
+            calendar_notify,
+            your_data,
+            your_data_show,
+            your_data_delete,
+            your_data_quit,
             dojo_status,
             dojo_record,
             dojo_reset,

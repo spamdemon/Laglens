@@ -6,6 +6,14 @@ export function bytes(b: number): string {
   return `${Math.round(b / MIB)} MB`;
 }
 
+/** Sizes from a few bytes up: "512 bytes", "40 KB", "3.1 MB", "1.2 GB". */
+export function size(b: number): string {
+  if (b >= GIB) return `${(b / GIB).toFixed(1)} GB`;
+  if (b >= MIB) return `${(b / MIB).toFixed(b >= 10 * MIB ? 0 : 1)} MB`;
+  if (b >= 1024) return `${Math.round(b / 1024)} KB`;
+  return `${b} ${b === 1 ? "byte" : "bytes"}`;
+}
+
 export function duration(secs: number): string {
   const d = Math.floor(secs / 86400);
   const h = Math.floor((secs % 86400) / 3600);

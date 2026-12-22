@@ -582,3 +582,14 @@ export async function booksImport(id: string | null, day: string): Promise<BookI
 
 // Co-writing in the preview lives in its own file.
 export { onShareDemo, shareHost, shareJoin, shareNearby, shareRemove, shareSend, shareSetRole, shareStatus, shareStop } from "./demoPeer";
+
+/** Words written each day across the sample books, for the calendar (days from..=to with any). */
+export function demoWordsByDay(from: string, to: string): { day: string; words: number }[] {
+  const today = dayFrom(Math.floor(Date.now() / 86_400_000));
+  const days: Record<string, number> = {};
+  for (const b of all(today)) for (const [d, w] of Object.entries(b.days)) if (d >= from && d <= to) days[d] = (days[d] ?? 0) + w;
+  return Object.entries(days)
+    .filter(([, w]) => w > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, words]) => ({ day, words }));
+}

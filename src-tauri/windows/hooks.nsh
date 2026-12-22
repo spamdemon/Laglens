@@ -78,3 +78,24 @@ Var LagLensHadDesktopShortcut
   Pop $1
   Pop $0
 !macroend
+
+; Uninstalling (not updating) removes the My devices background check-in,
+; which would otherwise point at a Kakusei that's gone. With "Delete the
+; application data" ticked it also removes everything Kakusei kept: its own
+; folder (%LOCALAPPDATA%\Kakusei: Journal, Books, Calendar, settings, saved
+; keys, the change log and the Clean up holding folder) and the LagLens-era
+; one. Tauri removes the window's own folders (named after the app id).
+; Family controls' rules live in Program Files and are turned off in the app.
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+    Push $0
+    nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /F /TN "Kakusei device check-in"'
+    Pop $0
+    Pop $0
+    ${If} $DeleteAppDataCheckboxState = 1
+      SetShellVarContext current
+      RmDir /r "$LOCALAPPDATA\Kakusei"
+      RmDir /r "$LOCALAPPDATA\LagLens"
+    ${EndIf}
+  ${EndIf}
+!macroend

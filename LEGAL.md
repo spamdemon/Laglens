@@ -23,8 +23,8 @@ products and trademarks belong to them, and Kakusei uses them only to say what i
 
 | Owner | Names used in Kakusei |
 | --- | --- |
-| Microsoft | Windows, Xbox, Edge, OneDrive, Microsoft Store, WebView2, Microsoft Word |
-| Apple | iPhone, iCloud, iTunes, Apple Devices, Shortcuts |
+| Microsoft | Windows, Xbox, Edge, OneDrive, Microsoft Store, WebView2, Microsoft Word, Outlook |
+| Apple | iPhone, iCloud, iTunes, Apple Devices, Shortcuts, Apple Calendar |
 | Sony Interactive Entertainment | PlayStation, PS5, PS4, PS2, DualSense, DualShock, PS Remote Play |
 | Nintendo | Nintendo, Game Boy, Game Boy Color, Game Boy Advance, NES, SNES, Nintendo 64, Nintendo DS, GameCube, Wii |
 | Nintendo, Creatures Inc. and GAME FREAK inc. | Pokémon, the names of Pokémon species, moves, abilities and items, and the names of the Pokémon games |
@@ -34,7 +34,7 @@ products and trademarks belong to them, and Kakusei uses them only to say what i
 | Valve | Steam |
 | Spotify | Spotify, Spotify Premium, Spotify for Developers |
 | Discord | Discord |
-| Google | Chrome |
+| Google | Chrome, Google Calendar |
 | NVIDIA, AMD, Intel | their graphics drivers and apps |
 | Anthropic | Claude |
 | GitHub | GitHub |

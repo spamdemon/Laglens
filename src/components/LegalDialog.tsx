@@ -89,7 +89,7 @@ export function LegalDialog(props: { version: string; onClose: () => void; notif
         <h4>Not affiliated</h4>
         <p>
           Kakusei is an independent project. It isn't made, sponsored or endorsed by Microsoft, Apple, Sony Interactive Entertainment,
-          Nintendo, The Pokémon Company, Creatures Inc., GAME FREAK inc., Sega, Roblox Corporation, Epic Games, Valve, Spotify, Discord,
+          Nintendo, The Pokémon Company, Creatures Inc., GAME FREAK inc., Sega, Roblox Corporation, Epic Games, Valve, Spotify, Discord, Google,
           Anthropic, GitHub, the W3C or any other company it works with. Their names and trademarks (such as Windows, iPhone, PlayStation, Game Boy,
           Pokémon, Roblox, Fortnite, Spotify, Microsoft Word and EPUB) belong to them and are used only to say what Kakusei works with.
         </p>
