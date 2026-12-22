@@ -119,21 +119,26 @@ jobs:
           fi
 
       # Admin mode unlocks only with the owner's admin password, built into the
-      # release from this secret (owner.rs). Without it nobody could unlock
-      # admin mode, the owner included, so don't publish without it.
-      - name: Check the owner's admin password code is configured
+      # release from this secret (owner.rs). Without it the release still ships,
+      # with admin mode off for everyone (nobody can unlock it); the owner adds
+      # the code before a later release. A code that's there but malformed stops
+      # the release: it was meant to be built in.
+      - name: Check the owner's admin password code
+        id: owner
         shell: bash
         env:
           CODE: ${{ secrets.KAKUSEI_OWNER_HASH }}
         run: |
           if [ -z "$CODE" ]; then
-            echo "::error::Add the KAKUSEI_OWNER_HASH secret (Settings → Secrets and variables → Actions): the owner code from Kakusei's Admin page → Admin mode → Make an owner code."
-            exit 1
+            echo "::warning::No KAKUSEI_OWNER_HASH secret: this release has admin mode off. Add the owner code from Kakusei's Admin page (Admin mode → Make an owner code) before a later release to turn it on."
+            echo "set=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           if ! printf '%s' "$CODE" | grep -Eq '^\$argon2id\$v=19\$m=[0-9]+,t=[0-9]+,p=[0-9]+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$'; then
             echo "::error::KAKUSEI_OWNER_HASH isn't an owner code. Make one on Kakusei's Admin page (Admin mode → Make an owner code) and paste it whole."
             exit 1
           fi
+          echo "set=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
         with:
@@ -145,7 +150,8 @@ jobs:
       - run: cargo test -p kakusei-core
       # The owner code builds in and reads as one: a code pasted with a typo
       # would otherwise ship with admin mode off for everyone.
-      - run: cargo test -p kakusei-core -- --ignored --exact owner::tests::the_code_set_at_build_time_is_built_in
+      - if: steps.owner.outputs.set == 'true'
+        run: cargo test -p kakusei-core -- --ignored --exact owner::tests::the_code_set_at_build_time_is_built_in
         env:
           KAKUSEI_OWNER_HASH: ${{ secrets.KAKUSEI_OWNER_HASH }}
 
