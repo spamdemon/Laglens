@@ -1,4 +1,4 @@
-// Kakusei's live wallpapers: nine scenes drawn on a canvas. Each frame is
+// Kakusei's live wallpapers: thirteen scenes drawn on a canvas. Each frame is
 // worked out from the time alone (no history), so a paused wallpaper is one
 // still frame and every frame can be drawn again exactly. Kept cheap: plain
 // shapes and gradients, no shadows, a capped frame rate (see Wallpaper.tsx).
@@ -29,12 +29,11 @@ function seeded(seed: number): () => number {
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 
-/** `hex` mixed towards `with` by `k` (0–1). */
+/** `hex` mixed towards `with` by `k` (0–1), as "#rrggbb" so a mix can be mixed again. */
 function mix(hex: string, withHex: string, k: number): string {
   const a = rgb(hex);
   const b = rgb(withHex);
-  const c = a.map((v, i) => Math.round(v + (b[i] - v) * k));
-  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+  return `#${a.map((v, i) => Math.max(0, Math.min(255, Math.round(v + (b[i] - v) * k))).toString(16).padStart(2, "0")).join("")}`;
 }
 
 export function makeScene(id: SceneId, c: SceneColors, w: number, h: number): Scene {
@@ -55,6 +54,14 @@ export function makeScene(id: SceneId, c: SceneColors, w: number, h: number): Sc
       return lanterns(c, w, h);
     case "enso":
       return enso(c, w, h);
+    case "torii":
+      return torii(c, w, h);
+    case "higanbana":
+      return higanbana(c, w, h);
+    case "momiji":
+      return momiji(c, w, h);
+    case "seigaiha":
+      return seigaiha(c, w, h);
     default:
       return aurora(c, w, h);
   }
@@ -1268,6 +1275,583 @@ function enso(c: SceneColors, w: number, h: number): Scene {
         ctx.quadraticCurveTo(x + span * 0.4, y - span * 0.2, x + span, y - span * flap);
       }
       ctx.stroke();
+    },
+  };
+}
+
+// ---------------------------------------------------------------- torii in the mist
+
+/** A torii: two pillars, a tie beam through them, and a curved top beam with upturned ends. */
+function toriiPath(g: CanvasRenderingContext2D, x: number, base: number, s: number, red: string, ink: string): void {
+  const pw = s * 0.075;
+  const span = s * 0.62;
+  const top = base - s;
+  // Pillars, leaning in a little.
+  g.fillStyle = red;
+  for (const side of [-1, 1]) {
+    const px = x + side * span * 0.5;
+    g.beginPath();
+    g.moveTo(px - pw * 0.55, base);
+    g.lineTo(px + pw * 0.55, base);
+    g.lineTo(px + pw * 0.45 - side * s * 0.015, top + s * 0.14);
+    g.lineTo(px - pw * 0.45 - side * s * 0.015, top + s * 0.14);
+    g.closePath();
+    g.fill();
+    // A dark band at the foot.
+    g.fillStyle = ink;
+    g.fillRect(px - pw * 0.6, base - s * 0.06, pw * 1.2, s * 0.06);
+    g.fillStyle = red;
+  }
+  // The tie beam, running through the pillars.
+  g.fillRect(x - span * 0.62, top + s * 0.3, span * 1.24, s * 0.055);
+  // The plaque post in the middle.
+  g.fillRect(x - pw * 0.35, top + s * 0.14, pw * 0.7, s * 0.17);
+  // The lower top beam.
+  g.fillRect(x - span * 0.66, top + s * 0.12, span * 1.32, s * 0.05);
+  // The curved top beam, black on top, rising at the ends.
+  const k = span * 0.82;
+  for (const [fill, lift, thick] of [
+    [red, 0, s * 0.075],
+    [ink, s * 0.035, s * 0.04],
+  ] as [string, number, number][]) {
+    g.fillStyle = fill;
+    g.beginPath();
+    g.moveTo(x - k, top - s * 0.02 - lift);
+    g.quadraticCurveTo(x, top + s * 0.07 - lift, x + k, top - s * 0.02 - lift);
+    g.lineTo(x + k * 0.96, top - s * 0.02 - lift + thick);
+    g.quadraticCurveTo(x, top + s * 0.07 - lift + thick, x - k * 0.96, top - s * 0.02 - lift + thick);
+    g.closePath();
+    g.fill();
+  }
+}
+
+function torii(c: SceneColors, w: number, h: number): Scene {
+  const r = seeded(31);
+  const m = Math.min(w, h);
+  const horizon = Math.round(h * 0.66);
+  const ink = mix(c.bg, "#000000", 0.55);
+  const red = c.accent;
+  const gx = w * 0.5;
+  const gs = m * 0.5;
+
+  // Sky, moon, mountains, the gate and its reflection: drawn once.
+  const [back, bg] = layer(w, h);
+  const sky = bg.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, ink);
+  sky.addColorStop(0.65, mix(ink, red, 0.12));
+  sky.addColorStop(1, mix(ink, red, 0.32));
+  bg.fillStyle = sky;
+  bg.fillRect(0, 0, w, horizon);
+  for (let i = 0; i < Math.min(220, (w * h) / 6000); i++) {
+    bg.fillStyle = `rgba(255, 240, 240, ${0.15 + r() * 0.5})`;
+    bg.fillRect(r() * w, r() * horizon * 0.7, 1, 1);
+  }
+  const mr = m * 0.12;
+  const mx = w * 0.72;
+  const my = h * 0.24;
+  const halo = bg.createRadialGradient(mx, my, mr * 0.8, mx, my, mr * 3.4);
+  halo.addColorStop(0, rgba(mix(red, "#ffffff", 0.5), 0.22));
+  halo.addColorStop(1, rgba(red, 0));
+  bg.fillStyle = halo;
+  bg.fillRect(0, 0, w, horizon);
+  const face = bg.createRadialGradient(mx - mr * 0.3, my - mr * 0.3, mr * 0.1, mx, my, mr);
+  face.addColorStop(0, "#fff6f0");
+  face.addColorStop(1, mix(red, "#ffffff", 0.62));
+  bg.fillStyle = face;
+  bg.beginPath();
+  bg.arc(mx, my, mr, 0, Math.PI * 2);
+  bg.fill();
+  // Two ranges of mountains, the far one paler.
+  for (const [lift, rough, tone] of [
+    [0.2, 0.16, 0.22],
+    [0.08, 0.1, 0.08],
+  ] as [number, number, number][]) {
+    bg.fillStyle = mix(ink, red, tone);
+    bg.beginPath();
+    bg.moveTo(0, horizon);
+    let y = horizon - h * lift;
+    for (let x = 0; x <= w + 30; x += 30) {
+      y = Math.max(horizon - h * (lift + rough), Math.min(horizon - h * lift * 0.3, y + (r() - 0.5) * h * rough * 0.5));
+      bg.lineTo(x, y);
+    }
+    bg.lineTo(w, horizon);
+    bg.closePath();
+    bg.fill();
+  }
+  // Still water.
+  const water = bg.createLinearGradient(0, horizon, 0, h);
+  water.addColorStop(0, mix(ink, red, 0.2));
+  water.addColorStop(1, ink);
+  bg.fillStyle = water;
+  bg.fillRect(0, horizon, w, h - horizon);
+  // The moon's path on the water.
+  const path = bg.createLinearGradient(mx - mr, 0, mx + mr, 0);
+  path.addColorStop(0, rgba("#ffffff", 0));
+  path.addColorStop(0.5, rgba(mix(red, "#ffffff", 0.6), 0.16));
+  path.addColorStop(1, rgba("#ffffff", 0));
+  bg.fillStyle = path;
+  bg.fillRect(mx - mr, horizon, mr * 2, h - horizon);
+  // The gate's reflection, then the gate.
+  bg.save();
+  bg.globalAlpha = 0.32;
+  bg.translate(0, (horizon + s1(m)) * 2);
+  bg.scale(1, -1);
+  toriiPath(bg, gx, horizon + s1(m), gs, red, ink);
+  bg.restore();
+  toriiPath(bg, gx, horizon + s1(m), gs, red, ink);
+
+  // Mist: a soft band drawn once and slid along.
+  const mistBand = (seed: number, height: number, alpha: number) => {
+    const rr = seeded(seed);
+    const [cv, g] = layer(w, height);
+    // Wide, flat puffs that fade out well inside the band, so it has no edges.
+    const stretch = 3;
+    g.scale(stretch, 1);
+    for (let i = 0; i < 30; i++) {
+      const x = (rr() * w) / stretch;
+      const y = height * (0.45 + rr() * 0.1);
+      const rad = height * (0.3 + rr() * 0.15);
+      for (const dx of [-w / stretch, 0, w / stretch]) {
+        const puff = g.createRadialGradient(x + dx, y, 0, x + dx, y, rad);
+        puff.addColorStop(0, `rgba(255, 236, 236, ${alpha})`);
+        puff.addColorStop(1, "rgba(255, 236, 236, 0)");
+        g.fillStyle = puff;
+        g.fillRect(x + dx - rad, y - rad, rad * 2, rad * 2);
+      }
+    }
+    return cv;
+  };
+  const mists = [
+    { band: mistBand(5, h * 0.22, 0.08), y: horizon - h * 0.16, speed: 9 },
+    { band: mistBand(6, h * 0.2, 0.1), y: horizon - h * 0.05, speed: -14 },
+    { band: mistBand(7, h * 0.24, 0.07), y: horizon + h * 0.08, speed: 20 },
+  ];
+  const flies = Array.from({ length: 22 }, () => ({ x: r() * w, y: horizon - r() * h * 0.3, rise: 4 + r() * 8, amp: 10 + r() * 30, f: 0.2 + r() * 0.5, p: r() * 6.3, s: 1 + r() * 1.6 }));
+  const ripples = Array.from({ length: 18 }, () => ({ y: horizon + r() * (h - horizon), w: m * (0.05 + r() * 0.15), x: r() * w, sp: 6 + r() * 10, p: r() * 6.3 }));
+
+  return {
+    draw(ctx, t) {
+      ctx.drawImage(back, 0, 0);
+      // Slow ripples crossing the water.
+      ctx.strokeStyle = rgba(mix(red, "#ffffff", 0.5), 0.12);
+      ctx.lineWidth = Math.max(1, m / 900);
+      for (const q of ripples) {
+        const x = mod(q.x + t * q.sp, w + q.w * 2) - q.w;
+        const a = 0.5 + 0.5 * Math.sin(t * 0.7 + q.p);
+        ctx.globalAlpha = a;
+        ctx.beginPath();
+        ctx.moveTo(x, q.y);
+        ctx.lineTo(x + q.w, q.y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      for (const s of mists) slide(ctx, s.band, -t * s.speed, s.y);
+      for (const f of flies) {
+        const y = horizon - mod(horizon - f.y + t * f.rise, h * 0.45);
+        const x = f.x + Math.sin(t * f.f + f.p) * f.amp;
+        ctx.fillStyle = rgba(mix(red, "#ffd9a0", 0.6), 0.35 + 0.35 * Math.sin(t * 1.7 + f.p));
+        ctx.beginPath();
+        ctx.arc(x, y, f.s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+  };
+}
+
+/** How far the gate stands into the water. */
+const s1 = (m: number) => m * 0.035;
+
+// ---------------------------------------------------------------- spider lilies
+
+/** One spider lily head: six thin curled petals and long stamens sweeping up. */
+function lilyHead(size: number, red: string): HTMLCanvasElement {
+  const [cv, g] = layer(size * 2.4, size * 2.4);
+  const o = size * 1.2;
+  g.lineCap = "round";
+  for (let i = 0; i < 6; i++) {
+    const a = -Math.PI / 2 + (i - 2.5) * 0.55;
+    const ex = o + Math.cos(a) * size * 0.55;
+    const ey = o + Math.sin(a) * size * 0.55 + size * 0.15;
+    // Petal: out, then curling back.
+    g.strokeStyle = red;
+    g.lineWidth = Math.max(1, size * 0.09);
+    g.beginPath();
+    g.moveTo(o, o + size * 0.2);
+    g.quadraticCurveTo(o + Math.cos(a) * size * 0.3, o + Math.sin(a) * size * 0.2, ex, ey);
+    g.quadraticCurveTo(ex + Math.cos(a + 1.2) * size * 0.18, ey + size * 0.12, ex - Math.cos(a) * size * 0.08, ey + size * 0.16);
+    g.stroke();
+    // Stamen: long, curving up and out, with a dot.
+    const sa = -Math.PI / 2 + (i - 2.5) * 0.38;
+    const sx = o + Math.cos(sa) * size * 1.05;
+    const sy = o + Math.sin(sa) * size * 1.05;
+    g.strokeStyle = mix(red, "#ffffff", 0.15);
+    g.lineWidth = Math.max(0.6, size * 0.025);
+    g.beginPath();
+    g.moveTo(o, o + size * 0.15);
+    g.quadraticCurveTo(o + Math.cos(sa) * size * 0.2, o - size * 0.1, sx, sy);
+    g.stroke();
+    g.fillStyle = mix(red, "#ffe0a0", 0.5);
+    g.beginPath();
+    g.arc(sx, sy, Math.max(0.8, size * 0.04), 0, Math.PI * 2);
+    g.fill();
+  }
+  return cv;
+}
+
+function higanbana(c: SceneColors, w: number, h: number): Scene {
+  const r = seeded(47);
+  const m = Math.min(w, h);
+  const ink = mix(c.bg, "#000000", 0.5);
+  const red = c.accent;
+  const ground = h * 0.62;
+
+  const [back, bg] = layer(w, h);
+  const sky = bg.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, ink);
+  sky.addColorStop(0.55, mix(ink, red, 0.1));
+  sky.addColorStop(1, mix(ink, red, 0.05));
+  bg.fillStyle = sky;
+  bg.fillRect(0, 0, w, h);
+  for (let i = 0; i < Math.min(200, (w * h) / 7000); i++) {
+    bg.fillStyle = `rgba(255, 235, 235, ${0.1 + r() * 0.45})`;
+    bg.fillRect(r() * w, r() * ground * 0.8, 1, 1);
+  }
+  // A thin crescent moon.
+  const mr = m * 0.07;
+  const mx = w * 0.18;
+  const my = h * 0.2;
+  const halo = bg.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 4);
+  halo.addColorStop(0, rgba(red, 0.16));
+  halo.addColorStop(1, rgba(red, 0));
+  bg.fillStyle = halo;
+  bg.fillRect(mx - mr * 4, my - mr * 4, mr * 8, mr * 8);
+  const [moon, mg] = layer(mr * 2 + 4, mr * 2 + 4);
+  const o = mr + 2;
+  mg.fillStyle = mix(red, "#fff4ee", 0.8);
+  mg.beginPath();
+  mg.arc(o, o, mr, 0, Math.PI * 2);
+  mg.fill();
+  mg.globalCompositeOperation = "destination-out";
+  mg.beginPath();
+  mg.arc(o + mr * 0.42, o - mr * 0.2, mr * 0.92, 0, Math.PI * 2);
+  mg.fill();
+  bg.drawImage(moon, mx - o, my - o);
+  // A dark hill line and the field.
+  bg.fillStyle = mix(ink, red, 0.06);
+  bg.beginPath();
+  bg.moveTo(0, h);
+  bg.lineTo(0, ground);
+  for (let x = 0; x <= w + 40; x += 40) bg.lineTo(x, ground - Math.sin(x / w * Math.PI * 1.3 + 0.4) * h * 0.04 - r() * h * 0.01);
+  bg.lineTo(w, h);
+  bg.closePath();
+  bg.fill();
+
+  // The flowers, back to front: bigger and lower as they come nearer.
+  const n = Math.round(Math.min(70, Math.max(24, w / 22)));
+  const flowers = Array.from({ length: n }, () => {
+    const depth = r();
+    return { x: r() * w, base: ground + depth * (h - ground) * 1.05, len: m * (0.12 + depth * 0.22), size: m * (0.025 + depth * 0.05), phase: r() * 6.3, sway: 0.6 + r() * 0.6, depth };
+  }).sort((a, b) => a.depth - b.depth);
+  const heads = new Map<number, HTMLCanvasElement>();
+  const headFor = (size: number) => {
+    const key = Math.round(size);
+    if (!heads.has(key)) heads.set(key, lilyHead(Math.max(4, key), red));
+    return heads.get(key)!;
+  };
+  const stem = mix(ink, "#2f5a2a", 0.5);
+  const drifting = Array.from({ length: 26 }, () => ({ x: r() * w, y: r() * h, sp: 8 + r() * 16, amp: 20 + r() * 40, f: 0.2 + r() * 0.4, p: r() * 6.3, s: 1.2 + r() * 2.2 }));
+
+  return {
+    draw(ctx, t) {
+      ctx.drawImage(back, 0, 0);
+      const wind = Math.sin(t * 0.25) * 0.5 + 0.5;
+      ctx.lineCap = "round";
+      for (const f of flowers) {
+        const bend = (Math.sin(t * f.sway + f.phase) * 0.5 + wind * 0.6) * f.len * 0.18;
+        const tx = f.x + bend;
+        const ty = f.base - f.len;
+        ctx.strokeStyle = stem;
+        ctx.lineWidth = Math.max(1, f.size * 0.12);
+        ctx.beginPath();
+        ctx.moveTo(f.x, f.base);
+        ctx.quadraticCurveTo(f.x + bend * 0.2, f.base - f.len * 0.5, tx, ty);
+        ctx.stroke();
+        const head = headFor(f.size);
+        ctx.globalAlpha = 0.55 + f.depth * 0.45;
+        ctx.drawImage(head, tx - head.width / 2, ty - head.height / 2 - f.size * 0.2);
+        ctx.globalAlpha = 1;
+      }
+      // Red motes on the wind.
+      for (const d of drifting) {
+        const x = mod(d.x + t * d.sp, w + 20) - 10;
+        const y = mod(d.y - t * d.sp * 0.3 + Math.sin(t * d.f + d.p) * d.amp, h);
+        ctx.fillStyle = rgba(red, 0.35 + 0.3 * Math.sin(t + d.p));
+        ctx.beginPath();
+        ctx.arc(x, y, d.s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+  };
+}
+
+// ---------------------------------------------------------------- maple fall
+
+/** A maple leaf: seven points, the middle one longest, on a short stalk. */
+function mapleLeaf(size: number, fill: string, vein: string): HTMLCanvasElement {
+  const [cv, g] = layer(size * 2.2, size * 2.2);
+  const o = size * 1.1;
+  const lobes = [
+    [-90, 1.0],
+    [-45, 0.82],
+    [-5, 0.7],
+    [40, 0.42],
+    [140, 0.42],
+    [185, 0.7],
+    [225, 0.82],
+  ];
+  g.fillStyle = fill;
+  g.beginPath();
+  lobes.forEach(([deg, len], i) => {
+    const a = (deg * Math.PI) / 180;
+    const next = lobes[(i + 1) % lobes.length];
+    const between = ((deg + (next[0] < deg ? next[0] + 360 : next[0])) / 2) * (Math.PI / 180);
+    const px = o + Math.cos(a) * size * len;
+    const py = o + Math.sin(a) * size * len;
+    if (i === 0) g.moveTo(px, py);
+    else g.lineTo(px, py);
+    g.lineTo(o + Math.cos(between) * size * 0.32, o + Math.sin(between) * size * 0.32);
+  });
+  g.closePath();
+  g.fill();
+  g.strokeStyle = vein;
+  g.lineWidth = Math.max(0.6, size * 0.05);
+  for (const [deg, len] of lobes) {
+    const a = (deg * Math.PI) / 180;
+    g.beginPath();
+    g.moveTo(o, o);
+    g.lineTo(o + Math.cos(a) * size * len * 0.8, o + Math.sin(a) * size * len * 0.8);
+    g.stroke();
+  }
+  g.beginPath();
+  g.moveTo(o, o);
+  g.lineTo(o, o + size * 0.55);
+  g.stroke();
+  return cv;
+}
+
+function momiji(c: SceneColors, w: number, h: number): Scene {
+  const r = seeded(53);
+  const m = Math.min(w, h);
+  const ink = mix(c.bg, "#000000", 0.5);
+  const horizon = h * 0.7;
+
+  const [back, bg] = layer(w, h);
+  const sky = bg.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, ink);
+  sky.addColorStop(0.5, mix(ink, c.accent, 0.26));
+  sky.addColorStop(1, mix(ink, c.accent2, 0.62));
+  bg.fillStyle = sky;
+  bg.fillRect(0, 0, w, h);
+  // A low setting sun.
+  const sr = m * 0.16;
+  const sx = w * 0.3;
+  const sy = horizon - sr * 0.35;
+  const glow = bg.createRadialGradient(sx, sy, sr * 0.6, sx, sy, sr * 4);
+  glow.addColorStop(0, rgba(c.accent2, 0.42));
+  glow.addColorStop(1, rgba(c.accent2, 0));
+  bg.fillStyle = glow;
+  bg.fillRect(0, 0, w, h);
+  const disc = bg.createRadialGradient(sx, sy - sr * 0.3, sr * 0.1, sx, sy, sr);
+  disc.addColorStop(0, mix(c.accent2, "#fff1d6", 0.6));
+  disc.addColorStop(1, mix(c.accent2, c.accent, 0.3));
+  bg.fillStyle = disc;
+  bg.beginPath();
+  bg.arc(sx, sy, sr, 0, Math.PI * 2);
+  bg.fill();
+  // Thin clouds across it.
+  bg.fillStyle = rgba(ink, 0.55);
+  for (let i = 0; i < 4; i++) bg.fillRect(sx - sr * (1.6 - i * 0.2), sy - sr * 0.5 + i * sr * 0.32, sr * (2.4 + r()), Math.max(1, sr * 0.05));
+  // Hills, a pagoda on the near one, and a maple tree's dark branches.
+  for (const [lift, tone] of [
+    [0.14, 0.2],
+    [0.05, 0.06],
+  ] as [number, number][]) {
+    bg.fillStyle = mix(ink, c.accent, tone);
+    bg.beginPath();
+    bg.moveTo(0, h);
+    for (let x = 0; x <= w + 30; x += 30) bg.lineTo(x, horizon - h * lift * (0.5 + 0.5 * Math.sin(x / w * Math.PI * 1.6 + lift * 20)) - r() * h * 0.01);
+    bg.lineTo(w, h);
+    bg.closePath();
+    bg.fill();
+  }
+  const px = w * 0.74;
+  const pBase = horizon - h * 0.05;
+  const ps = m * 0.32;
+  bg.fillStyle = ink;
+  for (let i = 0; i < 5; i++) {
+    const y = pBase - (i * ps) / 5.2;
+    const wide = ps * (0.36 - i * 0.05);
+    bg.fillRect(px - wide * 0.32, y - ps * 0.12, wide * 0.64, ps * 0.12);
+    bg.beginPath();
+    bg.moveTo(px - wide * 0.62, y - ps * 0.1);
+    bg.quadraticCurveTo(px, y - ps * 0.17, px + wide * 0.62, y - ps * 0.1);
+    bg.lineTo(px + wide * 0.5, y - ps * 0.14);
+    bg.lineTo(px - wide * 0.5, y - ps * 0.14);
+    bg.closePath();
+    bg.fill();
+  }
+  bg.fillRect(px - ps * 0.006, pBase - ps * 1.18, ps * 0.012, ps * 0.26);
+  // A branch from the top-right corner.
+  bg.strokeStyle = ink;
+  bg.lineCap = "round";
+  let bx = w + 10;
+  let by = h * 0.04;
+  const twigs: [number, number][] = [];
+  for (let i = 0; i < 8; i++) {
+    const nx = bx - w * 0.045 - r() * w * 0.02;
+    const ny = by + (r() - 0.2) * h * 0.04;
+    bg.lineWidth = Math.max(1, (10 - i) * (m / 900));
+    bg.beginPath();
+    bg.moveTo(bx, by);
+    bg.lineTo(nx, ny);
+    bg.stroke();
+    twigs.push([nx, ny]);
+    bx = nx;
+    by = ny;
+  }
+  const tones = [c.accent, c.accent2, mix(c.accent, c.accent2, 0.5), mix(c.accent2, "#ffd27a", 0.4)];
+  for (const [tx, ty] of twigs)
+    for (let k = 0; k < 4; k++) {
+      const s = m * (0.012 + r() * 0.012);
+      const leaf = mapleLeaf(s, tones[Math.floor(r() * tones.length)], rgba(ink, 0.5));
+      bg.save();
+      bg.translate(tx + (r() - 0.5) * m * 0.06, ty + r() * m * 0.04);
+      bg.rotate(r() * 6.3);
+      bg.drawImage(leaf, -leaf.width / 2, -leaf.height / 2);
+      bg.restore();
+    }
+
+  // The falling leaves: a few drawn sizes, turned and tipped as they fall.
+  const sprites = tones.map((tone) => mapleLeaf(m * 0.026, tone, rgba(ink, 0.45)));
+  const n = Math.round(Math.min(70, Math.max(24, (w * h) / 22000)));
+  const leaves = Array.from({ length: n }, () => ({ x: r() * w, y: r() * h, sp: 14 + r() * 26, drift: -6 - r() * 14, amp: 20 + r() * 50, f: 0.2 + r() * 0.5, p: r() * 6.3, spin: 0.4 + r() * 1.2, k: 0.45 + r() * 0.75, sprite: Math.floor(r() * sprites.length) }));
+
+  return {
+    draw(ctx, t) {
+      ctx.drawImage(back, 0, 0);
+      for (const l of leaves) {
+        const y = mod(l.y + l.sp * t, h + 60) - 30;
+        const x = mod(l.x + l.drift * t + Math.sin(t * l.f + l.p) * l.amp, w + 60) - 30;
+        const sp = sprites[l.sprite];
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(t * l.spin + l.p);
+        ctx.scale(l.k, l.k * (0.35 + 0.65 * Math.abs(Math.sin(t * l.spin * 0.8 + l.p))));
+        ctx.globalAlpha = 0.85;
+        ctx.drawImage(sp, -sp.width / 2, -sp.height / 2);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    },
+  };
+}
+
+// ---------------------------------------------------------------- red sun over the waves
+
+function seigaiha(c: SceneColors, w: number, h: number): Scene {
+  const r = seeded(61);
+  const m = Math.min(w, h);
+  const ink = mix(c.bg, "#000000", 0.45);
+  const sea = mix(ink, c.accent2, 0.42);
+  const top = h * 0.52;
+
+  const [back, bg] = layer(w, h);
+  const sky = bg.createLinearGradient(0, 0, 0, top);
+  sky.addColorStop(0, ink);
+  sky.addColorStop(1, mix(ink, c.accent, 0.16));
+  bg.fillStyle = sky;
+  bg.fillRect(0, 0, w, h);
+  const sr = m * 0.2;
+  const sx = w * 0.5;
+  const sy = top - sr * 0.15;
+  const glow = bg.createRadialGradient(sx, sy, sr, sx, sy, sr * 2.6);
+  glow.addColorStop(0, rgba(c.accent, 0.25));
+  glow.addColorStop(1, rgba(c.accent, 0));
+  bg.fillStyle = glow;
+  bg.fillRect(0, 0, w, top);
+  bg.fillStyle = c.accent;
+  bg.beginPath();
+  bg.arc(sx, sy, sr, 0, Math.PI * 2);
+  bg.fill();
+  // Bands of cloud across the sun, like an old print.
+  for (let i = 0; i < 5; i++) {
+    const y = sy - sr * 0.7 + i * sr * 0.32 + r() * sr * 0.05;
+    const x = sx - sr * (1.3 + r() * 0.8);
+    const len = sr * (1.4 + r() * 1.4);
+    bg.fillStyle = rgba(ink, 0.8);
+    bg.beginPath();
+    bg.roundRect(x, y, len, Math.max(2, sr * 0.07), sr * 0.035);
+    bg.fill();
+  }
+
+  // One row of wave scales, drawn once per size: rings inside rings.
+  const row = (R: number, shade: string, line: string) => {
+    const cols = Math.ceil(w / (R * 2)) + 1;
+    const [cv, g] = layer(cols * R * 2, R * 1.1);
+    // Solid along the foot of the row, where neighbouring scales leave gaps.
+    g.fillStyle = shade;
+    g.fillRect(0, R * 0.55, cv.width, R * 0.55);
+    for (let i = 0; i <= cols; i++) {
+      const cx = i * R * 2;
+      for (let k = 5; k >= 1; k--) {
+        g.fillStyle = k % 2 ? shade : mix(shade, line, 0.12);
+        g.beginPath();
+        g.arc(cx, R * 1.1, (R * k) / 5, Math.PI, 0);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = line;
+        g.lineWidth = Math.max(1, R / 28);
+        g.beginPath();
+        g.arc(cx, R * 1.1, Math.max(0.5, (R * k) / 5 - g.lineWidth), Math.PI, 0);
+        g.stroke();
+      }
+    }
+    return cv;
+  };
+  const rows: { band: HTMLCanvasElement; y: number; R: number; speed: number; p: number }[] = [];
+  let y = top;
+  let R = m * 0.035;
+  let i = 0;
+  while (y < h + R && i < 30) {
+    const near = (y - top) / (h - top);
+    const shade = mix(sea, ink, 0.45 - near * 0.35);
+    const line = mix(sea, "#f3efe6", 0.25 + near * 0.3);
+    rows.push({ band: row(R, shade, line), y, R, speed: 4 + near * 10, p: i % 2 ? R : 0 });
+    y += R * 0.5;
+    R *= 1.06;
+    i++;
+  }
+  const birds = Array.from({ length: 4 }, () => ({ x: r() * w, y: h * (0.12 + r() * 0.25), sp: 10 + r() * 12, p: r() * 6.3, s: m * (0.01 + r() * 0.008) }));
+
+  return {
+    draw(ctx, t) {
+      ctx.drawImage(back, 0, 0);
+      for (const b of birds) {
+        const x = mod(b.x + t * b.sp, w + 40) - 20;
+        const flap = Math.sin(t * 5 + b.p) * b.s * 0.6;
+        ctx.strokeStyle = rgba(ink, 0.9);
+        ctx.lineWidth = Math.max(1, b.s * 0.22);
+        ctx.beginPath();
+        ctx.moveTo(x - b.s, b.y - flap);
+        ctx.quadraticCurveTo(x - b.s * 0.4, b.y - b.s * 0.3, x, b.y);
+        ctx.quadraticCurveTo(x + b.s * 0.4, b.y - b.s * 0.3, x + b.s, b.y - flap);
+        ctx.stroke();
+      }
+      // The sea: each row rocking a little and sliding along, back to front.
+      rows.forEach((q, k) => {
+        const bob = Math.sin(t * 0.8 + k * 0.6) * q.R * 0.06;
+        slide(ctx, q.band, q.p + t * q.speed * (k % 2 ? 1 : -1), q.y - q.R * 1.1 + bob);
+      });
     },
   };
 }

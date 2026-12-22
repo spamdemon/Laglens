@@ -62,7 +62,7 @@ core (see "The built-in emulator" below).
   the names of species, moves, abilities and items, base stats and level-up moves, and the layout of save files and game data.
   These are used to work with your own copy; Kakusei contains no game code, graphics, music or text from the games.
 
-## The Dojo's texts and Kakusei's fonts
+## The Dojo's texts, Kakusei Life and Kakusei's fonts
 
 The Dojo's typing packs retell teachings from works long in the public domain (Miyamoto Musashi's *Book of Five Rings*, Sun
 Tzu's *Art of War*, Marcus Aurelius's *Meditations*, Epictetus's *Handbook* and the virtues of bushido) in Kakusei's own words;
@@ -70,8 +70,14 @@ they aren't copied from any modern translation. The "Spot the tactic" scenes are
 still under copyright: texts you paste in yourself are yours, stay on your PC, and are for your own practice. The Dojo's games are
 practice, not a psychological, medical or intelligence test.
 
-The Tech, Classic, Rounded and Mono fonts (Rajdhani, Exo 2, Cinzel, EB Garamond, Nunito and JetBrains Mono) come with Kakusei under
-the SIL Open Font License 1.1; their notices are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Kakusei Life's worlds, people, powers, techniques, events and rules are Kakusei's own. It isn't affiliated with, endorsed by or
+based on the characters, names or stories of any anime, manga, comic, book or game, or any life-simulation game; general ideas it
+shares with many stories (martial arts, magic, spirits, heroes) belong to no one. Its themes, live wallpapers and pictures are drawn
+by Kakusei itself.
+
+The fonts that come with Kakusei (Rajdhani, Exo 2, Cinzel, EB Garamond, Nunito, JetBrains Mono, and from v0.18 Shippori Mincho,
+Zen Kaku Gothic New, Lexend, Atkinson Hyperlegible and Literata) are under the SIL Open Font License 1.1; their notices are in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## The built-in emulator
 

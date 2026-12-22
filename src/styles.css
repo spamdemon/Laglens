@@ -1,15 +1,16 @@
 :root {
-  --bg: #0a0d13;
-  --surface: #11161f;
-  --surface-2: #161d29;
-  --surface-3: #1d2635;
-  --border: #212a3a;
-  --border-2: #2c3850;
-  --text: #e7ecf3;
-  --muted: #8d99ad;
-  --faint: #8690a3; /* readable (WCAG AA) on every panel; applyLook keeps each theme so */
-  --accent: #4fe3b8;
-  --accent-2: #38a8ff;
+  /* Kakusei's own look (Crimson) until the saved look is put on. */
+  --bg: #070304;
+  --surface: #110709;
+  --surface-2: #170a0d;
+  --surface-3: #200e12;
+  --border: #2a1217;
+  --border-2: #3d1a21;
+  --text: #f7e9ea;
+  --muted: #b8959a;
+  --faint: #a08589; /* readable (WCAG AA) on every panel; applyLook keeps each theme so */
+  --accent: #ff2e43;
+  --accent-2: #ff7a45;
   --critical: #ff5f5f;
   --warning: #ffb547;
   --info: #5aa9ff;
@@ -1384,6 +1385,7 @@ main > div:not([hidden]) { animation: page-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 
 .looks-section > .sub { margin: -6px 0 2px; }
 .looks-h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 6px 0 0; }
 .looks-two { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; }
+.looks-two-fonts { grid-template-columns: 1fr 1.5fr; align-items: start; }
 @media (max-width: 980px) { .looks-two { grid-template-columns: 1fr; } }
 .looks-undo { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
 
@@ -1901,9 +1903,25 @@ button.cal-day.on:hover { transform: scale(1.15); }
 [data-font="classic"] { --font-body: "EB Garamond", Georgia, serif; --font-head: "Cinzel", Georgia, serif; }
 [data-font="rounded"] { --font-body: "Nunito", "Segoe UI", sans-serif; --font-head: "Nunito", "Segoe UI", sans-serif; }
 [data-font="mono"] { --font-body: "JetBrains Mono", ui-monospace, Consolas, monospace; --font-head: "JetBrains Mono", ui-monospace, monospace; }
+[data-font="mincho"] { --font-body: "Zen Kaku Gothic New", "Yu Gothic UI", "Yu Gothic", "Segoe UI", sans-serif; --font-head: "Shippori Mincho", "Yu Mincho", Georgia, serif; }
+[data-font="study"] { --font-body: "Lexend", "Segoe UI", sans-serif; --font-head: "Lexend", "Segoe UI", sans-serif; }
+[data-font="clear"] { --font-body: "Atkinson Hyperlegible", "Segoe UI", sans-serif; --font-head: "Atkinson Hyperlegible", "Segoe UI", sans-serif; }
+[data-font="book"] { --font-body: "Literata", Georgia, serif; --font-head: "Literata", Georgia, serif; }
+/* v0.18 reading font: long text (the Journal, the Life story, Ask's answers) can use its own. */
+:root, [data-reading="app"] { --font-read: var(--font-body); }
+[data-reading="study"] { --font-read: "Lexend", "Segoe UI", sans-serif; }
+[data-reading="clear"] { --font-read: "Atkinson Hyperlegible", "Segoe UI", sans-serif; }
+[data-reading="book"] { --font-read: "Literata", Georgia, serif; }
+[data-reading="mincho"] { --font-read: "Shippori Mincho", "Yu Mincho", Georgia, serif; }
+html[data-reading] :is(.journal-body, .journal-read, .life-story, .bubble.assistant, .read-sample) { font-family: var(--font-read); }
+html:not([data-reading="app"]) :is(.journal-body, .journal-read, .life-story, .bubble.assistant) { line-height: 1.65; }
+html[data-reading="study"] :is(.journal-body, .journal-read, .life-story, .bubble.assistant) { letter-spacing: 0.01em; }
 html[data-font] { font-family: var(--font-body); }
 html[data-font="classic"] { font-size: 15px; }
 html[data-font="mono"] { font-size: 13px; }
+html[data-font="mincho"] { font-size: 14.5px; }
+[data-font="mincho"] :is(h1, h2) { letter-spacing: 0.03em; font-weight: 700; }
+[data-font="study"] :is(h1, h2) { letter-spacing: -0.01em; font-weight: 600; }
 :is(h1, h2, h3, .theme-name, .brand-name) { font-family: var(--font-head); }
 [data-font="tech"] :is(h1, h2) { letter-spacing: 0.04em; }
 [data-font="tech"] h1 { text-transform: uppercase; font-weight: 700; }
@@ -1922,7 +1940,9 @@ html[data-font="mono"] { font-size: 13px; }
 .style-sample .btn { display: inline-block; }
 .style-name { font-weight: 600; }
 .style-opt .sub, .font-opt .sub { font-size: 12px; }
-.font-pick { display: flex; flex-direction: column; gap: 8px; }
+.font-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.read-pick-head { margin: 16px 0 4px; font-size: 14px; }
+.read-sample { font-size: 14px; line-height: 1.35; color: var(--accent); width: 58px; flex: none; white-space: nowrap; text-align: center; }
 .font-opt { flex-direction: row; align-items: center; gap: 14px; padding: 8px 12px; }
 .font-sample { font-family: var(--font-head); font-size: 24px; line-height: 1; width: 44px; text-align: center; color: var(--accent); }
 .font-text { display: flex; flex-direction: column; }

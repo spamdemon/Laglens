@@ -19,14 +19,18 @@ use sha2::{Digest, Sha256};
 use crate::changes::data_dir;
 
 /// The themes the UI knows, each with its colours and a wallpaper to start from.
-pub const THEMES: [&str; 10] = ["kakusei", "neon", "sakura", "awakening", "midnight", "terminal", "crimson", "lantern", "enso", "hologram"];
+pub const THEMES: [&str; 14] = [
+    "kakusei", "neon", "sakura", "awakening", "midnight", "terminal", "crimson", "lantern", "enso", "hologram", "shrine", "higanbana", "momiji", "redsun",
+];
 /// The live wallpapers Kakusei draws itself.
-pub const SCENES: [&str; 9] = ["grid", "petals", "aura", "stars", "rain", "aurora", "eclipse", "lanterns", "enso"];
+pub const SCENES: [&str; 13] = ["grid", "petals", "aura", "stars", "rain", "aurora", "eclipse", "lanterns", "enso", "torii", "higanbana", "momiji", "seigaiha"];
 pub const CORNERS: [&str; 3] = ["round", "sharp", "bevel"];
 /// How buttons look, how panels look, and the fonts Kakusei carries.
 pub const BUTTONS: [&str; 4] = ["solid", "glass", "outline", "blade"];
 pub const PANELS: [&str; 2] = ["plain", "glass"];
-pub const FONTS: [&str; 5] = ["kakusei", "tech", "classic", "rounded", "mono"];
+pub const FONTS: [&str; 9] = ["kakusei", "tech", "classic", "rounded", "mono", "mincho", "study", "clear", "book"];
+/// Fonts for long reading (v0.18): "app" is the font above.
+pub const READING: [&str; 5] = ["app", "study", "clear", "book", "mincho"];
 pub const WALLPAPERS: [&str; 4] = ["none", "live", "picture", "video"];
 
 /// Pictures Kakusei takes as a wallpaper, and the largest.
@@ -67,21 +71,42 @@ pub struct Look {
     pub pause_on_battery: bool,
     /// Tighter spacing, so more fits on a small screen.
     pub compact: bool,
-    /// One of `BUTTONS`, `PANELS` and `FONTS`.
+    /// One of `BUTTONS`, `PANELS` and `FONTS`. A look saved before v0.15 has
+    /// none of them: it keeps the plain ones it was made with.
+    #[serde(default = "plain_buttons")]
     pub buttons: String,
+    #[serde(default = "plain_panels")]
     pub panels: String,
+    #[serde(default = "plain_font")]
     pub font: String,
+    /// One of `READING`.
+    #[serde(default = "app_font")]
+    pub reading: String,
+}
+
+fn plain_buttons() -> String {
+    "solid".into()
+}
+fn plain_panels() -> String {
+    "plain".into()
+}
+fn plain_font() -> String {
+    "kakusei".into()
+}
+fn app_font() -> String {
+    "app".into()
 }
 
 impl Default for Look {
     fn default() -> Self {
+        // Kakusei's own look since v0.18: Crimson.
         Look {
-            theme: "kakusei".into(),
-            accent: "#4fe3b8".into(),
-            accent2: "#38a8ff".into(),
-            corners: "round".into(),
+            theme: "crimson".into(),
+            accent: "#ff2e43".into(),
+            accent2: "#ff7a45".into(),
+            corners: "sharp".into(),
             wallpaper: "live".into(),
-            scene: "aurora".into(),
+            scene: "eclipse".into(),
             file: None,
             dim: 35,
             blur: 0,
@@ -90,9 +115,10 @@ impl Default for Look {
             pause_in_game: true,
             pause_on_battery: true,
             compact: false,
-            buttons: "solid".into(),
+            buttons: "blade".into(),
             panels: "plain".into(),
-            font: "kakusei".into(),
+            font: "mincho".into(),
+            reading: app_font(),
         }
     }
 }
@@ -224,6 +250,9 @@ fn clean(mut l: Look) -> Look {
     }
     if !FONTS.contains(&l.font.as_str()) {
         l.font = d.font.clone();
+    }
+    if !READING.contains(&l.reading.as_str()) {
+        l.reading = d.reading.clone();
     }
     if !WALLPAPERS.contains(&l.wallpaper.as_str()) {
         l.wallpaper = d.wallpaper.clone();
@@ -478,18 +507,19 @@ mod tests {
                 buttons: "<script>".into(),
                 panels: "chrome".into(),
                 font: "Comic Sans".into(),
+                reading: "../x".into(),
                 ..Look::default()
             };
             let s = save(bad).unwrap();
             let l = s.look;
-            assert_eq!(l.theme, "kakusei");
-            assert_eq!(l.accent, "#4fe3b8");
+            assert_eq!(l.theme, "crimson");
+            assert_eq!(l.accent, "#ff2e43");
             assert_eq!(l.accent2, "#abcdef");
-            assert_eq!(l.corners, "round");
-            assert_eq!(l.scene, "aurora");
+            assert_eq!(l.corners, "sharp");
+            assert_eq!(l.scene, "eclipse");
             assert_eq!((l.wallpaper.as_str(), l.file), ("none", None));
             assert_eq!((l.dim, l.blur, l.glass), (85, 24, 40));
-            assert_eq!((l.buttons.as_str(), l.panels.as_str(), l.font.as_str()), ("solid", "plain", "kakusei"));
+            assert_eq!((l.buttons.as_str(), l.panels.as_str(), l.font.as_str(), l.reading.as_str()), ("blade", "plain", "mincho", "app"));
             assert!(s.wallpaper_path.is_none());
         });
     }
@@ -503,6 +533,10 @@ mod tests {
                 ("enso", "enso", "outline", "plain", "rounded"),
                 ("hologram", "stars", "glass", "glass", "tech"),
                 ("terminal", "rain", "solid", "plain", "mono"),
+                ("shrine", "torii", "blade", "plain", "classic"),
+                ("higanbana", "higanbana", "outline", "plain", "kakusei"),
+                ("momiji", "momiji", "solid", "plain", "rounded"),
+                ("redsun", "seigaiha", "blade", "glass", "tech"),
             ] {
                 let l = Look { theme: theme.into(), scene: scene.into(), buttons: buttons.into(), panels: panels.into(), font: font.into(), ..Look::default() };
                 let saved = save(l.clone()).unwrap().look;
@@ -511,6 +545,24 @@ mod tests {
             // A look.json from before v0.15 gets the plain buttons, panels and font.
             let old: Look = serde_json::from_str(r#"{"theme":"neon","scene":"grid"}"#).unwrap();
             assert_eq!((old.buttons.as_str(), old.panels.as_str(), old.font.as_str()), ("solid", "plain", "kakusei"));
+        });
+    }
+
+    #[test]
+    fn a_new_pc_gets_crimson_and_a_saved_look_keeps_its_own() {
+        crate::changes::tests::with_temp_data_dir(|| {
+            let fresh = status().look;
+            assert_eq!((fresh.theme.as_str(), fresh.scene.as_str(), fresh.buttons.as_str(), fresh.font.as_str()), ("crimson", "eclipse", "blade", "mincho"));
+            // Someone who picked the old default keeps it after the update.
+            let old: Look = serde_json::from_str(r##"{"theme":"kakusei","accent":"#4fe3b8","accent2":"#38a8ff","corners":"round","wallpaper":"live","scene":"aurora"}"##).unwrap();
+            let kept = save(old).unwrap().look;
+            assert_eq!((kept.theme.as_str(), kept.scene.as_str(), kept.corners.as_str(), kept.accent.as_str()), ("kakusei", "aurora", "round", "#4fe3b8"));
+            assert_eq!((kept.buttons.as_str(), kept.panels.as_str(), kept.font.as_str(), kept.reading.as_str()), ("solid", "plain", "kakusei", "app"));
+            // Each new font and reading font is kept.
+            for (font, reading) in [("mincho", "study"), ("study", "clear"), ("clear", "book"), ("book", "mincho")] {
+                let l = Look { font: font.into(), reading: reading.into(), ..Look::default() };
+                assert_eq!(save(l.clone()).unwrap().look, l);
+            }
         });
     }
 

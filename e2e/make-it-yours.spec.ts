@@ -25,7 +25,7 @@ const accent = (page: Page) => page.evaluate(() => getComputedStyle(document.doc
 
 test("a theme changes the whole app, and a shared look can be tried and undone", async ({ page }) => {
   await nav(page, "Looks");
-  await expect(root(page)).toHaveAttribute("data-theme", "kakusei");
+  await expect(root(page)).toHaveAttribute("data-theme", "crimson");
 
   await theme(page, "Neon").click();
   await expect(theme(page, "Neon")).toHaveAttribute("aria-pressed", "true");
@@ -45,9 +45,9 @@ test("a theme changes the whole app, and a shared look can be tried and undone",
 
 test("v0.15 themes bring their own buttons, panels and font, and each can be changed on its own", async ({ page }) => {
   await nav(page, "Looks");
-  await expect(root(page)).toHaveAttribute("data-buttons", "solid");
+  await expect(root(page)).toHaveAttribute("data-buttons", "blade");
   await expect(root(page)).toHaveAttribute("data-panels", "plain");
-  await expect(root(page)).toHaveAttribute("data-font", "kakusei");
+  await expect(root(page)).toHaveAttribute("data-font", "mincho");
 
   await theme(page, "Hologram").click();
   await expect(root(page)).toHaveAttribute("data-theme", "hologram");
@@ -73,8 +73,52 @@ test("v0.15 themes bring their own buttons, panels and font, and each can be cha
   }
 
   await page.getByRole("button", { name: "Reset" }).click();
-  await expect(root(page)).toHaveAttribute("data-buttons", "solid");
-  await expect(root(page)).toHaveAttribute("data-font", "kakusei");
+  await expect(root(page)).toHaveAttribute("data-buttons", "blade");
+  await expect(root(page)).toHaveAttribute("data-font", "mincho");
+});
+
+test("v0.18: Crimson is Kakusei's own look, with Japanese themes, wallpapers and reading fonts", async ({ page }) => {
+  await nav(page, "Looks");
+  // Crimson comes first and is on from the start; the old look is still there as Aurora.
+  await expect(page.locator(".theme-card").first()).toContainText("Crimson");
+  await expect(theme(page, "Crimson")).toHaveAttribute("aria-pressed", "true");
+  await expect(theme(page, "Aurora")).toBeVisible();
+  await expect.poll(() => accent(page)).toBe("#ff2e43");
+
+  // Each new theme brings its own wallpaper, font and buttons.
+  for (const [name, id, scene, font] of [
+    ["Shrine", "shrine", "Torii in the mist", "mincho"],
+    ["Higanbana", "higanbana", "Spider lilies", "book"],
+    ["Momiji", "momiji", "Maple fall", "study"],
+    ["Red sun", "redsun", "Red sun, wave scales", "mincho"],
+  ]) {
+    await theme(page, name).click();
+    await expect(root(page)).toHaveAttribute("data-theme", id);
+    await expect(root(page)).toHaveAttribute("data-font", font);
+    await expect(page.getByRole("button", { name: scene, exact: true })).toHaveAttribute("aria-pressed", "true");
+  }
+
+  // The study fonts, for the whole app and for long reading on its own.
+  const fonts = page.getByRole("radiogroup", { name: "Font", exact: true });
+  await fonts.getByRole("radio", { name: /^Clear/ }).click();
+  await expect(root(page)).toHaveAttribute("data-font", "clear");
+  const reading = page.getByRole("radiogroup", { name: "Reading text" });
+  await expect(reading.getByRole("radio", { name: /^Same as the app/ })).toHaveAttribute("aria-checked", "true");
+  await reading.getByRole("radio", { name: /^Book/ }).click();
+  await expect(root(page)).toHaveAttribute("data-reading", "book");
+  await expect(root(page)).toHaveAttribute("data-font", "clear");
+  // Ask's answers pick up the reading font; the rest of the app keeps its own.
+  await nav(page, "Ask Kakusei");
+  const read = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--font-read"));
+  expect(read).toContain("Literata");
+  const body = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
+  expect(body).toContain("Atkinson Hyperlegible");
+
+  // Reset brings back Crimson and the app's own reading font.
+  await nav(page, "Looks");
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(root(page)).toHaveAttribute("data-theme", "crimson");
+  await expect(root(page)).toHaveAttribute("data-reading", "app");
 });
 
 test("your own picture as the wallpaper, and Reset can be undone", async ({ page }) => {
@@ -92,7 +136,7 @@ test("your own picture as the wallpaper, and Reset can be undone", async ({ page
   await theme(page, "Sakura").click();
   await page.getByRole("button", { name: "Reset" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Back to Kakusei's own look." })).toBeVisible();
-  await expect(root(page)).toHaveAttribute("data-theme", "kakusei");
+  await expect(root(page)).toHaveAttribute("data-theme", "crimson");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(root(page)).toHaveAttribute("data-theme", "sakura");
   await expect(page.getByRole("radio", { name: "Your picture or video" })).toHaveAttribute("aria-checked", "true");

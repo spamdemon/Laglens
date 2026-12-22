@@ -19,6 +19,19 @@ import "@fontsource/nunito/latin-600.css";
 import "@fontsource/nunito/latin-700.css";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import "@fontsource/jetbrains-mono/latin-600.css";
+// v0.18: Kakusei's own Mincho pairing, and fonts made for reading and studying.
+// Latin letters only: Japanese characters use Windows' Yu Mincho / Yu Gothic.
+import "@fontsource/shippori-mincho/latin-500.css";
+import "@fontsource/shippori-mincho/latin-700.css";
+import "@fontsource/zen-kaku-gothic-new/latin-400.css";
+import "@fontsource/zen-kaku-gothic-new/latin-500.css";
+import "@fontsource/zen-kaku-gothic-new/latin-700.css";
+import "@fontsource/lexend/latin-400.css";
+import "@fontsource/lexend/latin-600.css";
+import "@fontsource/atkinson-hyperlegible/latin-400.css";
+import "@fontsource/atkinson-hyperlegible/latin-700.css";
+import "@fontsource/literata/latin-400.css";
+import "@fontsource/literata/latin-600.css";
 import "./styles.css";
 
 applyCachedLook();

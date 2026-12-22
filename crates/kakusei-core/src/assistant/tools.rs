@@ -14,6 +14,7 @@ fn look_for_claude(l: &crate::looks::Look) -> Value {
         "buttons": l.buttons,
         "glassPanels": l.panels == "glass",
         "font": l.font,
+        "readingFont": l.reading,
         "wallpaper": l.wallpaper,
         "scene": (l.wallpaper == "live").then_some(&l.scene),
         "darkerPercent": l.dim,
@@ -282,7 +283,7 @@ const DEFS: &[Def] = &[
         name: "app_look",
         label: "Looking at Kakusei's look",
         description: "Kakusei's own look from the Looks page: theme, accent colours, corners, button style, glass panels, \
-                      font, wallpaper (none, a live scene, or the user's own picture or video), how dark, blurred and solid it is, and whether it moves. \
+                      font and reading font, wallpaper (none, a live scene, or the user's own picture or video), how dark, blurred and solid it is, and whether it moves. \
                       Use for questions about changing how Kakusei looks.",
         schema: no_input,
     },

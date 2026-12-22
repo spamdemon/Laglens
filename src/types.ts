@@ -1411,13 +1411,29 @@ export interface TermsStatus {
 
 // ---------------------------------------------------------------- looks (v0.13)
 
-export type ThemeId = "kakusei" | "neon" | "sakura" | "awakening" | "midnight" | "terminal" | "crimson" | "lantern" | "enso" | "hologram";
-export type SceneId = "grid" | "petals" | "aura" | "stars" | "rain" | "aurora" | "eclipse" | "lanterns" | "enso";
+export type ThemeId =
+  | "kakusei"
+  | "neon"
+  | "sakura"
+  | "awakening"
+  | "midnight"
+  | "terminal"
+  | "crimson"
+  | "lantern"
+  | "enso"
+  | "hologram"
+  | "shrine"
+  | "higanbana"
+  | "momiji"
+  | "redsun";
+export type SceneId = "grid" | "petals" | "aura" | "stars" | "rain" | "aurora" | "eclipse" | "lanterns" | "enso" | "torii" | "higanbana" | "momiji" | "seigaiha";
 /** How buttons look (v0.15). */
 export type ButtonStyle = "solid" | "glass" | "outline" | "blade";
 /** How panels look: plain, or glass with lit corners like a game's status window. */
 export type PanelStyle = "plain" | "glass";
-export type FontId = "kakusei" | "tech" | "classic" | "rounded" | "mono";
+export type FontId = "kakusei" | "tech" | "classic" | "rounded" | "mono" | "mincho" | "study" | "clear" | "book";
+/** The font for long reading (Journal, Life story, Ask answers): the app's own, or one picked for reading. */
+export type ReadingFont = "app" | "study" | "clear" | "book" | "mincho";
 export type Corners = "round" | "sharp" | "bevel";
 export type WallpaperKind = "none" | "live" | "picture" | "video";
 
@@ -1445,6 +1461,8 @@ export interface Look {
   buttons: ButtonStyle;
   panels: PanelStyle;
   font: FontId;
+  /** v0.18: the font for long reading; "app" uses `font`. */
+  reading: ReadingFont;
 }
 
 export interface RecentWallpaper {

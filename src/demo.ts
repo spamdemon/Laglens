@@ -20,7 +20,7 @@ import demoCreatures from "./demo-creatures.json";
 import demoDevices from "./demo-devices.json";
 import demoAdmin from "./demo-admin.json";
 import demoRoblox from "./demo-roblox.json";
-import { BUTTONS, DEFAULT_LOOK, FONTS, SCENES, THEMES, withTheme } from "./looks";
+import { BUTTONS, DEFAULT_LOOK, FONTS, READING_FONTS, SCENES, THEMES, withTheme } from "./looks";
 import type {
   DataDeleted,
   DataGroup,
@@ -2547,6 +2547,7 @@ function demoCleanLook(l: Look): Look {
     buttons: BUTTONS.some((x) => x.id === l.buttons) ? l.buttons : d.buttons,
     panels: l.panels === "glass" ? "glass" : "plain",
     font: FONTS.some((x) => x.id === l.font) ? l.font : d.font,
+    reading: READING_FONTS.some((x) => x.id === l.reading) ? l.reading : d.reading,
     wallpaper: ["none", "live", "picture", "video"].includes(l.wallpaper) ? l.wallpaper : d.wallpaper,
     file: l.file && demoPictures.has(l.file) ? l.file : null,
     dim: Math.min(85, Math.max(0, Math.round(l.dim))),

@@ -101,6 +101,11 @@ export function LegalDialog(props: { version: string; onClose: () => void; notif
           on this PC. Pictures you add to the creature maker should be your own drawings or art you have permission to use; don't share
           games or other people's art.
         </p>
+        <h4>Kakusei Life</h4>
+        <p>
+          Kakusei Life's worlds, people, powers and rules are Kakusei's own. It isn't affiliated with or based on the characters, names or
+          stories of any anime, manga, comic, book or game, or any life-simulation game.
+        </p>
         <h4>Built-in emulator</h4>
         <p>
           Kakusei includes mGBA's libretro core (0.10.5), built unchanged from mGBA's official source. mGBA is free software by its

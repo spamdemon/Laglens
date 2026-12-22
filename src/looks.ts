@@ -2,7 +2,7 @@
 // for the colours, and data attributes for corners, compact spacing and
 // whether there's a wallpaper behind the panels. The themes, their colours and
 // the live wallpapers are Kakusei's own.
-import type { ButtonStyle, Corners, FontId, Look, PanelStyle, SceneId, ThemeId } from "./types";
+import type { ButtonStyle, Corners, FontId, Look, PanelStyle, ReadingFont, SceneId, ThemeId } from "./types";
 
 export interface Theme {
   name: string;
@@ -28,9 +28,44 @@ export interface Theme {
 }
 
 export const THEMES: Record<ThemeId, Theme> = {
+  crimson: {
+    name: "Crimson",
+    blurb: "Kakusei's own: black and red, an eclipse burning over a sleeping city.",
+    bg: "#070304", surface: "#110709", surface2: "#170a0d", surface3: "#200e12", border: "#2a1217", border2: "#3d1a21",
+    text: "#f7e9ea", muted: "#b8959a", faint: "#7a5a5f", accent: "#ff2e43", accent2: "#ff7a45", scene: "eclipse", corners: "sharp",
+    buttons: "blade", panels: "plain", font: "mincho",
+  },
+  shrine: {
+    name: "Shrine",
+    blurb: "A vermilion gate in the mist, the moon on still water.",
+    bg: "#06080b", surface: "#0e1116", surface2: "#13171d", surface3: "#1a1f27", border: "#232a33", border2: "#323c48",
+    text: "#f2ede6", muted: "#aaa49c", faint: "#706b64", accent: "#ff4b2b", accent2: "#e8b04a", scene: "torii", corners: "sharp",
+    buttons: "blade", panels: "plain", font: "mincho",
+  },
+  higanbana: {
+    name: "Higanbana",
+    blurb: "Red spider lilies swaying under a thin moon.",
+    bg: "#080405", surface: "#120809", surface2: "#190b0d", surface3: "#221013", border: "#2d151a", border2: "#421f26",
+    text: "#fbeceb", muted: "#c29a9c", faint: "#82605f", accent: "#ff2a3d", accent2: "#ff6b8a", scene: "higanbana", corners: "round",
+    buttons: "outline", panels: "plain", font: "book",
+  },
+  momiji: {
+    name: "Momiji",
+    blurb: "Maple leaves falling past a pagoda at sunset.",
+    bg: "#0b0605", surface: "#150c0a", surface2: "#1d110d", surface3: "#271712", border: "#331e17", border2: "#4a2c21",
+    text: "#fdf0e4", muted: "#c9a68c", faint: "#8a6b57", accent: "#ff5a1f", accent2: "#ffb02e", scene: "momiji", corners: "round",
+    buttons: "solid", panels: "plain", font: "study",
+  },
+  redsun: {
+    name: "Red sun",
+    blurb: "A red sun over rolling wave scales, like an old woodblock print.",
+    bg: "#05070b", surface: "#0b1018", surface2: "#101622", surface3: "#161e2d", border: "#1d2738", border2: "#2b3850",
+    text: "#f3efe6", muted: "#a3a8b5", faint: "#676d7c", accent: "#ff3d2e", accent2: "#3f7fd6", scene: "seigaiha", corners: "sharp",
+    buttons: "solid", panels: "plain", font: "mincho",
+  },
   kakusei: {
-    name: "Kakusei",
-    blurb: "Kakusei's own: mint and blue, with an aurora over the night.",
+    name: "Aurora",
+    blurb: "Mint and blue, an aurora over the night: Kakusei's look before v0.18.",
     bg: "#0a0d13", surface: "#11161f", surface2: "#161d29", surface3: "#1d2635", border: "#212a3a", border2: "#2c3850",
     text: "#e7ecf3", muted: "#8d99ad", faint: "#5d6880", accent: "#4fe3b8", accent2: "#38a8ff", scene: "aurora", corners: "round",
     buttons: "solid", panels: "plain", font: "kakusei",
@@ -70,13 +105,6 @@ export const THEMES: Record<ThemeId, Theme> = {
     text: "#dcffe9", muted: "#86b89a", faint: "#4f7a60", accent: "#39ff88", accent2: "#00c2ff", scene: "rain", corners: "sharp",
     buttons: "solid", panels: "plain", font: "kakusei",
   },
-  crimson: {
-    name: "Crimson",
-    blurb: "Black and red: an eclipse burning over a sleeping city.",
-    bg: "#070304", surface: "#110709", surface2: "#170a0d", surface3: "#200e12", border: "#2a1217", border2: "#3d1a21",
-    text: "#f7e9ea", muted: "#b8959a", faint: "#7a5a5f", accent: "#ff2e43", accent2: "#ff7a45", scene: "eclipse", corners: "sharp",
-    buttons: "blade", panels: "plain", font: "classic",
-  },
   lantern: {
     name: "Lantern",
     blurb: "Warm amber and red: lanterns glowing down a rainy lane.",
@@ -112,6 +140,10 @@ export const SCENES: { id: SceneId; name: string }[] = [
   { id: "eclipse", name: "Crimson eclipse" },
   { id: "lanterns", name: "Lantern rain" },
   { id: "enso", name: "Ensō moon" },
+  { id: "torii", name: "Torii in the mist" },
+  { id: "higanbana", name: "Spider lilies" },
+  { id: "momiji", name: "Maple fall" },
+  { id: "seigaiha", name: "Red sun, wave scales" },
 ];
 
 export const BUTTONS: { id: ButtonStyle; name: string; blurb: string }[] = [
@@ -127,6 +159,19 @@ export const FONTS: { id: FontId; name: string; blurb: string }[] = [
   { id: "classic", name: "Classic", blurb: "Cinzel and EB Garamond" },
   { id: "rounded", name: "Rounded", blurb: "Nunito" },
   { id: "mono", name: "Mono", blurb: "JetBrains Mono" },
+  { id: "mincho", name: "Mincho", blurb: "Shippori Mincho and Zen Kaku Gothic" },
+  { id: "study", name: "Study", blurb: "Lexend, made for easier reading" },
+  { id: "clear", name: "Clear", blurb: "Atkinson Hyperlegible, every letter distinct" },
+  { id: "book", name: "Book", blurb: "Literata, a calm reading serif" },
+];
+
+/** Fonts for long reading: the Journal, the Life story and Ask's answers. */
+export const READING_FONTS: { id: ReadingFont; name: string; blurb: string }[] = [
+  { id: "app", name: "Same as the app", blurb: "Whatever font is picked above" },
+  { id: "study", name: "Study", blurb: "Lexend: wider letters, easy on tired eyes" },
+  { id: "clear", name: "Clear", blurb: "Atkinson Hyperlegible: no mixing up I, l and 1" },
+  { id: "book", name: "Book", blurb: "Literata: a serif made for long reading" },
+  { id: "mincho", name: "Mincho", blurb: "Shippori Mincho: calm, Japanese-style" },
 ];
 
 export const CORNERS: { id: Corners; name: string }[] = [
@@ -136,15 +181,16 @@ export const CORNERS: { id: Corners; name: string }[] = [
 ];
 
 /** Accent colours to pick from quickly, besides the theme's own. */
-export const SWATCHES = ["#4fe3b8", "#38a8ff", "#00e5ff", "#7aa2ff", "#b48cff", "#ff2bd6", "#ff8fc7", "#ff4d2e", "#ffb020", "#39ff88"];
+export const SWATCHES = ["#ff2e43", "#4fe3b8", "#38a8ff", "#00e5ff", "#7aa2ff", "#b48cff", "#ff2bd6", "#ff8fc7", "#ff4d2e", "#ffb020", "#39ff88"];
 
+/** Kakusei's own look since v0.18: Crimson. */
 export const DEFAULT_LOOK: Look = {
-  theme: "kakusei",
-  accent: THEMES.kakusei.accent,
-  accent2: THEMES.kakusei.accent2,
-  corners: "round",
+  theme: "crimson",
+  accent: THEMES.crimson.accent,
+  accent2: THEMES.crimson.accent2,
+  corners: "sharp",
   wallpaper: "live",
-  scene: "aurora",
+  scene: "eclipse",
   file: null,
   dim: 35,
   blur: 0,
@@ -153,9 +199,10 @@ export const DEFAULT_LOOK: Look = {
   pauseInGame: true,
   pauseOnBattery: true,
   compact: false,
-  buttons: "solid",
+  buttons: "blade",
   panels: "plain",
-  font: "kakusei",
+  font: "mincho",
+  reading: "app",
 };
 
 /** A look switched to another theme: its colours, corners, buttons, panels, font and live wallpaper (the user's own picture or video stays). */
@@ -201,7 +248,7 @@ export function readable(fg: string, backgrounds: string[], to: string, min = 4.
 
 /** Puts a look on the page. */
 export function applyLook(look: Look, root: HTMLElement = document.documentElement): void {
-  const t = THEMES[look.theme] ?? THEMES.kakusei;
+  const t = THEMES[look.theme] ?? THEMES.crimson;
   // Small grey text, links and accent-coloured words stay readable on every panel, whatever accent was picked.
   const panels = [t.bg, t.surface, t.surface2, t.surface3];
   const vars: Record<string, string> = {
@@ -224,6 +271,7 @@ export function applyLook(look: Look, root: HTMLElement = document.documentEleme
   root.dataset.buttons = look.buttons ?? "solid";
   root.dataset.panels = look.panels ?? "plain";
   root.dataset.font = look.font ?? "kakusei";
+  root.dataset.reading = look.reading ?? "app";
   root.dataset.wallpaper = look.wallpaper === "none" ? "off" : "on";
   if (look.compact) root.dataset.compact = "";
   else delete root.dataset.compact;

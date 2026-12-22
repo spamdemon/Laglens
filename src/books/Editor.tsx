@@ -57,7 +57,7 @@ export function chapterHTML(content: DocNode): string {
 }
 
 export interface EditorPrefs {
-  font: "garamond" | "georgia" | "clean" | "typewriter";
+  font: "garamond" | "georgia" | "clean" | "typewriter" | "literata" | "lexend" | "atkinson" | "mincho";
   size: number;
   spacing: number;
   width: "narrow" | "medium" | "wide";
@@ -71,6 +71,10 @@ export const FONTS: { id: EditorPrefs["font"]; label: string; css: string }[] = 
   { id: "georgia", label: "Georgia", css: 'Georgia, "Times New Roman", serif' },
   { id: "clean", label: "Clean (Nunito)", css: 'Nunito, "Segoe UI", sans-serif' },
   { id: "typewriter", label: "Typewriter", css: '"JetBrains Mono", "Cascadia Mono", Consolas, monospace' },
+  { id: "literata", label: "Literata (reading serif)", css: 'Literata, Georgia, serif' },
+  { id: "lexend", label: "Study (Lexend)", css: 'Lexend, "Segoe UI", sans-serif' },
+  { id: "atkinson", label: "Clear (Atkinson Hyperlegible)", css: '"Atkinson Hyperlegible", "Segoe UI", sans-serif' },
+  { id: "mincho", label: "Mincho (Shippori)", css: '"Shippori Mincho", "Yu Mincho", Georgia, serif' },
 ];
 
 const WIDTHS = { narrow: "34em", medium: "40em", wide: "52em" };

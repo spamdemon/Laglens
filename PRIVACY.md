@@ -34,6 +34,8 @@ Kakusei keeps its files in `%LOCALAPPDATA%\Kakusei`:
   with a copy for each of the last 7 days it changed (`calendar`). They're plain files, not encrypted. A **private** event keeps
   its name, place and notes in your Journal, encrypted; the calendar file keeps only its times. Ask Kakusei only gets times and
   counts from the Calendar, never names, places or notes;
+- Kakusei Life: the life you're playing, with its story, and the graveyard of lives that ended (`life`). Ask Kakusei can see the
+  game's facts (world, age, power, path) and your best lives, never the story;
 - your Anthropic and Roblox API keys, your Spotify sign-in key and your device key, encrypted with Windows (DPAPI), so only your
   Windows account can read them (`secrets`).
 
@@ -144,7 +146,8 @@ To remove things one at a time instead:
    your texts, or delete the `dojo` folder. To delete a book, choose Move to Trash in its settings and then Delete for good in
    Trash on the Books page, or delete the `books` folder. Copies you saved as files, and copies people kept after co-writing with
    you, stay where they are. To delete calendar events, delete them on the Calendar page and then Delete for good in its Trash, or
-   delete the `calendar` folder.
+   delete the `calendar` folder. To clear Kakusei Life, use Clear the graveyard on its Graveyard tab and New life, or delete the
+   `life` folder.
 4. Uninstall Kakusei from Windows Settings → Apps, then delete `%LOCALAPPDATA%\Kakusei`, `%APPDATA%\app.laglens.desktop` and
    `%LOCALAPPDATA%\app.laglens.desktop`. Save files next to your games and pictures in `Pictures\Kakusei` are yours, and stay.
 

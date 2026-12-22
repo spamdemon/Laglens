@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { looksExport, looksImport, looksPickWallpaper, looksReset, looksUseRecent, wallpaperUrl } from "../api";
-import { BUTTONS, CORNERS, FONTS, SCENES, SWATCHES, THEMES, THEME_IDS, withTheme } from "../looks";
+import { BUTTONS, CORNERS, FONTS, READING_FONTS, SCENES, SWATCHES, THEMES, THEME_IDS, withTheme } from "../looks";
 import { ScenePreview } from "../components/Wallpaper";
 import { Toggle } from "../components/Toggle";
 import { Modal } from "../components/Modal";
@@ -200,7 +200,7 @@ export function LooksPage(props: { look: LookState; still: string | null; notify
         </section>
       </div>
 
-      <div className="looks-two">
+      <div className="looks-two looks-two-fonts">
         <section className="card looks-section">
           <h2>Buttons</h2>
           <div className="style-pick" role="radiogroup" aria-label="Buttons">
@@ -237,6 +237,24 @@ export function LooksPage(props: { look: LookState; still: string | null; notify
                 </span>
               </button>
             ))}
+          </div>
+          <h3 className="read-pick-head">Reading text</h3>
+          <p className="sub">For long reading and studying: the Journal, the Life story and Ask's answers. Books has its own in its editor settings.</p>
+          <div className="font-pick" role="radiogroup" aria-label="Reading text">
+            {READING_FONTS.map((f) => {
+              const on = (look.reading ?? "app") === f.id;
+              return (
+                <button key={f.id} role="radio" aria-checked={on} className={`font-opt ${on ? "active" : ""}`} onClick={() => set({ reading: f.id })}>
+                  <span className="read-sample" data-reading={f.id} aria-hidden>
+                    Il1 Aa
+                  </span>
+                  <span className="font-text">
+                    <span className="style-name">{f.name}</span>
+                    <span className="sub">{f.blurb}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
       </div>
