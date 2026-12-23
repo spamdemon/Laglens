@@ -95,7 +95,12 @@ export const tenka: World = {
     ["a planet-eating warlord", "an ancient demon king", "a bored god"],
   ],
   foeKind: "fighter",
-  body: { lethality: 0.4, dmg: 1, heal: "healers and sky beans", rule: "Fights are huge but rarely final: beans heal, and friends can wish you back with the sky pearls." },
+  body: {
+    lethality: 0.4,
+    dmg: 1,
+    heal: "temple menders",
+    rule: "Fights are huge but rarely final: menders pour their own ki into your wounds, and once in a life someone who loves you can give ten years of their own life to call you back.",
+  },
   bodyTrain: ["You trained in clothes weighted with lead.", "You ran with a boulder on your back around the lake.", "You trained under a freezing waterfall in iron bracers.", "You did a thousand one-finger push-ups."],
   names: {
     f: ["Kirika", "Momo", "Rui", "Sumire", "Tamaki", "Hikari", "Yuzu", "Nami", "Akari", "Riko"],
@@ -169,13 +174,23 @@ export const tenka: World = {
     },
     afterFight: (c, _foe, r) => {
       const l = c.l;
-      if (!l.alive && r.died && c.year >= 400 && !l.flags.wished && l.people.some((p) => p.role === "friend" && p.alive)) {
-        l.alive = true;
-        l.cause = undefined;
-        l.stats.health = 60;
-        l.flags.wished = 1;
-        c.log("Your friends searched the world for the sky pearls and wished you back to life.", "power");
-        r.notes.push("Wished back to life.");
+      // The Returning Rite: once in a life, the person closest to you (a friend, partner or spouse who
+      // loves you) can give ten years of their own life to call you back. (`wished` is from saves made
+      // before the rite had this name; it counts as the one time.)
+      if (!l.alive && r.died && !l.flags.returned && !l.flags.wished) {
+        const giver = l.people
+          .filter((p) => p.alive && (p.role === "friend" || p.role === "partner" || p.role === "spouse") && p.bond >= 60 && p.age >= 16)
+          .sort((a, b) => b.bond - a.bond)[0];
+        if (giver) {
+          l.alive = true;
+          l.cause = undefined;
+          l.stats.health = 40;
+          l.flags.returned = 1;
+          giver.age += 10;
+          giver.bond = Math.min(100, giver.bond + 10);
+          c.log(`${giver.name} carried you up to the hermits' shrine and gave ten years of their own life to call you back.`, "power");
+          r.notes.push(`Called back by ${giver.name}'s Returning Rite.`);
+        }
       }
       if (l.alive && l.race === "star" && r.hpLost > 0 && l.stats.health < 25) {
         c.add("body", 3);

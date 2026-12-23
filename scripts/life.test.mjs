@@ -205,3 +205,37 @@ test("the null-born and the Ember Line heir train what nobody else can", () => {
   const up = act(h, "h-spread").life;
   assert.ok(up.flags.safe > 10 && up.flags.safe <= 40);
 });
+
+test("Tenka's Returning Rite: once, someone close gives ten years of their life to call you back", () => {
+  const { life } = newLife({ world: "tenka", seed: 7 });
+  const tenka = world(life.world);
+  const run = (l, year = 500) => {
+    const logs = [];
+    const c = { l, w: tenka, year, log: (t) => logs.push(t), mastery: () => 0, trait: () => false, add: () => {}, addTrait: () => {} };
+    const r = { died: true, hpLost: 100, notes: [] };
+    l.alive = false;
+    l.cause = "killed in a fight";
+    tenka.hooks.afterFight(c, {}, r);
+    return { l, logs, r };
+  };
+  // Nobody close enough: you stay dead.
+  const alone = structuredClone(life);
+  alone.people = alone.people.map((p) => ({ ...p, bond: 30 }));
+  assert.equal(run(alone).l.alive, false);
+  // A friend who loves you calls you back, in any era, and pays ten years for it.
+  const loved = structuredClone(life);
+  loved.people.push({ id: "f1", name: "Yuzu Kumoi", role: "friend", gender: "f", age: 30, bond: 80, alive: true });
+  const back = run(loved, 120);
+  assert.equal(back.l.alive, true);
+  assert.equal(back.l.cause, undefined);
+  assert.equal(back.l.people.find((p) => p.id === "f1").age, 40);
+  assert.match(back.logs[0], /Yuzu Kumoi .* ten years of their own life/);
+  assert.match(back.r.notes[0], /Returning Rite/);
+  // Only once in a life, and a save from before counts its old revival as that once.
+  assert.equal(run(back.l).l.alive, false);
+  const old = structuredClone(loved);
+  old.flags.wished = 1;
+  assert.equal(run(old).l.alive, false);
+  // Nothing from another series is left in Tenka.
+  assert.doesNotMatch(JSON.stringify(tenka.body), /bean|pearl|wish/i);
+});
