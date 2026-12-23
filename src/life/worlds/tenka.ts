@@ -152,7 +152,7 @@ export const tenka: World = {
     },
     year: (c) => {
       const l = c.l;
-      if (l.race === "star") {
+      if (l.race.split("+").includes("star")) {
         const grief = l.flags.grief === l.age || l.flags.grief === l.age - 1;
         const surge = l.flags.surge ?? 0;
         const tierNow = c.tier();
@@ -170,7 +170,7 @@ export const tenka: World = {
         f.hp -= 6;
         f.rounds.push("You forced Overdrive: red ki blazed and your muscles screamed.");
       }
-      if (c.l.race === "green") f.regen += 4;
+      if (c.l.race.split("+").includes("green")) f.regen += 4;
     },
     afterFight: (c, _foe, r) => {
       const l = c.l;
@@ -192,7 +192,7 @@ export const tenka: World = {
           r.notes.push(`Called back by ${giver.name}'s Returning Rite.`);
         }
       }
-      if (l.alive && l.race === "star" && r.hpLost > 0 && l.stats.health < 25) {
+      if (l.alive && l.race.split("+").includes("star") && r.hpLost > 0 && l.stats.health < 25) {
         c.add("body", 3);
         c.add("spirit", 3);
         r.notes.push("Your body came back stronger from the brink, as your people's always do.");

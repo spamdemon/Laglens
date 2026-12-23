@@ -10,6 +10,167 @@ export type SenseId = "nose" | "ears" | "eyes" | "touch";
 export type WillId = "sense" | "iron" | "crown";
 export type Tone = "plain" | "good" | "bad" | "power" | "death" | "era";
 export type Role = "mother" | "father" | "sibling" | "friend" | "mentor" | "rival" | "partner" | "spouse" | "child";
+export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic" | "unique";
+export const RARITIES: Rarity[] = ["common", "uncommon", "rare", "epic", "legendary", "mythic", "unique"];
+export const RARITY_NAME: Record<Rarity, string> = { common: "Common", uncommon: "Uncommon", rare: "Rare", epic: "Epic", legendary: "Legendary", mythic: "Mythic", unique: "Unique" };
+/** Where a wound can be. */
+export type Part = "head" | "eyes" | "torso" | "arms" | "legs";
+export type WoundKind = "bruise" | "strain" | "cut" | "burn" | "fracture" | "deep" | "lost" | "scar";
+export interface Wound {
+  part: Part;
+  kind: WoundKind;
+  /** 1 light, 2 serious, 3 grave. */
+  sev: number;
+  /** Years until it heals; 0 for one that never will (a lost limb, a scar). */
+  heal: number;
+}
+export type CondId = "bleeding" | "poisoned" | "cursed" | "sick" | "exhausted" | "sealed";
+export interface Condition {
+  id: CondId;
+  /** Years left; 0 until it's cured. */
+  years: number;
+}
+/** A skill, trait, blessing, seal or race gift this person has, with its level (1 to 10). */
+export interface Owned {
+  id: string;
+  lv: number;
+  xp: number;
+}
+export type Slot = "weapon" | "armor" | "charm";
+export interface Item {
+  id: string;
+  name: string;
+  slot: Slot;
+  rarity: Rarity;
+  /** Weapon: more damage; armour: less taken; charm: luck and healing. */
+  power: number;
+  /** Runes engraved on it. */
+  runes: string[];
+  slots: number;
+}
+
+/** What a skill, rune or item does in a fight (at its best; skills scale with level). */
+export interface Combat {
+  /** Damage dealt, +0.1 is 10% more. */
+  dealt?: number;
+  /** Damage taken, +0.1 is 10% less. */
+  taken?: number;
+  dodge?: number;
+  crit?: number;
+  /** Health back each round. */
+  regen?: number;
+  /** Health back each round once you're below 40. */
+  rally?: number;
+  /** More damage below 30 health. */
+  desperate?: number;
+  /** A shield that soaks damage first. */
+  ward?: number;
+  /** Your first attack can't miss. */
+  first?: boolean;
+  /** Your foe loses the first round. */
+  stunFirst?: boolean;
+  /** Chance a hit leaves them unable to answer. */
+  stun?: number;
+  /** Share of damage dealt that heals you. */
+  drain?: number;
+  /** Better odds of getting away; 1 always escapes, -1 never runs. */
+  flee?: number;
+  presence?: number;
+  /** Sees through illusions and hiding. */
+  sense?: number;
+  /** Goes through guards and wards. */
+  pierce?: number;
+  stamina?: number;
+  /** Fear and pressure can't freeze you. */
+  steady?: boolean;
+  /** Bleeding can't take hold. */
+  nobleed?: boolean;
+  /** Chance a foe backs down before it starts. */
+  talk?: number;
+  /** Chance to curse them: no healing for the rest of the fight. */
+  curse?: number;
+  /** Against these kinds of foe, more or less. */
+  vs?: { tags: string[]; dealt?: number; taken?: number; note: string };
+  /** Once a fight, when losing: one huge blow at a cost. */
+  burst?: { dealt: number; hp: number; note: string; crack?: number };
+  /** Once a life: survive a killing blow. */
+  revive?: "low" | "full";
+  /** Chance to copy a skill a foe used, after a win. */
+  copy?: number;
+  /** Chance to take a beaten foe's skill for yourself. */
+  absorb?: number;
+  /** Chance to seal a stronger foe away. */
+  prison?: number;
+  /** Weapon power +50% is 0.5. */
+  weapon?: number;
+  /** Rune effects +20% is 0.2. */
+  runes?: number;
+  /** Halved in heavy armour. */
+  light?: boolean;
+  /** Does nothing in an ambush. */
+  duel?: boolean;
+  /** Only with a weapon. */
+  needsWeapon?: boolean;
+  /** Only while mood is at least this. */
+  mood?: number;
+}
+
+/** What a skill, rune or item does outside fights. */
+export interface LifeFx {
+  /** Training this stat, +0.1 is 10% more. */
+  gain?: Partial<Record<"body" | "spirit" | "control" | "mind" | "charm", number>>;
+  /** Shared skills (weighted training, breathing...). */
+  skill?: number;
+  /** Technique mastery. */
+  tech?: number;
+  read?: number;
+  /** Money a year. */
+  money?: number;
+  /** Bond from time together. */
+  bond?: number;
+  /** Mood a year. */
+  mood?: number;
+  /** Health a year, and wounds heal faster. */
+  heal?: number;
+  /** Years of life. */
+  life?: number;
+  /** Finds and good fortune. */
+  luck?: number;
+  /** Fewer ambushes on the road and at home. */
+  safe?: number;
+  /** More trouble finds you. */
+  trouble?: number;
+  /** Cheaper in shops (negative: dearer). */
+  discount?: number;
+  /** Carve runes yourself. */
+  craft?: number;
+  /** Illness, poison and curses. */
+  resist?: number;
+  /** Skills level faster. */
+  learn?: number;
+  /** Fusing skills works more often. */
+  fuse?: number;
+  /** Skills your soul can carry to the next life. */
+  slots?: number;
+  /** People you love stay healthy longer. */
+  care?: number;
+  /** Travel costs no time. */
+  travel?: boolean;
+  /** Lost limbs grow back. */
+  regrow?: boolean;
+  /** Thieves can't get in. */
+  nothieves?: boolean;
+  /** Friends don't betray you. */
+  nobetray?: boolean;
+  /** Seals on you break, and you strain twice as hard. */
+  unseal?: boolean;
+  /** Mood never falls below this. */
+  floor?: number;
+  /** Mood never rises above this. */
+  moodcap?: number;
+  /** Arena prize money. */
+  arena?: number;
+}
 
 export interface Person {
   id: string;
@@ -25,6 +186,12 @@ export interface Person {
   /** The year they were last seen, so each person is visited once a year. */
   seen?: number;
   potential?: number;
+  /** "world/race", when it matters (partners, parents of hybrids). */
+  race?: string;
+  /** Met at the Crossroads: from another world. */
+  world?: WorldId;
+  /** Skills they have (a teacher can teach them). */
+  abilities?: string[];
 }
 
 export interface Tech {
@@ -95,6 +262,25 @@ export interface Life {
   pending: Pending | null;
   /** Lives this soul lived before (another world), for reincarnation. */
   past?: string[];
+  /** Skills, traits, blessings, seals and race gifts. */
+  abilities: Owned[];
+  wounds: Wound[];
+  conditions: Condition[];
+  /** Where you are (a place id in your world). */
+  place: string;
+  gear: Item[];
+  /** Runes engraved on your body. */
+  runes: string[];
+  /** Runes and seals you know how to make (from books). */
+  patterns: string[];
+  /** Book id to how far you've read, 0 to 100. */
+  read: Record<string, number>;
+  /** Hidden books you've found. */
+  found: string[];
+  titles: string[];
+  title?: string;
+  /** The soul under every life: how many it has lived, and how much stronger it is for them. */
+  soul: { lives: number; power: number };
 }
 
 // ------------------------------------------------------------------ dice
@@ -234,6 +420,20 @@ export interface Race {
   mature?: number;
 }
 
+/** A champion of a world, met as an echo at the Crossroads. */
+export interface Champion {
+  id: string;
+  name: string;
+  title: string;
+  blurb: string;
+  /** 0 the gatekeeper, 1 the champion, 2 the strongest. */
+  rank: 0 | 1 | 2;
+  /** Universal power. */
+  power: number;
+  tags: string[];
+  abilities: string[];
+}
+
 export interface Origin {
   id: string;
   name: string;
@@ -283,6 +483,8 @@ export interface TechDef {
   /** First known in this world in this year; before it, it has to be invented. */
   invented?: number;
   effect?: Effect;
+  /** Hidden: only learned from this book, found at this place. */
+  book?: { title: string; place: string; rarity: Rarity; find: string };
 }
 
 export interface PathRank {
@@ -315,6 +517,10 @@ export interface Foe {
   kind?: string;
   /** Can't be killed without this trait (demons and dawn steel). */
   needs?: string;
+  /** What kind of power it uses, for counters: "magic", "ki", "regen"... */
+  tags?: string[];
+  abilities?: string[];
+  world?: WorldId;
 }
 
 export interface FightOpts {
@@ -322,6 +528,9 @@ export interface FightOpts {
   lethal: number;
   spar?: boolean;
   title?: string;
+  /** Compare universal power instead of this world's (the Crossroads). */
+  universal?: boolean;
+  ambush?: boolean;
 }
 
 export interface FightReport {
@@ -334,6 +543,13 @@ export interface FightReport {
   died?: boolean;
   hpLost: number;
   notes: string[];
+  /** What the foe used: its kind of power and its skills. */
+  foeTags?: string[];
+  foeSkills?: string[];
+  /** Universal ranks, for a fight at the Crossroads. */
+  ranks?: { me: string; foe: string };
+  /** New wounds and conditions from this fight. */
+  hurt?: string[];
 }
 
 export interface LifeEvent {
@@ -350,7 +566,7 @@ export interface LifeEvent {
 
 export interface ActionDef {
   id: string;
-  group: "train" | "fight" | "people" | "path" | "powers";
+  group: "train" | "fight" | "people" | "path" | "powers" | "skills" | "world" | "crossroads";
   label: string;
   blurb: string;
   cost: number;
@@ -417,6 +633,11 @@ export interface FightState {
   foeRegen: number;
   ward: number;
   dodge: number;
+  stamina: number;
+  /** Rounds the foe can't act. */
+  foeStun: number;
+  /** No more healing for the foe. */
+  foeCursed?: boolean;
   notes: string[];
   rounds: string[];
   over?: "won" | "lost" | "fled";
@@ -453,6 +674,16 @@ export interface Ctx {
   fight(foe: Foe, opts: FightOpts): FightReport;
   ask(event: string, text: string, options: Choice[], data?: Record<string, string | number>): void;
   awaken(w: WillId, why: string): void;
+  /** A new wound (part and kind picked when not given). */
+  wound(sev: number, part?: Part, kind?: WoundKind): Wound;
+  cond(id: CondId, years: number): void;
+  hasCond(id: CondId): boolean;
+  /** Level of a skill you have, 0 when you don't. */
+  ab(id: string): number;
+  /** Gains a skill (or levels it if you have it). Returns false if it was already at its best. */
+  gainAb(id: string, why?: string, lv?: number): boolean;
+  /** Experience toward a skill's next level. */
+  xpAb(id: string, n: number): void;
   die(cause: string): void;
   fights: FightReport[];
   /** What the event being answered kept (see `ask`). */

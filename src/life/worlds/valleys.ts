@@ -26,7 +26,10 @@ export const valleys: World = {
     { from: 550, name: "the Great Valley Wars", blurb: "Three wars in two hundred years. Every Blade fights.", danger: 0.8 },
     { from: 900, name: "the Present", blurb: "An uneasy peace, and whispers of a brotherhood of rogue Blades collecting beasts.", danger: 0.55 },
   ],
-  races: [{ id: "human", name: "Human", blurb: "", weight: 1, lifespan: 78 }],
+  races: [
+    { id: "human", name: "Human", blurb: "", weight: 1, lifespan: 78 },
+    { id: "kin", name: "Kin clan", blurb: "A clan born with an animal partner and a beast's nose.", weight: 0.14, lifespan: 78 },
+  ],
   origins: [
     { id: "village", name: "Village born", blurb: "An ordinary family.", weight: 70 },
     {

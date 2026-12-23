@@ -34,6 +34,34 @@ import {
 } from "./core.ts";
 import { COMMON_EVENTS } from "./common.ts";
 import { WORLDS } from "./worlds/index.ts";
+import { abilityDef, lifeFx, rarityIndex } from "./skills.ts";
+import { hasCond, healthCap, injuryOf, newWound, woundFactor } from "./body.ts";
+import { rankIndex, rankOf, SCALE, soulMult } from "./universe.ts";
+import { raceGifts, resolveRace } from "./races.ts";
+import {
+  birth,
+  blow,
+  TITLES,
+  careMult,
+  childOf,
+  closeFight,
+  dangerMult,
+  dressFoe,
+  extraActions,
+  gainAb,
+  healBonus,
+  illnessMult,
+  kitFor,
+  openFight,
+  ownLv,
+  settleExtras,
+  soulCarry,
+  statGain,
+  tryRevive,
+  upgrade,
+  xpAb,
+  yearly,
+} from "./systems.ts";
 
 export const LOG_KEPT = 1500;
 
@@ -51,7 +79,7 @@ export function eraOf(w: World, year: number): Era {
   return e;
 }
 
-export const raceOf = (l: Life, w: World): Race => w.races.find((r) => r.id === l.race) ?? w.races[0];
+export const raceOf = (l: Life, w: World): Race => resolveRace(w, l.race);
 export const originOf = (l: Life, w: World): Origin => w.origins.find((o) => o.id === l.origin) ?? w.origins[0];
 export const techDef = (w: World, id: string): TechDef | undefined => w.techs.find((t) => t.id === id);
 
@@ -71,7 +99,7 @@ export function decline(l: Life, w: World): number {
 }
 
 export function lifespan(l: Life, w: World): number {
-  return Math.max(20, raceOf(l, w).lifespan + (l.flags.lifespan ?? 0));
+  return Math.max(20, raceOf(l, w).lifespan + (l.flags.lifespan ?? 0) + Math.round(lifeFx(l, "life")));
 }
 
 export function tierCap(l: Life): number {
@@ -91,9 +119,24 @@ export function rawRating(l: Life, w: World): number {
   const awake = (k: WillId) => l.will.awake.includes(k);
   const will = (awake("iron") ? l.will.iron * 0.3 : 0) + (awake("sense") ? l.will.sense * 0.2 : 0) + (awake("crown") ? l.will.crown * 0.3 : 0);
   const skill = l.skills.fightiq * 0.5 + l.skills.shift * 0.4 + l.skills.pain * 0.2 + l.presence * 0.15;
-  const mult = l.potential * (w.hooks?.mult?.(l) ?? 1) * (l.injury > 0 ? 0.85 : 1);
-  return (base + tech + will + skill) * mult * maturity(l, w) * decline(l, w);
+  // Skills, traits and gifts: a little each, more for rare ones and high levels.
+  let abil = 0;
+  for (const a of l.abilities ?? []) {
+    const d = abilityDef(a.id);
+    if (d && !(a.id === "calamity-core" && (l.flags.seal ?? 0) > 0)) abil += (rarityIndex(d.rarity) + 1) * a.lv * 0.4;
+  }
+  const mult = l.potential * (w.hooks?.mult?.(l) ?? 1) * woundFactor(l);
+  return (base + tech + will + skill + abil) * mult * maturity(l, w) * decline(l, w);
 }
+
+/** Power on the one ladder every world shares: this world's rating times its scale, times the soul's weight. */
+export function universal(l: Life): number {
+  const w = world(l.world);
+  return rating(l, w) * SCALE[w.id] * soulMult(l);
+}
+
+/** The best this life ever reached on the one ladder. */
+export const bestUniversal = (l: Life) => (l.best?.rating ?? 0) * SCALE[l.world] * soulMult(l);
 
 export function rating(l: Life, w: World): number {
   const r = rawRating(l, w);
@@ -121,7 +164,7 @@ export function apFor(l: Life): number {
   if (l.age < 3) return 0;
   if (l.age < 6) return 1;
   const base = l.age < 12 ? 2 : 4;
-  return Math.max(1, base - (l.injury > 0 ? 1 : 0));
+  return Math.max(1, base - (injuryOf(l) > 0 ? 1 : 0) - (hasCond(l, "exhausted") ? 1 : 0));
 }
 
 // ------------------------------------------------------------------ context
@@ -159,8 +202,9 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       if (stat === "mind") eff *= 1 + (sk.study / 100) * 0.5;
       const mentor = c.person("mentor");
       if (mentor?.alive && mentor.bond >= 40) eff *= 1.25;
-      if (l.injury > 0) eff *= 0.6;
+      if (injuryOf(l) > 0) eff *= 0.6;
       if (stat === "body" && l.age < 10) eff *= 0.6;
+      if (stat !== "health" && stat !== "mood") eff *= statGain(l, stat);
       eff *= decline(l, w);
       const before = l.stats[stat];
       const amount = base * eff * (0.7 + c.rand() * 0.6) * Math.max(0.03, 1 - before / 110);
@@ -173,7 +217,7 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
     },
     skill(id, base) {
       const before = l.skills[id];
-      l.skills[id] = clamp(before + base * Math.sqrt(l.potential) * (0.7 + c.rand() * 0.6) * Math.max(0.05, 1 - before / 120));
+      l.skills[id] = clamp(before + base * Math.sqrt(l.potential) * (1 + lifeFx(l, "skill")) * (0.7 + c.rand() * 0.6) * Math.max(0.05, 1 - before / 120));
       return l.skills[id] - before;
     },
     learn(id, mastery = 0) {
@@ -190,7 +234,7 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       const t = l.techs.find((x) => x.id === id)!;
       const d = techDef(w, id);
       if (t.mastery >= 100) return 0;
-      let eff = (1 + (l.skills.shift / 100) * 0.4) * (1 + (l.skills.study / 100) * 0.25) * Math.sqrt(l.potential);
+      let eff = (1 + (l.skills.shift / 100) * 0.4) * (1 + (l.skills.study / 100) * 0.25) * Math.sqrt(l.potential) * (1 + lifeFx(l, "tech"));
       if (c.person("mentor")?.alive) eff *= 1.2;
       if (t.founded) eff *= 0.5;
       if (d?.kind === "affinity" && d.needs.affinity && !l.affinity.includes(d.needs.affinity)) eff *= 0.5;
@@ -221,6 +265,9 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       // A first name nobody in this life already has, while there are any left.
       const taken = new Set([l.name, ...l.people.map((p) => p.name.split(" ")[0])]);
       const unused = (names: string[]) => (names.some((n) => !taken.has(n)) ? names.filter((n) => !taken.has(n)) : names);
+      // Partners and friends can be of any people in this world.
+      const peoples = w.races.filter((r) => r.weight > 0);
+      const race = (role === "partner" || role === "friend") && peoples.length > 1 && !over.race ? weighted(c, peoples).id : undefined;
       const p: Person = {
         id: `p${l.people.length + 1}-${Math.floor(c.rand() * 1e6)}`,
         name: `${c.pick(unused(w.names[gender]))}${role === "mother" || role === "father" || role === "sibling" || role === "child" ? "" : ` ${c.pick(w.names.family)}`}`,
@@ -229,6 +276,7 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
         age: 0,
         bond: 50,
         alive: true,
+        ...(race && race !== "human" ? { race } : {}),
         ...over,
       };
       l.people.push(p);
@@ -241,7 +289,7 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       const lo = TIER_AT[tt - 1];
       const hi = tt >= 11 ? lo * 1.6 : TIER_AT[tt];
       const band = tt <= 3 ? 0 : tt <= 6 ? 1 : tt <= 8 ? 2 : 3;
-      return { name: name ?? c.pick(w.foes[band]), rating: Math.max(8, lo + (hi - lo) * (0.15 + c.rand() * 0.7)), kind: kind ?? w.foeKind };
+      return dressFoe(c, { name: name ?? c.pick(w.foes[band]), rating: Math.max(8, lo + (hi - lo) * (0.15 + c.rand() * 0.7)), kind: kind ?? w.foeKind }, tt);
     },
     fight: (foe, opts) => fight(c, foe, opts),
     ask(event, text, options, data) {
@@ -261,6 +309,22 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       l.pending = null;
       c.log(`You died at ${l.age}: ${cause}`, "death");
     },
+    wound(sev, part, kind) {
+      const wd = newWound(l, sev, () => c.rand(), part, kind);
+      l.wounds.push(wd);
+      if (l.wounds.filter((x) => x.kind === "scar").length > 4) l.wounds.splice(l.wounds.findIndex((x) => x.kind === "scar"), 1);
+      l.stats.health = Math.min(l.stats.health, healthCap(l));
+      return wd;
+    },
+    cond(id, years) {
+      const have = l.conditions.find((x) => x.id === id);
+      if (have) have.years = years === 0 || have.years === 0 ? 0 : Math.max(have.years, years);
+      else l.conditions.push({ id, years });
+    },
+    hasCond: (id) => hasCond(l, id),
+    ab: (id) => ownLv(l, id),
+    gainAb: (id, why, lv) => gainAb(c, id, why, lv),
+    xpAb: (id, n) => xpAb(c, id, n),
     fights: out.fights,
     data: {},
   };
@@ -268,7 +332,7 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
 }
 
 function run(life: Life, f: (c: Ctx) => void) {
-  const l: Life = structuredClone(life);
+  const l: Life = upgrade(structuredClone(life));
   const out = { lines: [] as LogLine[], fights: [] as FightReport[] };
   const c = makeCtx(l, out);
   f(c);
@@ -280,6 +344,8 @@ function run(life: Life, f: (c: Ctx) => void) {
 function settle(c: Ctx) {
   const { l, w } = c;
   if (l.alive && l.stats.health <= 0) c.die("Your wounds were too much.");
+  l.injury = injuryOf(l);
+  settleExtras(c);
   const r = rating(l, w);
   const t = tier(l, w);
   if (t > l.best.tier) {
@@ -331,10 +397,13 @@ function pickTech(c: Ctx): TechDef | undefined {
 
 function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
   const { l, w } = c;
-  const me = rating(l, w);
+  // At the Crossroads both sides stand on the one ladder; at home, on this world's.
+  const uni = !!opts.universal;
+  const soul = soulMult(l);
+  const me = uni ? rating(l, w) * SCALE[w.id] * soul : rating(l, w);
   const start = l.stats.health;
   const awake = (k: WillId) => l.will.awake.includes(k);
-  const st: FightState = { me, foe: foe.rating, hp: start, foeHp: 100, taken: 1, dealt: 1, regen: 0, foeRegen: 0, ward: 0, dodge: 0, notes: [], rounds: [] };
+  const st: FightState = { me, foe: foe.rating, hp: start, foeHp: 100, taken: 1, dealt: 1, regen: 0, foeRegen: 0, ward: 0, dodge: 0, stamina: 0, foeStun: 0, notes: [], rounds: [] };
   st.taken *= 1 - (l.skills.pain / 100) * 0.2;
   st.dodge += (Math.max(...Object.values(l.senses)) / 100) * 0.12 + (l.skills.shift / 100) * 0.08;
   if (awake("sense")) st.dodge += (l.will.sense / 100) * 0.15;
@@ -342,37 +411,62 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
     st.taken *= 1 - (l.will.iron / 100) * 0.25;
     st.dealt *= 1 + (l.will.iron / 100) * 0.2;
   }
-  const myT = tierOf(me, l.traits.includes("divine"));
-  const foeT = tierOf(foe.rating, foe.rating >= TIER_AT[10]);
+  const kit = kitFor(l, foe, opts);
+  const myT = uni ? rankIndex(me) + 1 : tierOf(me, l.traits.includes("divine"));
+  const foeT = uni ? rankIndex(foe.rating) + 1 : tierOf(foe.rating, foe.rating >= TIER_AT[10]);
+  const presence = l.presence + kit.presence;
   if (!opts.spar && awake("crown") && myT - foeT >= 2) {
     st.rounds.push(`Your will fell on ${foe.name} like a weight. They dropped where they stood.`);
     st.over = "won";
-  } else if (!opts.spar && l.presence >= 20 && me > foe.rating * 1.6 && c.chance(l.presence / 200)) {
+  } else if (!opts.spar && presence >= 20 && me > foe.rating * 1.6 && c.chance(presence / 200)) {
     st.rounds.push(`${cap(foe.name)} felt your presence, froze, and ran.`);
     st.over = "fled";
   }
+  if (!st.over) openFight(c, foe, opts, st, kit);
   if (!st.over) w.hooks?.fight?.(c, foe, st);
+  const hits: number[] = [];
+  let winded = false;
   for (let round = 0; round < 6 && !st.over; round++) {
     const t = pickTech(c);
     const name = t?.name ?? c.pick(["a plain strike", "a quick combination", "a straight punch"]);
-    const sure = t?.effect === "domain" && round < 2;
-    const hit = sure || c.chance(clamp(0.55 + ((st.me - st.foe) / (st.me + st.foe)) * 0.6 + l.skills.fightiq * 0.001, 0.08, 0.95));
+    st.stamina -= 6 + (t ? 2 + t.power / 40 : 0);
+    if (st.stamina <= 0 && !winded) {
+      winded = true;
+      st.dodge -= 0.08;
+      st.rounds.push("You're out of breath: every move is heavier now.");
+    }
+    const sure = (t?.effect === "domain" && round < 2) || (kit.first && round === 0);
+    const blind = st.notes.includes("illusion") ? 0.1 : 0;
+    const hit = sure || c.chance(clamp(0.55 + ((st.me - st.foe) / (st.me + st.foe)) * 0.6 + l.skills.fightiq * 0.001 - blind, 0.08, 0.95));
     if (hit) {
       let dmg = 24 * Math.pow(st.me / st.foe, 0.9) * (0.7 + c.rand() * 0.6) * st.dealt;
       const crit = c.chance(l.skills.fightiq / 400 + (t?.effect === "crit" ? 0.15 : 0));
       if (crit) dmg *= 1.8;
-      dmg = Math.min(100, dmg);
+      const b = blow(c, st, kit, dmg, round);
+      dmg = Math.min(100, b.dmg);
       st.foeHp -= dmg;
-      st.rounds.push(`${t ? cap(name) : `You threw ${name}`}${crit ? ": a perfect hit" : sure ? ": it couldn't miss" : ""} (−${Math.round(dmg)}).`);
+      const extra = b.extra.length ? ` ${b.extra.map(cap).join(". ")}.` : "";
+      st.rounds.push(`${t ? cap(name) : `You threw ${name}`}${crit || b.crit ? ": a perfect hit" : sure ? ": it couldn't miss" : ""} (−${Math.round(dmg)}).${extra}`);
       if (t?.effect === "heal") st.hp = Math.min(100, st.hp + 6);
     } else st.rounds.push(`${t ? cap(name) : `Your ${name.replace(/^a /, "")}`} missed.`);
     if (st.foeHp <= 0) {
       st.over = "won";
       break;
     }
-    if (st.foeRegen) st.foeHp = Math.min(100, st.foeHp + st.foeRegen);
+    if (kit.prison > 0 && !opts.spar && round === 1 && st.foe > st.me * 1.2 && c.chance(kit.prison)) {
+      st.rounds.push(`You drew the prison seal around ${foe.name} and closed it.`);
+      st.over = "won";
+      l.flags.lifespan = (l.flags.lifespan ?? 0) - 3;
+      break;
+    }
+    if (st.foeRegen && !st.foeCursed) st.foeHp = Math.min(100, st.foeHp + st.foeRegen);
     if (t?.effect === "stun" && hit && c.chance(0.5)) {
       st.rounds.push(`${cap(foe.name)} is stunned and can't answer.`);
+      continue;
+    }
+    if (st.foeStun > 0) {
+      st.foeStun--;
+      st.rounds.push(`${cap(foe.name)} couldn't answer.`);
       continue;
     }
     const foeHit = c.chance(clamp(0.55 + ((st.foe - st.me) / (st.me + st.foe)) * 0.6 - st.dodge - (t?.effect === "dodge" ? 0.12 : 0), 0.05, 0.95));
@@ -386,17 +480,21 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
       }
       d = Math.min(100, d);
       st.hp -= d;
+      hits.push(d);
       st.rounds.push(`${cap(foe.name)} hit you (−${Math.round(d)}).`);
     } else st.rounds.push(c.pick(["You read it and slipped past.", "Their counter missed.", "You turned it aside."]));
-    if (st.regen && st.hp > 0) st.hp = Math.min(100, st.hp + st.regen);
+    const regen = st.regen + (kit.rally && st.hp < 40 ? kit.rally : 0);
+    if (regen && st.hp > 0) st.hp = Math.min(100, st.hp + regen);
     if (st.hp <= 0) st.over = "lost";
-    else if (!opts.spar && st.hp < 25 && st.foe > st.me && c.chance(0.35 + l.skills.fightiq / 300)) {
+    else if (!opts.spar && !kit.never && st.hp < 25 && st.foe > st.me && c.chance(Math.min(1, 0.35 + l.skills.fightiq / 300 + kit.flee))) {
       st.rounds.push("Badly hurt, you broke away and escaped.");
       st.over = "lost";
     }
   }
   if (!st.over) st.over = 100 - st.foeHp >= start - st.hp ? "won" : "lost";
   const won = st.over !== "lost";
+  const meU = uni ? me : me * SCALE[w.id] * soul;
+  const foeU = uni ? foe.rating : foe.rating * SCALE[w.id];
   const report: FightReport = {
     title: opts.title ?? `Fight: ${foe.name}`,
     foe: foe.name,
@@ -405,28 +503,35 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
     won,
     ...(st.over === "fled" ? { fled: true } : {}),
     hpLost: Math.max(0, Math.round(start - Math.max(0, st.hp))),
-    notes: [...new Set(st.notes.filter((n) => n !== "ward"))],
+    notes: [...new Set(st.notes.filter((n) => n !== "ward" && n !== "illusion" && n !== "crack" && !n.startsWith("burst:")))],
+    ranks: { me: rankOf(meU).name, foe: rankOf(foeU).name },
+    ...(foe.tags?.length ? { foeTags: foe.tags } : {}),
+    ...(foe.abilities?.length ? { foeSkills: foe.abilities.map((a) => abilityDef(a)?.name ?? a) } : {}),
   };
   let hp = st.hp;
   if (opts.spar) hp = Math.max(hp, 10);
   if (hp <= 0) {
     if (c.chance(opts.lethal * w.body.lethality)) {
-      l.stats.health = 0;
-      report.died = true;
-      c.die(`killed by ${foe.name}.`);
+      if (tryRevive(c, kit, report)) hp = l.stats.health;
+      else {
+        l.stats.health = 0;
+        report.died = true;
+        c.die(`killed by ${foe.name}.`);
+      }
     } else {
       hp = 5;
-      l.injury += c.int(1, 2);
+      c.wound(3);
       report.notes.push("You survived, badly hurt.");
     }
   }
   if (l.alive) {
-    l.stats.health = clamp(Math.round(hp));
+    l.stats.health = clamp(Math.round(hp), 0, healthCap(l));
     if (won) {
       l.wins++;
       if (!opts.spar) {
         l.renown += foeT;
         l.presence = clamp(l.presence + 1);
+        if (foeT - myT >= 2) l.flags.giant = (l.flags.giant ?? 0) + 1;
       }
     } else l.losses++;
     c.skill("fightiq", opts.spar ? 3 : 5);
@@ -434,8 +539,12 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
       c.skill("fightiq", 4);
       report.notes.push("Your watching eye picked up their footwork.");
     }
-    if (hp < 15 && !opts.spar) nearDeath(c, report);
-    if (hp < 30 && !won && l.injury === 0 && c.chance(0.5)) l.injury = 1;
+    if (hp < 15 && !opts.spar) {
+      l.flags.brinks = (l.flags.brinks ?? 0) + 1;
+      nearDeath(c, report);
+    }
+    if (hp < 30 && !won && injuryOf(l) === 0 && c.chance(0.5)) c.wound(2);
+    closeFight(c, foe, opts, st, kit, report, hits);
   }
   w.hooks?.afterFight?.(c, foe, report);
   c.fights.push(report);
@@ -512,6 +621,17 @@ function blank(o: NewLife, year: number): Life {
     focus: "balance",
     log: [],
     pending: null,
+    abilities: [],
+    wounds: [],
+    conditions: [],
+    place: "",
+    gear: [],
+    runes: [],
+    patterns: [],
+    read: {},
+    found: [],
+    titles: [],
+    soul: { lives: 0, power: 0 },
   };
 }
 
@@ -563,6 +683,7 @@ export function newLife(o: NewLife): Result {
     if (origin.id !== w.origins[0].id || w.origins.length === 1) c.log(`${origin.name}: ${origin.blurb}`, "power");
     origin.apply?.(c);
     w.hooks?.birth?.(c);
+    birth(c);
     for (const s of ["nose", "ears", "eyes", "touch"] as const) if (l.senses[s]) c.log(`You were born with a keen ${s === "eyes" ? "pair of eyes" : s}.`, "power");
     l.ap = apFor(l);
   });
@@ -627,15 +748,16 @@ function year(c: Ctx) {
     c.add("spirit", -(1 - d) * 2 * c.rand());
   }
   l.stats.mood = clamp(l.stats.mood + (62 - l.stats.mood) * 0.25 + (c.rand() - 0.5) * 8);
-  if (l.injury > 0) l.injury = Math.max(0, l.injury - (l.skills.pain >= 50 ? 2 : 1));
-  l.stats.health = clamp(l.stats.health + 30 + l.skills.breath * 0.1, 0, l.injury > 0 ? 70 : 100);
+  yearly(c);
+  if (!l.alive) return;
+  l.stats.health = clamp(l.stats.health + 30 + l.skills.breath * 0.1 + healBonus(l), 0, healthCap(l));
   // People.
   for (const p of l.people) {
     if (!p.alive) continue;
     p.age++;
     p.bond = clamp(p.bond - 2);
     const old = p.age - 60;
-    if (old > 0 && c.chance(Math.min(0.5, (old / 30) ** 2))) {
+    if (old > 0 && c.chance(Math.min(0.5, (old / 30) ** 2) * careMult(l))) {
       p.alive = false;
       c.log(`Your ${roleName(p)} ${p.name} died at ${p.age}.`, "bad");
       l.stats.mood = clamp(l.stats.mood - (p.bond / 3 + 5));
@@ -659,18 +781,19 @@ function year(c: Ctx) {
   // Danger: the age you live in, and the work you do.
   if (l.alive && !l.pending && l.age >= 14) {
     const p = l.path ? w.paths.find((x) => x.id === l.path!.id) : undefined;
-    const risk = era.danger * (p ? 0.3 + p.risk * 0.7 : 0.35) * 0.22;
+    const risk = era.danger * (p ? 0.3 + p.risk * 0.7 : 0.35) * 0.22 * dangerMult(l);
     if (c.chance(risk)) {
       const t = clamp(c.tier() + c.pick([-1, -1, 0, 0, 0, 1]), 1, 10);
       const f = c.foe(t);
       c.log(`Trouble found you: ${f.name}.`, "bad");
-      c.fight(f, { lethal: 0.35, title: `Ambush: ${f.name}` });
+      c.fight(f, { lethal: 0.35, title: `Ambush: ${f.name}`, ambush: true });
     }
   }
-  if (l.alive && c.chance(0.035)) {
+  if (l.alive && c.chance(0.035 * illnessMult(l))) {
     const hit = c.int(15, 45);
     l.stats.health = clamp(l.stats.health - hit);
     c.log(c.pick(["You fell badly ill.", "A fever kept you in bed for a month.", "You caught a sickness going around."]) + ` (−${hit} health)`, "bad");
+    if (l.stats.health > 0) c.cond("sick", 1);
     if (l.stats.health <= 0) c.die("an illness took you.");
   }
   // Old age.
@@ -815,13 +938,20 @@ function actionDefs(c: Ctx): ActionDef[] {
       label: "Rest and heal",
       blurb: `Sleep, eat well, see the ${w.body.heal}.`,
       cost: 1,
-      can: () => (l.stats.health >= 100 && l.stats.mood >= 90 ? "You're rested" : true),
+      can: () => (l.stats.health >= healthCap(l) && l.stats.mood >= 90 && !l.wounds.some((x) => x.heal > 0) && !l.conditions.some((x) => x.id === "bleeding" || x.id === "exhausted") ? "You're rested" : true),
       run: (c) => {
         const before = l.stats.health;
-        l.stats.health = clamp(l.stats.health + 35, 0, l.injury > 0 ? 70 : 100);
+        l.stats.health = clamp(l.stats.health + 35 + healBonus(l) / 2, 0, healthCap(l));
         l.stats.mood = clamp(l.stats.mood + 6);
-        if (l.injury > 0 && c.chance(0.4)) l.injury--;
-        c.log(`You rested. (+${Math.round(l.stats.health - before)} health)`);
+        const healing = l.wounds.filter((x) => x.heal > 0);
+        if (healing.length && c.chance(0.4)) {
+          const wd = healing.reduce((a, b) => (b.heal > a.heal ? b : a));
+          wd.heal--;
+          if (wd.heal <= 0) l.wounds = l.wounds.filter((x) => x !== wd);
+        }
+        const eased = l.conditions.filter((x) => x.id === "bleeding" || x.id === "exhausted" || (x.id === "sick" && c.chance(0.5)));
+        l.conditions = l.conditions.filter((x) => !eased.includes(x));
+        c.log(`You rested. (+${Math.round(l.stats.health - before)} health)${eased.length ? ` No longer ${eased.map((x) => x.id).join(" or ")}.` : ""}`);
       },
     },
   );
@@ -836,7 +966,7 @@ function actionDefs(c: Ctx): ActionDef[] {
       run: (c) => {
         const g = c.skill(s.id as SkillId, 7);
         if (s.id === "weights" && c.chance(Math.max(0, 0.12 - l.stats.body / 500))) {
-          l.injury = Math.max(l.injury, 1);
+          c.wound(2, "torso", "strain");
           c.log("You went too heavy too soon and hurt your back.", "bad");
         }
         c.log(`${s.name}: ${s.train.split(".")[0].toLowerCase()}. (+${g.toFixed(1)})`);
@@ -1142,9 +1272,11 @@ function actionDefs(c: Ctx): ActionDef[] {
         run: (c) => {
           c.setFlag("tried", c.year);
           if (c.chance(0.55)) {
-            const kid = c.addPerson("child", { bond: 80, potential: Math.round((l.potential * 0.6 + (0.8 + c.rand() * 0.5) * 0.4) * 100) / 100 });
+            const sp = l.people.find((x) => x.id === p.id)!;
+            const mixed = childOf(l, w, sp);
+            const kid = c.addPerson("child", { bond: 80, potential: Math.round((l.potential * 0.6 + (0.8 + c.rand() * 0.5) * 0.4 + (mixed.race ? 0.05 : 0)) * 100) / 100, ...mixed });
             l.stats.mood = clamp(l.stats.mood + 15);
-            c.log(`Your ${roleName(kid)} ${kid.name} was born.`, "good");
+            c.log(`Your ${roleName(kid)} ${kid.name} was born${mixed.race ? `, a ${raceOf({ ...l, race: mixed.race }, w).name.toLowerCase()}` : ""}.`, "good");
           } else c.log("Not this year.");
         },
       });
@@ -1181,11 +1313,12 @@ function actionDefs(c: Ctx): ActionDef[] {
     },
   });
   for (const a of w.hooks?.actions?.(c) ?? []) list.push(a);
+  for (const a of extraActions(c)) list.push(a);
   return list;
 }
 
 export function actions(life: Life): ActionView[] {
-  const l: Life = structuredClone(life);
+  const l: Life = upgrade(structuredClone(life));
   const c = makeCtx(l, { lines: [], fights: [] });
   return actionDefs(c).map((a) => {
     let can: true | string = a.can ? a.can(c) : true;
@@ -1229,8 +1362,18 @@ export function continueAs(life: Life, childId: string): Result | null {
   });
   return run(base.life, (c) => {
     const l = c.l;
+    const prev = upgrade(structuredClone(life));
     l.family = life.family;
-    l.race = life.race;
+    l.race = kid.race ?? life.race;
+    // Gifts of the family's people, not of whoever newLife guessed.
+    l.abilities = [...l.abilities.filter((a) => abilityDef(a.id)?.kind !== "race"), ...raceGifts(w.id, l.race).map((id) => ({ id, lv: 1, xp: 0 }))];
+    const traits = prev.abilities.filter((a) => abilityDef(a.id)?.kind === "trait" && abilityDef(a.id)?.from.includes("birth") && !l.abilities.some((x) => x.id === a.id));
+    if (traits.length && c.chance(0.3)) {
+      const t = c.pick(traits);
+      l.abilities.push({ id: t.id, lv: 1, xp: 0 });
+      c.log(`You inherited ${abilityDef(t.id)!.name} from ${life.name}.`, "power");
+    }
+    l.place = prev.place;
     l.potential = kid.potential ?? l.potential;
     l.generation = life.generation + 1;
     l.money = Math.round(life.money * 0.6);
@@ -1267,6 +1410,14 @@ export function reincarnate(life: Life, to: WorldId, seed: number): Result {
     for (const s of SKILLS) l.skills[s.id] = Math.round(life.skills[s.id] * 0.3);
     for (const s of ["nose", "ears", "eyes", "touch"] as const) l.senses[s] = Math.max(l.senses[s], Math.round(life.senses[s] * 0.5));
     c.addTrait("remembers");
+    const carried = soulCarry(upgrade(structuredClone(life)));
+    l.soul = carried.soul;
+    for (const k of carried.keep) {
+      const have = l.abilities.find((a) => a.id === k.id);
+      if (have) have.lv = Math.max(have.lv, k.lv);
+      else l.abilities.push({ id: k.id, lv: k.lv, xp: 0 });
+    }
+    if (carried.keep.length) c.log(`Your soul carried ${carried.keep.map((k) => abilityDef(k.id)!.name).join(", ")} into this life.`, "power");
     c.log(
       `You remember fragments of another life: ${life.name} of ${from.name}. ` +
         `Your skills and Will came with you, scaled to this world; your old power did not.`,
@@ -1291,6 +1442,12 @@ export interface GraveEntry {
   renown: number;
   founded: string[];
   generation: number;
+  /** Best universal power, its rank, and the soul's lives. */
+  universal?: number;
+  rankName?: string;
+  title?: string;
+  skills?: string[];
+  soulLives?: number;
 }
 
 export function grave(l: Life): GraveEntry {
@@ -1310,8 +1467,19 @@ export function grave(l: Life): GraveEntry {
     renown: l.renown,
     founded: l.techs.filter((t) => t.founded && t.mastery >= 100).map((t) => techDef(w, t.id)?.name ?? t.id),
     generation: l.generation,
+    universal: Math.round(bestUniversal(l)),
+    rankName: rankOf(bestUniversal(l)).name,
+    ...(l.title ? { title: TITLE_NAME(l.title) } : {}),
+    skills: [...(l.abilities ?? [])]
+      .filter((a) => abilityDef(a.id)?.kind !== "race")
+      .sort((a, b) => rarityIndex(abilityDef(b.id)!.rarity) - rarityIndex(abilityDef(a.id)!.rarity) || b.lv - a.lv)
+      .slice(0, 3)
+      .map((a) => abilityDef(a.id)!.name),
+    soulLives: l.soul?.lives ?? 0,
   };
 }
+
+const TITLE_NAME = (id: string) => TITLES.find((t) => t.id === id)?.name ?? id;
 
 export { WORLDS };
 export type { Life, World, WorldId, Tone, StatId };

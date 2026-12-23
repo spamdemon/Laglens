@@ -53,7 +53,11 @@ export const grimoire: World = {
     { from: 600, name: "the Age of Knight Orders", blurb: "The Crown's knight orders compete for glory; neighbouring kingdoms probe the borders.", danger: 0.6 },
     { from: 950, name: "the Present", blurb: "Demons stir behind the veil of the underworld, and the borders are restless.", danger: 0.65 },
   ],
-  races: [{ id: "human", name: "Human", blurb: "", weight: 1, lifespan: 80 }],
+  races: [
+    { id: "human", name: "Human", blurb: "", weight: 1, lifespan: 80 },
+    { id: "elder", name: "Elder folk", blurb: "A long-lived forest people with deep mana. Iron stings them.", weight: 0.12, lifespan: 420, mature: 25 },
+    { id: "stone", name: "Stonefolk", blurb: "Short, broad mountain people with bones like granite.", weight: 0.1, lifespan: 230, mature: 20 },
+  ],
   origins: [
     { id: "commoner", name: "Commoner", blurb: "A town family with an ordinary cup of mana.", weight: 55 },
     { id: "noble", name: "Noble house", blurb: "Silk, servants, and an ocean of mana.", weight: 15, inherit: true, potential: 1.2, apply: (c) => (c.add("spirit", 15), (c.l.money += 300)) },

@@ -34,7 +34,10 @@ export const wilds: World = {
     { from: 800, name: "the Phantom Years", blurb: "A gang of aura thieves terrorises the cities.", danger: 0.7 },
     { from: 950, name: "the Present", blurb: "Maps are being drawn of the lands beyond the edge.", danger: 0.6 },
   ],
-  races: [{ id: "human", name: "Human", blurb: "", weight: 1, lifespan: 82 }],
+  races: [
+    { id: "human", name: "Human", blurb: "", weight: 1, lifespan: 82 },
+    { id: "wild", name: "Wildfolk", blurb: "Beast-blooded people from the deep forests.", weight: 0.12, lifespan: 90 },
+  ],
   origins: [
     { id: "town", name: "Farming town", blurb: "Wheat, windmills and a road nobody takes.", weight: 55 },
     { id: "assassin", name: "Assassin family", blurb: "Your family kills for money. You were trained to before you could read.", weight: 10, inherit: true, potential: 1.15, apply: (c) => (c.skill("pain", 25), c.add("body", 8), c.setFlag("assassin", 1)) },

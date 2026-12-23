@@ -207,7 +207,7 @@ export const COMMON_EVENTS: LifeEvent[] = [
     weight: 1.5,
     text: () => "You pushed too hard in training and tore something.",
     run: (c) => {
-      c.l.injury = Math.max(c.l.injury, 1);
+      c.wound(2, c.pick(["arms", "legs", "torso"]), "strain");
       c.l.stats.health = clamp(c.l.stats.health - 15);
     },
   },

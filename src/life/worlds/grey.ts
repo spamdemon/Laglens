@@ -27,7 +27,10 @@ export const grey: World = {
     { from: 800, name: "the Masked Wars", blurb: "Masked groups and Bureau squads fight across the wards every night.", danger: 0.8 },
     { from: 950, name: "the Present", blurb: "The Bureau is winning, and the underground is getting desperate.", danger: 0.65 },
   ],
-  races: [{ id: "human", name: "Human", blurb: "", weight: 1, lifespan: 78 }],
+  races: [
+    { id: "human", name: "Human", blurb: "", weight: 1, lifespan: 78 },
+    { id: "hungry", name: "Hungry one", blurb: "Stronger, faster, slower to age, and always hungry.", weight: 0, lifespan: 150 },
+  ],
   origins: [
     { id: "human", name: "Human", blurb: "An ordinary human in a city where monsters wear people's faces.", weight: 65, unique: "Join the Bureau; forge relic weapons" },
     {
@@ -37,6 +40,7 @@ export const grey: World = {
       weight: 28,
       inherit: true,
       potential: 1.05,
+      race: "hungry",
       unique: "Predator organ; regeneration when fed; a mask",
       apply: (c) => (c.setFlag("hunger", 30), c.setFlag("exposure", 0)),
     },
@@ -47,6 +51,7 @@ export const grey: World = {
       weight: 4,
       potential: 1.3,
       prodigy: 1,
+      race: "human+hungry",
       unique: "Both foods; the Mantle comes easier",
       apply: (c) => c.setFlag("hunger", 15),
     },

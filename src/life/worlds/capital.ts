@@ -41,7 +41,10 @@ export const capital: World = {
     { from: 700, name: "the Quiet Centuries", blurb: "Fewer curses, fewer exorcists. The clans grow old and political.", danger: 0.45 },
     { from: 950, name: "the Present", blurb: "Curses are surging again, and something very old is stirring.", danger: 0.7 },
   ],
-  races: [{ id: "human", name: "Human", blurb: "", weight: 1, lifespan: 80 }],
+  races: [
+    { id: "human", name: "Human", blurb: "", weight: 1, lifespan: 80 },
+    { id: "cursed", name: "Curse-blooded", blurb: "A family whose blood carries an old curse, and resists new ones.", weight: 0.12, lifespan: 76 },
+  ],
   origins: [
     { id: "ordinary", name: "Ordinary family", blurb: "Nobody in your family can see curses. You can.", weight: 60 },
     { id: "clan", name: "Old clan", blurb: "Your family's art is passed down. So are its grudges.", weight: 20, inherit: true, potential: 1.1, apply: (c) => (c.l.money += 200) },

@@ -63,7 +63,10 @@ export const heroes: World = {
     { from: 500, name: "the Age of Heroes", blurb: "Heroes are licensed, ranked and paid. Villainy becomes a career.", danger: 0.55 },
     { from: 950, name: "the Present", blurb: "The Number One is getting old, and the villains know it.", danger: 0.65 },
   ],
-  races: [{ id: "human", name: "Human", blurb: "", weight: 1, lifespan: 85 }],
+  races: [
+    { id: "human", name: "Human", blurb: "", weight: 1, lifespan: 85 },
+    { id: "shaped", name: "Shaped", blurb: "People whose gift reshaped their body: scales, horns, tails.", weight: 0.18, lifespan: 85 },
+  ],
   origins: [
     { id: "city", name: "City kid", blurb: "An apartment in the city, a gift on the way.", weight: 60 },
     { id: "hero", name: "Hero's child", blurb: "Your parent is a ranked hero. The pressure is enormous.", weight: 12, inherit: true, potential: 1.15, years: [500, 1000], apply: (c) => (c.l.money += 200) },
@@ -232,7 +235,7 @@ export const heroes: World = {
         f.hp -= 18;
         f.rounds.push("Losing, you threw everything into one blow at 100%. You heard your bones break.");
         f.notes.push("You broke your bones using 100%.");
-        c.l.injury = Math.max(c.l.injury, 1);
+        c.wound(2, "arms", "fracture");
       }
     },
     actions: (c) =>
