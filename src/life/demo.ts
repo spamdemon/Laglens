@@ -2,7 +2,8 @@
 // by the same engine, and a small graveyard, kept in memory.
 import type { LifeGrave } from "../types";
 import type { Life } from "./core.ts";
-import { act, actions, ageUp, choose, newLife, type GraveEntry, type Result } from "./engine.ts";
+import { act, actions, ageUp, choose, newLife, world, type GraveEntry, type Result } from "./engine.ts";
+import { bookById, placeOf, PLACES } from "./places.ts";
 
 /** Plays `years` years the way a keen player would: train, learn, rise, rest when hurt. */
 export function autoplay(start: Result, years: number): Result {
@@ -26,10 +27,30 @@ export function autoplay(start: Result, years: number): Result {
       const can = actions(life).filter((a) => a.can === true && (a.cost === 0 ? close.has(a.id) || a.id === "friends" || a.id === "date" : a.cost <= life.ap));
       // A little variety from year to year, the same every run.
       const wobble = (id: string) => ((life.age * 31 + id.length * 17 + g * 7) % 13) - 6;
-      const score = (id: string) =>
-        (id === "promote" ? 100 : id.startsWith("join:") ? 90 : id === "rest" && life.stats.health < 45 ? 95 : id.startsWith("will:") ? 70 : id.startsWith("tech:") ? 65 : id === "h-spread" ? 75 : id.startsWith("train") ? 55 : close.has(id) || id === "friends" || id === "date" ? 50 : id === "work" ? 40 : id.startsWith("skill:") ? 45 : 10) + wobble(id);
+      // Off to a town with books once old enough to read them; then read, kit out and practise.
+      const library = (place: string) => PLACES[life.world].find((p) => p.id === place)?.services.includes("library");
+      const travel = (id: string) => (life.age >= 11 && !placeOf(life).services.includes("library") && library(id.slice(7)) ? 80 : -100);
+      const base = (id: string) =>
+        id === "promote" ? 100
+        : id.startsWith("join:") ? 90
+        : id === "rest" && life.stats.health < 45 ? 95
+        : id.startsWith("travel:") ? travel(id)
+        : id.startsWith("buy:") ? 84
+        : id.startsWith("engrave:") ? 82
+        : id.startsWith("read:") ? (id.startsWith("read:b:s:") ? 72 : 58) + (life.read[id.slice(5)] ?? 0) / 4 - (bookById(world(life.world), id.slice(5))?.pages ?? 0) / 40
+        : id.startsWith("will:") ? 70
+        : id.startsWith("tech:") ? 65
+        : id === "h-spread" ? 75
+        : id.startsWith("ab:") || id === "race-train" ? 57
+        : id.startsWith("train") ? 55
+        : close.has(id) || id === "friends" || id === "date" ? 50
+        : id === "work" ? 40
+        : id.startsWith("skill:") ? 45
+        : id.startsWith("cross:") || id.startsWith("fuse:") || id === "search" ? -100
+        : 10;
+      const score = (id: string) => base(id) + wobble(id);
       const pick = can.sort((a, b) => score(b.id) - score(a.id) || a.id.localeCompare(b.id))[0];
-      if (!pick) break;
+      if (!pick || score(pick.id) < 0) break;
       keep(act(life, pick.id));
     }
     if (!life.pending && life.alive) keep(ageUp(life));
@@ -47,9 +68,9 @@ const DAY = 86_400;
 function sampleGraves(): LifeGrave[] {
   const now = Math.floor(Date.now() / 1000);
   return [
-    { name: "Rin Amagi", world: "valleys", worldName: "The Hidden Valleys", born: 905, died: 976, age: 71, cause: "old age, at last.", tier: 5, tierName: "Veteran Blade", rank: "Blade, Village shinobi", renown: 21, founded: [], generation: 1, at: now - 3 * DAY },
-    { name: "Yoshiro Shiranui", world: "lantern", worldName: "The Lantern Era", born: 930, died: 959, age: 29, cause: "killed by a demon with three faces.", tier: 6, tierName: "Gold lantern", rank: "Gold lantern, The Lantern Order", renown: 34, founded: ["Kiln Breath, Form V: Thousand-Pot Firing"], generation: 1, at: now - 6 * DAY },
-    { name: "Marisol Ashgrove", world: "grimoire", worldName: "The Tome Kingdom", born: 980, died: 1052, age: 72, cause: "you died peacefully in your sleep.", tier: 4, tierName: "Knight", rank: "Veteran, Mercenary band", renown: 11, founded: [], generation: 2, at: now - 9 * DAY },
+    { name: "Rin Amagi", world: "valleys", worldName: "The Hidden Valleys", born: 905, died: 976, age: 71, cause: "old age, at last.", tier: 5, tierName: "Veteran Blade", rank: "Blade, Village shinobi", renown: 21, founded: [], generation: 1, at: now - 3 * DAY, universal: 560, rankName: "A", title: "Survivor", skills: ["Danger Sense", "Shadow Meld", "Quick Feet"], soulLives: 0 },
+    { name: "Yoshiro Shiranui", world: "lantern", worldName: "The Lantern Era", born: 930, died: 959, age: 29, cause: "killed by a demon with three faces.", tier: 6, tierName: "Gold lantern", rank: "Gold lantern, The Lantern Order", renown: 34, founded: ["Kiln Breath, Form V: Thousand-Pot Firing"], generation: 1, at: now - 6 * DAY, universal: 312, rankName: "B", title: "Giant Slayer", skills: ["Iron Heart", "Second Wind"], soulLives: 1 },
+    { name: "Marisol Ashgrove", world: "grimoire", worldName: "The Tome Kingdom", born: 980, died: 1052, age: 72, cause: "you died peacefully in your sleep.", tier: 4, tierName: "Knight", rank: "Veteran, Mercenary band", renown: 11, founded: [], generation: 2, at: now - 9 * DAY, universal: 300, rankName: "B", title: "", skills: ["Spell Eater", "Titan Grip"], soulLives: 0 },
   ];
 }
 

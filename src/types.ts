@@ -1735,6 +1735,12 @@ export interface LifeGrave {
   generation: number;
   /** When it was buried (Unix seconds). */
   at: number;
+  /** Best power on the one ladder, its rank, title, best skills and the soul's past lives (0.19 on). */
+  universal?: number;
+  rankName?: string;
+  title?: string;
+  skills?: string[];
+  soulLives?: number;
 }
 
 // ---------------------------------------------------------------- Books (v0.16)

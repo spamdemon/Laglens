@@ -136,7 +136,7 @@ export function universal(l: Life): number {
 }
 
 /** The best this life ever reached on the one ladder. */
-export const bestUniversal = (l: Life) => (l.best?.rating ?? 0) * SCALE[l.world] * soulMult(l);
+export const bestUniversal = (l: Life) => Math.max(l.best?.universal ?? 0, (l.best?.rating ?? 0) * SCALE[l.world] * soulMult(l));
 
 export function rating(l: Life, w: World): number {
   const r = rawRating(l, w);
@@ -353,6 +353,7 @@ function settle(c: Ctx) {
     if (t >= 3) c.log(`You reached ${tierName(w, t)}.`, "power");
   }
   l.best.rating = Math.max(l.best.rating, r);
+  l.best.universal = Math.round(Math.max(l.best.universal ?? 0, r * SCALE[w.id] * soulMult(l)));
   const raw = rawRating(l, w);
   if (l.alive && l.age < 16 && raw > r * 1.15 && c.flag("capNote") < l.age - 2) {
     c.setFlag("capNote", l.age);

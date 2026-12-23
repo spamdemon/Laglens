@@ -1,0 +1,470 @@
+// Kakusei Life: the parts of the Life page added in 0.19: skills, the body,
+// the world's towns, the Crossroads and its ladder, and the Codex.
+import { useMemo, useState, type ReactElement } from "react";
+import { RARITY_NAME, type Life, type Part, type World } from "../life/core";
+import { actions, bestUniversal, universal, WORLDS, type ActionView } from "../life/engine";
+import { abilityDef, activeRunes, fuseLevel, KIND_NAME, RECIPES, runeDef, scaleOf, soulSlots } from "../life/skills";
+import { CONDITIONS, healthCap, PART_NAME, woundName } from "../life/body";
+import { ALL_CHAMPIONS, rankOf, RANKS, SCALE, soulMult } from "../life/universe";
+import { bodyRuneSlots, canVisit, placeOf, PLACES, SERVICE_NAME } from "../life/places";
+import { codex, CODEX_CATS, searchCodex, type CodexCat } from "../life/codex";
+import { crossroadsOpen, TITLES, xpNeed } from "../life/systems";
+
+const fmt = (n: number) => Math.round(n).toLocaleString("en");
+
+export function RankBadge(props: { power: number; small?: boolean }) {
+  const r = rankOf(props.power);
+  return (
+    <span className={`life-rank rank-${r.id} ${props.small ? "small" : ""}`} title={`Universal rank ${r.name}: ${r.blurb} (${fmt(props.power)} universal power)`}>
+      {r.name}
+    </span>
+  );
+}
+
+/** The one-line status strip: universal rank, title, soul and where you are. */
+export function StatusStrip(props: { life: Life; w: World }) {
+  const { life, w } = props;
+  const u = life.alive ? universal(life) : bestUniversal(life);
+  const title = TITLES.find((t) => t.id === life.title);
+  const place = placeOf(life);
+  return (
+    <div className="life-status">
+      <div className="life-status-rank">
+        <RankBadge power={u} />
+        <div>
+          <strong>{fmt(u)}</strong> <span className="faint">universal power</span>
+          <div className="faint">
+            {w.name} ×{SCALE[w.id]}
+            {life.soul?.lives ? ` · soul ×${soulMult(life).toFixed(2)} (${life.soul.lives} past ${life.soul.lives === 1 ? "life" : "lives"})` : ""}
+          </div>
+        </div>
+      </div>
+      {title && <div className="life-title">«{title.name}»</div>}
+      <div className="faint">At {place.name}</div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ body
+
+const PART_SHAPES: { part: Part; el: (cls: string, key: string) => ReactElement }[] = [
+  { part: "head", el: (c, k) => <circle key={k} className={c} cx="40" cy="16" r="11" /> },
+  { part: "eyes", el: (c, k) => <rect key={k} className={c} x="33" y="13" width="14" height="4" rx="2" /> },
+  { part: "torso", el: (c, k) => <rect key={k} className={c} x="28" y="30" width="24" height="34" rx="6" /> },
+  {
+    part: "arms",
+    el: (c, k) => (
+      <g key={k} className={c}>
+        <rect x="15" y="31" width="10" height="34" rx="5" />
+        <rect x="55" y="31" width="10" height="34" rx="5" />
+      </g>
+    ),
+  },
+  {
+    part: "legs",
+    el: (c, k) => (
+      <g key={k} className={c}>
+        <rect x="29" y="66" width="10" height="38" rx="5" />
+        <rect x="41" y="66" width="10" height="38" rx="5" />
+      </g>
+    ),
+  },
+];
+
+export function BodyPanel(props: { life: Life }) {
+  const { life } = props;
+  const wounds = life.wounds ?? [];
+  const conds = life.conditions ?? [];
+  const worst = (p: Part) => {
+    const ws = wounds.filter((w) => w.part === p && w.kind !== "scar");
+    if (ws.some((w) => w.kind === "lost")) return "lost";
+    const s = ws.filter((w) => w.heal > 0).reduce((m, w) => Math.max(m, w.sev), 0);
+    return s ? `sev${s}` : wounds.some((w) => w.part === p && w.kind === "scar") ? "scar" : "ok";
+  };
+  const cap = healthCap(life);
+  const live = wounds.filter((w) => w.kind !== "scar");
+  return (
+    <div className="life-body">
+      <svg viewBox="0 0 80 106" className="life-figure" role="img" aria-label={live.length ? `Wounds: ${live.map(woundName).join(", ")}` : "No wounds"}>
+        {PART_SHAPES.map((s) => (
+          <g key={s.part}>
+            <title>
+              {PART_NAME[s.part]}: {wounds.filter((w) => w.part === s.part).map(woundName).join(", ") || "fine"}
+            </title>
+            {s.el(`part ${worst(s.part)}`, s.part)}
+          </g>
+        ))}
+      </svg>
+      <div className="life-body-text">
+        {live.length === 0 && conds.length === 0 ? (
+          <p className="faint">No wounds.</p>
+        ) : (
+          <ul>
+            {live.map((w, i) => (
+              <li key={i} className={`sev${w.kind === "lost" ? 3 : w.sev}`}>
+                {woundName(w)}
+                {w.heal > 0 ? <span className="faint"> · {w.heal}y</span> : w.kind === "lost" ? <span className="faint"> · for good</span> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        {conds.length > 0 && (
+          <div className="life-conds">
+            {conds.map((c) => (
+              <span key={c.id} className={`life-cond cond-${c.id}`} title={`${CONDITIONS[c.id].blurb} Cure: ${CONDITIONS[c.id].cure}`}>
+                {CONDITIONS[c.id].name}
+                {c.years > 0 ? ` ${c.years}y` : ""}
+              </span>
+            ))}
+          </div>
+        )}
+        {cap < 100 && <p className="faint">Health can't go past {cap} until you heal.</p>}
+        {wounds.some((w) => w.kind === "scar") && <p className="faint">Scars: {wounds.filter((w) => w.kind === "scar").length}</p>}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ skills
+
+export function SkillCard(props: { id: string; lv: number; xp?: number; dormant?: boolean }) {
+  const d = abilityDef(props.id);
+  if (!d) return null;
+  const pct = props.lv >= 10 ? 100 : Math.round(((props.xp ?? 0) / xpNeed(props.id, props.lv)) * 100);
+  return (
+    <div className={`life-skill rar-${d.rarity}`}>
+      <div className="life-skill-head">
+        <strong>{d.name}</strong>
+        <span className="life-rarity">{RARITY_NAME[d.rarity]}</span>
+      </div>
+      <div className="faint">
+        {KIND_NAME[d.kind]} · level {props.lv}/10 · {Math.round(scaleOf(props.lv) * 100)}% strength{props.dormant ? " · sealed" : ""}
+      </div>
+      <div className="life-skill-xp" role="meter" aria-label={`${d.name} level ${props.lv}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+        <i style={{ width: `${pct}%` }} />
+      </div>
+      <p className="life-skill-line">
+        <b>Fight:</b> {d.combat}
+      </p>
+      <p className="life-skill-line">
+        <b>Life:</b> {d.life}
+      </p>
+      <p className="life-skill-line limit">
+        <b>Catch:</b> {d.limit}
+      </p>
+    </div>
+  );
+}
+
+/** Actions you can take now first; past `fold`, the ones you can't yet go in a fold. */
+function Actions(props: { list: ActionView[]; onAct: (id: string) => void; fold?: number; foldLabel?: string }) {
+  const { list, fold = Infinity } = props;
+  if (list.length > fold) {
+    const now = list.filter((a) => a.can === true);
+    const later = list.filter((a) => a.can !== true);
+    return (
+      <>
+        {now.length > 0 ? <Actions list={now} onAct={props.onAct} /> : <p className="faint">Nothing you can do here yet.</p>}
+        {later.length > 0 && (
+          <details className="life-locked">
+            <summary>
+              {props.foldLabel ?? "Not yet"} ({later.length})
+            </summary>
+            <Actions list={later} onAct={props.onAct} />
+          </details>
+        )}
+      </>
+    );
+  }
+  return (
+    <div className="life-actions">
+      {list.map((a) => {
+        const ok = a.can === true;
+        return (
+          <button key={a.id} className="life-action" disabled={!ok} onClick={() => props.onAct(a.id)} title={ok ? a.blurb : String(a.can)}>
+            <span className="life-action-label">{a.label}</span>
+            <span className="life-action-blurb">{ok ? a.blurb : a.can}</span>
+            <span className="life-action-cost">{a.cost === 0 ? "free" : `${a.cost} time`}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function SkillsTab(props: { life: Life; onAct: (id: string) => void }) {
+  const { life } = props;
+  const all = actions(life).filter((a) => a.group === "skills");
+  const mine = [...life.abilities].sort((a, b) => {
+    const ra = RARITY_ORDER.indexOf(abilityDef(a.id)!.rarity);
+    const rb = RARITY_ORDER.indexOf(abilityDef(b.id)!.rarity);
+    return rb - ra || b.lv - a.lv;
+  });
+  const owned = new Set(life.abilities.map((a) => a.id));
+  const leads = RECIPES.filter((r) => (owned.has(r.a) || owned.has(r.b)) && !(owned.has(r.a) && owned.has(r.b)) && !owned.has(r.into));
+  const runes = activeRunes(life);
+  const practise = all.filter((a) => a.id.startsWith("ab:"));
+  const special = all.filter((a) => !a.id.startsWith("ab:") && !a.id.startsWith("title:"));
+  const titles = all.filter((a) => a.id.startsWith("title:"));
+  return (
+    <div className="life-skills">
+      <p className="sub">
+        {life.abilities.length} skills, traits, blessings and gifts. Each works in a fight and in everyday life, and has a catch. They grow with use and practice to level
+        10. Your soul can carry {soulSlots(life)} of them into your next life.
+      </p>
+      <div className="life-skill-grid">
+        {mine.map((a) => (
+          <SkillCard key={a.id} id={a.id} lv={a.lv} xp={a.xp} dormant={a.id === "calamity-core" && (life.flags.seal ?? 0) > 0} />
+        ))}
+      </div>
+      {special.length > 0 && (
+        <>
+          <h3>Fuse, evolve and awaken</h3>
+          <Actions list={special} onAct={props.onAct} />
+        </>
+      )}
+      {leads.length > 0 && (
+        <p className="faint life-leads">
+          Fusions you're halfway to:{" "}
+          {leads
+            .map((r) => `${abilityDef(r.a)!.name} + ${abilityDef(r.b)!.name} → ${abilityDef(r.into)!.name} (both level ${fuseLevel(r.into)})`)
+            .join(" · ")}
+        </p>
+      )}
+      {practise.length > 0 && (
+        <>
+          <h3>Practise</h3>
+          <Actions list={practise} onAct={props.onAct} />
+        </>
+      )}
+      <h3>Gear and runes</h3>
+      <div className="life-gear">
+        {(["weapon", "armor", "charm"] as const).map((slot) => {
+          const g = life.gear.find((x) => x.slot === slot);
+          return (
+            <div key={slot} className={`life-gear-slot ${g ? `rar-${g.rarity}` : "none"}`}>
+              <span className="faint">{slot === "armor" ? "Armour" : slot === "weapon" ? "Weapon" : "Charm"}</span>
+              <strong>{g ? g.name : "None"}</strong>
+              {g && (
+                <span className="faint">
+                  {RARITY_NAME[g.rarity]} · power {g.power} · runes {g.runes.length}/{g.slots}
+                  {g.runes.length ? `: ${g.runes.map((r) => runeDef(r)?.name).join(", ")}` : ""}
+                </span>
+              )}
+            </div>
+          );
+        })}
+        <div className="life-gear-slot">
+          <span className="faint">On your skin</span>
+          <strong>
+            {life.runes.length}/{bodyRuneSlots(life)} runes
+          </strong>
+          <span className="faint">{life.runes.map((r) => runeDef(r)?.name).join(", ") || "None yet: find an engraver."}</span>
+        </div>
+      </div>
+      {runes.length > 0 && <p className="faint">Runes in effect: {runes.map((r) => `${r.def.name} (${r.on})`).join(", ")}.</p>}
+      {titles.length > 0 && (
+        <>
+          <h3>Titles</h3>
+          <Actions list={titles} onAct={props.onAct} />
+        </>
+      )}
+    </div>
+  );
+}
+const RARITY_ORDER = ["common", "uncommon", "rare", "epic", "legendary", "mythic", "unique"];
+
+// ------------------------------------------------------------------ world
+
+const SECTIONS: { name: string; test: (id: string) => boolean }[] = [
+  { name: "Library", test: (id) => id.startsWith("read:") || id === "search" },
+  { name: "Shop", test: (id) => id.startsWith("buy:") },
+  { name: "Engraver", test: (id) => id.startsWith("engrave:") },
+  { name: "Shrine", test: (id) => id === "pray" || id === "shrine-heal" },
+  { name: "Trainer", test: (id) => id.startsWith("teach:") },
+  { name: "Travel", test: (id) => id.startsWith("travel:") },
+];
+
+export function WorldTab(props: { life: Life; w: World; onAct: (id: string) => void }) {
+  const { life, w } = props;
+  const here = placeOf(life);
+  const all = actions(life).filter((a) => a.group === "world");
+  return (
+    <div className="life-world-tab">
+      <div className="life-here">
+        <h3>{here.name}</h3>
+        <p className="sub">{here.blurb}</p>
+        <div className="life-services">
+          {here.services.map((s) => (
+            <span key={s} className="life-chip">
+              {SERVICE_NAME[s]}
+            </span>
+          ))}
+          {here.services.includes("arena") && <span className="faint">The arena is on the Fight tab.</span>}
+        </div>
+      </div>
+      <div className="life-map" aria-label={`Places in ${w.name}`}>
+        {PLACES[w.id].map((p) => {
+          const known = canVisit(life, p);
+          return (
+            <div key={p.id} className={`life-map-place ${p.id === here.id ? "here" : ""} ${known ? "" : "unknown"}`}>
+              <strong>{known ? p.name : "???"}</strong>
+              <span className="faint">{known ? p.services.map((s) => SERVICE_NAME[s]).join(" · ") : "Somewhere hidden. Search the libraries."}</span>
+              {p.id === here.id && <span className="life-badge">You're here</span>}
+            </div>
+          );
+        })}
+      </div>
+      {SECTIONS.map((s) => {
+        const list = all.filter((a) => s.test(a.id));
+        if (!list.length) return null;
+        if (s.name === "Library") return <Library key={s.name} life={life} list={list} onAct={props.onAct} />;
+        return (
+          <div key={s.name}>
+            <h3>
+              {s.name} <span className="faint">({list.filter((a) => a.can === true).length} of {list.length} open to you)</span>
+            </h3>
+            <Actions list={list} onAct={props.onAct} fold={6} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The library: books you've started on top, then each kind of book in its own fold. */
+function Library(props: { life: Life; list: ActionView[]; onAct: (id: string) => void }) {
+  const { life, list } = props;
+  const started = list.filter((a) => a.id.startsWith("read:") && (life.read[a.id.slice(5)] ?? 0) > 0);
+  const rest = list.filter((a) => !started.includes(a));
+  const KINDS: { name: string; test: (id: string) => boolean }[] = [
+    { name: "Hidden books", test: (id) => id.startsWith("read:b:h:") },
+    { name: "Skill books", test: (id) => id.startsWith("read:b:s:") },
+    { name: "Technique manuals", test: (id) => id.startsWith("read:b:t:") },
+    { name: "Rune pattern books", test: (id) => id.startsWith("read:b:r:") },
+  ];
+  const search = rest.filter((a) => a.id === "search");
+  return (
+    <div className="life-library">
+      <h3>
+        Library <span className="faint">({list.filter((a) => a.id.startsWith("read:")).length} books)</span>
+      </h3>
+      <p className="faint">Read a little each time. Finish a book and you learn what it teaches. Some books are hidden, and some places are only in books.</p>
+      {(started.length > 0 || search.length > 0) && <Actions list={[...started, ...search]} onAct={props.onAct} />}
+      {KINDS.map((k) => {
+        const books = rest.filter((a) => k.test(a.id));
+        if (!books.length) return null;
+        const open = books.filter((a) => a.can === true).length;
+        return (
+          <details key={k.name} className="life-shelf">
+            <summary>
+              {k.name} <span className="faint">({open} of {books.length} you can read)</span>
+            </summary>
+            <Actions list={books} onAct={props.onAct} fold={8} />
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ crossroads
+
+export function CrossroadsTab(props: { life: Life; onAct: (id: string) => void }) {
+  const { life } = props;
+  const open = crossroadsOpen(life);
+  const me = universal(life);
+  const all = actions(life).filter((a) => a.group === "crossroads");
+  const board = [
+    ...ALL_CHAMPIONS().map((c) => ({ id: c.id, name: c.name, sub: `${c.title} · ${WORLDS.find((x) => x.id === c.id.split("-")[0])!.name}`, power: c.power, you: false })),
+    { id: "you", name: `${life.name} ${life.family}`, sub: "You", power: me, you: true },
+  ].sort((a, b) => b.power - a.power);
+  const others = all.filter((a) => !a.id.startsWith("cross:echo:"));
+  return (
+    <div className="life-cross">
+      <p className="sub">
+        The Crossroads sits between the ten worlds. Here everyone stands on one ladder: your power in your world times its scale, times your soul's weight. Fighters
+        from every world meet, trade and test themselves against echoes of each world's champions.
+      </p>
+      {open !== true && <p className="notice warning">The way isn't open to you yet: {open}.</p>}
+      <div className="life-ranks-key">
+        {RANKS.map((r) => (
+          <span key={r.id} className={`life-rank small rank-${r.id}`} title={`${r.blurb} From ${fmt(r.at)}.`}>
+            {r.name}
+          </span>
+        ))}
+      </div>
+      {others.length > 0 && <Actions list={others} onAct={props.onAct} fold={open === true ? Infinity : 0} foldLabel="What waits there" />}
+      <h3>The ladder</h3>
+      <ol className="life-ladder">
+        {board.map((b) => {
+          const a = all.find((x) => x.id === `cross:echo:${b.id}`);
+          return (
+            <li key={b.id} className={b.you ? "you" : ""}>
+              <RankBadge power={b.power} small />
+              <div className="life-ladder-who">
+                <strong>{b.name}</strong>
+                <span className="faint">{b.sub}</span>
+              </div>
+              <span className="life-ladder-power">{fmt(b.power)}</span>
+              {a && (
+                <button className="btn small" disabled={a.can !== true} title={a.can === true ? a.blurb : String(a.can)} onClick={() => props.onAct(a.id)}>
+                  {life.flags[`echo:${b.id}`] ? "Fight again" : "Challenge"}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ codex
+
+const PAGE = 60;
+
+export function CodexTab(props: { life: Life | null }) {
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState<CodexCat | "All">("All");
+  const [shown, setShown] = useState(PAGE);
+  const entries = useMemo(() => codex(props.life), [props.life]);
+  const hits = useMemo(() => searchCodex(entries, q, cat), [entries, q, cat]);
+  return (
+    <div className="life-codex">
+      <div className="life-codex-bar">
+        <input type="search" aria-label="Search the Codex" placeholder={`Search ${entries.length} articles`} value={q} onChange={(e) => (setQ(e.target.value), setShown(PAGE))} />
+        <select aria-label="Codex section" value={cat} onChange={(e) => (setCat(e.target.value as CodexCat | "All"), setShown(PAGE))}>
+          <option value="All">Everything</option>
+          {CODEX_CATS.map((c) => (
+            <option key={c} value={c}>
+              {c} ({entries.filter((e) => e.cat === c).length})
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="faint">{hits.length === entries.length ? `${entries.length} articles.` : `${hits.length} of ${entries.length} articles.`}</p>
+      <div className="life-codex-list">
+        {hits.slice(0, shown).map((e) => (
+          <details key={e.id} className={`life-codex-entry ${e.rarity ? `rar-${e.rarity}` : ""} ${e.secret ? "secret" : ""}`} open={hits.length <= 3}>
+            <summary>
+              <span className="life-skill-head">
+                <strong>{e.title}</strong>
+                {e.known && <span className="life-badge">Yours</span>}
+              </span>
+              {e.sub && <span className="faint">{e.sub}</span>}
+            </summary>
+            {e.body.map((p, i) => (
+              <p key={i}>{p}</p>
+            ))}
+          </details>
+        ))}
+      </div>
+      {hits.length > shown && (
+        <button className="btn" onClick={() => setShown((n) => n + PAGE)}>
+          Show more ({hits.length - shown})
+        </button>
+      )}
+    </div>
+  );
+}

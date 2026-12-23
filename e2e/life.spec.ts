@@ -1,6 +1,7 @@
 // v0.18 Kakusei Life, against the browser preview (src/life/demo.ts): the
 // sample life, training, the tabs, a choice, starting a new life in a chosen
-// world and year, living to the end, and the graveyard.
+// world and year, living to the end, and the graveyard. v0.19: skills, the
+// body, towns and libraries, the Crossroads and its one ladder, the Codex.
 import { expect, test, type Page } from "@playwright/test";
 
 let consoleErrors: string[] = [];
@@ -38,16 +39,20 @@ test("the sample life shows who you are, and training spends time and grows a st
   await expect(sheet(page)).toContainText("age 17");
   await expect(sheet(page)).toContainText("979, the Present");
   await expect(sheet(page)).toContainText(/Ki reading \d+/);
-  // Hurt this year, so one less thing to do.
-  await expect(sheet(page)).toContainText("Hurt: 1 year to heal");
-  await expect(page.locator(".life-dots i.on")).toHaveCount(3);
+  // One ladder for every world: Tenka's scale lifts even a student high on it.
+  await expect(sheet(page).locator(".life-status .life-rank")).toHaveText("S");
+  await expect(sheet(page).locator(".life-status")).toContainText(/[\d,]+ universal power/);
+  await expect(sheet(page).locator(".life-status")).toContainText("At West Capital");
+  await expect(sheet(page).locator(".life-body")).toContainText("No wounds.");
+  const dots = await page.locator(".life-dots i.on").count();
+  expect(dots).toBeGreaterThan(1);
   await expect(page.locator(".life-year-block").first()).toContainText("Age 17");
 
   await page.getByRole("tab", { name: "Train", exact: true }).click();
   const before = Number(await meter(page, "Body").getAttribute("aria-valuenow"));
   await page.locator(".life-action", { hasText: "Train your body" }).click();
   await expect(page.locator(".life-latest")).toContainText(/\(\+\d+\.\d body\)/);
-  await expect(page.locator(".life-dots i.on")).toHaveCount(2);
+  await expect(page.locator(".life-dots i.on")).toHaveCount(dots - 1);
   expect(Number(await meter(page, "Body").getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(before);
 
   // The story keeps it, under this year.
@@ -59,7 +64,7 @@ test("powers, people, path and graveyard tabs show this world's rules", async ({
   await open(page);
   await page.getByRole("tab", { name: "Powers", exact: true }).click();
   await expect(page.locator(".life-powers")).toContainText("Raw life energy");
-  await expect(page.locator(".life-tech")).toHaveCount(4);
+  await expect(page.locator(".life-tech")).toHaveCount(3);
   await expect(page.locator(".life-powers")).toContainText("Sense (asleep)");
   await expect(page.locator(".life-powers")).toContainText("Keen nose");
   await expect(page.locator(".life-locked summary")).toContainText(/Not yet \(\d+\)/);
@@ -80,6 +85,85 @@ test("powers, people, path and graveyard tabs show this world's rules", async ({
   await expect(page.locator(".life-grave")).toHaveCount(3);
   await expect(page.locator(".life-grave").first()).toContainText("Rin Amagi");
   await expect(page.locator(".life-grave").first()).toContainText("Buried 3 d ago");
+  await expect(page.locator(".life-grave").first().locator(".life-rank")).toHaveText("A");
+  await expect(page.locator(".life-grave").first()).toContainText("«Survivor»");
+  await expect(page.locator(".life-grave").first()).toContainText("Best skills: Danger Sense, Shadow Meld, Quick Feet.");
+});
+
+test("skills have a rarity, a fighting use, an everyday use and a catch, and practice grows them", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Skills", exact: true }).click();
+  const card = page.locator(".life-skill", { hasText: "Green Thumb" });
+  await expect(card).toContainText("Common");
+  await expect(card).toContainText("level 1/10");
+  await expect(card).toContainText("Fight:");
+  await expect(card).toContainText("Life:");
+  await expect(card).toContainText("Catch:");
+  await expect(page.locator(".life-skill.rar-uncommon", { hasText: "Field Medic" })).toBeVisible();
+  // Fusions it's halfway to, and the gift of its people.
+  await expect(page.locator(".life-leads")).toContainText("Field Medic + Second Wind → Mender's Hands");
+  await expect(page.locator(".life-skill", { hasText: "Human Spark" })).toContainText("Race gift");
+  await expect(page.locator(".life-gear")).toContainText("Rune of Sight, Rune of Plenty");
+
+  // The sample is close to the next level: one practice gets there and starts the bar again.
+  await expect(card.getByRole("meter")).toHaveAttribute("aria-valuenow", "79");
+  await page.locator(".life-action", { hasText: "Practise Green Thumb (lv 1)" }).click();
+  await expect(page.locator(".life-latest")).toContainText("Green Thumb");
+  await expect(card).toContainText("level 2/10");
+  await expect(page.locator(".life-action", { hasText: "Practise Green Thumb (lv 2)" })).toBeVisible();
+
+  // A real fight reports both ranks on the one ladder.
+  await page.getByRole("tab", { name: "Fight", exact: true }).click();
+  await page.locator(".life-action", { hasText: "Look for a real fight" }).click();
+  const report = page.getByRole("dialog");
+  await expect(report).toContainText(/your rank (F|E|D|C|B|A|S|SS|SSS), theirs (F|E|D|C|B|A|S|SS|SSS)/);
+});
+
+test("towns have libraries to read in, shops and engravers, and travel changes where you are", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "World", exact: true }).click();
+  await expect(page.locator(".life-map-place.here")).toContainText("West Capital");
+  await expect(page.locator(".life-map-place.unknown")).toContainText("Somewhere hidden");
+  // A book already started is on top; reading it moves it on.
+  const book = page.locator(".life-action", { hasText: "Living Library" });
+  await expect(book).toContainText("(22%)");
+  await book.click();
+  await expect(page.locator(".life-latest")).toContainText("Living Library");
+  await expect(page.locator(".life-action", { hasText: "Living Library" })).not.toContainText("(22%)");
+  // Shelves fold away until opened.
+  const shelf = page.locator(".life-shelf", { hasText: "Skill books" });
+  await expect(shelf.locator(".life-action").first()).toBeHidden();
+  await shelf.locator("summary").click();
+  await expect(shelf.locator(".life-action").first()).toBeVisible();
+  await expect(page.locator(".life-action", { hasText: "Buy Plain jade bead (25 gold)" })).toBeEnabled();
+
+  await page.locator(".life-action", { hasText: "Go to Farm Village" }).click();
+  await expect(page.locator(".life-latest")).toContainText("Farm Village");
+  await expect(sheet(page).locator(".life-status")).toContainText("At Farm Village");
+  await expect(page.locator(".life-map-place.here")).toContainText("Farm Village");
+});
+
+test("the Crossroads puts every world on one ladder, and the Codex explains it all", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Crossroads", exact: true }).click();
+  await expect(page.locator(".life-cross .notice")).toContainText("Reach power 6 of 10 in your world");
+  await expect(page.locator(".life-ranks-key .life-rank")).toHaveCount(12);
+  // Thirty champions, three per world, and you.
+  await expect(page.locator(".life-ladder li")).toHaveCount(31);
+  await expect(page.locator(".life-ladder li").first()).toContainText("The Sleeping Sky-Judge");
+  await expect(page.locator(".life-ladder li.you")).toContainText("Aoi Ishida");
+  await expect(page.locator(".life-ladder li").first().getByRole("button", { name: "Challenge" })).toBeDisabled();
+
+  await page.getByRole("tab", { name: "Codex", exact: true }).click();
+  await expect(page.getByLabel("Search the Codex")).toHaveAttribute("placeholder", /Search \d{3} articles/);
+  await page.getByLabel("Codex section").selectOption("Champions");
+  await expect(page.locator(".life-codex > .faint").first()).toContainText(/^30 of \d+ articles\.$/);
+  await page.getByLabel("Codex section").selectOption("All");
+  await page.getByLabel("Search the Codex").fill("spell eater");
+  const entry = page.locator(".life-codex-entry", { hasText: "Spell Eater" }).first();
+  await expect(entry).toContainText("Catch");
+  await page.getByLabel("Search the Codex").fill("green thumb");
+  await expect(page.locator(".life-codex-entry", { hasText: "Green Thumb" }).first().locator(".life-badge")).toHaveText("Yours");
 });
 
 test("a new life in a chosen world, year and family; a rare family says what only it can train", async ({ page }) => {
@@ -124,17 +208,21 @@ test("living to the end buries the life, and you can be born again elsewhere", a
   await expect(death).toContainText("Aoi Ishida, 962–");
   await expect(death).toContainText(/Died at \d+/);
   // Only what can still be looked at.
-  await expect(page.getByRole("tab")).toHaveText(["Story", "Powers", "People", "Graveyard"]);
+  await expect(page.getByRole("tab")).toHaveText(["Story", "Skills", "Powers", "People", "Codex", "Graveyard"]);
   await page.getByRole("tab", { name: "Graveyard", exact: true }).click();
   await expect(page.locator(".life-grave")).toHaveCount(4);
   await expect(page.locator(".life-grave").first()).toContainText("Aoi Ishida");
   await expect(page.locator(".life-grave").first()).toContainText("Buried just now");
+  await expect(page.locator(".life-grave").first().locator(".life-rank")).toHaveCount(1);
+  await expect(death).toContainText(/Your soul carries: .+\(lv \d+\)/);
+  await expect(death).toContainText(/Soul weight after this life: ×1\.\d\d/);
 
   await death.getByLabel("World to be born in").selectOption("heroes");
   await death.getByRole("button", { name: "Be born again in Hero City" }).click();
   await expect(sheet(page)).toContainText("age 0");
   await expect(page.locator(".page-head .sub")).toContainText("Hero City");
   await expect(page.locator(".life-latest")).toContainText("You remember fragments of another life: Aoi of Tenka, Under-Heaven");
+  await expect(sheet(page).locator(".life-status")).toContainText(/soul ×1\.\d\d \(1 past life\)/);
 });
 
 test("a question must be answered before anything else, and clearing the graveyard asks first", async ({ page }) => {

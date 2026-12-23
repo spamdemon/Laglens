@@ -33,16 +33,23 @@ import {
   type Result,
 } from "../life/engine";
 import { ago, errMsg } from "../format";
+import { BodyPanel, CodexTab, CrossroadsTab, RankBadge, SkillsTab, StatusStrip, WorldTab } from "./LifeExtras";
+import { abilityDef } from "../life/skills";
+import { soulCarry, upgrade } from "../life/systems";
 import type { LifeGrave } from "../types";
 
-type Tab = "story" | "train" | "powers" | "fight" | "people" | "path" | "graveyard";
+type Tab = "story" | "train" | "skills" | "powers" | "fight" | "world" | "crossroads" | "people" | "path" | "codex" | "graveyard";
 const TABS: { id: Tab; label: string }[] = [
   { id: "story", label: "Story" },
   { id: "train", label: "Train" },
+  { id: "skills", label: "Skills" },
   { id: "powers", label: "Powers" },
   { id: "fight", label: "Fight" },
+  { id: "world", label: "World" },
+  { id: "crossroads", label: "Crossroads" },
   { id: "people", label: "People" },
   { id: "path", label: "Path" },
+  { id: "codex", label: "Codex" },
   { id: "graveyard", label: "Graveyard" },
 ];
 const TAB_KEY = "kakusei.life.tab";
@@ -82,7 +89,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
     if (!active || life !== undefined) return;
     Promise.all([lifeLoad(), lifeGraveyard()])
       .then(([l, g]) => {
-        setLife(l);
+        setLife(l ? upgrade(l) : l);
         setGraves(g);
       })
       .catch((e) => {
@@ -156,7 +163,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
 
   const w = world(life.world);
   // After death there's nothing left to do: only what can still be looked at.
-  const tabs = life.alive ? TABS : TABS.filter((t) => ["story", "powers", "people", "graveyard"].includes(t.id));
+  const tabs = life.alive ? TABS : TABS.filter((t) => ["story", "skills", "powers", "people", "codex", "graveyard"].includes(t.id));
   const shownTab = tabs.some((t) => t.id === tab) ? tab : "story";
   return (
     <div className="page life-page">
@@ -209,6 +216,10 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
             <div className="life-tab-body">
               {shownTab === "story" && <Story life={life} />}
               {shownTab === "train" && <ActionList life={life} group="train" onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "skills" && <SkillsTab life={life} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "world" && <WorldTab life={life} w={w} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "crossroads" && <CrossroadsTab life={life} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "codex" && <CodexTab life={life} />}
               {shownTab === "powers" && <Powers life={life} w={w} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "fight" && (
                 <>
@@ -462,6 +473,7 @@ function Sheet(props: { life: Life; w: World; onAge: () => void; onSkip: () => v
           </p>
         </div>
       </div>
+      <StatusStrip life={life} w={w} />
       <dl className="life-facts">
         <div>
           <dt>Year</dt>
@@ -509,7 +521,7 @@ function Sheet(props: { life: Life; w: World; onAge: () => void; onSkip: () => v
         <Bar label="Mind" value={life.stats.mind} />
         <Bar label="Charm" value={life.stats.charm} />
       </div>
-      {life.injury > 0 && life.alive && <p className="life-injury">Hurt: {life.injury} {life.injury === 1 ? "year" : "years"} to heal</p>}
+      {life.alive && <BodyPanel life={life} />}
       {life.alive && (
         <>
           <div className="life-time" aria-label={`Time left this year: ${life.ap} of ${maxAp}`}>
@@ -694,6 +706,8 @@ function People(props: { life: Life; onAct: (id: string) => void }) {
             <span className="faint">
               {roleName(p)}
               {p.note ? ` (${p.note})` : ""} · {p.alive ? `age ${p.age}` : "died"}
+              {p.race && p.race !== "human" ? ` · ${raceOf({ ...life, race: p.race, world: p.world ?? life.world }, world(p.world ?? life.world)).name}` : ""}
+              {p.world && p.world !== life.world ? ` · from ${world(p.world).name}` : ""}
             </span>
           </div>
           {p.alive && <Bar label="Bond" value={p.bond} tone="warm" />}
@@ -755,9 +769,11 @@ function Graveyard(props: { graves: LifeGrave[]; onClear?: () => void }) {
             </span>
           </div>
           <p>
-            {g.tierName}
-            {g.rank ? ` · ${g.rank}` : ""}. Died: {g.cause}
+            {g.rankName && g.universal !== undefined && <RankBadge power={g.universal} small />} {g.tierName}
+            {g.rank ? ` · ${g.rank}` : ""}
+            {g.title ? ` · «${g.title}»` : ""}. Died: {g.cause}
           </p>
+          {g.skills && g.skills.length > 0 && <p className="faint">Best skills: {g.skills.join(", ")}.</p>}
           {g.founded.length > 0 && <p className="faint">Invented {g.founded.join(", ")}.</p>}
           <p className="faint">Buried {ago(g.at)}</p>
         </div>
@@ -787,8 +803,22 @@ function FightView(props: { w: World; report: FightReport; more: number; onNext:
       }
     >
       <p className="sub">
-        Against {r.foe} · {tierName(props.w, r.foeTier)}
+        Against {r.foe}
+        {r.ranks ? (
+          <>
+            {" "}
+            · your rank <b>{r.ranks.me}</b>, theirs <b>{r.ranks.foe}</b>
+          </>
+        ) : (
+          ` · ${tierName(props.w, r.foeTier)}`
+        )}
       </p>
+      {(r.foeSkills?.length || r.foeTags?.length) && (
+        <p className="faint">
+          {r.foeSkills?.length ? `Their skills: ${r.foeSkills.join(", ")}. ` : ""}
+          {r.foeTags?.length ? `Their power: ${r.foeTags.join(", ")}.` : ""}
+        </p>
+      )}
       <ol className="life-rounds">
         {r.rounds.map((x, i) => (
           <li key={i}>{x}</li>
@@ -802,6 +832,7 @@ function FightView(props: { w: World; report: FightReport; more: number; onNext:
           {n}
         </p>
       ))}
+      {r.hurt && r.hurt.length > 0 && <p className="life-line tone-bad">Hurt: {r.hurt.join(", ")}.</p>}
     </Modal>
   );
 }
@@ -811,6 +842,7 @@ function Death(props: { life: Life; w: World; onResult: (r: Result) => void; onN
   const kids = life.people.filter((p) => p.role === "child" && p.alive);
   const [to, setTo] = useState<WorldId>(WORLDS.find((x) => x.id !== life.world)!.id);
   const g = grave(life);
+  const carry = soulCarry(life);
   return (
     <section className="card life-death">
       <h2>
@@ -845,6 +877,11 @@ function Death(props: { life: Life; w: World; onResult: (r: Result) => void; onN
         <div>
           <h3>Be born again</h3>
           <p className="faint">Your Will, some skill and your senses come with you, scaled to the new world. Your old power doesn't.</p>
+          {carry.keep.length > 0 && (
+            <p className="faint">
+              Your soul carries: {carry.keep.map((k) => `${abilityDef(k.id)?.name} (lv ${k.lv})`).join(", ")}. Soul weight after this life: ×{(1 + carry.soul.power / 200).toFixed(2)}.
+            </p>
+          )}
           <select aria-label="World to be born in" value={to} onChange={(e) => setTo(e.target.value as WorldId)}>
             {WORLDS.map((x) => (
               <option key={x.id} value={x.id}>

@@ -1052,7 +1052,7 @@ export function extraActions(c: Ctx): ActionDef[] {
 export function crossroadsOpen(l: Life): true | string {
   if (l.age < 14) return "From age 14";
   if (l.best.tier >= 6 || (l.soul.lives >= 1 && l.age >= 16)) return true;
-  return "Reach rank 6, or have lived before";
+  return l.soul.lives >= 1 ? "From age 16 for a soul that lived before" : "Reach power 6 of 10 in your world, or come back in a later life";
 }
 
 function crossStock(year: number): string[] {

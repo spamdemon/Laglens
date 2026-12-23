@@ -47,6 +47,20 @@ pub struct GraveEntry {
     /// When it was buried (Unix seconds). Set here, not by the game.
     #[serde(default)]
     pub at: u64,
+    /// Best power on the ladder every world shares, and its rank ("S", "Cataclysm"...).
+    #[serde(default)]
+    pub universal: u64,
+    #[serde(default)]
+    pub rank_name: String,
+    /// The title the life wore, if any.
+    #[serde(default)]
+    pub title: String,
+    /// Its three best skills, by name.
+    #[serde(default)]
+    pub skills: Vec<String>,
+    /// How many lives the soul had lived before this one.
+    #[serde(default)]
+    pub soul_lives: u32,
 }
 
 fn one() -> u32 {
@@ -153,6 +167,11 @@ pub fn bury(entry: GraveEntry) -> Result<Vec<GraveEntry>, String> {
         age: entry.age.min(5000),
         generation: entry.generation.clamp(1, 10_000),
         at: crate::changes::now_unix(),
+        universal: entry.universal.min(1_000_000_000),
+        rank_name: clip(&entry.rank_name, 20),
+        title: clip(&entry.title, 60),
+        skills: entry.skills.iter().take(3).map(|f| clip(f, 60)).collect(),
+        soul_lives: entry.soul_lives.min(100_000),
         ..entry
     };
     let mut g = graveyard();
@@ -184,6 +203,15 @@ pub fn for_claude() -> serde_json::Value {
             "alive": n("alive"),
             "causeOfDeath": n("cause"),
             "bestTier": l.pointer("/best/tier").cloned().unwrap_or_default(),
+            "bestUniversalPower": l.pointer("/best/universal").cloned().unwrap_or_default(),
+            "race": n("race"),
+            "place": n("place"),
+            "title": n("title"),
+            "abilities": l.get("abilities").and_then(|t| t.as_array()).map(|t| t.iter().take(60).map(|x| serde_json::json!({ "id": x["id"], "level": x["lv"] })).collect::<Vec<_>>()),
+            "wounds": l.get("wounds").and_then(|t| t.as_array()).map(|t| t.iter().take(20).map(|x| serde_json::json!({ "part": x["part"], "kind": x["kind"], "yearsToHeal": x["heal"] })).collect::<Vec<_>>()),
+            "conditions": l.get("conditions").and_then(|t| t.as_array()).map(|t| t.iter().take(10).map(|x| x["id"].clone()).collect::<Vec<_>>()),
+            "gear": l.get("gear").and_then(|t| t.as_array()).map(|t| t.iter().take(3).map(|x| serde_json::json!({ "slot": x["slot"], "name": x["name"], "rarity": x["rarity"] })).collect::<Vec<_>>()),
+            "soulLives": l.pointer("/soul/lives").cloned().unwrap_or_default(),
             "path": l.pointer("/path/id").cloned().unwrap_or_default(),
             "pathRank": l.pointer("/path/rank").cloned().unwrap_or_default(),
             "stats": n("stats"),
@@ -206,6 +234,7 @@ pub fn for_claude() -> serde_json::Value {
         "livesEnded": g.len(),
         "bestLives": best.iter().take(5).map(|e| serde_json::json!({
             "name": e.name, "world": e.world_name, "age": e.age, "tier": e.tier_name, "rank": e.rank, "cause": e.cause,
+            "universalPower": e.universal, "universalRank": e.rank_name, "title": e.title, "bestSkills": e.skills,
         })).collect::<Vec<_>>(),
     })
 }
@@ -221,6 +250,8 @@ mod tests {
             "alive": true, "rng": 12345, "best": { "tier": 3, "rating": 70 }, "path": { "id": "village", "rank": 1, "since": 960 },
             "stats": { "body": 30, "spirit": 20 }, "techs": [{ "id": "flicker", "mastery": 40 }],
             "people": [{ "alive": true }, { "alive": false }], "will": { "awake": ["sense"] },
+            "abilities": [{ "id": "spell-eater", "lv": 4, "xp": 3 }], "wounds": [{ "part": "arms", "kind": "cut", "sev": 1, "heal": 1 }],
+            "soul": { "lives": 2, "power": 30 },
             "log": [{ "text": "A private-looking story line", "age": 3 }],
         })
     }
@@ -241,6 +272,11 @@ mod tests {
             founded: vec![],
             generation: 1,
             at: 0,
+            universal: 2400,
+            rank_name: "SS".into(),
+            title: "First Win".into(),
+            skills: vec!["Fate Thread".into()],
+            soul_lives: 1,
         }
     }
 
@@ -288,7 +324,12 @@ mod tests {
             let mut weird = grave("Ren\u{7}\nTakeda", 14);
             weird.cause = "c".repeat(500);
             weird.generation = 0;
+            weird.skills = vec!["a".into(), "b".into(), "c".into(), "d".into()];
+            weird.rank_name = "\u{7}S".repeat(30);
             let g = bury(weird).unwrap();
+            assert_eq!(g[0].skills.len(), 3);
+            assert_eq!(g[0].rank_name.chars().count(), 20);
+            assert!(!g[0].rank_name.contains('\u{7}'));
             assert_eq!(g[0].name, "RenTakeda");
             assert_eq!(g[0].tier, 11);
             assert_eq!(g[0].cause.len(), 200);
@@ -316,6 +357,15 @@ mod tests {
     }
 
     #[test]
+    fn graves_from_before_the_one_ladder_still_read() {
+        let old = r#"{"name":"Rin","world":"valleys","worldName":"The Hidden Valleys","born":1,"died":70,"age":69,"cause":"x","tier":5,"tierName":"Blade"}"#;
+        let g: GraveEntry = serde_json::from_str(old).unwrap();
+        assert_eq!(g.universal, 0);
+        assert!(g.rank_name.is_empty() && g.skills.is_empty());
+        assert_eq!(g.generation, 1);
+    }
+
+    #[test]
     fn ask_gets_game_facts_but_not_the_story() {
         with_temp_data_dir(|| {
             let v = for_claude();
@@ -333,6 +383,10 @@ mod tests {
             assert_eq!(v["playing"]["willAwakened"][0], "sense");
             assert_eq!(v["livesEnded"], 2);
             assert_eq!(v["bestLives"][0]["name"], "Best One");
+            assert_eq!(v["bestLives"][0]["universalRank"], "SS");
+            assert_eq!(v["playing"]["abilities"][0]["id"], "spell-eater");
+            assert_eq!(v["playing"]["wounds"][0]["part"], "arms");
+            assert_eq!(v["playing"]["soulLives"], 2);
             let text = v.to_string();
             assert!(!text.contains("private-looking"), "{text}");
             assert!(!text.contains("rng"));

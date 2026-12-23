@@ -254,7 +254,7 @@ export interface Life {
   injury: number;
   wins: number;
   losses: number;
-  best: { tier: number; rating: number };
+  best: { tier: number; rating: number; universal?: number };
   generation: number;
   /** What keeps training going when years are skipped. */
   focus: "body" | "energy" | "mind" | "balance";

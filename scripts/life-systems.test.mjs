@@ -129,7 +129,7 @@ test("one ladder for every world: scales, ranks, champions and the Crossroads", 
   const l = newLife({ world: "sands", seed: 4 }).life;
   l.age = 20;
   l.ap = 4;
-  assert.match(String(actions(l).find((a) => a.id === "cross:duel").can), /rank 6|lived before/);
+  assert.match(String(actions(l).find((a) => a.id === "cross:duel").can), /power 6 of 10|later life/);
   l.soul = { lives: 1, power: 20 };
   assert.equal(actions(l).find((a) => a.id === "cross:duel").can, true);
   assert.ok(universal(l) > rating(l, world("sands")) * SCALE.sands);
