@@ -142,7 +142,7 @@ export const heroes: World = {
     ["a purse-snatcher with a stretchy arm", "a gift-drunk teenager", "a robber with a rock fist", "a villain wannabe"],
     ["a villain with a dangerous gift", "a Fracture enforcer", "a rampaging giant", "a vigilante gone too far"],
     ["a Fracture lieutenant", "a villain who steals gifts", "an artificial monster"],
-    ["the Fracture's mastermind", "a villain who survived the Number One", "a monster built to kill the Number One"],
+    ["the Fracture's mastermind", "a villain who survived the city's greatest hero", "a monster built to kill the city's greatest hero"],
   ],
   foeKind: "villain",
   body: { lethality: 0.45, dmg: 1, heal: "healer heroes", rule: "Heroes rarely die; healers fix most things. The Ember Line breaks your bones if you use more than your body can hold." },
@@ -177,8 +177,8 @@ export const heroes: World = {
             c.setFlag("safe", 3);
             c.learn("ember", 20);
             const p = c.addPerson("mentor", { age: c.int(50, 65), bond: 70, tier: 9 });
-            p.note = "the Number One";
-            c.log(`${p.name}, the Number One, chose you as heir to the Ember Line: a power passed down for generations, growing with each holder. Your body can hold about 3% of it.`, "power");
+            p.note = "the city's greatest hero";
+            c.log(`${p.name}, the city's greatest hero, chose you as heir to the Ember Line: a power passed down for generations, growing with each holder. Your body can hold about 3% of it.`, "power");
           },
         },
         { id: "refuse", label: "Say you'll make it on your own", run: (c) => (c.l.renown += 3) },

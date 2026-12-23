@@ -86,11 +86,11 @@ export const ceiling = (w: WorldId) => ({ top: universalOf(w, 1299), divine: uni
 const CHAMPIONS: Record<WorldId, Omit<Champion, "power">[]> = {
   valleys: [
     { id: "valleys-0", name: "Kesa of the Long Bridge", title: "Bridge Warden", blurb: "Has held the valley bridge for thirty years with a staff and a smile.", rank: 0, tags: ["energy", "vein"], abilities: ["binding-seal", "calm-heart"] },
-    { id: "valleys-1", name: "Hanzo Mirrorhand", title: "The Copying Shadow", blurb: "Knows a thousand techniques, none of them his own.", rank: 1, tags: ["energy", "vein", "illusion"], abilities: ["mimicry", "shadow-meld"] },
-    { id: "valleys-2", name: "The First Weaver", title: "Mother of Veins", blurb: "The one who first taught people to braid their Vein into forms.", rank: 2, tags: ["energy", "vein"], abilities: ["origin-gate", "prison-seal"] },
+    { id: "valleys-1", name: "Hanzo Mirrorhand", title: "The Quiet Blade", blurb: "Nobody has ever seen him arrive. Plenty have seen him leave.", rank: 1, tags: ["energy", "vein", "illusion"], abilities: ["mimicry", "shadow-meld"] },
+    { id: "valleys-2", name: "The First Weaver", title: "Who Braided the Valleys", blurb: "The one who first taught people to braid their Vein into forms.", rank: 2, tags: ["energy", "vein"], abilities: ["origin-gate", "prison-seal"] },
   ],
   shore: [
-    { id: "shore-0", name: "Captain Oyuki", title: "Keeper of the Ninth Gate", blurb: "Polite, patient, and has never let a wraith past her gate.", rank: 0, tags: ["energy", "soul"], abilities: ["soul-anchor", "duelist"] },
+    { id: "shore-0", name: "Warden Oyuki", title: "Keeper of the Lake Gate", blurb: "Polite, patient, and has never let a wraith past her gate.", rank: 0, tags: ["energy", "soul"], abilities: ["soul-anchor", "duelist"] },
     { id: "shore-1", name: "Gendai the Weighing Blade", title: "Judge of the Shore", blurb: "His soul is so heavy the floor creaks when he stands.", rank: 1, tags: ["energy", "soul"], abilities: ["sovereign-aura", "weapon-bond"] },
     { id: "shore-2", name: "The Ferryman", title: "First Soul", blurb: "Rowed the first soul across. Still rowing.", rank: 2, tags: ["energy", "soul"], abilities: ["ghostwalker", "ashen-rebirth"] },
   ],
@@ -100,39 +100,39 @@ const CHAMPIONS: Record<WorldId, Omit<Champion, "power">[]> = {
     { id: "sands-2", name: "The Tablet-Keeper", title: "Voice of the First Kings", blurb: "A scribe who learned every word of creation.", rank: 2, tags: ["energy", "magic"], abilities: ["thousand-year-mind", "void-step"] },
   ],
   tenka: [
-    { id: "tenka-0", name: "Old Master Bairo", title: "Hermit of the Turtle Rock", blurb: "Looks like a kind grandfather. Isn't, in a fight.", rank: 0, tags: ["energy", "ki"], abilities: ["bottomless-lungs", "calm-heart"] },
+    { id: "tenka-0", name: "Old Master Bairo", title: "Keeper of the Stone Gate", blurb: "Looks like a kind grandfather. Isn't, in a fight.", rank: 0, tags: ["energy", "ki"], abilities: ["bottomless-lungs", "calm-heart"] },
     { id: "tenka-1", name: "Rokka the Silver Fist", title: "Strongest Under Heaven", blurb: "A star-born who has never once lost a fair fight.", rank: 1, tags: ["energy", "ki"], abilities: ["star-furnace", "heros-heart"] },
-    { id: "tenka-2", name: "The Sleeping Sky-Judge", title: "Arbiter of Heaven", blurb: "Wakes every few centuries to see if anything is worth judging.", rank: 2, tags: ["energy", "ki"], abilities: ["origin-gate", "stilled-moment"] },
+    { id: "tenka-2", name: "The Veiled Sky-Judge", title: "Arbiter of Heaven", blurb: "Comes down from the clouds when the world grows too loud, and leaves it quieter.", rank: 2, tags: ["energy", "ki"], abilities: ["origin-gate", "stilled-moment"] },
   ],
   grey: [
-    { id: "grey-0", name: "Inspector Mado Ren", title: "Bureau Inspector", blurb: "Carries a relic weapon made from the thing that killed his partner.", rank: 0, tags: ["steel"], abilities: ["weapon-bond", "battle-hardened"] },
-    { id: "grey-1", name: "The Gentle Glutton", title: "King of the Lower Wards", blurb: "Serves tea to his guests. Sometimes his guests are the tea.", rank: 1, tags: ["flesh", "regen"], abilities: ["devourer", "regrowth"] },
-    { id: "grey-2", name: "Reaper Isolde", title: "The Bureau's Last Line", blurb: "No hungry one she has hunted has ever been seen again.", rank: 2, tags: ["steel"], abilities: ["edge-of-eternity", "iron-heart"] },
+    { id: "grey-0", name: "Inspector Hale Brenner", title: "Bureau Inspector", blurb: "Carries a lamp whose light shows what is hungry in a room.", rank: 0, tags: ["steel"], abilities: ["weapon-bond", "battle-hardened"] },
+    { id: "grey-1", name: "The Host Below", title: "Master of the Lower Wards", blurb: "Throws the finest parties in the city. Not every guest goes home.", rank: 1, tags: ["flesh", "regen"], abilities: ["devourer", "regrowth"] },
+    { id: "grey-2", name: "Warden Isolde", title: "The Bureau's Last Line", blurb: "No hungry one she has hunted has ever been seen again.", rank: 2, tags: ["steel"], abilities: ["edge-of-eternity", "iron-heart"] },
   ],
   lantern: [
     { id: "lantern-0", name: "Sergeant Kotetsu", title: "Gold Lantern", blurb: "Lost an arm in his first year. Still hunts every night.", rank: 0, tags: ["steel"], abilities: ["dawnfire", "iron-heart"] },
-    { id: "lantern-1", name: "Mistress Hotaru", title: "Pillar of the Order", blurb: "Her breath form burns like a sunrise.", rank: 1, tags: ["steel"], abilities: ["sunlit", "bottomless-lungs"] },
-    { id: "lantern-2", name: "The Thousand-Year Demon", title: "Lord of the Long Night", blurb: "The first demon, older than the Order, afraid only of dawn.", rank: 2, tags: ["demon", "night", "regen"], abilities: ["undying-blood", "abyssal-maw"] },
+    { id: "lantern-1", name: "Mistress Hotaru", title: "Lantern-Captain", blurb: "Her breath form burns like a kiln at full heat.", rank: 1, tags: ["steel"], abilities: ["sunlit", "bottomless-lungs"] },
+    { id: "lantern-2", name: "The Hollow Bell", title: "Lord of the Long Night", blurb: "A demon nobody has seen, only heard: its toll empties villages.", rank: 2, tags: ["demon", "night", "regen"], abilities: ["undying-blood", "abyssal-maw"] },
   ],
   capital: [
-    { id: "capital-0", name: "Teacher Uzume", title: "Grade One Sorcerer", blurb: "Teaches first-years by letting curses chase them.", rank: 0, tags: ["energy", "curse"], abilities: ["curse-binder", "spirit-sight"] },
-    { id: "capital-1", name: "Saigo of the Glass Eyes", title: "The Untouchable", blurb: "Nothing has touched him since he was eleven.", rank: 1, tags: ["energy", "curse"], abilities: ["void-step", "truth-sight"] },
-    { id: "capital-2", name: "The King of Grudges", title: "Every Curse's Father", blurb: "A thousand years of human malice with a single will.", rank: 2, tags: ["energy", "curse", "regen"], abilities: ["calamity-core", "devourer"] },
+    { id: "capital-0", name: "Teacher Uzume", title: "Senior Exorcist", blurb: "Teaches first-years to bind small curses with string and salt.", rank: 0, tags: ["energy", "curse"], abilities: ["curse-binder", "spirit-sight"] },
+    { id: "capital-1", name: "Saigo of the Seven Bells", title: "The Bell-Ringer", blurb: "When his bells ring, curses fall asleep where they stand.", rank: 1, tags: ["energy", "curse"], abilities: ["void-step", "truth-sight"] },
+    { id: "capital-2", name: "The Unburied Grudge", title: "Old Spite", blurb: "A thousand years of human malice with a single will.", rank: 2, tags: ["energy", "curse", "regen"], abilities: ["calamity-core", "devourer"] },
   ],
   wilds: [
-    { id: "wilds-0", name: "Hunter Pell", title: "Two-Star Hunter", blurb: "Tracks things nobody else can find, for a fee.", rank: 0, tags: ["energy", "aura"], abilities: ["predators-gaze", "beast-speaker"] },
-    { id: "wilds-1", name: "Mother Vash", title: "Matriarch of the Silent Clan", blurb: "Head of the assassin family. Her hands don't shake.", rank: 1, tags: ["energy", "aura", "poison"], abilities: ["shadow-meld", "poison-lore"] },
-    { id: "wilds-2", name: "The Chairman of the Hunt", title: "Oldest Hunter", blurb: "Ninety years of prayer to the art of the fist.", rank: 2, tags: ["energy", "aura"], abilities: ["stilled-moment", "warlord"] },
+    { id: "wilds-0", name: "Hunter Pell", title: "Guild Tracker", blurb: "Tracks things nobody else can find, for a fee.", rank: 0, tags: ["energy", "aura"], abilities: ["predators-gaze", "beast-speaker"] },
+    { id: "wilds-1", name: "Mother Vash", title: "Head of the Rope-Makers", blurb: "Her aura knots around anything, alive or not, and holds.", rank: 1, tags: ["energy", "aura", "poison"], abilities: ["shadow-meld", "poison-lore"] },
+    { id: "wilds-2", name: "The Old Pathfinder", title: "Oldest Hunter", blurb: "Walked every road on the map, then made new ones.", rank: 2, tags: ["energy", "aura"], abilities: ["stilled-moment", "warlord"] },
   ],
   grimoire: [
-    { id: "grimoire-0", name: "Captain Brannoc", title: "Knight-Captain of the Crimson Crows", blurb: "Leads the rowdiest knight squad in the kingdom.", rank: 0, tags: ["energy", "magic"], abilities: ["war-blessing", "storm-body"] },
-    { id: "grimoire-1", name: "Archmagus Seliane", title: "Crown Magus", blurb: "Her tome has more pages than the royal library.", rank: 1, tags: ["energy", "magic", "light"], abilities: ["living-library", "sovereign-aura"] },
+    { id: "grimoire-0", name: "Captain Brannoc", title: "Captain of the Road Wardens", blurb: "Keeps the king's roads clear of anything with teeth.", rank: 0, tags: ["energy", "magic"], abilities: ["war-blessing", "storm-body"] },
+    { id: "grimoire-1", name: "Archmagus Seliane", title: "Keeper of the Royal Tower", blurb: "Her tome has more pages than the royal library.", rank: 1, tags: ["energy", "magic", "light"], abilities: ["living-library", "sovereign-aura"] },
     { id: "grimoire-2", name: "The Null King", title: "Ruler Without Mana", blurb: "Born with nothing; carved a kingdom out of magic-eating stone.", rank: 2, tags: ["steel"], abilities: ["hollow-reservoir", "spell-eater"] },
   ],
   heroes: [
-    { id: "heroes-0", name: "Ironclad Becka", title: "Number Ten Hero", blurb: "Her gift makes her heavier the more people she protects.", rank: 0, tags: ["gift"], abilities: ["iron-hide", "heros-heart"] },
-    { id: "heroes-1", name: "Captain Zenith", title: "Number One Hero", blurb: "Smiles through everything. Nobody has seen him lose.", rank: 1, tags: ["gift"], abilities: ["stockpile", "warlord"] },
-    { id: "heroes-2", name: "The Collector", title: "Lord of Stolen Gifts", blurb: "Takes gifts from people and keeps them, like stamps.", rank: 2, tags: ["gift", "regen"], abilities: ["abyssal-maw", "mirror-soul"] },
+    { id: "heroes-0", name: "Ironclad Becka", title: "Harbour Guardian", blurb: "Her gift makes her heavier the more people she protects.", rank: 0, tags: ["gift"], abilities: ["iron-hide", "heros-heart"] },
+    { id: "heroes-1", name: "Captain Zenith", title: "First Shield of the City", blurb: "Has caught a falling bridge twice. Has never once been late.", rank: 1, tags: ["gift"], abilities: ["stockpile", "warlord"] },
+    { id: "heroes-2", name: "The Pawnbroker", title: "Lender of Gifts", blurb: "Lends people power. Nobody has ever paid back the interest.", rank: 2, tags: ["gift", "regen"], abilities: ["abyssal-maw", "mirror-soul"] },
   ],
 };
 

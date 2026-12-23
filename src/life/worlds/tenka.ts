@@ -32,14 +32,14 @@ export const tenka: World = {
   ],
   races: [
     { id: "human", name: "Human", blurb: "", weight: 8, lifespan: 85 },
-    { id: "star", name: "Star-born", blurb: "A warrior people from the stars. They come back stronger from every near-death, and rage can transform them.", weight: 1.5, lifespan: 110 },
-    { id: "green", name: "Greenfolk", blurb: "Green-skinned, long-lived, calm. They regrow lost limbs.", weight: 0.8, lifespan: 300, mature: 18 },
+    { id: "star", name: "Star-born", blurb: "A warrior people from the stars, marked by every fight they barely survive. Each mark makes them stronger.", weight: 1.5, lifespan: 110 },
+    { id: "green", name: "Greenfolk", blurb: "Sap-blooded forest folk, long-lived and slow to anger. Like their trees, they grow back what's cut.", weight: 0.8, lifespan: 300, mature: 18 },
   ],
   origins: [
     { id: "village", name: "Farm village", blurb: "Ordinary people, ordinary fields.", weight: 55, race: "human" },
     { id: "school", name: "Martial family", blurb: "Your family runs a martial arts school.", weight: 15, race: "human", inherit: true, apply: (c) => (c.add("body", 4), c.learn("inner", 20)) },
-    { id: "star", name: "Star-born", blurb: "Your parents came from the stars.", weight: 14, race: "star", inherit: true, unique: "Comeback surges; the Silver Surge", years: [400, 1000] },
-    { id: "green", name: "Greenfolk", blurb: "Born from an egg in a quiet valley.", weight: 8, race: "green", inherit: true, unique: "Regrowth" },
+    { id: "star", name: "Star-born", blurb: "Your parents came from the stars.", weight: 14, race: "star", inherit: true, unique: "Star Marks from close calls", years: [400, 1000] },
+    { id: "green", name: "Greenfolk", blurb: "Born under the old cedars of the deep forest.", weight: 8, race: "green", inherit: true, unique: "Regrowth" },
     { id: "prodigy", name: "Prodigy", blurb: "You lifted a cart at four.", weight: 3, race: "human", potential: 1.45, prodigy: 1 },
   ],
   paths: [
@@ -152,14 +152,15 @@ export const tenka: World = {
     },
     year: (c) => {
       const l = c.l;
+      // Star-born carry a mark for every close call that taught them something.
       if (l.race.split("+").includes("star")) {
-        const grief = l.flags.grief === l.age || l.flags.grief === l.age - 1;
-        const surge = l.flags.surge ?? 0;
+        const marks = l.flags.surge ?? 0;
         const tierNow = c.tier();
-        if (surge < 3 && tierNow >= 5 + surge * 2 && (grief || c.chance(0.04))) {
-          l.flags.surge = surge + 1;
-          const names = ["the Silver Surge", "the Second Silver Surge", "the Third Silver Surge"];
-          c.log(`${grief ? "Grief broke something open. " : ""}Your ki turned to white fire and your eyes went silver: ${names[surge]}.`, "power");
+        const calls = l.flags.brinks ?? 0;
+        if (marks < 3 && tierNow >= 5 + marks * 2 && (calls >= (marks + 1) * 2 || c.chance(0.03))) {
+          l.flags.surge = marks + 1;
+          const names = ["the First Star Mark", "the Second Star Mark", "the Third Star Mark"];
+          c.log(`A scar from a fight you shouldn't have survived began to glow like a star when your ki rose: ${names[marks]}.`, "power");
         }
       }
     },

@@ -40,9 +40,15 @@ test("every skill has a fighting use, an everyday use, a catch and a rarity, and
   for (const id of CROSSROADS_STOCK) assert.ok(has(id), id);
   for (const w of WORLDS) for (const b of booksOf(w)) if (b.kind === "skill" || b.kind === "hidden") assert.ok(has(b.gives), b.id);
   // Original names only: none of the anime or games the worlds are loosely inspired by.
-  const banned = /\b(goku|naruto|ichigo|tanjiro|gojo|deku|asta|gon|killua|rimuru|tensura|black clover|haki|bankai|sharingan|rasengan|kamehameha|nen|quirk|one for all|saiyan|hashira|shinigami)\b/i;
+  const banned =
+    /\b(goku|naruto|ichigo|tanjiro|gojo|sukuna|muzan|netero|zoldyck|deku|all might|asta|gon|killua|rimuru|tensura|black clover|haki|bankai|sharingan|rasengan|kamehameha|nen|quirk|one for all|all for one|saiyan|namek\w*|hashira|shinigami|capsule|turtle hermit|kame|six eyes|heavens? arena|dark continent|anteiku|quinque|stockpile|grade one sorcerer|five-leaf|fifth leaf|number one hero)\b/i;
   for (const d of ABILITIES) assert.ok(!banned.test(`${d.name} ${d.blurb} ${d.combat} ${d.life} ${d.limit}`), d.id);
   for (const c of ALL_CHAMPIONS()) assert.ok(!banned.test(`${c.name} ${c.title} ${c.blurb}`), c.id);
+  for (const w of WORLDS) {
+    for (const p of PLACES[w.id]) assert.ok(!banned.test(`${p.name} ${p.blurb}`), p.id);
+    for (const b of booksOf(w)) assert.ok(!banned.test(b.title), b.id);
+    for (const r of w.races) assert.ok(!banned.test(`${r.name} ${r.blurb}`), `${w.id}/${r.id}`);
+  }
 });
 
 test("newborns get their people's gift and sometimes a birth trait; old saves upgrade cleanly", () => {

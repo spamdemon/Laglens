@@ -42,7 +42,7 @@ test("the sample life shows who you are, and training spends time and grows a st
   // One ladder for every world: Tenka's scale lifts even a student high on it.
   await expect(sheet(page).locator(".life-status .life-rank")).toHaveText("S");
   await expect(sheet(page).locator(".life-status")).toContainText(/[\d,]+ universal power/);
-  await expect(sheet(page).locator(".life-status")).toContainText("At West Capital");
+  await expect(sheet(page).locator(".life-status")).toContainText("At Jade Gate City");
   await expect(sheet(page).locator(".life-body")).toContainText("No wounds.");
   const dots = await page.locator(".life-dots i.on").count();
   expect(dots).toBeGreaterThan(1);
@@ -122,7 +122,7 @@ test("skills have a rarity, a fighting use, an everyday use and a catch, and pra
 test("towns have libraries to read in, shops and engravers, and travel changes where you are", async ({ page }) => {
   await open(page);
   await page.getByRole("tab", { name: "World", exact: true }).click();
-  await expect(page.locator(".life-map-place.here")).toContainText("West Capital");
+  await expect(page.locator(".life-map-place.here")).toContainText("Jade Gate City");
   await expect(page.locator(".life-map-place.unknown")).toContainText("Somewhere hidden");
   // A book already started is on top; reading it moves it on.
   const book = page.locator(".life-action", { hasText: "Living Library" });
@@ -150,7 +150,7 @@ test("the Crossroads puts every world on one ladder, and the Codex explains it a
   await expect(page.locator(".life-ranks-key .life-rank")).toHaveCount(12);
   // Thirty champions, three per world, and you.
   await expect(page.locator(".life-ladder li")).toHaveCount(31);
-  await expect(page.locator(".life-ladder li").first()).toContainText("The Sleeping Sky-Judge");
+  await expect(page.locator(".life-ladder li").first()).toContainText("The Veiled Sky-Judge");
   await expect(page.locator(".life-ladder li.you")).toContainText("Aoi Ishida");
   await expect(page.locator(".life-ladder li").first().getByRole("button", { name: "Challenge" })).toBeDisabled();
 
