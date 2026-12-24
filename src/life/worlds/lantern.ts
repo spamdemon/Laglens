@@ -60,7 +60,10 @@ export const lantern: World = {
     { from: 700, name: "the Long Night", blurb: "The Demon King's strongest servants, the Bells, cut the Order to pieces.", danger: 0.85 },
     { from: 950, name: "the Present", blurb: "Gas lamps in the cities, and the Demon King's last hundred years.", danger: 0.65 },
   ],
-  races: [{ id: "human", name: "Human", blurb: "", weight: 1, lifespan: 66 }],
+  races: [
+    { id: "human", name: "Human", blurb: "", weight: 1, lifespan: 66 },
+    { id: "fox", name: "Fox folk", blurb: "Fox spirits who walk as people. One tail at birth; more with every long life.", weight: 0.06, lifespan: 500, mature: 20 },
+  ],
   origins: [
     { id: "village", name: "Mountain village", blurb: "Charcoal burners, farmers, woodcutters.", weight: 60 },
     { id: "hunter", name: "Hunter's child", blurb: "Your parent wears a dawn-steel blade.", weight: 15, inherit: true, apply: (c) => c.add("body", 3) },

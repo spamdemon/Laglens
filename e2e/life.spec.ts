@@ -44,6 +44,8 @@ async function open(page: Page, query = "") {
   await page.getByRole("navigation").getByRole("button", { name: "Life", exact: true }).click();
 }
 const sheet = (page: Page) => page.locator(".life-sheet");
+/** The Age dock: age up, points and the focus, pinned to the top of the page. */
+const dock = (page: Page) => page.locator(".life-dock");
 const meter = (page: Page, name: string) => sheet(page).getByRole("meter", { name, exact: true });
 
 /** Answers questions and closes fight reports until neither is showing. */
@@ -338,9 +340,14 @@ test("the Gods tab: three pantheons from the old myths, favour, and what each go
   await expect(page.locator(".life-god")).toHaveCount(18);
   for (const name of ["Zeus", "Hades", "Thor", "Odin", "Anubis", "Thoth"]) await expect(page.locator(".life-god", { hasText: name }).first()).toBeVisible();
   await expect(page.getByRole("meter", { name: "Favour with Freyja" })).toHaveAttribute("aria-valuenow", "30");
-  // A 17-year-old can't take a god to the death.
-  await expect(page.getByRole("button", { name: "Challenge Zeus to the death" })).toBeDisabled();
   await expect(page.locator(".life-god", { hasText: "Zeus" }).first()).toContainText("Grimoire: The Thunder Codex");
+  // A god is the last fight: no challenge on its card until its people are beaten.
+  await expect(page.getByRole("button", { name: "Challenge Zeus to the death" })).toHaveCount(0);
+  await page.getByRole("tablist", { name: "Gods" }).getByRole("tab", { name: "Ascent" }).click();
+  await expect(page.locator(".life-floor")).toHaveCount(6);
+  await expect(page.locator(".life-host")).toHaveCount(18);
+  // The sample life is 17 and the Crossroads isn't open to her: every floor is shut.
+  await expect(page.getByRole("button", { name: "Face the Cinder Imp" })).toBeDisabled();
 });
 
 test("the Plain World start: who you were, how it ended, the gate's gift and the Voice's question", async ({ page }) => {
@@ -445,15 +452,15 @@ test("the time loop: spend a charge to wake at an earlier age of the life that j
 test("v0.21: points by age with numbers, social points apart, the family name's rarity, and the Codex's folders and history", async ({ page }) => {
   await open(page);
   // At 17: four action points and three social points (four with Open Door), each shown as a number.
-  await expect(sheet(page).getByLabel("Action points: 4 of 4 left this year")).toBeVisible();
-  await expect(sheet(page).getByLabel("Social points: 4 of 4 left this year")).toContainText("4 / 4");
+  await expect(dock(page).getByLabel("Action points: 4 of 4 left this year")).toBeVisible();
+  await expect(dock(page).getByLabel("Social points: 4 of 4 left this year")).toContainText("4 / 4");
   await expect(sheet(page).locator(".life-name-rarity")).toHaveText("Common name");
   // Time with someone costs a social point, not an action point.
   await page.getByRole("tab", { name: "People", exact: true }).click();
   await page.locator(".life-person", { hasText: "Yuzu" }).getByRole("button", { name: "Time", exact: true }).click();
   await expect(page.locator(".life-latest")).toContainText("Yuzu");
-  await expect(sheet(page).getByLabel("Social points: 3 of 4 left this year")).toBeVisible();
-  await expect(sheet(page).getByLabel("Action points: 4 of 4 left this year")).toBeVisible();
+  await expect(dock(page).getByLabel("Social points: 3 of 4 left this year")).toBeVisible();
+  await expect(dock(page).getByLabel("Action points: 4 of 4 left this year")).toBeVisible();
 
   // The Codex opens on its folders; back and forward step through where you've been.
   await page.getByRole("tab", { name: "Codex", exact: true }).click();
@@ -500,4 +507,95 @@ test("v0.22: Breaches wait behind the seams of the world, followers need a name,
   await folders.getByRole("button", { name: /^Questions/ }).click();
   for (const q of ["Why won't my skill grow?", "What is a Breach?", "How do I get followers?", "Can I unmake a world?", "How do I get more points or train faster?"])
     await expect(page.locator(".life-codex-entry", { hasText: q })).toBeVisible();
+});
+
+// ---------------------------------------------------------------- v0.24
+
+test("v0.24: Age +1 year stays in reach at the bottom of a long tab, and Details shows what actions do", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Train", exact: true }).click();
+  await expect(page.locator(".life-action", { hasText: "Train your body" }).locator(".life-action-blurb")).toBeHidden();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(page.locator(".life-action").last()).toBeInViewport();
+  const age = dock(page).getByRole("button", { name: "Age +1 year" });
+  await expect(age).toBeInViewport();
+  await age.click();
+  await clearModals(page);
+  await expect(dock(page).locator(".life-dock-age b")).toHaveText("18");
+  // Names only by default; Details shows what each action does, and is remembered.
+  await dock(page).getByLabel("Details").check();
+  await expect(page.locator(".life-action", { hasText: "Train your body" }).locator(".life-action-blurb")).toBeVisible();
+  await page.reload();
+  await page.getByRole("navigation").getByRole("button", { name: "Life", exact: true }).click();
+  await expect(dock(page).getByLabel("Details")).toBeChecked();
+});
+
+test("v0.24: the ascent: beat the Cinder Imp, learn its spell, and the next floor opens", async ({ page }) => {
+  await open(page, "?life=climb");
+  await page.getByRole("tab", { name: "Gods", exact: true }).click();
+  const views = page.getByRole("tablist", { name: "Gods" });
+  await views.getByRole("tab", { name: "Ascent" }).click();
+  await expect(page.getByRole("button", { name: "Face the Brand Fiend" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Face the Brand Fiend" })).toHaveAttribute("title", /Beat .* first/);
+  await page.getByRole("button", { name: "Face the Cinder Imp" }).click();
+  await expect(page.locator(".life-latest")).toContainText("You beat the Cinder Imp in the hells. You learned its spell: Ember Spit.");
+  await clearModals(page);
+  await expect(page.locator(".life-being", { hasText: "Cinder Imp" })).toHaveClass(/done/);
+  await expect(page.getByRole("button", { name: "Face the Brand Fiend" })).not.toHaveAttribute("title", /Beat .* first/);
+  await views.getByRole("tab", { name: "Spellbook" }).click();
+  await expect(page.locator(".life-spell", { hasText: "Ember Spit" })).toContainText("A blow worth 1.3× yours. 6 breath");
+  // Realms: the hells didn't invite her, and she can ask.
+  await views.getByRole("tab", { name: "Realms" }).click();
+  await expect(page.locator(".life-realm", { hasText: "The hells" })).toContainText("Uninvited");
+  await expect(page.getByRole("button", { name: "Ask leave to enter The hells" })).toBeEnabled();
+});
+
+test("v0.24: a trade with ranks: the miner works a seam, and a new trade starts as an apprentice", async ({ page }) => {
+  await open(page, "?life=climb");
+  await page.getByRole("tab", { name: "Path", exact: true }).click();
+  const jobs = page.locator(".life-jobs");
+  await expect(jobs).toContainText("Adept Miner");
+  await expect(jobs).toContainText("Ore 6 · star-iron 1");
+  // The wage says what it's paid in.
+  await expect(jobs.locator(".life-job-now")).toContainText(/\d+ [A-Za-z][\w -]* a year/);
+  await jobs.getByRole("button", { name: "Work a seam" }).click();
+  await clearModals(page);
+  await expect(dock(page).getByLabel("Action points: 3 of 4 left this year")).toBeVisible();
+  await expect(page.getByRole("meter", { name: "Miner skill" })).not.toHaveAttribute("aria-valuenow", "55");
+  await jobs.getByRole("button", { name: "Become a smith" }).click();
+  await expect(jobs).toContainText("Apprentice Smith");
+  // What she learned as a miner stays.
+  await expect(jobs.getByRole("button", { name: "Become a miner" })).toContainText("Adept");
+});
+
+test("v0.24: breaking into a world uninvited makes you an intruder until its will accepts you", async ({ page }) => {
+  await open(page, "?life=climb");
+  await page.getByRole("tab", { name: "Crossroads", exact: true }).click();
+  const row = page.locator(".life-walls li", { hasText: "The Hidden Valleys" });
+  await expect(row).toContainText("The Old Roots · you'd be an intruder");
+  await expect(row.getByRole("button", { name: "Ask The Old Roots for leave" })).toBeEnabled();
+  await row.getByRole("button", { name: "Break through into The Hidden Valleys" }).click();
+  await clearModals(page);
+  await expect(page.locator(".life-latest")).toContainText("The Old Roots");
+  await expect(sheet(page)).toContainText("Intruder (The Old Roots, 0/10)");
+  const banner = page.locator(".life-intruder").first();
+  await expect(banner).toContainText("Intruder · The Old Roots");
+  await expect(banner.getByRole("meter", { name: "Acceptance" })).toHaveAttribute("aria-valuenow", "0");
+});
+
+test("v0.24: the Codex has the ascent, every spell, the trades and what the new peoples are good at", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Codex", exact: true }).click();
+  const folders = page.getByRole("navigation", { name: "Codex folders" });
+  for (const f of ["Ascent", "Spells", "Jobs"]) await expect(folders.getByRole("button", { name: new RegExp(`^${f}`) })).toBeVisible();
+  await folders.getByRole("button", { name: /^What's new/ }).click();
+  await expect(page.locator(".life-codex-entry", { hasText: "0.24: the ascent, the peoples of the old stories, and work" })).toBeVisible();
+  await page.getByLabel("Codex section").selectOption("All");
+  const search = page.getByLabel("Search the Codex");
+  await search.fill("Miner 60% faster");
+  await expect(page.locator(".life-codex-entry", { hasText: "Dwarves" }).first()).toContainText("no cave-in ever catches them");
+  await search.fill("Lord of the Deep Seams");
+  await expect(page.locator(".life-codex-entry", { hasText: "Miner" }).first()).toContainText("Apprentice (0), Journeyman (20), Adept (50), Master (100), Grandmaster (180)");
+  await search.fill("Thunderbolt");
+  await expect(page.locator(".life-codex-entry", { hasText: "Zeus's grimoire" }).first()).toContainText("breath");
 });

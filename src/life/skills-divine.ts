@@ -4,6 +4,7 @@
 // grant. The gods are the ones of the Greek, Norse and Egyptian myths as they
 // were written down long ago; nothing here comes from a film, comic or game.
 import type { AbilityDef } from "./skills.ts";
+import { FOLK_SKILLS } from "./folk.ts";
 
 /** Skills only one people can learn, taught by their own blood once its gift reaches level 5. */
 export const RACE_SKILLS: (AbilityDef & { races: string[] })[] = [
@@ -178,6 +179,8 @@ export const RACE_SKILLS: (AbilityDef & { races: string[] })[] = [
 ];
 
 /** Traits a soul earns beyond one life. */
+RACE_SKILLS.push(...FOLK_SKILLS);
+
 export const SOUL_TRAITS: AbilityDef[] = [
   {
     id: "otherworld-memory",

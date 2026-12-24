@@ -9,9 +9,7 @@ import {
   act,
   actions,
   ageUp,
-  apFor,
   isSocial,
-  spFor,
   freeLeft,
   freeSessions,
   choose,
@@ -59,8 +57,11 @@ import { newFeats, settleSoulBook } from "../life/soulbook";
 import { FEAT_POINTS } from "../life/ambitions";
 import { formsOf } from "../life/forms";
 import { NAME_RARITY_NAME, nameGift, nameRarity } from "../life/names";
-import { Afterlife, GodsTab, LifeRoad, PassDown, Shop, SoulTab } from "./LifeSoul";
+import { Afterlife, LifeRoad, PassDown, Shop, SoulTab } from "./LifeSoul";
 import { AmbitionCard, ElementsPanel, FeatsPanel, NoticeCard, Timeline } from "./LifeV23";
+import { AgeDock, GodsTab, IntruderBanner, JobsPanel } from "./LifeV24";
+import { jobTitle } from "../life/jobs";
+import { WILLS as WORLD_WILLS } from "../life/intrude";
 
 type Tab = "story" | "train" | "skills" | "powers" | "fight" | "world" | "crossroads" | "gods" | "soul" | "people" | "path" | "codex" | "graveyard";
 /** Each tab with a kanji of Kakusei's own choosing (shown, not read out: the label is the name). */
@@ -80,12 +81,10 @@ const TABS: { id: Tab; label: string; jp: string }[] = [
   { id: "graveyard", label: "Graveyard", jp: "墓" },
 ];
 const TAB_KEY = "kakusei.life.tab";
-const FOCUS: { id: Life["focus"]; label: string }[] = [
-  { id: "balance", label: "A bit of everything" },
-  { id: "body", label: "Body" },
-  { id: "energy", label: "Power and control" },
-  { id: "mind", label: "Mind and study" },
-];
+/** Show every action's description under its name (off: names only, the description on hover). */
+const DETAILS_KEY = "kakusei.life.details";
+/** Lines of what just happened shown before "Show all": the first (what happened) and the newest. */
+const LATEST_SHOWN = 5;
 /** How many years of the story show before "Show earlier years". */
 const YEARS_SHOWN = 30;
 
@@ -105,7 +104,18 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   const [storyView, setStoryView] = useState<"story" | "timeline">("story");
   const [fights, setFights] = useState<FightReport[]>([]);
   const [confirm, setConfirm] = useState<"new" | "clear" | null>(null);
+  const [details, setDetailsState] = useState(() => localStorage.getItem(DETAILS_KEY) === "1");
+  const [allLatest, setAllLatest] = useState(false);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
+
+  const setDetails = (on: boolean) => {
+    setDetailsState(on);
+    try {
+      localStorage.setItem(DETAILS_KEY, on ? "1" : "0");
+    } catch {
+      // Storage can be off.
+    }
+  };
 
   const setTab = (t: Tab) => {
     setTabState(t);
@@ -172,6 +182,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
     setNote(now && JSON.stringify(now) !== JSON.stringify(was) ? now : null);
     setLife(next);
     setLatest(r.lines);
+    setAllLatest(false);
     if (opts.showFights !== false && r.fights.length) setFights(r.fights.slice(-4));
     saving.current = saving.current.then(() => lifeSave(next).catch((e) => notify(`Couldn't save your life: ${errMsg(e)}`)));
   }
@@ -231,7 +242,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   const tabs = life.alive ? TABS : TABS.filter((t) => ["story", "skills", "powers", "soul", "people", "codex", "graveyard"].includes(t.id));
   const shownTab = tabs.some((t) => t.id === tab) ? tab : "story";
   return (
-    <div className="page life-page">
+    <div className={`page life-page ${details ? "" : "life-compact"}`}>
       <div className="page-head">
         <div>
           <h1>Life</h1>
@@ -247,14 +258,16 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
         </div>
       </div>
 
+      <AgeDock
+        life={life}
+        details={details}
+        onDetails={setDetails}
+        onAge={() => apply(ageUp(life))}
+        onSkip={() => apply(skipYears(life, 5), { showFights: false })}
+        onFocus={(f) => apply({ life: setFocus(life, f), lines: [], fights: [] })}
+      />
       <div className="life-grid">
-        <Sheet
-          life={life}
-          w={w}
-          onAge={() => apply(ageUp(life))}
-          onSkip={() => apply(skipYears(life, 5), { showFights: false })}
-          onFocus={(f) => apply({ life: setFocus(life, f), lines: [], fights: [] })}
-        />
+        <Sheet life={life} w={w} />
         <div className="life-main">
           {!life.alive ? (
             <Death
@@ -276,16 +289,21 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
           ) : (
             (latest.length > 0 || note) && (
               <section className="card life-latest" aria-live="polite">
-                {latest.slice(-8).map((x, i) => (
+                {(allLatest || latest.length <= LATEST_SHOWN ? latest : [latest[0], ...latest.slice(-(LATEST_SHOWN - 1))]).map((x, i) => (
                   <p key={i} className={`life-line tone-${x.tone}`}>
                     {x.text}
                   </p>
                 ))}
-                {latest.length > 8 && <p className="faint">…and {latest.length - 8} more in the story.</p>}
+                {latest.length > LATEST_SHOWN && (
+                  <button className="btn small life-latest-more" onClick={() => setAllLatest(!allLatest)}>
+                    {allLatest ? "Show less" : `Show all ${latest.length} lines (${latest.length - LATEST_SHOWN} more)`}
+                  </button>
+                )}
                 {note && <NoticeCard n={note} />}
               </section>
             )
           )}
+          {life.alive && <IntruderBanner life={life} />}
           <section className="card life-tabs">
             <div className="tabs" role="tablist" aria-label="Life">
               {tabs.map((t) => (
@@ -411,22 +429,6 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
 // ------------------------------------------------------------------ the sheet
 
 /** Points left this year, as a number and as dots. */
-function Points(props: { label: string; left: number; max: number; hint: string }) {
-  return (
-    <div className="life-time" aria-label={`${props.label}: ${props.left} of ${props.max} left this year`} title={props.hint}>
-      <span>{props.label}</span>
-      <span className="life-dots" aria-hidden>
-        {Array.from({ length: Math.max(props.max, props.left) }, (_, i) => (
-          <i key={i} className={i < props.left ? "on" : ""} />
-        ))}
-        <b className="life-points-n">
-          {props.left} / {props.max}
-        </b>
-      </span>
-    </div>
-  );
-}
-
 function Bar(props: { label: string; value: number; tone?: string; title?: string }) {
   const v = Math.max(0, Math.min(100, props.value));
   return (
@@ -440,7 +442,7 @@ function Bar(props: { label: string; value: number; tone?: string; title?: strin
   );
 }
 
-function Sheet(props: { life: Life; w: World; onAge: () => void; onSkip: () => void; onFocus: (f: Life["focus"]) => void }) {
+function Sheet(props: { life: Life; w: World }) {
   const { life, w } = props;
   const y = yearOf(life);
   const era = eraOf(w, y);
@@ -448,7 +450,6 @@ function Sheet(props: { life: Life; w: World; onAge: () => void; onSkip: () => v
   const race = raceOf(life, w);
   const origin = originOf(life, w);
   const path = life.path ? w.paths.find((p) => p.id === life.path!.id) : undefined;
-  const maxAp = apFor(life);
   const noEnergy = !!life.flags.noEnergy;
   return (
     <aside className="card life-sheet ink-frame">
@@ -499,6 +500,20 @@ function Sheet(props: { life: Life; w: World; onAge: () => void; onSkip: () => v
           <dt>Path</dt>
           <dd>{path ? `${path.ranks[life.path!.rank].name}, ${path.name}` : "None yet"}</dd>
         </div>
+        {life.job && (
+          <div>
+            <dt>Work</dt>
+            <dd>{jobTitle(life, life.job)}</dd>
+          </div>
+        )}
+        {life.intruder && life.intruder.world === life.world && (
+          <div>
+            <dt>Here</dt>
+            <dd className="tone-bad">
+              Intruder ({WORLD_WILLS[life.world].name}, {life.intruder.accept}/10)
+            </dd>
+          </div>
+        )}
         <div>
           <dt>Born into</dt>
           <dd>{origin.name}</dd>
@@ -523,11 +538,16 @@ function Sheet(props: { life: Life; w: World; onAge: () => void; onSkip: () => v
         <Bar label="Mind" value={life.stats.mind} />
         <Bar label="Charm" value={life.stats.charm} />
       </div>
-      {life.alive && <BodyPanel life={life} />}
+      {life.alive && (
+        <details className="life-body-fold" open={(life.wounds ?? []).some((x) => x.kind !== "scar") || (life.conditions ?? []).length > 0}>
+          <summary>
+            Body <span className="faint">· {(life.wounds ?? []).filter((x) => x.kind !== "scar").length || "no"} wounds</span>
+          </summary>
+          <BodyPanel life={life} />
+        </details>
+      )}
       {life.alive && (
         <>
-          <Points label="Action points" left={life.ap} max={maxAp} hint="Training, fights, powers, skills and travel" />
-          <Points label="Social points" left={life.sp ?? 0} max={spFor(life)} hint="Time with people, dating and deeds for others" />
           {freeSessions(life) > 0 && (
             <p className="life-free faint" role="status">
               <b>Free training</b> {freeLeft(life, yearOf(life))} of {freeSessions(life)} left this year: training or skill practice that costs no action points.
@@ -539,27 +559,6 @@ function Sheet(props: { life: Life; w: World; onAge: () => void; onSkip: () => v
               tire you faster and you heal slower. Raise your rank, or train your mind (every 25 Mind bears one step).
             </p>
           )}
-          <div className="life-age">
-            <button className="btn primary life-age-seal" onClick={props.onAge} disabled={!!life.pending}>
-              <span lang="ja" aria-hidden>
-                歳
-              </span>
-              Age +1 year
-            </button>
-            <button className="btn" onClick={props.onSkip} disabled={!!life.pending} title="Live five years, training your focus each year. Stops for questions.">
-              +5 years
-            </button>
-          </div>
-          <label className="life-focus">
-            When skipping, train
-            <select value={life.focus} onChange={(e) => props.onFocus(e.target.value as Life["focus"])}>
-              {FOCUS.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
-          </label>
         </>
       )}
     </aside>
@@ -760,7 +759,8 @@ function PathTab(props: { life: Life; w: World; onAct: (id: string) => void }) {
       ) : (
         <p className="sub">No path yet. Join one to earn a rank and pay; each world has its own.</p>
       )}
-      <ActionList life={life} group="path" filter={(a) => !a.id.startsWith("ambition:")} onAct={props.onAct} />
+      <JobsPanel life={life} onAct={props.onAct} />
+      <ActionList life={life} group="path" filter={(a) => !a.id.startsWith("ambition:") && !a.id.startsWith("job:")} onAct={props.onAct} />
     </div>
   );
 }

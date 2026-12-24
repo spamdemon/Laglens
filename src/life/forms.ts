@@ -4,6 +4,7 @@
 // carried by the soul or passed down) with a fighting use, an everyday use
 // and a catch. All names here are Kakusei's own.
 import type { Combat, Life, LifeFx } from "./core.ts";
+import { FOLK_FORMS } from "./folk.ts";
 
 /** What the form tests can look at besides the life itself. */
 export interface FormCtx {
@@ -435,6 +436,8 @@ export const FORMS: FormDef[] = [
     needs: "Karma +25, or a world wall broken", test: (l) => (l.karma ?? 0) >= 25 || (l.crossed ?? []).length > 0,
   },
 ];
+
+FORMS.push(...FOLK_FORMS);
 
 export const formDef = (id: string) => FORMS.find((f) => f.id === id);
 

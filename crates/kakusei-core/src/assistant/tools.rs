@@ -263,8 +263,11 @@ const DEFS: &[Def] = &[
                       gods it's closest to, its judgment once dead, which ages a time loop could go back to, how many \
                       followers are on its team (a count, no names), how far it has studied the seams of the world toward \
                       a Breach, worlds it unmade, its twelve element scores strongest first and which it opened by \
-                      trying, whether it was spun or a god-mode start, its ambition and those fulfilled, and how many \
-                      notices are kept), the soul's legacy (open worlds, legacy points, soul karma, perks \
+                      trying, whether it was spun or a god-mode start, its ambition and those fulfilled, how many \
+                      notices are kept, the higher beings it has beaten in the ascent, the gods it made yield or slew, \
+                      spells learned from beings, realms and worlds that gave it leave or accepted it, whether it's an \
+                      intruder in its world (acceptance out of 10 and sealed abilities), and its trade with skill in \
+                      each, ore and star-iron), the soul's legacy (open worlds, legacy points, soul karma, perks \
                       bought, time-loop charges, recent judgments, unmade worlds and lives until each grows back, worlds \
                       ever unmade, feats earned and the size of its skill collection) and \
                       the graveyard (how many lives ended and the five best, with their universal rank and best skills). \

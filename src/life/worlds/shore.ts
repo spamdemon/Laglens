@@ -29,6 +29,7 @@ export const shore: World = {
   races: [
     { id: "soul", name: "Soul", blurb: "Born in the Shore's districts.", weight: 1, lifespan: 900, mature: 20 },
     { id: "living", name: "Living human", blurb: "Alive, in the world of the living, and able to see spirits.", weight: 0, lifespan: 80 },
+    { id: "mer", name: "Merfolk", blurb: "Souls of the Shore's tides, with gills behind the ears and a voice that carries under water.", weight: 0.08, lifespan: 200, mature: 18 },
   ],
   origins: [
     { id: "districts", name: "Outer districts", blurb: "A poor soul from the outer districts of the Shore.", weight: 55, race: "soul" },

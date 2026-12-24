@@ -29,6 +29,7 @@ export const valleys: World = {
   races: [
     { id: "human", name: "Human", blurb: "", weight: 1, lifespan: 78 },
     { id: "kin", name: "Kin clan", blurb: "A clan born with an animal partner and a beast's nose.", weight: 0.14, lifespan: 78 },
+    { id: "tengu", name: "Tengu", blurb: "Winged hermits of the high peaks, and the best sword teachers anywhere.", weight: 0.08, lifespan: 400, mature: 20 },
   ],
   origins: [
     { id: "village", name: "Village born", blurb: "An ordinary family.", weight: 70 },

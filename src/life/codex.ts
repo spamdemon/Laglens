@@ -13,6 +13,12 @@ import { TITLES } from "./systems.ts";
 import { WORLDS } from "./worlds/index.ts";
 import { FORM_AGE, FORMS, formFits } from "./forms.ts";
 import { HOUSE_ODDS, HOUSES, NAME_GIFTS, NAME_RARITIES, NAME_RARITY_NAME, nameRarity } from "./names.ts";
+import { BEINGS, GOD_POWER, REALMS } from "./ascent.ts";
+import { SPELLS, spellText } from "./spells.ts";
+import { JOB_RANKS, JOBS } from "./jobs.ts";
+import { folkByKey } from "./folk.ts";
+import { ACCEPT_AT, WILLS } from "./intrude.ts";
+import { GODS } from "./skills-divine.ts";
 
 export type CodexCat =
   | "Worlds"
@@ -28,9 +34,12 @@ export type CodexCat =
   | "Body"
   | "Titles"
   | "Names"
+  | "Ascent"
+  | "Spells"
+  | "Jobs"
   | "What's new"
   | "Questions";
-export const CODEX_CATS: CodexCat[] = ["Worlds", "Peoples", "Evolutions", "Skills", "Fusions", "Runes", "Places", "Books", "Champions", "Ranks", "Body", "Titles", "Names", "What's new", "Questions"];
+export const CODEX_CATS: CodexCat[] = ["Worlds", "Peoples", "Evolutions", "Skills", "Fusions", "Runes", "Places", "Books", "Champions", "Ranks", "Body", "Titles", "Names", "Ascent", "Spells", "Jobs", "What's new", "Questions"];
 
 export interface CodexEntry {
   id: string;
@@ -79,6 +88,7 @@ function build(): CodexEntry[] {
           r.blurb || "Ordinary people, and the most adaptable.",
           gift ? `Born with ${gift.name}: ${gift.combat} ${gift.life}` : "",
           `Race training: ${blood.train}`,
+          ...folkLines(`${w.id}/${r.id}`),
           blood.awaken ? `Wakes into ${abilityDef(blood.awaken.into)?.name} at level 10 (${blood.awaken.needs}).` : "",
           "A child of two peoples is a hybrid: both gifts, plus Hybrid Vigor; parents from two worlds add Twin Currents.",
           `Evolves from age ${FORM_AGE[1]} into ${FORMS.filter((f) => f.stage === 1 && !f.of.includes("hybrid") && formFits({ world: w.id, race: r.id }, f)).map((f) => f.name).join(" or ")}.`,
@@ -239,17 +249,131 @@ function build(): CodexEntry[] {
       related: [...NAME_GIFTS[r].map((g) => `skill:${g.id}`), "faq:names"],
     });
   }
-  out.push(...NEWS, ...FAQ);
+  out.push(...ascentEntries(), ...NEWS, ...FAQ);
+  return out;
+}
+
+/** What a folklore people is good at, for its Peoples article. */
+function folkLines(key: string): string[] {
+  const f = folkByKey(key);
+  if (!f) return [];
+  const jobs = Object.entries(f.jobs).map(([id, m]) => `${JOBS.find((j) => j.id === id)?.name ?? id} ${Math.round((m - 1) * 100)}% faster`);
+  const gods = Object.entries(f.gods).map(([id, m]) => `${id === "*" ? "every god" : (GODS.find((g) => g.id === id)?.name ?? id)} ${Math.round((m - 1) * 100)}% more favour`);
+  const elems = Object.entries(f.elements).map(([e, n]) => `${e[0].toUpperCase()}${e.slice(1)} +${n}`);
+  return [
+    `${f.name} (${f.jp}): ${f.knack}`,
+    jobs.length ? `Trades: ${jobs.join(", ")}.` : "",
+    gods.length ? `Gods: ${gods.join(", ")}.` : "",
+    elems.length ? `Born with ${elems.join(", ")}.` : "",
+  ].filter(Boolean);
+}
+
+/** The higher beings, the realms, the worlds' wills, every spell and every trade. */
+function ascentEntries(): CodexEntry[] {
+  const out: CodexEntry[] = [];
+  const KIND: Record<string, string> = { demon: "Demon", angel: "Angel", giant: "Old giant", host: "A god's people" };
+  for (const b of BEINGS) {
+    const god = b.god ? GODS.find((g) => g.id === b.god) : undefined;
+    out.push({
+      id: `being:${b.id}`,
+      cat: "Ascent",
+      title: b.name,
+      sub: `${KIND[b.kind]} · rank ${rankOf(b.power).name} · ${REALMS.find((r) => r.id === b.realm)?.name}`,
+      body: [
+        b.blurb,
+        b.kind === "host" ? `${god?.name}'s people. Beat both of a god's people to challenge the god; a god you make yield sends them to fight beside you.` : `Floor ${b.tier} of the ascent. Beat it and it teaches you its spell.`,
+        `Power about ${b.power.toLocaleString("en")} on the one ladder. You can face it from 40% of that.`,
+      ],
+      related: [...(b.kind === "host" ? [] : b.spells.map((x) => `spell:${x}`)), `realm:${b.realm}`, "faq:ascent"],
+    });
+  }
+  for (const r of REALMS) {
+    out.push({
+      id: `realm:${r.id}`,
+      cat: "Ascent",
+      title: r.name,
+      sub: `Realm`,
+      body: [r.blurb, "Invited, you fight there as you are. Uninvited, its law weighs on you: 20% less power, and spells from elsewhere fall silent. Ask leave once a year from the Gods tab's Realms view."],
+      related: ["faq:intrusion", "faq:ascent"],
+    });
+  }
+  for (const w of WORLDS) {
+    const will = WILLS[w.id];
+    out.push({
+      id: `will:${w.id}`,
+      cat: "Ascent",
+      title: will.name,
+      sub: `The will of ${w.name} (${will.jp})`,
+      body: [
+        will.feel,
+        `Break into ${w.name} uninvited and ${will.name} holds back a quarter of your power and seals your strongest gift. It accepts you at ${ACCEPT_AT}: one a year, one more if your karma is 20 or more (none at -40 or less), and up to three more each year you serve it: ${will.serve.toLowerCase()}.`,
+        "Ask its leave first at the Crossroads and you go in as a guest.",
+      ],
+      related: [`world:${w.id}`, "faq:intrusion"],
+    });
+  }
+  for (const x of SPELLS) {
+    const god = GODS.find((g) => g.id === x.of);
+    const being = BEINGS.find((b) => b.id === x.of);
+    out.push({
+      id: `spell:${x.id}`,
+      cat: "Spells",
+      title: x.name,
+      sub: `${x.kind} · ${god ? `${god.name}'s grimoire` : `taught by ${being?.name}`}`,
+      body: [x.blurb, spellText(x), god ? `Cast by anyone whose ${god.name} grimoire speaks for them, and by ${god.name} in a fight.` : `Beat ${being?.name} in the ascent to learn it.`],
+      related: [god ? `skill:${god.grimoire}` : `being:${x.of}`, "faq:spells"],
+    });
+  }
+  for (const j of JOBS) {
+    out.push({
+      id: `job:${j.id}`,
+      cat: "Jobs",
+      title: j.name,
+      sub: `${j.jp} · from age 14`,
+      body: [
+        `${j.blurb} ${j.perk}`,
+        `Ranks: ${JOB_RANKS.map((r) => `${r.name} (${r.at})`).join(", ")}. A Grandmaster ${j.name.toLowerCase()} is called ${j.title}.`,
+        `Pay rises with rank and with your ${j.stat}. ${GODS.find((g) => g.id === j.god)?.name}'s favour helps you learn it, and some peoples learn it faster.`,
+      ],
+      related: ["faq:jobs"],
+    });
+  }
+  out.push({
+    id: "ascent:gods",
+    cat: "Ascent",
+    title: "The gods as the last fight",
+    sub: `rank ${rankOf(GOD_POWER).name} and up`,
+    body: [
+      "A god fights at full strength: three spells of its own, a second phase when it's hurt, and power that grows with yours. Uninvited into its realm, you'll all but never win.",
+      "To the death: you're a god-slayer, its grimoire speaks for you on top of any other, and its pantheon never forgives you. Until it yields: its favour goes to 100, its grimoire is yours, and its people fight beside you.",
+    ],
+    related: ["faq:ascent", "faq:grimoire"],
+  });
   return out;
 }
 
 /** What's new in Kakusei Life, newest first. */
 const NEWS: CodexEntry[] = [
   {
+    id: "new:0.24",
+    cat: "What's new",
+    title: "0.24: the ascent, the peoples of the old stories, and work",
+    sub: "Newest",
+    body: [
+      "The gods are the last fights there are. Before them come the higher beings: four floors of demons and angels, then the old giant each pantheon fought, then each god's own people. Every one you beat teaches you its spell. A god fights with three spells and a second phase; beat it to the death, or until it yields.",
+      "Spells: a grimoire that speaks for you brings its god's three spells into every fight, cast in place of a blow for breath, with a wait between casts. Gods and higher beings cast theirs at you.",
+      "One grimoire a life by the usual rule. A god you beat or make yield gives its grimoire on top.",
+      "Realms and worlds have laws. Go in uninvited and you lose a fifth of your power in a realm, or a quarter in a world (with your strongest gift sealed) until its will accepts you. Ask leave first, at the Crossroads or in the Gods tab.",
+      "New peoples to spin: dwarves (born miners), elves (every god likes them), orcs, gnomes, giantkin, merfolk, oni, tengu and fox folk, each with gifts, awakenings and four evolutions.",
+      "Work: ten trades with five ranks each, from Apprentice to a Grandmaster's title. Miners dig ore and star-iron; smiths forge it into gear.",
+      "A tidier page: Age +1 year, the points and the focus stay pinned at the top while you scroll; actions show their names only (tick Details to see what each does); the body folds away.",
+    ],
+    related: ["faq:ascent", "faq:spells", "faq:grimoire", "faq:intrusion", "faq:jobs", "faq:folk", "ascent:gods"],
+  },
+  {
     id: "new:0.23",
     cat: "What's new",
     title: "0.23: the spin, elements and ambitions",
-    sub: "Newest",
     body: [
       "Every life spins for its start: when you're born, your family, your people, your family name, a birth gift and your elements. Three re-spins are free with every birth, and the Turning Thread at the stall adds one more (bought with legacy points earned in play; spins are never sold). In admin mode, god mode picks every slot by hand.",
       "Twelve elements, each with a score from 0 to 600 and a grade from Dormant to Sovereign. Below 60 an element is locked: try to open it once a year from age 10. An open element trains, speeds the skills of its kind, and your leading one adds weight to every blow.",
@@ -347,6 +471,12 @@ const FAQ: CodexEntry[] = (
     ["ambition", "What is an ambition?", "One big goal for this life, chosen on the Story tab from age 12: reach tier 8, hold 5,000 money, lead six followers, top a path, bring a skill to level 10, live to 90, raise three children, finish eight books, raise an element to Peerless, karma +60, renown 80, or break into another world. Fulfil it for legacy points, a title and a good mood, then choose another. You can change your ambition every five years.", ["faq:feats"]],
     ["feats", "What are feats and the collection?", "Feats are deeds your soul keeps from life to life: first win, tier 10, Sovereign element, three ambitions in one life and more. Each pays 2 legacy points once, when the life that earned it is judged. The collection counts every skill, trait, gift and blessing your soul has ever held; both are on the Soul tab.", ["faq:ambition"]],
     ["pace", "How do I get more points or train faster?", "Pace skills: Early Riser and Long Day add action points, Open Door and Hearthkeeper add social points, Many Hands adds both, Drill Book and Drillmaster give free training sessions, and Quick Study makes skills level faster. Each has a catch. Look for them in libraries, with town trainers and teachers. The Pace line on a skill card gives the numbers.", ["faq:teacher"]],
+    ["ascent", "How do I fight a god?", "From age 16, once the Crossroads is open to you, the Gods tab's Ascent view shows the climb: beat a demon or an angel on each of four floors, then one of the old giants, then both of a god's own people, then the god itself. You can face a being once a year, from 40% of its power. Go in invited (the god's favour, your karma, or leave asked in Realms) or each realm's law weighs on you.", ["ascent:gods", "faq:intrusion"]],
+    ["grimoire", "Why is my second grimoire quiet?", "By the usual rule, one grimoire speaks for you a life: your strongest, besides any you won from a god. Beat a god or make it yield and its grimoire speaks on top. Quiet grimoires stay in your skills and come back if the one that speaks is lost.", ["faq:ascent"]],
+    ["spells", "How do spells work?", "In a fight you cast in place of a blow, when it helps: a heal when you're hurt, a ward or a veil at the start, a hex or a bind against someone stronger, a strike otherwise. Each costs breath and waits a few rounds; some only once a fight. Strikes, drains and binds can miss unless they never miss. The Spellbook view lists yours with exact numbers.", ["faq:grimoire"]],
+    ["intrusion", "Why is my power held back?", "You went into a world or realm uninvited. A realm's law takes 20% and silences other gods' spells while you're there. A world's will takes 25% and seals your strongest gift until it accepts you (10 points: one a year, more if you're good, more if you serve it). Ask leave first and you go in as a guest.", ["faq:ascent"]],
+    ["jobs", "How do jobs work?", "From age 14, pick a trade on the Path tab. It pays every year, and each shift you put in (an action point) teaches you the trade and brings what it brings: ore, gear, pelts, books, friends. Five ranks, Apprentice to Grandmaster, each paying more; your people and the trade's god can make you learn faster. Leaving keeps what you learned.", []],
+    ["folk", "What can the new peoples do?", "Each is born with a gift and grows into an awakening and four evolutions. Dwarves mine faster, never get caught in a cave-in and bring up more ore; elves win every god's favour faster; orcs grow fiercer with every win; gnomes tinker; giantkin hit like landslides; merfolk sing to the sea; oni and tengu are Tenka's and the Valleys' old folk; fox folk grow tails as they age. Read each people's page under Peoples.", []],
     ["free", "Do I have to pay for anything?", "No. Kakusei Life is free: there is no shop for real money, no passes and no codes. Legacy points are earned by living.", []],
     ["private", "Does my story leave my PC?", "No. Your lives are saved in Kakusei's life folder on this PC. Ask Kakusei can read your power and rank, never your story log.", []],
   ] as [string, string, string, string[]][]

@@ -33,6 +33,7 @@ export const tenka: World = {
   races: [
     { id: "human", name: "Human", blurb: "", weight: 8, lifespan: 85 },
     { id: "star", name: "Star-born", blurb: "A warrior people from the stars, marked by every fight they barely survive. Each mark makes them stronger.", weight: 1.5, lifespan: 110 },
+    { id: "oni", name: "Oni", blurb: "Horned, red- or blue-skinned mountain folk with strength like a landslide.", weight: 0.6, lifespan: 250, mature: 18 },
     { id: "green", name: "Greenfolk", blurb: "Sap-blooded forest folk, long-lived and slow to anger. Like their trees, they grow back what's cut.", weight: 0.8, lifespan: 300, mature: 18 },
   ],
   origins: [

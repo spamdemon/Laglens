@@ -69,13 +69,20 @@ export const BLOODS: Record<string, Blood> = {
     awaken: { into: "beast-fusion", needs: "Shift 50 and a keen nose", test: (l) => l.skills.shift >= 50 && l.senses.nose >= 30 },
   },
   "shore/living": human,
+  "grimoire/orc": { gift: "orc-blood", train: "Haul stone with the war band and wrestle at the fire.", awaken: { into: "war-chief", needs: "Ten wins", test: (l) => l.wins >= 10 } },
+  "grimoire/gnome": { gift: "gnome-wit", train: "Take something apart and put it back better.", awaken: { into: "deep-tinker", needs: "Mind 70", test: (l) => l.stats.mind >= 70 } },
+  "wilds/giant": { gift: "giant-frame", train: "Carry a felled tree up the mountain and back.", awaken: { into: "jotun-blood", needs: "Body 80", test: (l) => l.stats.body >= 80 } },
+  "shore/mer": { gift: "sea-blood", train: "Swim the deep tides until your lungs forget the air.", awaken: { into: "tide-caller", needs: "Spirit 65", test: (l) => l.stats.spirit >= 65 } },
+  "tenka/oni": { gift: "oni-horns", train: "Swing the iron club a thousand times at the waterfall.", awaken: { into: "great-oni", needs: "Twenty wins", test: (l) => l.wins >= 20 } },
+  "valleys/tengu": { gift: "tengu-wings", train: "Fly the peaks at dawn and spar with the mountain wind.", awaken: { into: "great-tengu", needs: "Control 65 and fight sense 50", test: (l) => l.stats.control >= 65 && l.skills.fightiq >= 50 } },
+  "lantern/fox": { gift: "fox-tails", train: "Hold a glamour from dusk to dawn without letting it slip.", awaken: { into: "many-tailed", needs: "Age 100", test: (l) => l.age >= 100 } },
 };
 
 /** New peoples added to worlds that were human-only. */
 export const NEW_RACES: Partial<Record<WorldId, Race[]>> = {
   grimoire: [
-    { id: "elder", name: "Elder folk", blurb: "A long-lived forest people with deep mana. Iron stings them.", weight: 0.12, lifespan: 420, mature: 25 },
-    { id: "stone", name: "Stonefolk", blurb: "Short, broad mountain people with bones like granite.", weight: 0.1, lifespan: 230, mature: 20 },
+    { id: "elder", name: "Elves", blurb: "The forest's old people: long-lived, deep in mana and close to the gods. Iron stings them.", weight: 0.12, lifespan: 420, mature: 25 },
+    { id: "stone", name: "Dwarves", blurb: "The mountain's people: short, broad, bones like granite, and an ear for the seams in the rock.", weight: 0.1, lifespan: 230, mature: 20 },
   ],
   valleys: [{ id: "kin", name: "Kin clan", blurb: "A clan born with an animal partner and a beast's nose.", weight: 0.14, lifespan: 78 }],
   capital: [{ id: "cursed", name: "Curse-blooded", blurb: "A family whose blood carries an old curse, and resists new ones.", weight: 0.12, lifespan: 76 }],

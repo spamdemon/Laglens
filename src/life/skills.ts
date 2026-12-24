@@ -3,8 +3,9 @@
 // from 1 to 10, two can be fused into a stronger one, and the soul carries
 // some of them into the next life, in any world. Every name here is Kakusei's own.
 import { RARITIES, type Combat, type Life, type LifeFx, type Rarity, type WorldId } from "./core.ts";
-import { GOD_SKILLS, RACE_SKILLS, SOUL_TRAITS } from "./skills-divine.ts";
+import { GODS, GOD_SKILLS, RACE_SKILLS, SOUL_TRAITS } from "./skills-divine.ts";
 import { FORMS } from "./forms.ts";
+import { FOLK_ABILITIES } from "./folk.ts";
 import { ADVISOR, ANOMALIES, LIGHTS, SHADOWS, STORY_SETS } from "./skills-story.ts";
 import { ALL_NAME_GIFTS } from "./names.ts";
 import { BREACHES } from "./skills-breach.ts";
@@ -1791,7 +1792,7 @@ const DEFS: AbilityDef[] = [
   },
 ];
 
-DEFS.push(...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH, ...PACE);
+DEFS.push(...FOLK_ABILITIES, ...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH, ...PACE);
 // Race evolutions are race abilities: kept for the life, not carried or passed down.
 DEFS.push(
   ...FORMS.map(
@@ -1994,7 +1995,27 @@ export function dormant(l: Life, id: string): boolean {
   if (id === "calamity-core") return (l.flags.seal ?? 0) > 0;
   const d = abilityDef(id);
   if (d?.fx?.mood && l.stats.mood < d.fx.mood) return true;
+  // A world you came into uninvited seals what it fears most in you, until it accepts you.
+  if (l.intruder && l.intruder.world === l.world && l.intruder.sealed.includes(id)) return true;
+  // By the usual rule only one grimoire speaks for you; those won from gods, and your own, always do.
+  if (d?.kind === "grimoire" && !activeGrimoires(l).includes(id)) return true;
   return false;
+}
+
+/** How many grimoires the usual rule lets you use, besides those won from gods and your own. */
+export const GRIMOIRE_RULE = 1;
+
+/** The grimoires that speak for you: won from gods you beat or made yield, your own, and the strongest one more. */
+export function activeGrimoires(l: Life): string[] {
+  const owned = (l.abilities ?? []).filter((a) => abilityDef(a.id)?.kind === "grimoire");
+  const won = (id: string) => id === "own-grimoire" || GODS.some((g) => g.grimoire === id && (l.flags[`slain:${g.id}`] || l.flags[`yielded:${g.id}`]));
+  const free = owned.filter((a) => won(a.id)).map((a) => a.id);
+  const rest = owned
+    .filter((a) => !won(a.id))
+    .sort((a, b) => b.lv - a.lv)
+    .slice(0, GRIMOIRE_RULE)
+    .map((a) => a.id);
+  return [...free, ...rest];
 }
 
 /** The sum of one everyday effect over skills and runes. */

@@ -52,7 +52,7 @@ export function autoplay(start: Result, years: number, variety = 0): Result {
         : id.startsWith("cross:") || id.startsWith("fuse:") || id === "search" ? -100
         : id === "deed:help" || id === "deed:heal" ? 30
         : id.startsWith("god:pray:") ? (id.endsWith(":thor") || id.endsWith(":athena") ? 24 : -100)
-        : id.startsWith("deed:") || id.startsWith("god:") || id.startsWith("wall:") ? -100
+        : id.startsWith("deed:") || id.startsWith("god:") || id.startsWith("wall:") || id.startsWith("ascent:") || id.startsWith("realm:") || id.startsWith("job:") ? -100
         : 10;
       const score = (id: string) => base(id) + wobble(id);
       const pick = can.sort((a, b) => score(b.id) - score(a.id) || a.id.localeCompare(b.id))[0];
@@ -70,6 +70,21 @@ function sampleLife(): Life {
 }
 
 const DAY = 86_400;
+/**
+ * ?life=climb: the sample life grown strong (power carried in from elsewhere, a
+ * Crossroads ranking, a miner's trade), so the preview and its tests can play
+ * the ascent, the world walls and jobs through the real engine.
+ */
+function climbLife(): Life {
+  const l = sampleLife();
+  l.best = { ...l.best, tier: 8 };
+  l.foreign = 400;
+  l.job = "miner";
+  l.jobs = { miner: 55 };
+  l.flags = { ...l.flags, ore: 6, starIron: 1 };
+  return l;
+}
+
 /** Three lives that ended, as the engine buries them (kept fixed: playing them out takes seconds). */
 function sampleGraves(): LifeGrave[] {
   const now = Math.floor(Date.now() / 1000);
@@ -105,10 +120,10 @@ let saved: Life | null | undefined;
 let graves: LifeGrave[] | undefined;
 let legacy: Legacy | null | undefined;
 
-const wantsEmpty = () => typeof location !== "undefined" && new URLSearchParams(location.search).get("life") === "new";
+const wanted = () => (typeof location !== "undefined" ? new URLSearchParams(location.search).get("life") : null);
 
 export async function lifeLoad(): Promise<Life | null> {
-  if (saved === undefined) saved = wantsEmpty() ? null : sampleLife();
+  if (saved === undefined) saved = wanted() === "new" ? null : wanted() === "climb" ? climbLife() : sampleLife();
   return saved ? structuredClone(saved) : null;
 }
 export async function lifeSave(life: Life): Promise<void> {
@@ -119,7 +134,7 @@ export async function lifeAbandon(): Promise<void> {
   saved = null;
 }
 export async function lifeGraveyard(): Promise<LifeGrave[]> {
-  if (!graves) graves = wantsEmpty() ? [] : sampleGraves();
+  if (!graves) graves = wanted() === "new" ? [] : sampleGraves();
   return graves.map((g) => ({ ...g }));
 }
 export async function lifeBury(entry: GraveEntry): Promise<LifeGrave[]> {
@@ -131,7 +146,7 @@ export async function lifeClearGraveyard(): Promise<void> {
   graves = [];
 }
 export async function lifeLegacyLoad(): Promise<Legacy | null> {
-  if (legacy === undefined) legacy = wantsEmpty() ? null : sampleLegacy();
+  if (legacy === undefined) legacy = wanted() === "new" ? null : sampleLegacy();
   return legacy ? structuredClone(legacy) : null;
 }
 export async function lifeLegacySave(g: Legacy): Promise<void> {

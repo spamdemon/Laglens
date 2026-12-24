@@ -4,7 +4,7 @@
 // the old myths, and the road of a life's ages.
 import { useState } from "react";
 import type { Life, World, WorldId } from "../life/core";
-import { actions, afterBoon, afterTrial, canPass, giftSlots, judge, loopBack, passDown, world, WORLDS, type Result } from "../life/engine";
+import { afterBoon, afterTrial, canPass, giftSlots, judge, loopBack, passDown, world, WORLDS, type Result } from "../life/engine";
 import {
   AFTERLIVES,
   BOONS,
@@ -28,11 +28,8 @@ import {
 } from "../life/legacy";
 import { karmaWord } from "../life/karma";
 import { branchText } from "../life/whatif";
-import { GODS, PANTHEONS } from "../life/skills-divine";
-import { BLESS_AT, favourOf, GRIMOIRE_AT } from "../life/divine";
 import { abilityDef, STAGES, stageOf } from "../life/skills";
 import { lifespan } from "../life/engine";
-import { Actions } from "./LifeExtras";
 
 const NODE_NAME: Record<string, string> = {
   plain: "The Plain World",
@@ -265,71 +262,6 @@ export function LifeRoad(props: { life: Life; w: World }) {
       <p className="life-road-note faint">
         {stage.name}: {stage.blurb}
       </p>
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ gods
-
-export function GodsTab(props: { life: Life; onAct: (id: string) => void }) {
-  const { life } = props;
-  const all = actions(life).filter((a) => a.group === "gods");
-  const general = all.filter((a) => /^god:(own|binder|realm)/.test(a.id));
-  return (
-    <div className="life-gods">
-      <p className="sub">
-        The gods of the Greek, Norse and Egyptian myths, as the old stories tell them. Each one notices what you do: favour {BLESS_AT} brings their blessing (three gods'
-        blessings at most), and at {GRIMOIRE_AT} you can face their avatar for a grimoire, which your soul keeps. Writing a grimoire of your own takes a darker road.
-      </p>
-      <Actions list={general} onAct={props.onAct} fold={0} foldLabel="Realms, the First Binder and your own grimoire" />
-      {(Object.keys(PANTHEONS) as (keyof typeof PANTHEONS)[]).map((p) => (
-        <section key={p} className="life-pantheon">
-          <h3>
-            {PANTHEONS[p].name} <span className="faint">· {PANTHEONS[p].realm}</span>
-          </h3>
-          <div className="life-god-list">
-            {GODS.filter((g) => g.pantheon === p).map((g) => {
-              const f = favourOf(life, g.id);
-              const pray = all.find((a) => a.id === `god:pray:${g.id}`);
-              const seek = all.find((a) => a.id === `god:seek:${g.id}`);
-              const slay = all.find((a) => a.id === `god:slay:${g.id}`);
-              const slain = !!life.flags[`slain:${g.id}`];
-              return (
-                <div key={g.id} className={`life-god ${slain ? "slain" : ""}`}>
-                  <div className="life-god-head">
-                    <strong>{g.name}</strong>
-                    <span className="faint">{g.domain}</span>
-                  </div>
-                  <p className="faint life-god-myth">{g.myth}</p>
-                  <div className="life-favour" role="meter" aria-label={`Favour with ${g.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(f)}>
-                    <span style={{ width: `${f}%` }} />
-                    <i style={{ left: `${BLESS_AT}%` }} title="Blessing" />
-                    <i style={{ left: `${GRIMOIRE_AT}%` }} title="Grimoire" />
-                  </div>
-                  <p className="faint">
-                    {slain ? "Slain by you." : `Favour ${Math.floor(f)}.`} Likes: {g.likes.toLowerCase()}.
-                  </p>
-                  <p className="faint">Grimoire: {abilityDef(g.grimoire)?.name}</p>
-                  <div className="life-god-acts">
-                    {[pray, seek, slay].filter(Boolean).map((a) => (
-                      <button
-                        key={a!.id}
-                        className="btn small"
-                        disabled={a!.can !== true}
-                        title={a!.can === true ? a!.blurb : String(a!.can)}
-                        aria-label={a!.label}
-                        onClick={() => props.onAct(a!.id)}
-                      >
-                        {a!.id.startsWith("god:pray") ? "Pray" : a!.id.startsWith("god:seek") ? "Seek grimoire" : "Slay"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      ))}
     </div>
   );
 }

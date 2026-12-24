@@ -324,6 +324,13 @@ export interface Life {
   notices?: Notice[];
   /** The ambition you're chasing, and the age you chose it. */
   ambition?: { id: string; since: number };
+  /** Spells learned from higher beings you beat (grimoires' spells come with the grimoire). */
+  spells?: string[];
+  /** In a world you entered uninvited: what it seals, and how far it has come to accept you (10 is accepted). */
+  intruder?: { world: WorldId; since: number; accept: number; sealed: string[] };
+  /** The job you work, and what you've learned in each job you've had. */
+  job?: string;
+  jobs?: Record<string, number>;
 }
 
 /** What one action or year changed, in numbers. */
@@ -604,6 +611,10 @@ export interface Foe {
   world?: WorldId;
   /** How quick they are, against their power: 1 is ordinary. Faster than you, they strike first. */
   speed?: number;
+  /** Spells it casts at you (spells.ts). */
+  spells?: string[];
+  /** Beaten down past half, it shows what it really is: health back and harder blows. */
+  phase2?: { note: string; heal: number; boost: number };
 }
 
 export interface FightOpts {
@@ -614,6 +625,10 @@ export interface FightOpts {
   /** Compare universal power instead of this world's (the Crossroads). */
   universal?: boolean;
   ambush?: boolean;
+  /** Rounds before it's called (6 if not set). */
+  rounds?: number;
+  /** You came uninvited: the place's law weighs on you, and spells from elsewhere go quiet. */
+  burden?: { mult: number; note: string; sealed: string[] };
 }
 
 export interface FightReport {
@@ -726,6 +741,19 @@ export interface FightState {
   over?: "won" | "lost" | "fled";
   /** A faster foe hit for more than your whole body could take: no luck saves you from that, only a revive. */
   killed?: boolean;
+  /** Rounds before each of your spells can be cast again, and the ones you've cast. */
+  cds?: Record<string, number>;
+  cast?: string[];
+  /** The same for the foe's spells. */
+  foeCds?: Record<string, number>;
+  foeCast?: string[];
+  /** Rounds you can't act (a foe's binding spell). */
+  meStun?: number;
+  /** How much harder the foe is to hit, and damage its ward still soaks. */
+  foeDodge?: number;
+  foeWard?: number;
+  /** The foe has shown its second phase. */
+  phased?: boolean;
 }
 
 /** What an engine call hands the world's code. */

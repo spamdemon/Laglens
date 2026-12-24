@@ -55,8 +55,10 @@ export const grimoire: World = {
   ],
   races: [
     { id: "human", name: "Human", blurb: "", weight: 1, lifespan: 80 },
-    { id: "elder", name: "Elder folk", blurb: "A long-lived forest people with deep mana. Iron stings them.", weight: 0.12, lifespan: 420, mature: 25 },
-    { id: "stone", name: "Stonefolk", blurb: "Short, broad mountain people with bones like granite.", weight: 0.1, lifespan: 230, mature: 20 },
+    { id: "elder", name: "Elves", blurb: "The forest's old people: long-lived, deep in mana and close to the gods. Iron stings them.", weight: 0.12, lifespan: 420, mature: 25 },
+    { id: "stone", name: "Dwarves", blurb: "The mountain's people: short, broad, bones like granite, and an ear for the seams in the rock.", weight: 0.1, lifespan: 230, mature: 20 },
+    { id: "orc", name: "Orcs", blurb: "Tusked, thick-muscled and quick to anger. They live hard and not long.", weight: 0.08, lifespan: 60, mature: 14 },
+    { id: "gnome", name: "Gnomes", blurb: "Small, sharp-eyed tinkerers from the hills' burrows.", weight: 0.07, lifespan: 300, mature: 30 },
   ],
   origins: [
     { id: "commoner", name: "Commoner", blurb: "A town family with an ordinary cup of mana.", weight: 55 },

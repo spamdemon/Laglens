@@ -425,6 +425,14 @@ export function kitFor(l: Life, foe: Foe, opts: Pick<FightOpts, "ambush" | "spar
   if (hasCond(l, "poisoned")) k.dealt -= 0.05;
   if (hasCond(l, "sealed")) k.dealt -= 0.15;
   if (tags.includes("armored")) k.dealt -= Math.max(0, 0.2 - k.pierce);
+  // Gods who yielded to you send their people to fight beside you (up to five gods' worth).
+  const allies = Object.keys(l.flags).filter((f) => f.startsWith("yielded:")).length;
+  if (allies && !opts.spar) {
+    const n = Math.min(5, allies);
+    k.dealt += 0.06 * n;
+    k.taken += 0.04 * n;
+    k.notes.push(`${n === 1 ? "A god's people fight" : `${n} gods' people fight`} beside you.`);
+  }
   k.notes = [...new Set(k.notes)];
   return k;
 }

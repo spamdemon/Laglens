@@ -37,6 +37,7 @@ export const wilds: World = {
   races: [
     { id: "human", name: "Human", blurb: "", weight: 1, lifespan: 82 },
     { id: "wild", name: "Wildfolk", blurb: "Beast-blooded people from the deep forests.", weight: 0.12, lifespan: 90 },
+    { id: "giant", name: "Giantkin", blurb: "Descendants of the old giants: twice anyone's height and very hard to stop.", weight: 0.06, lifespan: 180, mature: 22 },
   ],
   origins: [
     { id: "town", name: "Farming town", blurb: "Wheat, windmills and a road nobody takes.", weight: 55 },

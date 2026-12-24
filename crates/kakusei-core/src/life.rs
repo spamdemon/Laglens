@@ -324,6 +324,24 @@ pub fn for_claude() -> serde_json::Value {
         if let (Some(o), serde_json::Value::Object(m)) = (v.as_object_mut(), more) {
             o.extend(m);
         }
+        // Since 0.24: the ascent, spells, intrusion and work.
+        let with = |p: &str| -> Vec<String> { flags.map_or(Vec::new(), |f| f.keys().filter_map(|k| k.strip_prefix(p).map(str::to_string)).collect()) };
+        let ascent = serde_json::json!({
+            "beingsBeaten": with("beat:"),
+            "godsYielded": with("yielded:"),
+            "godsSlain": with("slain:"),
+            "spellsLearned": n("spells"),
+            "realmsAndWorldsGivingLeave": with("leave:"),
+            "worldsThatAcceptedYou": with("accepted:"),
+            "intruder": l.get("intruder").filter(|x| x.is_object()).map(|x| serde_json::json!({ "world": x["world"], "acceptance": x["accept"], "acceptedAt": 10, "sealedAbilities": x["sealed"] })),
+            "job": n("job"),
+            "jobSkill": n("jobs"),
+            "ore": flags.and_then(|f| f.get("ore")).cloned().unwrap_or_default(),
+            "starIron": flags.and_then(|f| f.get("starIron")).cloned().unwrap_or_default(),
+        });
+        if let (Some(o), serde_json::Value::Object(m)) = (v.as_object_mut(), ascent) {
+            o.extend(m);
+        }
         v
     });
     let legacy = load_legacy().map(|g| {
@@ -640,6 +658,45 @@ mod tests {
             assert_eq!(v["legacy"]["collectionCount"], 3);
             let text = v.to_string();
             assert!(!text.contains("private-looking notice"), "notice text stays out: {text}");
+        });
+    }
+
+    #[test]
+    fn ask_sees_the_ascent_spells_intrusion_and_work() {
+        with_temp_data_dir(|| {
+            let mut l = life("tenka", "Aoi");
+            l["flags"] = serde_json::json!({ "beat:cinder-imp": 1, "yielded:zeus": 1, "slain:loki": 1, "leave:hells": 1, "accepted:valleys": 1, "ore": 6, "starIron": 1 });
+            l["spells"] = serde_json::json!(["sp-ember-spit"]);
+            l["intruder"] = serde_json::json!({ "world": "tenka", "since": 980, "accept": 3, "sealed": ["wall-breaker"] });
+            l["job"] = serde_json::json!("miner");
+            l["jobs"] = serde_json::json!({ "miner": 55 });
+            save(&l).unwrap();
+            let v = for_claude();
+            let p = &v["playing"];
+            assert_eq!(p["beingsBeaten"][0], "cinder-imp");
+            assert_eq!(p["godsYielded"][0], "zeus");
+            assert_eq!(p["godsSlain"][0], "loki");
+            assert_eq!(p["spellsLearned"][0], "sp-ember-spit");
+            assert_eq!(p["realmsAndWorldsGivingLeave"][0], "hells");
+            assert_eq!(p["worldsThatAcceptedYou"][0], "valleys");
+            assert_eq!(p["intruder"]["world"], "tenka");
+            assert_eq!(p["intruder"]["acceptance"], 3);
+            assert_eq!(p["job"], "miner");
+            assert_eq!(p["jobSkill"]["miner"], 55);
+            assert_eq!(p["ore"], 6);
+            // What came before is still there.
+            assert_eq!(p["world"], "tenka");
+            assert!(p.get("elements").is_some());
+        });
+    }
+
+    #[test]
+    fn ask_says_nothing_of_intrusion_for_a_life_that_was_invited() {
+        with_temp_data_dir(|| {
+            save(&life("valleys", "Rin")).unwrap();
+            let v = for_claude();
+            assert!(v["playing"]["intruder"].is_null());
+            assert_eq!(v["playing"]["godsYielded"].as_array().unwrap().len(), 0);
         });
     }
 }

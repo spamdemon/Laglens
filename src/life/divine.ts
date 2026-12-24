@@ -11,6 +11,9 @@ import { crossroadsOpen, gainAb } from "./systems.ts";
 import { rating, world } from "./engine.ts";
 import { WORLDS } from "./worlds/index.ts";
 import { karma } from "./karma.ts";
+import { ascentActions } from "./ascent.ts";
+import { folkFavour } from "./folk.ts";
+import { arrive, intrudeActions, WILLS } from "./intrude.ts";
 
 export const godOf = (id: string) => GODS.find((g) => g.id === id);
 export const favourOf = (l: { favour?: Record<string, number> }, id: string) => l.favour?.[id] ?? 0;
@@ -25,7 +28,11 @@ export const WALL_RANK = 8;
 export const SLAY_RANK = 8;
 
 const godBlessings = (c: Ctx) => c.l.abilities.filter((a) => abilityDef(a.id)?.from.includes("god") && abilityDef(a.id)?.kind === "blessing").length;
-const godGrimoire = (c: Ctx) => c.l.abilities.find((a) => abilityDef(a.id)?.kind === "grimoire" && a.id !== "own-grimoire");
+/** The grimoire the usual rule allows: one from a god's trial (not one won by beating a god, and not your own). */
+const godGrimoire = (c: Ctx) =>
+  c.l.abilities.find(
+    (a) => abilityDef(a.id)?.kind === "grimoire" && a.id !== "own-grimoire" && !GODS.some((g) => g.grimoire === a.id && (c.l.flags[`slain:${g.id}`] || c.l.flags[`yielded:${g.id}`])),
+  );
 
 export function addFavour(c: Ctx, id: string, n: number) {
   const g = godOf(id);
@@ -33,6 +40,8 @@ export function addFavour(c: Ctx, id: string, n: number) {
   const l = c.l;
   l.favour ??= {};
   const before = favourOf(l, id);
+  // Some peoples are dear to some gods: elves to all of them, dwarves to the smith and the thunderer.
+  if (n > 0) n *= folkFavour(l, id);
   const after = clamp(Math.round((before + n) * 10) / 10, 0, 100);
   l.favour[id] = after;
   if (before < BLESS_AT && after >= BLESS_AT && godBlessings(c) < BLESSINGS_MAX && !c.ab(g.blessing))
@@ -147,31 +156,7 @@ export function divineActions(c: Ctx): ActionDef[] {
       }
     },
   });
-  for (const g of GODS)
-    list.push({
-      id: `god:slay:${g.id}`,
-      group: "gods",
-      label: `Challenge ${g.name} to the death`,
-      blurb: `Not an avatar: ${g.name} themself. Win and you're a god-slayer, with the knack to bind grimoires; ${g.name}'s family turns on you forever.`,
-      cost: 3,
-      can: () => (l.flags[`slain:${g.id}`] ? "Already slain" : c.flag("slayTried") === c.year ? "Once a year" : slayable(c)),
-      run: (c) => {
-        c.setFlag("slayTried", c.year);
-        const power = Math.max(RANKS[SLAY_RANK].at * 1.5, uniNow(c) * (1.2 + c.rand() * 0.25));
-        const r = c.fight({ name: g.name, rating: power, tags: ["divine"] }, { lethal: 0.4, universal: true, title: `${g.name}, to the death` });
-        if (!r.won) return;
-        l.flags[`slain:${g.id}`] = 1;
-        gainAb(c, "god-slayer", `${g.name} fell.`);
-        gainAb(c, "grimoire-binder", "Whatever made the gods able to bind books passed to you.");
-        l.abilities = l.abilities.filter((a) => a.id !== g.blessing);
-        for (const x of GODS.filter((x) => x.pantheon === g.pantheon)) {
-          l.favour ??= {};
-          l.favour[x.id] = x.id === g.id ? 0 : Math.max(0, favourOf(l, x.id) - 40);
-        }
-        karma(c, g.id === "set" || g.id === "loki" ? -4 : -12);
-        c.log(`You killed ${g.name}. ${PANTHEONS[g.pantheon].name} will never forgive it.`, "power");
-      },
-    });
+  list.push(...ascentActions(c));
   list.push({
     id: "god:own",
     group: "gods",
@@ -184,6 +169,7 @@ export function divineActions(c: Ctx): ActionDef[] {
     },
   });
   for (const to of WORLDS) if (to.id !== l.world) list.push(wallBreak(c, to.id));
+  list.push(...intrudeActions(c));
   return list;
 }
 
@@ -194,11 +180,11 @@ function grimoireTrial(c: Ctx, g: GodDef): ActionDef {
     id: `god:seek:${g.id}`,
     group: "gods",
     label: `Seek ${d.name} from ${g.name}`,
-    blurb: `${d.blurb} Grimoires come only from the gods. Fight the god's avatar for it; one god-given grimoire a life.`,
+    blurb: `${d.blurb} Grimoires come only from the gods. Fight the god's avatar for it. By the usual rule one grimoire a life; beat a god, or make one yield, for more.`,
     cost: 2,
     can: () =>
       godGrimoire(c)
-        ? "One god-given grimoire a life"
+        ? "One grimoire a life by the usual rule: beat a god or make one yield for more"
         : l.age < 16
           ? "From age 16"
           : favourOf(l, g.id) < GRIMOIRE_AT
@@ -227,7 +213,7 @@ function wallBreak(c: Ctx, to: WorldId): ActionDef {
     id: `wall:${to}`,
     group: "crossroads",
     label: `Break through into ${target.name}`,
-    blurb: `Tear the wall between worlds with raw power and live on in ${target.name}. Your power comes with you, judged by its ladder; your path and place stay behind. Needs rank ${RANKS[WALL_RANK].name}.`,
+    blurb: `Tear the wall between worlds with raw power and live on in ${target.name}. Your power comes with you, judged by its ladder; your path and place stay behind. ${l.flags[`leave:${to}`] || l.flags[`accepted:${to}`] ? `${WILLS[to].name} lets you in as a guest.` : `Uninvited, ${WILLS[to].name} holds back a quarter of your power and seals your strongest gift until it accepts you: ask leave first.`} Needs rank ${RANKS[WALL_RANK].name}.`,
     cost: 4,
     can: () => (rankIndex(uniNow(c)) < WALL_RANK ? `Needs rank ${RANKS[WALL_RANK].name} now` : l.age < 16 ? "From age 16" : true),
     run: (c) => crossWorld(c, to),
@@ -259,4 +245,5 @@ export function crossWorld(c: Ctx, to: WorldId) {
   gainAb(c, "wall-breaker", "The wall gave.");
   karma(c, 0);
   c.log(`You tore through the wall between ${from.name} and ${c.w.name}, and stepped out at ${PLACES[to][0].name}. Here, your power is judged by a new ladder.`, "power");
+  arrive(c, to);
 }

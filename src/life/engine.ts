@@ -37,6 +37,8 @@ import {
 import { COMMON_EVENTS } from "./common.ts";
 import { MORAL_EVENTS } from "./karma.ts";
 import { favourFor, favourYear } from "./divine.ts";
+import { INTRUDER_MULT, intrudeYear } from "./intrude.ts";
+import { jobActions, jobYear } from "./jobs.ts";
 import { counselYear, DEVOUR_EVENT, omen, storyYear } from "./story.ts";
 import { SUBMIT_EVENT, teamYear } from "./team.ts";
 import { UNMAKE_EVENT } from "./unmake.ts";
@@ -45,9 +47,11 @@ import { branchText, rollBranch } from "./whatif.ts";
 import { applyCustom, applyIsekai, type Isekai } from "./starts.ts";
 import { AFTERLIVES, beginAfter, chooseBoon, takeTrial } from "./legacy.ts";
 import { raceExists } from "./races.ts";
-import { rollElements, seedOf } from "./elements.ts";
+import { ELEM_MAX, rollElements, seedOf, type ElementId } from "./elements.ts";
+import { folkOf } from "./folk.ts";
 import { keepNotice, noticeOf } from "./notices.ts";
 import type { Spun } from "./spin.ts";
+import { foeSpell, pickSpell, spellPower, spellsKnown, spend, tickSpells, type Spell } from "./spells.ts";
 import { WORLDS } from "./worlds/index.ts";
 import { abilityDef, lifeFx, raceOk, rarityIndex } from "./skills.ts";
 import { hasCond, healthCap, injuryOf, newWound, woundFactor } from "./body.ts";
@@ -165,7 +169,9 @@ export function rating(l: Life, w: World): number {
   const r = rawRating(l, w);
   const cap = tierCap(l);
   // Power brought through the wall from another world counts as it was, past this world's ceiling, hurt by wounds like the rest.
-  return (cap >= 11 ? r : Math.min(r, TIER_AT[cap] - 1)) + (l.foreign ?? 0) * woundFactor(l);
+  // An intruder's power doesn't all come through: the world holds back a quarter until it accepts them.
+  const held = l.intruder && l.intruder.world === l.world ? INTRUDER_MULT : 1;
+  return ((cap >= 11 ? r : Math.min(r, TIER_AT[cap] - 1)) + (l.foreign ?? 0) * woundFactor(l)) * held;
 }
 
 export const tier = (l: Life, w: World) => tierOf(rating(l, w), l.traits.includes("divine"));
@@ -465,7 +471,8 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
   // At the Crossroads both sides stand on the one ladder; at home, on this world's.
   const uni = !!opts.universal;
   const soul = soulMult(l);
-  const me = uni ? rating(l, w) * SCALE[w.id] * soul : rating(l, w);
+  // Uninvited somewhere with laws of its own, you fight under their weight.
+  const me = (uni ? rating(l, w) * SCALE[w.id] * soul : rating(l, w)) * (opts.burden?.mult ?? 1);
   const start = l.stats.health;
   const awake = (k: WillId) => l.will.awake.includes(k);
   const st: FightState = { me, foe: foe.rating, hp: start, foeHp: 100, taken: 1, dealt: 1, regen: 0, foeRegen: 0, ward: 0, dodge: 0, stamina: 0, foeStun: 0, notes: [], rounds: [] };
@@ -477,6 +484,9 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
     st.dealt *= 1 + (l.will.iron / 100) * 0.2;
   }
   const kit = kitFor(l, foe, opts);
+  if (opts.burden) st.rounds.push(opts.burden.note);
+  // Spells: your grimoires' and the ones you took from higher beings; spells from elsewhere go quiet where you weren't invited.
+  const book = spellsKnown(l).filter((x) => !(opts.burden?.sealed ?? []).includes(x.id));
   const myT = uni ? rankIndex(me) + 1 : tierOf(me, l.traits.includes("divine"));
   const foeT = uni ? rankIndex(foe.rating) + 1 : tierOf(foe.rating, foe.rating >= TIER_AT[10]);
   const presence = l.presence + kit.presence;
@@ -490,6 +500,79 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
   if (!st.over) openFight(c, foe, opts, st, kit);
   if (!st.over) w.hooks?.fight?.(c, foe, st);
   const hits: number[] = [];
+  /** Damage the foe's ward soaks first. */
+  const soakFoe = (d: number) => {
+    const ward = st.foeWard ?? 0;
+    if (ward <= 0) return d;
+    const soak = Math.min(ward, d);
+    st.foeWard = ward - soak;
+    return d - soak;
+  };
+  /** A foe's spell on itself, or a curse on you. */
+  const foeCasts = (x: Spell) => {
+    const who = cap(foe.name);
+    const pct = Math.round(x.power * 100);
+    if (x.kind === "hex") {
+      st.dealt *= 1 - x.power;
+      st.rounds.push(`${who} cast ${x.name}: your blows do ${pct}% less.`);
+    } else if (x.kind === "veil") {
+      st.foeDodge = (st.foeDodge ?? 0) + x.power;
+      st.rounds.push(`${who} cast ${x.name}: ${pct}% harder to hit.`);
+    } else if (x.kind === "ward") {
+      st.foeWard = (st.foeWard ?? 0) + x.power;
+      st.rounds.push(`${who} cast ${x.name}: a ward that soaks ${x.power}.`);
+    } else if (x.kind === "mend") {
+      st.foeHp = Math.min(100, st.foeHp + x.power);
+      st.rounds.push(`${who} cast ${x.name} and mended (+${x.power}).`);
+    } else if (x.kind === "rouse") {
+      st.taken *= 1 + x.power;
+      st.rounds.push(`${who} cast ${x.name}: its blows land ${pct}% harder.`);
+    }
+  };
+  /** Your spell, cast in place of a blow, at the strength of its grimoire. */
+  const castMine = (x: Spell, round: number) => {
+    spend(st, x);
+    const p = spellPower(l, x);
+    if (x.kind === "strike" || x.kind === "drain" || x.kind === "bind") {
+      const lands = x.sure || c.chance(clamp(0.55 + ((st.me - st.foe) / (st.me + st.foe)) * 0.6 + l.skills.fightiq * 0.001 - (st.notes.includes("illusion") ? 0.1 : 0) - (st.foeDodge ?? 0), 0.08, 0.95));
+      if (!lands) {
+        st.rounds.push(`You cast ${x.name}, and it missed.`);
+        return;
+      }
+      if (x.kind === "bind") {
+        st.foeStun = Math.max(st.foeStun, Math.round(x.power));
+        st.rounds.push(`You cast ${x.name}: ${foe.name} can't act for ${x.power} round${x.power === 1 ? "" : "s"}.`);
+        return;
+      }
+      const b = blow(c, st, kit, 24 * Math.pow(st.me / st.foe, 0.9) * (0.7 + c.rand() * 0.6) * st.dealt * x.power * p, round);
+      const dmg = soakFoe(Math.min(100, b.dmg));
+      st.foeHp -= dmg;
+      if (x.kind === "drain") st.hp = Math.min(100, st.hp + dmg * 0.5);
+      const extra = b.extra.length ? ` ${b.extra.map(cap).join(". ")}.` : "";
+      st.rounds.push(
+        `You cast ${x.name}${b.crit ? ": a perfect hit" : x.sure ? ": it couldn't miss" : ""} (−${Math.round(dmg)}).${x.kind === "drain" ? ` You took back ${Math.round(dmg * 0.5)}.` : ""}${extra}`,
+      );
+      return;
+    }
+    const v = x.power * p;
+    const pct = Math.round(v * 100);
+    if (x.kind === "hex") {
+      st.taken *= Math.max(0.3, 1 - v);
+      st.rounds.push(`You cast ${x.name}: ${foe.name}'s blows do ${pct}% less.`);
+    } else if (x.kind === "veil") {
+      st.dodge += v;
+      st.rounds.push(`You cast ${x.name}: ${pct}% harder to hit.`);
+    } else if (x.kind === "ward") {
+      st.ward += v;
+      st.rounds.push(`You cast ${x.name}: a ward that soaks ${Math.round(v)}.`);
+    } else if (x.kind === "mend") {
+      st.hp = Math.min(100, st.hp + v);
+      st.rounds.push(`You cast ${x.name} and mended (+${Math.round(v)}).`);
+    } else if (x.kind === "rouse") {
+      st.dealt *= 1 + v;
+      st.rounds.push(`You cast ${x.name}: your blows land ${pct}% harder.`);
+    }
+  };
   let winded = false;
   // Speed: power alone doesn't say who moves first. Quick feet and sharp senses help; heavy armour slows you.
   const mySpeed = me * (0.95 + l.skills.shift / 400 + Math.max(...Object.values(l.senses)) / 1000 + (awake("sense") ? l.will.sense / 1000 : 0) - ((armorOf(l)?.power ?? 0) >= 8 ? 0.08 : 0));
@@ -500,9 +583,18 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
   else if (!st.over && foeFirst) st.rounds.push(`${cap(foe.name)} is faster than you and strikes first.`);
   else if (!st.over && mySpeed > foeSpeed * 1.5 && !opts.spar) st.rounds.push(`You're much faster than ${foe.name}.`);
   const foeTurn = (t: TechDef | undefined): boolean => {
-    const foeHit = c.chance(clamp(0.55 + ((st.foe - st.me) / (st.me + st.foe)) * 0.6 - st.dodge - (t?.effect === "dodge" ? 0.12 : 0), 0.05, 0.95));
-    if (foeHit) {
-      let d = w.body.dmg * 22 * Math.pow(st.foe / st.me, 0.9) * (0.7 + c.rand() * 0.6) * st.taken * (t?.effect === "guard" ? 0.7 : 1);
+    // A foe who knows spells casts one now and then: on itself, or at you.
+    const fs = foeSpell(c, st, foe.spells);
+    const self = fs && !["strike", "drain", "bind"].includes(fs.kind);
+    if (fs && self) foeCasts(fs);
+    const foeHit = !self && (fs?.sure || c.chance(clamp(0.55 + ((st.foe - st.me) / (st.me + st.foe)) * 0.6 - st.dodge - (t?.effect === "dodge" ? 0.12 : 0), 0.05, 0.95)));
+    if (self) {
+      // Its turn went on the spell.
+    } else if (foeHit && fs?.kind === "bind") {
+      st.meStun = Math.max(st.meStun ?? 0, fs.power);
+      st.rounds.push(`${cap(foe.name)} cast ${fs.name}: you can't act for ${fs.power} round${fs.power === 1 ? "" : "s"}.`);
+    } else if (foeHit) {
+      let d = w.body.dmg * 22 * Math.pow(st.foe / st.me, 0.9) * (0.7 + c.rand() * 0.6) * st.taken * (t?.effect === "guard" ? 0.7 : 1) * (fs ? fs.power : 1);
       if (st.ward > 0) {
         const soak = Math.min(st.ward, d);
         st.ward -= soak;
@@ -521,8 +613,9 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
       d = Math.min(100, d);
       st.hp -= d;
       hits.push(d);
-      st.rounds.push(`${cap(foe.name)} hit you (−${Math.round(d)}).`);
-    } else st.rounds.push(c.pick(["You read it and slipped past.", "Their counter missed.", "You turned it aside."]));
+      if (fs?.kind === "drain") st.foeHp = Math.min(100, st.foeHp + d * 0.5);
+      st.rounds.push(fs ? `${cap(foe.name)} cast ${fs.name} (−${Math.round(d)}).` : `${cap(foe.name)} hit you (−${Math.round(d)}).`);
+    } else st.rounds.push(fs ? `${cap(foe.name)} cast ${fs.name}, and you slipped past it.` : c.pick(["You read it and slipped past.", "Their counter missed.", "You turned it aside."]));
     const regen = st.regen + (kit.rally && st.hp < 40 ? kit.rally : 0);
     if (regen && st.hp > 0) st.hp = Math.min(100, st.hp + regen);
     if (st.hp <= 0) st.over = "lost";
@@ -532,34 +625,50 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
     }
     return !!st.over;
   };
-  for (let round = 0; round < 6 && !st.over; round++) {
+  for (let round = 0; round < (opts.rounds ?? 6) && !st.over; round++) {
+    if (round > 0) tickSpells(st);
     const t = pickTech(c);
     // A faster foe acts before you do, unless they're stunned.
     if (foeFirst && st.foeStun > 0) {
       st.foeStun--;
       st.rounds.push(`${cap(foe.name)} couldn't answer.`);
     } else if (foeFirst && foeTurn(t)) break;
-    const name = t?.name ?? c.pick(["a plain strike", "a quick combination", "a straight punch"]);
-    st.stamina -= 6 + (t ? 2 + t.power / 40 : 0);
-    if (st.stamina <= 0 && !winded) {
-      winded = true;
-      st.dodge -= 0.08;
-      st.rounds.push("You're out of breath: every move is heavier now.");
+    const sp = (st.meStun ?? 0) > 0 ? undefined : pickSpell(st, book, round);
+    let hit = false;
+    if ((st.meStun ?? 0) > 0) {
+      st.meStun = (st.meStun ?? 0) - 1;
+      st.rounds.push("You're held fast and can't act.");
+    } else if (sp) castMine(sp, round);
+    else {
+      const name = t?.name ?? c.pick(["a plain strike", "a quick combination", "a straight punch"]);
+      st.stamina -= 6 + (t ? 2 + t.power / 40 : 0);
+      if (st.stamina <= 0 && !winded) {
+        winded = true;
+        st.dodge -= 0.08;
+        st.rounds.push("You're out of breath: every move is heavier now.");
+      }
+      const sure = (t?.effect === "domain" && round < 2) || (kit.first && round === 0);
+      const blind = st.notes.includes("illusion") ? 0.1 : 0;
+      hit = sure || c.chance(clamp(0.55 + ((st.me - st.foe) / (st.me + st.foe)) * 0.6 + l.skills.fightiq * 0.001 - blind - (st.foeDodge ?? 0), 0.08, 0.95));
+      if (hit) {
+        let dmg = 24 * Math.pow(st.me / st.foe, 0.9) * (0.7 + c.rand() * 0.6) * st.dealt;
+        const crit = c.chance(l.skills.fightiq / 400 + (t?.effect === "crit" ? 0.15 : 0));
+        if (crit) dmg *= 1.8;
+        const b = blow(c, st, kit, dmg, round);
+        dmg = soakFoe(Math.min(100, b.dmg));
+        st.foeHp -= dmg;
+        const extra = b.extra.length ? ` ${b.extra.map(cap).join(". ")}.` : "";
+        st.rounds.push(`${t ? cap(name) : `You threw ${name}`}${crit || b.crit ? ": a perfect hit" : sure ? ": it couldn't miss" : ""} (−${Math.round(dmg)}).${extra}`);
+        if (t?.effect === "heal") st.hp = Math.min(100, st.hp + 6);
+      } else st.rounds.push(`${t ? cap(name) : `Your ${name.replace(/^a /, "")}`} missed.`);
     }
-    const sure = (t?.effect === "domain" && round < 2) || (kit.first && round === 0);
-    const blind = st.notes.includes("illusion") ? 0.1 : 0;
-    const hit = sure || c.chance(clamp(0.55 + ((st.me - st.foe) / (st.me + st.foe)) * 0.6 + l.skills.fightiq * 0.001 - blind, 0.08, 0.95));
-    if (hit) {
-      let dmg = 24 * Math.pow(st.me / st.foe, 0.9) * (0.7 + c.rand() * 0.6) * st.dealt;
-      const crit = c.chance(l.skills.fightiq / 400 + (t?.effect === "crit" ? 0.15 : 0));
-      if (crit) dmg *= 1.8;
-      const b = blow(c, st, kit, dmg, round);
-      dmg = Math.min(100, b.dmg);
-      st.foeHp -= dmg;
-      const extra = b.extra.length ? ` ${b.extra.map(cap).join(". ")}.` : "";
-      st.rounds.push(`${t ? cap(name) : `You threw ${name}`}${crit || b.crit ? ": a perfect hit" : sure ? ": it couldn't miss" : ""} (−${Math.round(dmg)}).${extra}`);
-      if (t?.effect === "heal") st.hp = Math.min(100, st.hp + 6);
-    } else st.rounds.push(`${t ? cap(name) : `Your ${name.replace(/^a /, "")}`} missed.`);
+    // Beaten past half, some foes show what they really are.
+    if (foe.phase2 && !st.phased && st.foeHp <= 50) {
+      st.phased = true;
+      st.foeHp = Math.min(100, Math.max(0, st.foeHp) + foe.phase2.heal);
+      st.foe *= foe.phase2.boost;
+      st.rounds.push(foe.phase2.note);
+    }
     if (st.foeHp <= 0) {
       st.over = "won";
       break;
@@ -571,7 +680,7 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
       break;
     }
     if (st.foeRegen && !st.foeCursed) st.foeHp = Math.min(100, st.foeHp + st.foeRegen);
-    if (t?.effect === "stun" && hit && c.chance(0.5)) {
+    if (!sp && t?.effect === "stun" && hit && c.chance(0.5)) {
       st.rounds.push(`${cap(foe.name)} is stunned and can't answer.`);
       if (foeFirst) st.foeStun++;
       continue;
@@ -798,6 +907,9 @@ export function newLife(o: NewLife): Result {
     if (sp?.family?.trim()) l.family = sp.family.trim().slice(0, 30);
     // Element affinities: spun, or from a fixed omen of the seed, so the story's dice stay as they were.
     l.elem = sp?.elements ? { ...sp.elements } : rollElements(seedOf(`${o.seed}:elements`));
+    // A people's blood carries its elements.
+    const blood = folkOf(l);
+    for (const f of blood) for (const [k, v] of Object.entries(f.elements)) l.elem[k as ElementId] = Math.min(ELEM_MAX, (l.elem[k as ElementId] ?? 0) + (v ?? 0));
     if (sp) l.flags.spun = 1;
     if (o.god) l.flags.god = 1;
     l.name = o.name?.trim().slice(0, 40) || c.pick(w.names[l.gender]);
@@ -818,6 +930,8 @@ export function newLife(o: NewLife): Result {
       "era",
     );
     if (origin.id !== w.origins[0].id || w.origins.length === 1) c.log(`${origin.name}: ${origin.blurb}`, "power");
+    for (const f of blood)
+      c.log(`Born of the ${f.name.toLowerCase()}: ${Object.entries(f.elements).map(([k, v]) => `${k[0].toUpperCase()}${k.slice(1)} +${v}`).join(", ")}. ${f.knack}`, "good");
     origin.apply?.(c);
     w.hooks?.birth?.(c);
     birth(c, !sp);
@@ -960,6 +1074,7 @@ function year(c: Ctx) {
   yearly(c);
   if (!l.alive) return;
   favourYear(c);
+  intrudeYear(c);
   storyYear(c);
   counselYear(c);
   teamYear(c);
@@ -982,7 +1097,8 @@ function year(c: Ctx) {
     const p = w.paths.find((x) => x.id === l.path!.id);
     if (p) l.money += p.ranks[l.path.rank].pay;
   }
-  if (l.flags.job) l.money += l.flags.job;
+  if (l.flags.job && !l.job) l.money += l.flags.job;
+  jobYear(c);
   w.hooks?.year?.(c);
   if (!l.alive) return;
   // What the year brings.
@@ -1390,23 +1506,8 @@ function actionDefs(c: Ctx): ActionDef[] {
       },
     });
   }
-  list.push({
-    id: "job",
-    group: "path",
-    label: l.flags.job ? "Work extra shifts" : "Take an ordinary job",
-    blurb: "Steady money. Not glamorous.",
-    cost: 1,
-    can: () => old(14),
-    run: (c) => {
-      if (!l.flags.job) {
-        l.flags.job = c.int(8, 20) + Math.round(l.stats.mind / 5);
-        c.log(`You took a job paying ${l.flags.job} ${w.currency} a year.`);
-      } else {
-        l.money += Math.round(l.flags.job / 2);
-        c.log(`You worked extra shifts. (+${Math.round(l.flags.job / 2)} ${w.currency})`);
-      }
-    },
-  });
+  // A trade: ten jobs with ranks (jobs.ts). An old save's ordinary job still pays until a trade is taken.
+  list.push(...jobActions(c));
   // People.
   for (const p of l.people) {
     if (!p.alive) continue;

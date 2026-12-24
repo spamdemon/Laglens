@@ -11,6 +11,8 @@ import { ALL_CHAMPIONS, rankOf, RANKS, SCALE, soulMult } from "../life/universe"
 import { bodyRuneSlots, canVisit, placeOf, PLACES, SERVICE_NAME } from "../life/places";
 import { codex, CODEX_CATS, relatedOf, searchCodex, type CodexCat, type CodexEntry } from "../life/codex";
 import { crossroadsOpen, TITLES, xpNeed } from "../life/systems";
+import { WILLS as WORLD_WILLS } from "../life/intrude";
+import { IntruderBanner } from "./LifeV24";
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en");
 
@@ -447,7 +449,12 @@ export function CrossroadsTab(props: { life: Life; onAct: (id: string) => void }
     { id: "you", name: `${life.name} ${life.family}`, sub: "You", power: me, you: true },
   ].sort((a, b) => b.power - a.power);
   const others = all.filter((a) => !a.id.startsWith("cross:echo:") && !a.id.startsWith("wall:") && !a.id.startsWith("unmake:"));
-  const walls = all.filter((a) => a.id.startsWith("wall:"));
+  const walls = WORLDS.filter((x) => x.id !== life.world).map((x) => ({
+    w: x,
+    guest: !!life.flags[`leave:${x.id}`] || !!life.flags[`accepted:${x.id}`],
+    breach: all.find((a) => a.id === `wall:${x.id}`),
+    ask: all.find((a) => a.id === `wall:ask:${x.id}`),
+  }));
   const unmake = all.filter((a) => a.id.startsWith("unmake:"));
   return (
     <div className="life-cross">
@@ -464,13 +471,43 @@ export function CrossroadsTab(props: { life: Life; onAct: (id: string) => void }
         ))}
       </div>
       {others.length > 0 && <Actions list={others} onAct={props.onAct} fold={open === true ? Infinity : 0} foldLabel="What waits there" />}
-      {walls.length > 0 && (
-        <>
-          <h3>The world walls</h3>
-          <p className="faint">From rank SSS you can tear through the wall into another world and live on there, your power counted on its ladder.</p>
-          <Actions list={walls} onAct={props.onAct} fold={walls.some((a) => a.can === true) ? Infinity : 0} foldLabel="Worlds beyond the wall" />
-        </>
-      )}
+      <IntruderBanner life={life} onAct={props.onAct} />
+      <h3>The world walls</h3>
+      <p className="faint">
+        From rank SSS you can tear through the wall into another world and live on there, your power counted on its ladder. Every world has a will: ask its leave
+        first and you go in as a guest. Uninvited, it holds back a quarter of your power and seals your strongest gift until it accepts you.
+      </p>
+      <ol className="life-walls">
+        {walls.map(({ w: x, guest, breach, ask }) => (
+          <li key={x.id}>
+            <span lang="ja" aria-hidden className="life-wall-jp" title={WORLD_WILLS[x.id].feel}>
+              {WORLD_WILLS[x.id].jp}
+            </span>
+            <div className="life-wall-who">
+              <strong>{x.name}</strong>
+              <span className="faint">
+                {WORLD_WILLS[x.id].name} · {guest ? "lets you in as a guest" : "you'd be an intruder"}
+              </span>
+            </div>
+            {ask && !guest && (
+              <button className="btn small" disabled={ask.can !== true} title={ask.can === true ? ask.blurb : String(ask.can)} aria-label={ask.label} onClick={() => props.onAct(ask.id)}>
+                Ask leave
+              </button>
+            )}
+            {breach && (
+              <button
+                className="btn small"
+                disabled={breach.can !== true}
+                title={breach.can === true ? breach.blurb : String(breach.can)}
+                aria-label={breach.label}
+                onClick={() => props.onAct(breach.id)}
+              >
+                Break through
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
       {unmake.length > 0 && (
         <>
           <h3>Unmaking</h3>

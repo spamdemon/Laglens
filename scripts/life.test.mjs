@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { childCap, step, TIER_AT, tierOf } from "../src/life/core.ts";
-import { act, actions, ageUp, choose, continueAs, grave, newLife, rating, reincarnate, skipYears, tier, world, WORLDS } from "../src/life/engine.ts";
+import { act, actions, ageUp, choose, continueAs, grave, newLife, raceOf, rating, reincarnate, skipYears, tier, world, WORLDS } from "../src/life/engine.ts";
 
 /** Plays a whole life with random choices; returns the final life. */
 function play(worldId, seed, years = 400) {
@@ -106,7 +106,8 @@ test("a prodigy child is the best of their age, not the end of their world", () 
       const t = tier(life, world(w.id));
       assert.ok(t <= childCap(age, prodigy.prodigy), `${w.id} prodigy at ${age}: tier ${t}`);
     }
-    life.age = 20;
+    // Grown for their people: elves and gnomes come of age late.
+    life.age = Math.max(20, raceOf(life, world(w.id)).mature ?? 16);
     assert.ok(tier(life, world(w.id)) >= 6, `${w.id}: grown, the same training goes far past the cap`);
   }
 });
