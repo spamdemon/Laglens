@@ -271,7 +271,7 @@ const DEFS: &[Def] = &[
                       if it lingers as a Grudgebound, bodies worn, how safe a hidden death is (never where it is), its \
                       pact or contract and knots tied, seal mastery and whether it was taught, talismans carried and old prisons opened, whether it learned \
                       to move a soul, its born soul affinity, its taboo with the wardens, its vows, the family or clan it was born into, how often an admin's God's hand touched it, its breakthroughs and \
-                      the bar to the next, brink surges, talent, the world arts it holds, its rivals by trait, age and power (never \
+                      the bar to the next, brink surges, talent, the world arts it holds, its rivals by trait, age and power on the world's own scale (never \
                       names), rivals beaten, awakenings sensed and how far it is in its world's story), the soul's legacy (open worlds, legacy points, soul karma, perks \
                       bought, time-loop charges, recent judgments, unmade worlds and lives until each grows back, worlds \
                       ever unmade, feats earned and the size of its skill collection) and \

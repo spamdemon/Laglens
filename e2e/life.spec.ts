@@ -722,6 +722,26 @@ test("v0.26: the Growth card multiplies, the World tab shows the world's time, s
   await expect(page.locator(".life-codex")).toContainText("Rivals");
 });
 
+test("v0.26: a rival you can read shows their power on the world's own scale, beside yours", async ({ page }) => {
+  // Found in a screenshot: "Power 664" sat under "6,290 universal power", as if the rival were ten times weaker.
+  await open(page);
+  const age = async () => Number((await dock(page).innerText()).match(/(\d+)\s*y\s/)?.[1] ?? 0);
+  for (let i = 0; i < 80 && (await age()) < 35; i++) {
+    const modal = page.locator(".modal-backdrop");
+    if (await modal.count()) {
+      await modal.locator("button").first().click();
+      continue;
+    }
+    const five = dock(page).getByRole("button", { name: /\+5 years/i });
+    if (await five.isEnabled()) await five.click();
+    else await dock(page).getByRole("button", { name: /age \+1 year/i }).click();
+  }
+  if (await page.locator(".modal-backdrop").count()) await page.locator(".modal-backdrop button").first().click();
+  await page.getByRole("tab", { name: "World", exact: true }).click();
+  const rival = page.getByRole("region", { name: "This world's ways" }).locator(".life-ways-rival").first();
+  await expect(rival).toContainText(/Power [\d,]+ here · yours [\d,]+/);
+});
+
 test("v0.26: god mode picks talent, an inborn art and soul affinity, and the life is born with them", async ({ page }) => {
   await open(page, "?life=new");
   await page.getByRole("navigation").getByRole("button", { name: "Admin", exact: true }).click();

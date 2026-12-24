@@ -7,6 +7,7 @@ import { SCENARIOS, scenarioPart, TIME_FLOW } from "../life/worldways";
 import { talentName } from "../life/spin";
 import { artsOf } from "../life/arts";
 import { placeOf } from "../life/places";
+import { rating } from "../life/engine";
 
 /** The multiplier stack: everything that multiplies your power, and the bar to the next breakthrough. */
 export function GrowthCard(props: { life: Life; w: World }) {
@@ -81,6 +82,8 @@ export function WorldWays(props: { life: Life; w: World }) {
   const stories = SCENARIOS.filter((s) => s.world === w.id);
   const rivals = life.people.filter((p) => p.alive && p.role === "rival" && p.power !== undefined);
   const arts = artsOf(w.id);
+  // Rivals are read on the world's own scale (what a fight compares), not the universal one, so yours is shown beside it.
+  const mine = Math.round(rating(life, w));
   return (
     <section className="life-ways" aria-label="This world's ways">
       <div className="life-ways-time">
@@ -140,7 +143,7 @@ export function WorldWays(props: { life: Life; w: World }) {
                     {t?.name}
                     {art ? ` · ${art}` : ""} · {metres(p.dist ?? 0)} away
                   </span>
-                  <span className={sensed(life, p) ? "" : "faint"}>{sensed(life, p) ? `Power ${rivalPower(p).toLocaleString()}` : "Too far to read"}</span>
+                  <span className={sensed(life, p) ? "" : "faint"}>{sensed(life, p) ? `Power ${rivalPower(p).toLocaleString()} here · yours ${mine.toLocaleString()}` : "Too far to read"}</span>
                 </div>
               );
             })
