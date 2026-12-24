@@ -47,9 +47,18 @@ const at = (id: string) => MAP_NODES.find((n) => n.id === id)!;
 // ------------------------------------------------------------------ map
 
 /** The worlds and the roads between them; open worlds are lit. */
-export function WorldMap(props: { open: WorldId[]; here?: WorldId; pick?: WorldId; onPick?: (w: WorldId) => void; firstLife?: boolean }) {
+export function WorldMap(props: {
+  open: WorldId[];
+  here?: WorldId;
+  pick?: WorldId;
+  onPick?: (w: WorldId) => void;
+  firstLife?: boolean;
+  /** Unmade worlds, and how many lives until each grows back. */
+  unmade?: Partial<Record<WorldId, number>>;
+}) {
   const { open, here, pick } = props;
-  const isOpen = (id: string) => props.firstLife || open.includes(id as WorldId);
+  const gone = (id: string) => props.unmade?.[id as WorldId] ?? 0;
+  const isOpen = (id: string) => !gone(id) && (props.firstLife || open.includes(id as WorldId));
   const [hover, setHover] = useState<string | null>(null);
   const shown = hover ?? pick ?? here ?? null;
   const roads = shown && WORLDS.some((w) => w.id === shown) ? roadsFrom(shown as WorldId) : [];
@@ -90,7 +99,8 @@ export function WorldMap(props: { open: WorldId[]; here?: WorldId; pick?: WorldI
             <>
               <span className="faint">
                 {" "}
-                · {world(shown as WorldId).energy.name} · {isOpen(shown) ? "open" : "locked"}
+                · {world(shown as WorldId).energy.name} ·{" "}
+                {gone(shown) ? `unmade: grows back in ${gone(shown)} ${gone(shown) === 1 ? "life" : "lives"}` : isOpen(shown) ? "open" : "locked"}
               </span>
               <ul className="life-map-roads">
                 {roads.map((r) => (
@@ -186,7 +196,7 @@ export function SoulTab(props: { life: Life; legacy: Legacy }) {
       <p className="faint">
         {legacy.open.length} of {WORLDS.length} worlds open to your soul. A deed done in a world opens the road to the next one.
       </p>
-      <WorldMap open={legacy.open} here={life.world} />
+      <WorldMap open={legacy.open} here={life.world} unmade={legacy.unmade} />
       <LegacySummary legacy={legacy} />
     </div>
   );

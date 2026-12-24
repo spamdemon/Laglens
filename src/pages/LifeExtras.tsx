@@ -440,8 +440,9 @@ export function CrossroadsTab(props: { life: Life; onAct: (id: string) => void }
     ...ALL_CHAMPIONS().map((c) => ({ id: c.id, name: c.name, sub: `${c.title} · ${WORLDS.find((x) => x.id === c.id.split("-")[0])!.name}`, power: c.power, you: false })),
     { id: "you", name: `${life.name} ${life.family}`, sub: "You", power: me, you: true },
   ].sort((a, b) => b.power - a.power);
-  const others = all.filter((a) => !a.id.startsWith("cross:echo:") && !a.id.startsWith("wall:"));
+  const others = all.filter((a) => !a.id.startsWith("cross:echo:") && !a.id.startsWith("wall:") && !a.id.startsWith("unmake:"));
   const walls = all.filter((a) => a.id.startsWith("wall:"));
+  const unmake = all.filter((a) => a.id.startsWith("unmake:"));
   return (
     <div className="life-cross">
       <p className="sub">
@@ -462,6 +463,16 @@ export function CrossroadsTab(props: { life: Life; onAct: (id: string) => void }
           <h3>The world walls</h3>
           <p className="faint">From rank SSS you can tear through the wall into another world and live on there, your power counted on its ladder.</p>
           <Actions list={walls} onAct={props.onAct} fold={walls.some((a) => a.can === true) ? Infinity : 0} foldLabel="Worlds beyond the wall" />
+        </>
+      )}
+      {unmake.length > 0 && (
+        <>
+          <h3>Unmaking</h3>
+          <p className="faint">
+            Grow to twice your world's ceiling and it can't hold you. You can end it and take everything it was, at a terrible price. You'll be asked before anything
+            happens.
+          </p>
+          <Actions list={unmake} onAct={props.onAct} />
         </>
       )}
       <h3>The ladder</h3>

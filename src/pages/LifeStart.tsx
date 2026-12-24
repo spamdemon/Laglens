@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { RARITY_NAME, type WorldId } from "../life/core";
 import { eraOf, newLife, originsFor, world, WORLDS, type Result } from "../life/engine";
-import { canChooseOrigin, canChooseYear, perksOf, type Legacy } from "../life/legacy";
+import { bornInto, canChooseOrigin, canChooseYear, perksOf, type Legacy } from "../life/legacy";
 import { CUSTOM_POINTS, customCost, customPicks, customPool, gateGifts, PLAIN_ENDS, PLAIN_LIVES } from "../life/starts";
 import { abilityDef, rarityIndex } from "../life/skills";
 import { raceExists } from "../life/races";
@@ -22,7 +22,8 @@ const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBorn: (r: Result) => void }) {
   const g = props.legacy;
   const first = g.open.length === 0;
-  const openIds = first || g.boon === "choose" ? WORLDS.map((w) => w.id) : WORLDS.filter((w) => g.open.includes(w.id)).map((w) => w.id);
+  const canBorn = bornInto(g);
+  const openIds = first || g.boon === "choose" ? WORLDS.filter((w) => !g.unmade?.[w.id]).map((w) => w.id) : WORLDS.filter((w) => (canBorn.length ? canBorn : g.open).includes(w.id)).map((w) => w.id);
   const [mode, setMode] = useState<Mode>("born");
   const [worldId, setWorldId] = useState<WorldId>(openIds.includes("valleys") ? "valleys" : openIds[0]);
   const w = world(worldId);
@@ -191,7 +192,7 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
             {!first && (
               <details className="life-map-fold">
                 <summary>World map</summary>
-                <WorldMap open={g.open} pick={worldId} onPick={setWorldId} />
+                <WorldMap open={g.open} pick={worldId} onPick={setWorldId} unmade={g.unmade} />
               </details>
             )}
             <div className="life-world-about">

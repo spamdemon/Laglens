@@ -8,6 +8,7 @@ import { FORMS } from "./forms.ts";
 import { ADVISOR, ANOMALIES, LIGHTS, SHADOWS, STORY_SETS } from "./skills-story.ts";
 import { ALL_NAME_GIFTS } from "./names.ts";
 import { BREACHES } from "./skills-breach.ts";
+import { WORLD_ASH } from "./skills-ash.ts";
 import { branchFx, branchGain } from "./whatif.ts";
 
 export type AbilityKind = "skill" | "trait" | "blessing" | "seal" | "race" | "grimoire" | "breach";
@@ -33,7 +34,8 @@ export type Source =
   | "anomaly"
   | "deeds"
   | "family"
-  | "breach";
+  | "breach"
+  | "unmaking";
 
 export const KIND_NAME: Record<AbilityKind, string> = { skill: "Skill", trait: "Trait", blessing: "Blessing", seal: "Seal", race: "Race gift", grimoire: "Grimoire", breach: "Breach" };
 export const SOURCE_NAME: Record<Source, string> = {
@@ -59,6 +61,7 @@ export const SOURCE_NAME: Record<Source, string> = {
   deeds: "what you keep choosing to do",
   family: "your family name",
   breach: "studying the seams of the world, then opening one",
+  unmaking: "unmaking a world you outgrew",
 };
 
 export interface AbilityDef {
@@ -1787,7 +1790,7 @@ const DEFS: AbilityDef[] = [
   },
 ];
 
-DEFS.push(...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES);
+DEFS.push(...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH);
 // Race evolutions are race abilities: kept for the life, not carried or passed down.
 DEFS.push(
   ...FORMS.map(

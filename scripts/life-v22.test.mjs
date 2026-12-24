@@ -223,3 +223,50 @@ test("with renown, admirers ask to follow you, once a year", () => {
   unknown.renown = 0;
   assert.match(actions(unknown).find((a) => a.id === "team:recruit").can, /Nobody's heard of you/);
 });
+
+test("unmaking a world you've far outgrown: asked first, it costs karma and everyone there, gives its ash, and closes it to the soul for 3 lives", async () => {
+  const { choose, rawRating, world } = await import("../src/life/engine.ts");
+  const { canUnmake, OUTGROW } = await import("../src/life/unmake.ts");
+  const { bornInto, emptyLegacy, perksOf, settleLife, REGROW_LIVES } = await import("../src/life/legacy.ts");
+  let l = adult({ world: "tenka" });
+  l.age = 30;
+  l.ap = 6;
+  // Not yet: the world still holds you.
+  assert.match(String(canUnmake(l, rawRating(l, world("tenka")))), /still holds you/);
+  l.stats.body = l.stats.spirit = l.stats.control = l.stats.mind = 4000;
+  assert.ok(rawRating(l, world("tenka")) >= OUTGROW * 1300);
+  const karmaBefore = l.karma ?? 0;
+  const parents = l.people.filter((p) => p.alive && (p.role === "mother" || p.role === "father")).length;
+  const a = actions(l).find((x) => x.id === "unmake:world");
+  assert.ok(a, "the action is there");
+  assert.equal(a.can, true);
+  l = act(l, "unmake:world").life;
+  assert.equal(l.pending?.event, "unmake", "it asks first");
+  assert.equal(l.world, "tenka", "nothing happens before you answer");
+  // Leaving it standing is always an answer.
+  const spared = choose(l, "spare").life;
+  assert.equal(spared.world, "tenka");
+  assert.ok((spared.karma ?? 0) > karmaBefore);
+  const done = choose(l, "unmake").life;
+  assert.notEqual(done.world, "tenka", "you step out into the next world");
+  assert.equal(done.flags["unmade:tenka"], 1);
+  assert.ok((done.karma ?? 0) <= karmaBefore - 50);
+  assert.ok(done.abilities.some((x) => x.id === "world-ash"));
+  assert.ok((done.soul?.power ?? 0) >= 30);
+  if (parents) assert.equal(done.people.filter((p) => p.alive && (p.role === "mother" || p.role === "father")).length, 0, "everyone there went with it");
+  // The legacy closes it for 3 lives and keeps the ash.
+  const dead = { ...done, alive: false, after: { verdict: "pass", done: true, depth: 1, passed: 0 } };
+  let g = settleLife({ ...emptyLegacy(), open: ["tenka", "valleys", "heroes", done.world] }, dead);
+  assert.equal(g.unmade.tenka, REGROW_LIVES);
+  assert.equal(g.ash, 1);
+  assert.ok(!bornInto(g).includes("tenka"), "can't be born into it");
+  assert.equal(perksOf(g).ash, 1);
+  // Each life after counts down until it grows back.
+  for (let i = 0; i < REGROW_LIVES; i++) g = settleLife(g, { ...dead, id: `life-x${i}`, flags: {} });
+  assert.equal(g.unmade.tenka, undefined);
+  assert.ok(bornInto(g).includes("tenka"), "it grew back");
+  assert.equal(g.ash, 1, "the ash stays");
+  // A new life is born with the ash.
+  const born = newLife({ world: "valleys", seed: 77, perks: perksOf(g) }).life;
+  assert.equal(born.abilities.find((x) => x.id === "world-ash")?.lv, 1);
+});

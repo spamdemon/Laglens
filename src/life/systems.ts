@@ -56,6 +56,7 @@ import { askDevour } from "./story.ts";
 import { teachActions, TRAINER_TO } from "./teach.ts";
 import { breachActions } from "./breach.ts";
 import { maybeSubmit, teamActions, teamHelp } from "./team.ts";
+import { unmakeActions } from "./unmake.ts";
 import {
   bodyRuneSlots,
   booksAt,
@@ -72,7 +73,7 @@ import {
   type Book,
 } from "./places.ts";
 import { WORLDS } from "./worlds/index.ts";
-import { meets } from "./engine.ts";
+import { meets, rawRating } from "./engine.ts";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -1144,7 +1145,7 @@ export function extraActions(c: Ctx): ActionDef[] {
       c.log(`You met ${p.name}, ${race.id === "human" ? "" : `${race.name.toLowerCase()}, `}from ${from.name}.${role === "partner" ? " Something clicked." : ""}`, "good");
     },
   });
-  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...breachActions(c), ...teamActions(c));
+  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...breachActions(c), ...teamActions(c), ...unmakeActions(c, rawRating(c.l, c.w)));
   return list;
 }
 

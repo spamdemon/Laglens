@@ -31,9 +31,15 @@ export interface Legacy {
   heirloom?: Item;
   /** A boon chosen in a heaven, used at the next birth. */
   boon?: string;
+  /** Unmade worlds, and how many lives until each grows back. */
+  unmade?: Partial<Record<WorldId, number>>;
+  /** How many worlds this soul has ever unmade. */
+  ash?: number;
 }
 
 export const SETTLED_KEPT = 50;
+/** How many lives an unmade world stays closed before it grows back. */
+export const REGROW_LIVES = 3;
 export const VERDICTS_KEPT = 20;
 
 export const emptyLegacy = (): Legacy => ({ v: 1, open: [], points: 0, earned: 0, bought: {}, karma: 0, loops: 0, lives: 0, settled: [], verdicts: [] });
@@ -55,8 +61,15 @@ export function fixLegacy(x: unknown, known: WorldId[]): Legacy {
     verdicts: Array.isArray(l.verdicts) ? l.verdicts.slice(-VERDICTS_KEPT) : [],
     ...(l.heirloom && typeof l.heirloom === "object" ? { heirloom: l.heirloom } : {}),
     ...(typeof l.boon === "string" && BOONS.some((b) => b.id === l.boon) ? { boon: l.boon } : {}),
+    ...(l.unmade && typeof l.unmade === "object"
+      ? { unmade: Object.fromEntries(Object.entries(l.unmade).filter(([w, n]) => known.includes(w as WorldId) && typeof n === "number" && n > 0).map(([w, n]) => [w, clamp(Math.floor(n as number), 1, REGROW_LIVES)])) }
+      : {}),
+    ...(num(l.ash, 0, 1000) > 0 ? { ash: Math.floor(num(l.ash, 0, 1000)) } : {}),
   };
 }
+
+/** Worlds the soul can be born into now: open, and not lying unmade. */
+export const bornInto = (g: Legacy) => g.open.filter((w) => !(g.unmade?.[w] ?? 0));
 
 // ------------------------------------------------------------------ the map
 
@@ -190,6 +203,7 @@ export function perksOf(g: Legacy): BirthPerks {
     kin: owns(g, "kin"),
     ...(g.heirloom ? { heirloom: g.heirloom } : {}),
     ...(g.boon ? { boon: g.boon } : {}),
+    ...(g.ash ? { ash: g.ash } : {}),
   };
 }
 
@@ -358,8 +372,23 @@ export function settleLife(g: Legacy, l: Life): Legacy {
     settled: [...g.settled, l.id].slice(-SETTLED_KEPT),
     verdicts: [...g.verdicts, { name: `${l.name} ${l.family}`.trim(), world: l.world, verdict: l.after.verdict, points: pts }].slice(-VERDICTS_KEPT),
     ...(l.after.verdict === "rise" && l.after.boon && l.after.boon !== "double" ? { boon: l.after.boon } : {}),
+    unmade: settleUnmade(g.unmade, l),
+    ...(g.ash || unmadeIn(l) ? { ash: (g.ash ?? 0) + unmadeIn(l) } : {}),
   };
 }
 
 export const fmtKarma = (k: number) => (k > 0 ? `+${Math.round(k)}` : `${Math.round(k)}`);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ------------------------------------------------------------------ unmade worlds
+
+/** Folds this life's unmaking into the soul's record: newly unmade worlds close, older ones count down to growing back. */
+export function settleUnmade(prev: Record<string, number> | undefined, l: Life): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [w, n] of Object.entries(prev ?? {})) if (n > 1) out[w] = n - 1;
+  for (const k of Object.keys(l.flags)) if (k.startsWith("unmade:")) out[k.slice(7)] = REGROW_LIVES;
+  return out;
+}
+
+/** How many worlds this life unmade. */
+export const unmadeIn = (l: Life) => Object.keys(l.flags).filter((k) => k.startsWith("unmade:")).length;

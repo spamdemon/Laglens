@@ -41,6 +41,7 @@ import { soulCarry, upgrade } from "../life/systems";
 import type { LifeGrave } from "../types";
 import {
   afterBirth,
+  bornInto,
   canChooseOrigin,
   canChooseYear,
   emptyLegacy,
@@ -807,7 +808,9 @@ function Death(props: {
   const { life, w, legacy } = props;
   const kids = life.people.filter((p) => p.role === "child" && p.alive);
   // The "choose your door" boon opens every world for the next birth.
-  const open = legacy.boon === "choose" ? WORLDS : WORLDS.filter((x) => legacy.open.includes(x.id));
+  // An unmade world can't be born into until it grows back.
+  const born = bornInto(legacy);
+  const open = (legacy.boon === "choose" ? WORLDS : WORLDS.filter((x) => (born.length ? born : legacy.open).includes(x.id))).filter((x) => !legacy.unmade?.[x.id] || !born.length);
   const [to, setTo] = useState<WorldId>((open.find((x) => x.id !== life.world) ?? open[0] ?? WORLDS[0]).id);
   const [year, setYear] = useState(500);
   const [origin, setOrigin] = useState("");

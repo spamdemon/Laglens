@@ -38,6 +38,7 @@ import { MORAL_EVENTS } from "./karma.ts";
 import { favourFor, favourYear } from "./divine.ts";
 import { counselYear, DEVOUR_EVENT, omen, storyYear } from "./story.ts";
 import { SUBMIT_EVENT, teamYear } from "./team.ts";
+import { UNMAKE_EVENT } from "./unmake.ts";
 import { houseFor, NAME_RARITY_NAME, nameGift, nameRarity } from "./names.ts";
 import { branchText, rollBranch } from "./whatif.ts";
 import { applyCustom, applyIsekai, type Isekai } from "./starts.ts";
@@ -197,7 +198,7 @@ const pointsFor = (l: Life, a: { group: string }) => (isSocial(a) ? (l.sp ?? 0) 
 
 // ------------------------------------------------------------------ context
 
-const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, ...w.events];
+const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, ...w.events];
 
 function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx {
   const w = world(l.world);
@@ -689,6 +690,8 @@ export interface BirthPerks {
   kin?: number;
   heirloom?: Item;
   boon?: string;
+  /** Worlds this soul has unmade: their ash comes with it. */
+  ash?: number;
 }
 
 function blank(o: NewLife, year: number): Life {
@@ -837,6 +840,11 @@ function birthPerks(c: Ctx, p: BirthPerks | undefined) {
     c.log(`You were born holding on to something from before: ${p.heirloom.name}.`, "power");
   }
   if (p.boon === "light") gainAb(c, "heaven-touched", "A little light came with you from above.");
+  if (p.ash && p.ash > 0) {
+    gainAb(c, "world-ash", "You were born with ash in your soul, from a world you once unmade.");
+    const a = l.abilities.find((x) => x.id === "world-ash");
+    if (a) a.lv = clamp(Math.floor(p.ash), 1, 10);
+  }
   if (p.boon === "family") {
     for (const x of l.people) if (x.role === "mother" || x.role === "father") x.bond = Math.max(x.bond, 90);
     l.money += 40;
