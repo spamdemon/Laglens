@@ -394,6 +394,8 @@ Ask Kakusei can see your current life's facts (world, name and family name, age,
 
 ![The roads to the Undying in Kakusei Life, with the wardens and the seal arts (sample data)](docs/life-undying.png)
 
+![A life born into a clan, with God's hand open in admin mode (sample data)](docs/life-godhand.png)
+
 ![The Codex: folders, search, back and forward (sample data)](docs/life-codex.png)
 
 ![The ascent: the gods on the top floor, demons and angels below (sample data)](docs/life-ascent.png)
