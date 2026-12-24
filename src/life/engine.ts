@@ -3,6 +3,7 @@
 // fights). Same seed, same choices, same life.
 import {
   childCap,
+  RARITY_NAME,
   clamp,
   SKILLS,
   step,
@@ -44,6 +45,9 @@ import { branchText, rollBranch } from "./whatif.ts";
 import { applyCustom, applyIsekai, type Isekai } from "./starts.ts";
 import { AFTERLIVES, beginAfter, chooseBoon, takeTrial } from "./legacy.ts";
 import { raceExists } from "./races.ts";
+import { rollElements, seedOf } from "./elements.ts";
+import { keepNotice, noticeOf } from "./notices.ts";
+import type { Spun } from "./spin.ts";
 import { WORLDS } from "./worlds/index.ts";
 import { abilityDef, lifeFx, raceOk, rarityIndex } from "./skills.ts";
 import { hasCond, healthCap, injuryOf, newWound, woundFactor } from "./body.ts";
@@ -687,6 +691,10 @@ export interface NewLife {
   perks?: BirthPerks;
   /** Born on the main timeline, with no what-if twist. */
   mainline?: boolean;
+  /** What the spin settled (or, in admin mode, what was picked). */
+  spun?: Spun;
+  /** Admin mode: custom picks with no points limit. */
+  god?: boolean;
 }
 
 /** The legacy's gifts to a new life. */
@@ -773,17 +781,25 @@ export function newLife(o: NewLife): Result {
   const seedLife = blank(o, 0);
   return run(seedLife, (c) => {
     const l = c.l;
-    const year = o.year ?? c.int(0, 1000);
+    const sp = o.spun;
+    const year = sp?.year ?? o.year ?? c.int(0, 1000);
     l.birthYear = clamp(Math.round(year), 0, 1000);
     if (!o.gender) l.gender = c.chance(0.5) ? "f" : "m";
     const allowed = originsFor(w, l.birthYear);
-    const origin = (o.origin && allowed.find((x) => x.id === o.origin)) || weighted(c, allowed);
+    const want = sp?.origin ?? o.origin;
+    const origin = (want && allowed.find((x) => x.id === want)) || weighted(c, allowed);
     l.origin = origin.id;
     l.race = origin.race ?? weighted(c, w.races).id;
+    if (!origin.race && sp?.race && raceExists(w.id, sp.race)) l.race = sp.race;
     if (o.start === "custom" && o.race && raceExists(w.id, o.race)) l.race = o.race;
     l.family = c.pick(w.names.family);
     // Now and then a child is born into one of the world's old houses (a fixed omen, not the story's dice).
     l.family = houseFor(w.id, omen(l, "house")) ?? l.family;
+    if (sp?.family?.trim()) l.family = sp.family.trim().slice(0, 30);
+    // Element affinities: spun, or from a fixed omen of the seed, so the story's dice stay as they were.
+    l.elem = sp?.elements ? { ...sp.elements } : rollElements(seedOf(`${o.seed}:elements`));
+    if (sp) l.flags.spun = 1;
+    if (o.god) l.flags.god = 1;
     l.name = o.name?.trim().slice(0, 40) || c.pick(w.names[l.gender]);
     l.potential = Math.round((0.8 + c.rand() * 0.5) * (origin.potential ?? 1) * 100) / 100;
     if (origin.prodigy) l.flags.prodigy = origin.prodigy;
@@ -804,12 +820,16 @@ export function newLife(o: NewLife): Result {
     if (origin.id !== w.origins[0].id || w.origins.length === 1) c.log(`${origin.name}: ${origin.blurb}`, "power");
     origin.apply?.(c);
     w.hooks?.birth?.(c);
-    birth(c);
+    birth(c, !sp);
+    if (sp?.gift && gainAb(c, sp.gift, undefined, 1, true)) {
+      const d = abilityDef(sp.gift)!;
+      c.log(`You were born with ${d.name} (${RARITY_NAME[d.rarity]}): ${d.blurb.toLowerCase().replace(/\.$/, "")}.`, rarityIndex(d.rarity) >= 3 ? "power" : "good");
+    }
     nameGiftFor(c);
     birthPerks(c, o.perks);
     for (const s of ["nose", "ears", "eyes", "touch"] as const) if (l.senses[s]) c.log(`You were born with a keen ${s === "eyes" ? "pair of eyes" : s}.`, "power");
     if (o.start === "isekai" && o.isekai) applyIsekai(c, o.isekai, o.seed);
-    else if (o.start === "custom") applyCustom(c, o.picks ?? []);
+    else if (o.start === "custom") applyCustom(c, o.picks ?? [], !!o.god);
     if (!o.mainline) {
       l.branch = rollBranch(w.id, l.birthYear, () => c.rand());
       const what = branchText(l);
@@ -864,7 +884,25 @@ function birthPerks(c: Ctx, p: BirthPerks | undefined) {
 
 export function ageUp(life: Life): Result {
   if (!life.alive || life.pending) return { life, lines: [], fights: [] };
-  return run(life, (c) => year(c));
+  return withNotice(life, run(life, (c) => year(c)), `A year passed: age ${life.age + 1}`);
+}
+
+/** Notes what changed as a notice on the life (see notices.ts). */
+function withNotice(before: Life, r: Result, title: string): Result {
+  if (!title || r.life === before) return r;
+  const w = world(r.life.world);
+  const was = world(before.world);
+  keepNotice(
+    r.life,
+    noticeOf(before, r.life, title, {
+      energy: w.energy.name,
+      currency: w.currency,
+      tech: (id) => techDef(w, id)?.name ?? techDef(was, id)?.name,
+      tierBefore: tier(before, was),
+      tierAfter: tier(r.life, w),
+    }),
+  );
+  return r;
 }
 
 /** Several years, spending each year's actions on the chosen focus. Stops at a choice or death. */
@@ -1039,15 +1077,18 @@ function fire(c: Ctx, e: LifeEvent) {
 export function choose(life: Life, option: string): Result {
   const p = life.pending;
   if (!p) return { life, lines: [], fights: [] };
-  return run(life, (c) => {
+  let title = "";
+  const r = run(life, (c) => {
     const ev = ALL_EVENTS(c.w).find((e) => e.id === p.event);
     const ch = ev?.choices?.find((x) => x.id === option);
     c.l.pending = null;
     c.data = p.data ?? {};
     if (!ch) return;
-    c.log(`You chose: ${typeof ch.label === "string" ? ch.label : ch.label(c)}.`);
+    title = typeof ch.label === "string" ? ch.label : ch.label(c);
+    c.log(`You chose: ${title}.`);
     ch.run(c);
   });
+  return withNotice(life, r, title && `You chose: ${title}`);
 }
 
 // ------------------------------------------------------------------ actions
@@ -1516,7 +1557,8 @@ export function actions(life: Life): ActionView[] {
 }
 
 export function act(life: Life, id: string): Result {
-  return run(life, (c) => {
+  let title = "";
+  const r = run(life, (c) => {
     const a = actionDefs(c).find((x) => x.id === id);
     if (!a || !c.l.alive || c.l.pending) return;
     const can = a.can ? a.can(c) : true;
@@ -1530,9 +1572,11 @@ export function act(life: Life, id: string): Result {
       if (isSocial(a)) c.l.sp = (c.l.sp ?? 0) - a.cost;
       else c.l.ap -= a.cost;
     }
+    title = a.label;
     a.run(c);
     if (c.l.alive) favourFor(c, id);
   });
+  return withNotice(life, r, title);
 }
 
 export function setFocus(life: Life, focus: Life["focus"]): Life {

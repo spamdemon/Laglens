@@ -35,6 +35,10 @@ export interface Legacy {
   unmade?: Partial<Record<WorldId, number>>;
   /** How many worlds this soul has ever unmade. */
   ash?: number;
+  /** Feats the soul has earned, and the life (counted from 1) it first earned each in. */
+  feats?: Record<string, number>;
+  /** Every ability id the soul has ever held: its collection. */
+  found?: string[];
 }
 
 export const SETTLED_KEPT = 50;
@@ -65,6 +69,10 @@ export function fixLegacy(x: unknown, known: WorldId[]): Legacy {
       ? { unmade: Object.fromEntries(Object.entries(l.unmade).filter(([w, n]) => known.includes(w as WorldId) && typeof n === "number" && n > 0).map(([w, n]) => [w, clamp(Math.floor(n as number), 1, REGROW_LIVES)])) }
       : {}),
     ...(num(l.ash, 0, 1000) > 0 ? { ash: Math.floor(num(l.ash, 0, 1000)) } : {}),
+    ...(l.feats && typeof l.feats === "object"
+      ? { feats: Object.fromEntries(Object.entries(l.feats).filter(([k, v]) => typeof k === "string" && k.length < 40 && typeof v === "number").map(([k, v]) => [k, Math.floor(num(v, 1, 1e6))])) }
+      : {}),
+    ...(Array.isArray(l.found) ? { found: [...new Set(l.found.filter((x): x is string => typeof x === "string" && x.length < 60))].slice(0, 5000) } : {}),
   };
 }
 
@@ -161,6 +169,7 @@ export const PERKS: Perk[] = [
   { id: "heirloom", name: "Heirloom", blurb: "Keep your best piece of gear for the next life (once; buy it again to keep another).", cost: [12], max: 99 },
   { id: "keen", name: "Keen Birth", blurb: "Every life is born with one keen sense.", cost: [10], max: 1 },
   { id: "clean", name: "Clean Slate", blurb: "Your soul's karma goes back to zero.", cost: [15], max: 99 },
+  { id: "turning", name: "Turning Thread", blurb: "One more free re-spin at every birth (up to three more).", cost: [10, 20, 35], max: 3 },
 ];
 export const perk = (id: string) => PERKS.find((p) => p.id === id);
 export const owns = (g: Legacy, id: string) => g.bought[id] ?? 0;
@@ -300,7 +309,7 @@ export const BOONS: Boon[] = [
 export function lifePoints(l: Life): number {
   const rank = rankIndex(Math.max(l.best.universal ?? 0, l.best.rating * SCALE[l.world] * soulMult(l)));
   const kids = Math.min(5, l.people.filter((p) => p.role === "child").length);
-  return Math.round(3 + rank * 2 + l.age / 15 + l.titles.length + kids + Math.min(10, l.flags.echoes ?? 0) + l.techs.filter((t) => t.founded).length * 2);
+  return Math.round(3 + rank * 2 + l.age / 15 + l.titles.length + kids + Math.min(10, l.flags.echoes ?? 0) + l.techs.filter((t) => t.founded).length * 2 + (l.flags.ambPts ?? 0));
 }
 
 /** Starts the afterlife: the judge's verdict, and what follows. */

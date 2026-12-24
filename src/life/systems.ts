@@ -56,6 +56,9 @@ import { askDevour } from "./story.ts";
 import { teachActions, TRAINER_TO } from "./teach.ts";
 import { breachActions } from "./breach.ts";
 import { maybeSubmit, teamActions, teamHelp } from "./team.ts";
+import { elemDealt, elemLearn, rollElements, seedOf } from "./elements.ts";
+import { elementActions } from "./elemplay.ts";
+import { ambitionActions, ambitionCheck } from "./ambitions.ts";
 import { unmakeActions } from "./unmake.ts";
 import {
   bodyRuneSlots,
@@ -81,6 +84,8 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Fills in what a save from before 0.19 doesn't have. Safe to run on any save. */
 export function upgrade(l: Life): Life {
+  // Lives from before element affinities get theirs from a fixed omen of the life.
+  if (!l.elem || typeof l.elem !== "object") l.elem = rollElements(seedOf(`${l.id}:elements`));
   if (typeof l.sp !== "number") l.sp = l.age < 6 ? 1 : l.age < 13 ? 2 : 3;
   if (!Array.isArray(l.abilities)) {
     l.abilities = raceGifts(l.world, l.race).map((id) => ({ id, lv: 1, xp: 0 }));
@@ -139,7 +144,7 @@ export function xpAb(c: Ctx, id: string, n: number, taughtTo = 0) {
   if (!a || a.lv >= 10) return;
   const cap = Math.min(10, Math.max(soloCap(c.l, id), taughtTo));
   if (a.lv >= cap) return;
-  a.xp += n * (1 + lifeFx(c.l, "learn"));
+  a.xp += n * (1 + lifeFx(c.l, "learn") + elemLearn(c.l, abilityDef(id)));
   while (a.lv < cap && a.xp >= xpNeed(id, a.lv)) {
     a.xp -= xpNeed(id, a.lv);
     a.lv++;
@@ -172,13 +177,14 @@ function pickByRarity(c: Ctx, pool: string[], odds: [Rarity, number][]): string 
 
 // ------------------------------------------------------------------ birth
 
-export function birth(c: Ctx) {
+/** A birth: the people's gifts, and (unless a spin already chose one) one or two gifts by chance. */
+export function birth(c: Ctx, rollGifts = true) {
   const { l, w } = c;
   l.place = PLACES[w.id][0].id;
   for (const id of raceGifts(w.id, l.race)) gainAb(c, id, undefined, 1, true);
   if (isHybrid(l.race)) c.log(`You were born a hybrid: ${raceName(w, l.race)}.`, "power");
   const born = ABILITIES.filter((d) => d.from.includes("birth") && d.kind !== "race").map((d) => d.id);
-  const rolls = 1 + (c.chance(0.45) ? 1 : 0);
+  const rolls = rollGifts ? 1 + (c.chance(0.45) ? 1 : 0) : 0;
   const odds = BIRTH_ODDS.map(([r, n]) => [r, rarityIndex(r) >= 2 ? n * l.potential : n] as [Rarity, number]);
   for (let i = 0; i < rolls; i++) {
     const id = pickByRarity(c, born.filter((x) => !l.abilities.some((a) => a.id === x)), odds);
@@ -400,6 +406,8 @@ export function kitFor(l: Life, foe: Foe, opts: Pick<FightOpts, "ambush" | "spar
     k.dealt += help;
     k.taken += help * 0.6;
   }
+  // Your leading open element lends its weight to every blow.
+  k.dealt += elemDealt(l);
   if (weapon) k.dealt += (weapon.power / 100) * (1 + weaponBoost);
   else if (l.abilities.some((a) => a.id === "weapon-bond")) k.dealt -= 0.05;
   if (armor) k.taken += armor.power / 90;
@@ -631,6 +639,7 @@ export const TITLES: TitleDef[] = [
 export function settleExtras(c: Ctx) {
   const { l } = c;
   if (!l.alive) return;
+  ambitionCheck(c);
   for (const b of BREAKTHROUGHS) {
     const [kind, key] = b.from.split(":");
     const v = kind === "skill" ? l.skills[key as keyof Life["skills"]] : l.senses[key as keyof Life["senses"]];
@@ -1145,7 +1154,7 @@ export function extraActions(c: Ctx): ActionDef[] {
       c.log(`You met ${p.name}, ${race.id === "human" ? "" : `${race.name.toLowerCase()}, `}from ${from.name}.${role === "partner" ? " Something clicked." : ""}`, "good");
     },
   });
-  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...breachActions(c), ...teamActions(c), ...unmakeActions(c, rawRating(c.l, c.w)));
+  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...elementActions(c), ...ambitionActions(c), ...breachActions(c), ...teamActions(c), ...unmakeActions(c, rawRating(c.l, c.w)));
   return list;
 }
 

@@ -1,7 +1,6 @@
 // Kakusei Life: other ways to begin. Brought over from the Plain World, a
-// world like ours with no power in it, after dying there; or a custom start,
-// where you choose your world, people, origin and a few abilities. Free while
-// Kakusei Life is in beta.
+// world like ours with no power in it, after dying there; or, in admin mode
+// only, a god-mode start where you choose your people, origin and abilities.
 import type { Ctx, Rarity } from "./core.ts";
 import { clamp, step } from "./core.ts";
 import { ABILITIES, abilityDef, raceOk, rarityIndex, type AbilityDef } from "./skills.ts";
@@ -132,9 +131,18 @@ export function customPicks(world: string, race: string, picks: string[]): strin
   return out;
 }
 
-export function applyCustom(c: Ctx, picks: string[]) {
+/** Most abilities an admin's god-mode start can pick (no points). */
+export const GOD_PICKS = 12;
+
+/** In admin mode: any abilities from the pool, up to `GOD_PICKS`, with no points. */
+export function godPicks(world: string, race: string, picks: string[]): string[] {
+  const pool = new Set(customPool(world, race).map((d) => d.id));
+  return [...new Set(picks)].filter((id) => pool.has(id)).slice(0, GOD_PICKS);
+}
+
+export function applyCustom(c: Ctx, picks: string[], god = false) {
   c.l.start = "custom";
-  const ok = customPicks(c.l.world, c.l.race, picks);
+  const ok = god ? godPicks(c.l.world, c.l.race, picks) : customPicks(c.l.world, c.l.race, picks);
   for (const id of ok) gainAb(c, id, undefined, 1, true);
-  if (ok.length) c.log(`You chose this life: ${ok.map((id) => abilityDef(id)!.name).join(", ")}.`, "power");
+  if (ok.length) c.log(`You chose this life${god ? " in god mode" : ""}: ${ok.map((id) => abilityDef(id)!.name).join(", ")}.`, "power");
 }

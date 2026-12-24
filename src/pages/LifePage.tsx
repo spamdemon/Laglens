@@ -55,6 +55,8 @@ import {
   type Legacy,
 } from "../life/legacy";
 import { StartScreen } from "./LifeStart";
+import { newFeats, settleSoulBook } from "../life/soulbook";
+import { FEAT_POINTS } from "../life/ambitions";
 import { formsOf } from "../life/forms";
 import { NAME_RARITY_NAME, nameGift, nameRarity } from "../life/names";
 import { Afterlife, GodsTab, LifeRoad, PassDown, Shop, SoulTab } from "./LifeSoul";
@@ -138,7 +140,11 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   // A judged life is counted once: its points, its karma and the worlds it opened.
   useEffect(() => {
     if (!life || life.alive || !life.after?.done || legacy.settled.includes(life.id)) return;
-    keepLegacy(settleLife(legacy, life), `${life.name}'s life earned ${pointsFor(life)} legacy points.`);
+    const feats = newFeats(legacy, life);
+    keepLegacy(
+      settleSoulBook(settleLife(legacy, life), life),
+      `${life.name}'s life earned ${pointsFor(life) + feats.length * FEAT_POINTS} legacy points${feats.length ? `, with ${feats.length} new ${feats.length === 1 ? "feat" : "feats"}` : ""}.`,
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [life, legacy]);
 

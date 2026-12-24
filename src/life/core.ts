@@ -8,6 +8,8 @@ export type StatId = "health" | "mood" | "body" | "mind" | "spirit" | "control" 
 export type SkillId = "weights" | "shift" | "breath" | "stillness" | "study" | "fightiq" | "pain" | "eye";
 export type SenseId = "nose" | "ears" | "eyes" | "touch";
 export type WillId = "sense" | "iron" | "crown";
+import type { ElementId } from "./elements.ts";
+
 export type Tone = "plain" | "good" | "bad" | "power" | "death" | "era";
 export type Role = "mother" | "father" | "sibling" | "friend" | "mentor" | "rival" | "partner" | "spouse" | "child" | "follower";
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic" | "unique";
@@ -314,6 +316,26 @@ export interface Life {
   start?: "born" | "isekai" | "custom";
   /** The afterlife, once this life is over. */
   after?: Afterlife;
+  /** Element affinities, 0 to 600, spun at birth. */
+  elem?: Partial<Record<ElementId, number>>;
+  /** Elements opened by hand (those at Awake or higher are open anyway). */
+  elemOpen?: ElementId[];
+  /** What changed, action by action and year by year, newest last. */
+  notices?: Notice[];
+  /** The ambition you're chasing, and the age you chose it. */
+  ambition?: { id: string; since: number };
+}
+
+/** What one action or year changed, in numbers. */
+export interface Notice {
+  age: number;
+  year: number;
+  /** What you did: an action's name, or "A year passed". */
+  title: string;
+  /** Label and change, e.g. ["Body", 3] or ["Gold", -20]. */
+  parts: [string, number][];
+  /** Levels gained and things learned, in words. */
+  levels: string[];
 }
 
 /** A moment to loop back to: the life as it was then, without its story. */
