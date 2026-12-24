@@ -7,9 +7,10 @@ import { GOD_SKILLS, RACE_SKILLS, SOUL_TRAITS } from "./skills-divine.ts";
 import { FORMS } from "./forms.ts";
 import { ADVISOR, ANOMALIES, LIGHTS, SHADOWS, STORY_SETS } from "./skills-story.ts";
 import { ALL_NAME_GIFTS } from "./names.ts";
+import { BREACHES } from "./skills-breach.ts";
 import { branchFx, branchGain } from "./whatif.ts";
 
-export type AbilityKind = "skill" | "trait" | "blessing" | "seal" | "race" | "grimoire";
+export type AbilityKind = "skill" | "trait" | "blessing" | "seal" | "race" | "grimoire" | "breach";
 export type Source =
   | "birth"
   | "train"
@@ -31,9 +32,10 @@ export type Source =
   | "form"
   | "anomaly"
   | "deeds"
-  | "family";
+  | "family"
+  | "breach";
 
-export const KIND_NAME: Record<AbilityKind, string> = { skill: "Skill", trait: "Trait", blessing: "Blessing", seal: "Seal", race: "Race gift", grimoire: "Grimoire" };
+export const KIND_NAME: Record<AbilityKind, string> = { skill: "Skill", trait: "Trait", blessing: "Blessing", seal: "Seal", race: "Race gift", grimoire: "Grimoire", breach: "Breach" };
 export const SOURCE_NAME: Record<Source, string> = {
   birth: "born with it",
   train: "training a shared skill past 80",
@@ -56,6 +58,7 @@ export const SOURCE_NAME: Record<Source, string> = {
   anomaly: "a crack in your own story",
   deeds: "what you keep choosing to do",
   family: "your family name",
+  breach: "studying the seams of the world, then opening one",
 };
 
 export interface AbilityDef {
@@ -1784,7 +1787,7 @@ const DEFS: AbilityDef[] = [
   },
 ];
 
-DEFS.push(...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS);
+DEFS.push(...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES);
 // Race evolutions are race abilities: kept for the life, not carried or passed down.
 DEFS.push(
   ...FORMS.map(
@@ -2020,7 +2023,7 @@ export function lifeFx(l: Life, key: Exclude<keyof LifeFx, "gain">): number {
     const v = d?.lx?.[key];
     if (v === undefined || dormant(l, o.id)) continue;
     // Points a year are whole and don't grow with level.
-    n += typeof v === "boolean" ? (v ? 1 : 0) : key === "floor" || key === "moodcap" ? 0 : key === "ap" || key === "social" ? v : v * scaleOf(o.lv) * stage.life;
+    n += typeof v === "boolean" ? (v ? 1 : 0) : key === "floor" || key === "moodcap" ? 0 : key === "ap" || key === "social" || key === "solo" ? v : v * scaleOf(o.lv) * stage.life;
   }
   const boost = 1 + combatSum(l, "runes");
   for (const r of activeRunes(l)) {
@@ -2032,6 +2035,19 @@ export function lifeFx(l: Life, key: Exclude<keyof LifeFx, "gain">): number {
   if (key === "tech" && stage.id === "elder") n += 0.1;
   return n + branchFx(l, key);
 }
+
+/** How far a skill of each rarity grows by practice, fights and time alone. Past this it needs a teacher. */
+export const SOLO_CAP: Record<Rarity, number> = { common: 10, uncommon: 10, rare: 7, epic: 5, legendary: 4, mythic: 3, unique: 10 };
+
+/** The level a skill can reach without a teacher. Unique powers can't be taught, so they grow alone all the way. */
+export function soloCap(l: Life, id: string): number {
+  const d = abilityDef(id);
+  // A Breach grows only by rehearsing it.
+  if (d?.kind === "breach") return 1;
+  if (!d || d.kind !== "skill" || d.rarity === "unique") return 10;
+  return clampLv(SOLO_CAP[d.rarity] + Math.round(lifeFx(l, "solo")));
+}
+const clampLv = (n: number) => Math.max(1, Math.min(10, n));
 
 /** Training bonus for a stat from skills and runes. */
 export function gainFx(l: Life, stat: "body" | "spirit" | "control" | "mind" | "charm"): number {

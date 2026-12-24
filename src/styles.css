@@ -2522,3 +2522,4 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-name-rarity { display: inline-block; white-space: nowrap; margin-left: 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 1px 7px; border-radius: 6px; vertical-align: middle; border: 1px solid color-mix(in srgb, var(--rar, var(--border)) 60%, var(--border)); color: color-mix(in srgb, var(--rar, var(--muted)) 70%, var(--text)); }
 .life-strain { margin: 6px 0 2px; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.45; border: 1px solid color-mix(in srgb, #ff5a6a 45%, var(--border)); background: color-mix(in srgb, #ff5a6a 8%, transparent); }
 .life-strain b { color: color-mix(in srgb, #ff5a6a 75%, var(--text)); margin-right: 4px; }
+.life-needs-teacher { color: color-mix(in srgb, var(--accent) 70%, var(--text)); }

@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactElement } from "react";
 import { RARITY_NAME, type Life, type Part, type World } from "../life/core";
 import { actions, bestUniversal, universal, WORLDS, type ActionView } from "../life/engine";
-import { abilityDef, activeRunes, fuseLevel, KIND_NAME, RECIPES, runeDef, scaleOf, soulSlots, stageOf } from "../life/skills";
+import { abilityDef, activeRunes, fuseLevel, KIND_NAME, RECIPES, runeDef, scaleOf, soloCap, soulSlots, stageOf } from "../life/skills";
 import { karmaWord } from "../life/karma";
 import { storyProgress } from "../life/story";
 import { CONDITIONS, healthCap, PART_NAME, woundName } from "../life/body";
@@ -133,7 +133,7 @@ export function BodyPanel(props: { life: Life }) {
 
 // ------------------------------------------------------------------ skills
 
-export function SkillCard(props: { id: string; lv: number; xp?: number; dormant?: boolean }) {
+export function SkillCard(props: { id: string; lv: number; xp?: number; dormant?: boolean; solo?: number }) {
   const d = abilityDef(props.id);
   if (!d) return null;
   const pct = props.lv >= 10 ? 100 : Math.round(((props.xp ?? 0) / xpNeed(props.id, props.lv)) * 100);
@@ -145,6 +145,7 @@ export function SkillCard(props: { id: string; lv: number; xp?: number; dormant?
       </div>
       <div className="faint">
         {KIND_NAME[d.kind]} · level {props.lv}/10 · {Math.round(scaleOf(props.lv) * 100)}% strength{props.dormant ? " · sealed" : ""}
+        {props.solo !== undefined && props.lv < 10 && props.lv >= props.solo && <span className="life-needs-teacher"> · needs a teacher</span>}
       </div>
       <div className="life-skill-xp" role="meter" aria-label={`${d.name} level ${props.lv}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
         <i style={{ width: `${pct}%` }} />
@@ -244,7 +245,9 @@ export function SkillsTab(props: { life: Life; onAct: (id: string) => void }) {
   const leads = RECIPES.filter((r) => (owned.has(r.a) || owned.has(r.b)) && !(owned.has(r.a) && owned.has(r.b)) && !owned.has(r.into));
   const runes = activeRunes(life);
   const practise = all.filter((a) => a.id.startsWith("ab:"));
-  const special = all.filter((a) => !a.id.startsWith("ab:") && !a.id.startsWith("title:"));
+  const taught = all.filter((a) => /^(lesson|learnfrom|master):/.test(a.id));
+  const breach = all.filter((a) => a.id.startsWith("breach:"));
+  const special = all.filter((a) => !a.id.startsWith("ab:") && !a.id.startsWith("title:") && !taught.includes(a) && !breach.includes(a));
   const titles = all.filter((a) => a.id.startsWith("title:"));
   return (
     <div className="life-skills">
@@ -254,7 +257,7 @@ export function SkillsTab(props: { life: Life; onAct: (id: string) => void }) {
       </p>
       <div className="life-skill-grid">
         {mine.map((a) => (
-          <SkillCard key={a.id} id={a.id} lv={a.lv} xp={a.xp} dormant={a.id === "calamity-core" && (life.flags.seal ?? 0) > 0} />
+          <SkillCard key={a.id} id={a.id} lv={a.lv} xp={a.xp} dormant={a.id === "calamity-core" && (life.flags.seal ?? 0) > 0} solo={soloCap(life, a.id)} />
         ))}
       </div>
       {special.length > 0 && (
@@ -275,6 +278,23 @@ export function SkillsTab(props: { life: Life; onAct: (id: string) => void }) {
         <>
           <h3>Practise</h3>
           <Actions list={practise} onAct={props.onAct} />
+        </>
+      )}
+      {breach.length > 0 && (
+        <>
+          <h3>Breach</h3>
+          <p className="faint">
+            A Breach breaks one of the laws every life here follows. Nobody is born with one: study the seams of the world until you find one, open a single Breach, and
+            grow it only by rehearsing it, at the price it names.
+          </p>
+          <Actions list={breach} onAct={props.onAct} />
+        </>
+      )}
+      {taught.length > 0 && (
+        <>
+          <h3>Teachers</h3>
+          <p className="faint">Rare skills only grow so far by practice alone: rare to level 7, epic to 5, legendary to 4, mythic to 3. A teacher who has mastered one can take you further.</p>
+          <Actions list={taught} onAct={props.onAct} />
         </>
       )}
       <StoryMarks life={life} />

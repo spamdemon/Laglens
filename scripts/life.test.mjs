@@ -119,9 +119,15 @@ test("tiers follow ratings", () => {
 });
 
 test("training spends time and grows the stat", () => {
-  let { life } = newLife({ world: "tenka", seed: 3 });
-  for (let i = 0; i < 12; i++) life = ageUp(life).life.pending ? choose(ageUp(life).life, ageUp(life).life.pending.options[0].id).life : ageUp(life).life;
-  if (life.pending) life = choose(life, life.pending.options[0].id).life;
+  // The first seed whose child lives to 12 (taking the first answer to everything can get a child killed).
+  let life;
+  for (let seed = 3; seed < 60; seed++) {
+    life = newLife({ world: "tenka", seed }).life;
+    for (let i = 0; i < 12; i++) life = ageUp(life).life.pending ? choose(ageUp(life).life, ageUp(life).life.pending.options[0].id).life : ageUp(life).life;
+    if (life.pending) life = choose(life, life.pending.options[0].id).life;
+    if (life.alive) break;
+  }
+  assert.ok(life.alive);
   const before = life.stats.body;
   const ap = life.ap;
   const r = act(life, "train-body");

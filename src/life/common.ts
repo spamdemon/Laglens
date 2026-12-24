@@ -1,5 +1,6 @@
 // Kakusei Life: things that can happen in any world.
 import { clamp, type Ctx, type LifeEvent } from "./core.ts";
+import { teacherSkills } from "./teach.ts";
 
 const mood = (c: Ctx, d: number) => (c.l.stats.mood = clamp(c.l.stats.mood + d));
 
@@ -139,7 +140,8 @@ export const COMMON_EVENTS: LifeEvent[] = [
         id: "yes",
         label: "Become their student",
         run: (c) => {
-          const p = c.addPerson("mentor", { age: c.int(45, 80), bond: 55, tier: Math.min(10, c.tier() + c.int(3, 5)) });
+          const tier = Math.min(10, c.tier() + c.int(3, 5));
+          const p = c.addPerson("mentor", { age: c.int(45, 80), bond: 55, tier, abilities: teacherSkills(c, tier) });
           c.log(`${p.name} is your teacher.`, "good");
         },
       },

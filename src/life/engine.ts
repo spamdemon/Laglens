@@ -117,7 +117,10 @@ export function lifespan(l: Life, w: World): number {
 }
 
 export function tierCap(l: Life): number {
-  return Math.min(childCap(l.age, l.flags.prodigy ?? 0), l.traits.includes("divine") ? 11 : 10);
+  // A young body holds you back; once grown, the divine and a Breach of the world's ceiling have no top rung.
+  const young = childCap(l.age, l.flags.prodigy ?? 0);
+  if (young < 10) return young;
+  return l.traits.includes("divine") || l.abilities?.some((a) => a.id === "unceilinged") ? 11 : 10;
 }
 
 /** Power before the young-body cap: what training has built. */
@@ -360,7 +363,7 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
     hasCond: (id) => hasCond(l, id),
     ab: (id) => ownLv(l, id),
     gainAb: (id, why, lv) => gainAb(c, id, why, lv),
-    xpAb: (id, n) => xpAb(c, id, n),
+    xpAb: (id, n, taughtTo) => xpAb(c, id, n, taughtTo),
     fights: out.fights,
     data: {},
   };
@@ -590,7 +593,8 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
   let hp = st.hp;
   if (opts.spar) hp = Math.max(hp, 10);
   if (hp <= 0) {
-    if (st.killed || c.chance(opts.lethal * w.body.lethality)) {
+    // A Breach of death halves the odds a fight is your last.
+    if (st.killed || c.chance(opts.lethal * w.body.lethality * (l.abilities.some((a) => a.id === "ledger-error") ? 0.5 : 1))) {
       if (tryRevive(c, kit, report)) hp = l.stats.health;
       else {
         l.stats.health = 0;

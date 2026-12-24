@@ -174,6 +174,8 @@ export interface LifeFx {
   ap?: number;
   /** More social points a year. */
   social?: number;
+  /** Levels a rare skill can grow by practice alone, before it needs a teacher. */
+  solo?: number;
 }
 
 export interface Person {
@@ -198,6 +200,10 @@ export interface Person {
   abilities?: string[];
   /** Skills you passed down to this child. */
   gifts?: string[];
+  /** The level a teacher can take you to in the skills they have. */
+  teaches?: number;
+  /** What a lesson with this teacher costs. */
+  fee?: number;
 }
 
 export interface Tech {
@@ -743,7 +749,8 @@ export interface Ctx {
   /** Gains a skill (or levels it if you have it). Returns false if it was already at its best. */
   gainAb(id: string, why?: string, lv?: number): boolean;
   /** Experience toward a skill's next level. */
-  xpAb(id: string, n: number): void;
+  /** Experience for a skill; past what practice alone can do, only with a teacher who can take you to `taughtTo`. */
+  xpAb(id: string, n: number, taughtTo?: number): void;
   die(cause: string): void;
   fights: FightReport[];
   /** What the event being answered kept (see `ask`). */

@@ -33,6 +33,7 @@ import {
   gainFx,
   KIND_NAME,
   lifeFx,
+  soloCap,
   moodBounds,
   rarityIndex,
   RECIPES,
@@ -52,6 +53,8 @@ import { ALL_CHAMPIONS, champions, CROSSROADS_STOCK, FOE_EXTRA, rankIndex, rankO
 import { bloodOf, childRace, halves, isHybrid, raceGifts } from "./races.ts";
 import { FORM_AGE, nextForms } from "./forms.ts";
 import { askDevour } from "./story.ts";
+import { teachActions, TRAINER_TO } from "./teach.ts";
+import { breachActions } from "./breach.ts";
 import {
   bodyRuneSlots,
   booksAt,
@@ -128,16 +131,22 @@ export function gainAb(c: Ctx, id: string, why?: string, lv = 1, quiet = false):
   return true;
 }
 
-export function xpAb(c: Ctx, id: string, n: number) {
+/** Experience for a skill. Alone (practice, fights, time) a rare skill stops at its solo cap; a teacher can take it to `taughtTo`. */
+export function xpAb(c: Ctx, id: string, n: number, taughtTo = 0) {
   const a = c.l.abilities.find((x) => x.id === id);
   if (!a || a.lv >= 10) return;
+  const cap = Math.min(10, Math.max(soloCap(c.l, id), taughtTo));
+  if (a.lv >= cap) return;
   a.xp += n * (1 + lifeFx(c.l, "learn"));
-  while (a.lv < 10 && a.xp >= xpNeed(id, a.lv)) {
+  while (a.lv < cap && a.xp >= xpNeed(id, a.lv)) {
     a.xp -= xpNeed(id, a.lv);
     a.lv++;
     if (a.lv === 5 || a.lv === 10) c.log(`${abilityDef(id)?.name} reached level ${a.lv}${a.lv === 10 ? ": its peak" : ""}.`, "power");
   }
-  if (a.lv >= 10) a.xp = 0;
+  if (a.lv >= cap) {
+    a.xp = 0;
+    if (a.lv < 10 && cap === soloCap(c.l, id)) c.log(`${abilityDef(id)?.name} won't grow any further alone: past level ${a.lv} you need a teacher.`);
+  }
 }
 
 function pickByRarity(c: Ctx, pool: string[], odds: [Rarity, number][]): string | undefined {
@@ -689,7 +698,7 @@ export function extraActions(c: Ctx): ActionDef[] {
       label: `Practise ${d.name} (lv ${o.lv})`,
       blurb: d.train,
       cost: 1,
-      can: () => old(l, 6),
+      can: () => (o.lv >= soloCap(l, o.id) ? `Needs a teacher past level ${o.lv}` : old(l, 6)),
       run: (c) => {
         const before = ownLv(l, o.id);
         xpAb(c, o.id, 12 + l.stats.mind / 10);
@@ -1017,11 +1026,13 @@ export function extraActions(c: Ctx): ActionDef[] {
         cost: 1,
         can: () => {
           const o = old(l, 8);
-          return o === true ? money(price) : o;
+          if (o !== true) return o;
+          if (lv >= Math.max(TRAINER_TO, soloCap(l, d.id))) return `A town trainer can't take you past level ${lv}: look for a master`;
+          return money(price);
         },
         run: (c) => {
           l.money -= price;
-          if (lv) xpAb(c, d.id, 30);
+          if (lv) xpAb(c, d.id, 30, TRAINER_TO);
           else gainAb(c, d.id, "A trainer taught you.");
           if (lv) c.log(`The trainer drilled your ${d.name}.`);
         },
@@ -1124,7 +1135,7 @@ export function extraActions(c: Ctx): ActionDef[] {
       c.log(`You met ${p.name}, ${race.id === "human" ? "" : `${race.name.toLowerCase()}, `}from ${from.name}.${role === "partner" ? " Something clicked." : ""}`, "good");
     },
   });
-  list.push(...deedActions(c), ...divineActions(c));
+  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...breachActions(c));
   return list;
 }
 

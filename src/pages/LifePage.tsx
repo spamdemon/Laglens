@@ -36,6 +36,7 @@ import {
 import { ago, errMsg } from "../format";
 import { BodyPanel, CodexTab, CrossroadsTab, RankBadge, SkillsTab, StatusStrip, WorldTab } from "./LifeExtras";
 import { abilityDef, strainers, strainOf } from "../life/skills";
+import { teachNote } from "../life/teach";
 import { soulCarry, upgrade } from "../life/systems";
 import type { LifeGrave } from "../types";
 import {
@@ -661,6 +662,7 @@ function People(props: { life: Life; onAct: (id: string) => void }) {
             <span className="faint">
               {roleName(p)}
               {p.note ? ` (${p.note})` : ""} · {p.alive ? `age ${p.age}` : "died"}
+              {p.alive && teachNote(p) ? ` · ${teachNote(p)}` : ""}
               {p.race && p.race !== "human" ? ` · ${raceOf({ ...life, race: p.race, world: p.world ?? life.world }, world(p.world ?? life.world)).name}` : ""}
               {p.world && p.world !== life.world ? ` · from ${world(p.world).name}` : ""}
             </span>
