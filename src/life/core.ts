@@ -170,6 +170,10 @@ export interface LifeFx {
   moodcap?: number;
   /** Arena prize money. */
   arena?: number;
+  /** More action points a year. */
+  ap?: number;
+  /** More social points a year. */
+  social?: number;
 }
 
 export interface Person {
@@ -240,7 +244,10 @@ export interface Life {
   potential: number;
   stats: Record<StatId, number>;
   money: number;
+  /** Action points left this year: training, fights, powers, skills, the world. */
   ap: number;
+  /** Social points left this year: time with people and deeds for them. */
+  sp?: number;
   techs: Tech[];
   skills: Record<SkillId, number>;
   will: Record<WillId, number> & { awake: WillId[]; crownBorn: boolean };
@@ -565,6 +572,8 @@ export interface Foe {
   tags?: string[];
   abilities?: string[];
   world?: WorldId;
+  /** How quick they are, against their power: 1 is ordinary. Faster than you, they strike first. */
+  speed?: number;
 }
 
 export interface FightOpts {
@@ -685,6 +694,8 @@ export interface FightState {
   notes: string[];
   rounds: string[];
   over?: "won" | "lost" | "fled";
+  /** A faster foe hit for more than your whole body could take: no luck saves you from that, only a revive. */
+  killed?: boolean;
 }
 
 /** What an engine call hands the world's code. */
@@ -714,7 +725,12 @@ export interface Ctx {
   addPerson(role: Role, over?: Partial<Person>): Person;
   rating(): number;
   tier(): number;
+  /** Someone at a set tier: for people sent after you, rivals, examiners and bosses. */
   foe(tier: number, kind?: string, name?: string): Foe;
+  /** Someone who lives in this world: drawn from how many strong people it has, never from how strong you are. */
+  local(kind?: string, name?: string, lift?: number): Foe;
+  /** The strongest of a few locals you could find, close to your level if the world has anyone close. */
+  strongest(kind?: string, name?: string, looks?: number): Foe;
   fight(foe: Foe, opts: FightOpts): FightReport;
   ask(event: string, text: string, options: Choice[], data?: Record<string, string | number>): void;
   awaken(w: WillId, why: string): void;

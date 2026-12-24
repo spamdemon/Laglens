@@ -2495,3 +2495,30 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-custom-pick:disabled { opacity: 0.45; cursor: not-allowed; }
 .life-god-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 4px; }
 .life-god-acts .btn { flex: 1 1 auto; }
+
+/* Kakusei Life 0.21: the Codex browser and race evolutions. */
+.life-codex-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 4px 0 6px; }
+.life-codex-folder { font: inherit; text-align: left; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 11px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text); cursor: pointer; }
+.life-codex-folder:hover, .life-codex-folder:focus-visible { border-color: var(--accent); }
+.life-codex-folder.hot { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.life-codex-article { padding: 12px 16px; border-radius: 12px; background: var(--panel-2); border: 1px solid color-mix(in srgb, var(--rar, var(--border)) 45%, var(--border)); display: flex; flex-direction: column; gap: 6px; margin-top: 8px; max-width: 760px; }
+.life-codex-article h3 { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.life-codex-article > p { margin: 0; line-height: 1.5; }
+.life-codex-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.life-codex-related { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px; }
+.life-codex-related h4 { margin: 0 6px 0 0; font-size: 12.5px; }
+.life-codex-link { font: inherit; font-size: 12.5px; background: none; border: 1px solid var(--border); border-radius: 7px; padding: 3px 8px; color: var(--accent); cursor: pointer; }
+.life-codex-link:hover, .life-codex-link:focus-visible { border-color: var(--accent); }
+.life-codex-entry .btn.sm { align-self: flex-start; margin-top: 4px; }
+.life-badge.saved { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
+.life-story-marks { margin: 6px 0; }
+.life-story-marks summary { cursor: pointer; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.life-story-marks summary h3 { margin: 0; display: inline; }
+.life-story-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px 20px; }
+.life-story-cols ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.life-story-cols li { display: flex; flex-direction: column; gap: 1px; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--border); font-size: 12.5px; }
+.life-story-cols li.held { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.life-points-n { margin-left: 8px; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums; }
+.life-name-rarity { margin-left: 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 1px 7px; border-radius: 6px; vertical-align: middle; border: 1px solid color-mix(in srgb, var(--rar, var(--border)) 60%, var(--border)); color: color-mix(in srgb, var(--rar, var(--muted)) 70%, var(--text)); }
+.life-strain { margin: 6px 0 2px; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.45; border: 1px solid color-mix(in srgb, #ff5a6a 45%, var(--border)); background: color-mix(in srgb, #ff5a6a 8%, transparent); }
+.life-strain b { color: color-mix(in srgb, #ff5a6a 75%, var(--text)); margin-right: 4px; }

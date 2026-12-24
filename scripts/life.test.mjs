@@ -60,13 +60,14 @@ test("the same seed gives the same life", () => {
   }
 });
 
-test("a newborn has parents, a birth line and no time to spend", () => {
+test("a newborn has parents, a birth line and one action point, though too young to train", () => {
   const { life, lines } = newLife({ world: "valleys", seed: 7, year: 912, gender: "f", name: "Hana" });
   assert.equal(life.name, "Hana");
   assert.equal(life.birthYear, 912);
   assert.ok(life.people.some((p) => p.role === "mother") && life.people.some((p) => p.role === "father"));
   assert.match(lines[0].text, /born a girl in The Hidden Valleys, in year 912: the Present/);
-  assert.equal(life.ap, 0);
+  assert.equal(life.ap, 1);
+  assert.equal(life.sp, 1);
   assert.ok(actions(life).find((a) => a.id === "train-body").can !== true);
 });
 

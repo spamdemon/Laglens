@@ -1,7 +1,8 @@
 // Kakusei Life: the Codex. Everything in the game, written up and searchable:
 // worlds and their power, peoples, every skill with its uses and catch,
 // fusions, runes, places, champions, ranks, the body and titles. Hidden books
-// stay a question mark until you find them.
+// stay a question mark until you find them. Articles link to related ones;
+// there's a What's new and a Questions section.
 import { RARITY_NAME, type Life, type Rarity, type WorldId } from "./core.ts";
 import { ABILITIES, abilityDef, EVOLUTIONS, fuseLevel, KIND_NAME, RECIPES, RUNES, SOURCE_NAME } from "./skills.ts";
 import { CONDITIONS, KIND_NAME as WOUND_NAME } from "./body.ts";
@@ -10,9 +11,26 @@ import { bloodOf } from "./races.ts";
 import { booksOf, PLACES, SERVICE_NAME } from "./places.ts";
 import { TITLES } from "./systems.ts";
 import { WORLDS } from "./worlds/index.ts";
+import { FORM_AGE, FORMS, formFits } from "./forms.ts";
+import { HOUSE_ODDS, HOUSES, NAME_GIFTS, NAME_RARITIES, NAME_RARITY_NAME, nameRarity } from "./names.ts";
 
-export type CodexCat = "Worlds" | "Peoples" | "Skills" | "Fusions" | "Runes" | "Places" | "Books" | "Champions" | "Ranks" | "Body" | "Titles";
-export const CODEX_CATS: CodexCat[] = ["Worlds", "Peoples", "Skills", "Fusions", "Runes", "Places", "Books", "Champions", "Ranks", "Body", "Titles"];
+export type CodexCat =
+  | "Worlds"
+  | "Peoples"
+  | "Evolutions"
+  | "Skills"
+  | "Fusions"
+  | "Runes"
+  | "Places"
+  | "Books"
+  | "Champions"
+  | "Ranks"
+  | "Body"
+  | "Titles"
+  | "Names"
+  | "What's new"
+  | "Questions";
+export const CODEX_CATS: CodexCat[] = ["Worlds", "Peoples", "Evolutions", "Skills", "Fusions", "Runes", "Places", "Books", "Champions", "Ranks", "Body", "Titles", "Names", "What's new", "Questions"];
 
 export interface CodexEntry {
   id: string;
@@ -25,6 +43,8 @@ export interface CodexEntry {
   known?: boolean;
   /** Not found yet: shown as a question mark. */
   secret?: boolean;
+  /** Ids of related articles. */
+  related?: string[];
 }
 
 let base: CodexEntry[] | undefined;
@@ -45,6 +65,7 @@ function build(): CodexEntry[] {
         `On the one ladder: this world's scale is ×${SCALE[w.id]}. Its strongest reach ${rankOf(c.top).name}; its gods, ${rankOf(c.divine).name}.`,
         `How it hurts and heals: ${w.body.rule}`,
       ],
+      related: [...w.races.map((r) => `race:${w.id}/${r.id}`), ...PLACES[w.id].filter((p) => !p.hidden).slice(0, 3).map((p) => `place:${w.id}:${p.id}`)],
     });
     for (const r of w.races) {
       const blood = bloodOf(w.id, r.id);
@@ -60,7 +81,14 @@ function build(): CodexEntry[] {
           `Race training: ${blood.train}`,
           blood.awaken ? `Wakes into ${abilityDef(blood.awaken.into)?.name} at level 10 (${blood.awaken.needs}).` : "",
           "A child of two peoples is a hybrid: both gifts, plus Hybrid Vigor; parents from two worlds add Twin Currents.",
+          `Evolves from age ${FORM_AGE[1]} into ${FORMS.filter((f) => f.stage === 1 && !f.of.includes("hybrid") && formFits({ world: w.id, race: r.id }, f)).map((f) => f.name).join(" or ")}.`,
         ].filter(Boolean),
+        related: [
+          `world:${w.id}`,
+          `skill:${blood.gift}`,
+          ...(blood.awaken ? [`skill:${blood.awaken.into}`] : []),
+          ...FORMS.filter((f) => f.stage === 1 && !f.of.includes("hybrid") && formFits({ world: w.id, race: r.id }, f)).map((f) => `form:${f.id}`),
+        ],
       });
     }
   }
@@ -82,6 +110,11 @@ function build(): CodexEntry[] {
         d.train ? `Practise: ${d.train}` : "",
         d.inherit ? "Children are born with it." : d.kind === "race" || d.kind === "blessing" ? "Stays with this life only." : "The soul can carry it into the next life.",
       ].filter(Boolean),
+      related: [
+        ...RECIPES.filter((r) => r.a === d.id || r.b === d.id || r.into === d.id).map((r) => `fuse:${r.a}+${r.b}`),
+        ...EVOLUTIONS.filter((e) => e.from === d.id || e.into === d.id).map((e) => `evolve:${e.from}`),
+        ...(d.from.includes("form") ? [`form:${d.id}`] : []),
+      ],
     });
   }
   for (const r of RECIPES) {
@@ -95,11 +128,12 @@ function build(): CodexEntry[] {
       sub: RARITY_NAME[into.rarity],
       rarity: into.rarity,
       body: [`Both at level ${fuseLevel(r.into)} or more. Both are used up; it can fail and cost a level of each.`, `${into.name}: ${into.blurb}`],
+      related: [`skill:${r.a}`, `skill:${r.b}`, `skill:${r.into}`],
     });
   }
   for (const e of EVOLUTIONS) {
     const into = abilityDef(e.into)!;
-    out.push({ id: `evolve:${e.from}`, cat: "Fusions", title: `${abilityDef(e.from)!.name} ⇒ ${into.name}`, sub: "Evolution", rarity: into.rarity, body: [`At level 10, with: ${e.needs}.`, `${into.name}: ${into.blurb}`] });
+    out.push({ id: `evolve:${e.from}`, cat: "Fusions", title: `${abilityDef(e.from)!.name} ⇒ ${into.name}`, sub: "Evolution", rarity: into.rarity, body: [`At level 10, with: ${e.needs}.`, `${into.name}: ${into.blurb}`], related: [`skill:${e.from}`, `skill:${e.into}`] });
   }
   for (const r of RUNES)
     out.push({
@@ -118,12 +152,13 @@ function build(): CodexEntry[] {
         title: p.name,
         sub: `${w.name}${p.hidden ? " · hidden" : ""}`,
         body: [p.blurb, `Here: ${p.services.map((s) => SERVICE_NAME[s]).join(", ")}.`, p.hidden ? "Found by searching libraries, or open to anyone at rank 6." : ""].filter(Boolean),
+        related: [`world:${w.id}`],
       });
   for (const w of WORLDS)
     for (const b of booksOf(w)) {
       if (b.kind !== "hidden") continue;
       const d = abilityDef(b.gives)!;
-      out.push({ id: `book:${b.id}`, cat: "Books", title: b.title, sub: `${w.name} · ${RARITY_NAME[b.rarity]}`, rarity: b.rarity, body: [`A hidden book. It teaches ${d.name}: ${d.blurb}`] });
+      out.push({ id: `book:${b.id}`, cat: "Books", title: b.title, sub: `${w.name} · ${RARITY_NAME[b.rarity]}`, rarity: b.rarity, body: [`A hidden book. It teaches ${d.name}: ${d.blurb}`], related: [`skill:${d.id}`] });
     }
   for (const ch of ALL_CHAMPIONS()) {
     const w = WORLDS.find((x) => x.id === ch.id.split("-")[0])!;
@@ -133,6 +168,7 @@ function build(): CodexEntry[] {
       title: ch.name,
       sub: `${ch.title} · ${w.name} · rank ${rankOf(ch.power).name}`,
       body: [ch.blurb, `Universal power ${ch.power.toLocaleString("en")}.`, `Skills: ${ch.abilities.map((a) => abilityDef(a)?.name).join(", ")}.`, "Met as an echo at the Crossroads."],
+      related: [`world:${w.id}`, `rank:${rankOf(ch.power).id}`, ...ch.abilities.map((a) => `skill:${a}`)],
     });
   }
   for (const r of RANKS) out.push({ id: `rank:${r.id}`, cat: "Ranks", title: `Rank ${r.name}`, sub: `from ${r.at.toLocaleString("en")} universal power`, body: [r.blurb] });
@@ -156,7 +192,133 @@ function build(): CodexEntry[] {
     body: ["Every round costs stamina; big techniques cost more. Out of breath, you hit softer and dodge worse.", "Body, Breathing and skills like Deep Well or Bottomless Lungs raise it."],
   });
   for (const t of TITLES) out.push({ id: `title:${t.id}`, cat: "Titles", title: `«${t.name}»`, body: [t.blurb] });
+  for (const f of FORMS) {
+    const peoples = f.of.includes("hybrid")
+      ? "Any hybrid"
+      : WORLDS.flatMap((w) => w.races.filter((r) => formFits({ world: w.id, race: r.id }, f)).map((r) => (r.name === "Human" ? `Human (${w.name})` : r.name))).join(", ");
+    const next = FORMS.filter((g) => g.after === f.id);
+    const prev = f.after ? FORMS.find((g) => g.id === f.after) : undefined;
+    out.push({
+      id: `form:${f.id}`,
+      cat: "Evolutions",
+      title: f.name,
+      sub: `${f.stage === 1 ? "First" : "Second"} form · ${peoples.length > 60 ? `${peoples.slice(0, 57)}...` : peoples}`,
+      rarity: f.stage === 1 ? "rare" : "epic",
+      body: [
+        f.blurb,
+        `In a fight: ${f.combat}`,
+        `In life: ${f.life}`,
+        `Catch: ${f.limit}`,
+        `Needs: ${f.needs}, from age ${FORM_AGE[f.stage]}.`,
+        prev ? `Grows out of ${prev.name}.` : `Grows into ${next.map((g) => g.name).join(" or ")}.`,
+        `For: ${peoples}. One first form a life, and only its own second form after it. A form stays with this life.`,
+      ],
+      related: [
+        ...(prev ? [`form:${prev.id}`] : []),
+        ...next.map((g) => `form:${g.id}`),
+        ...WORLDS.flatMap((w) => w.races.filter((r) => !f.of.includes("hybrid") && formFits({ world: w.id, race: r.id }, f)).map((r) => `race:${w.id}/${r.id}`)),
+      ],
+    });
+  }
+  for (const r of NAME_RARITIES) {
+    const houses = Object.entries(HOUSES)
+      .filter(() => r === "epic" || r === "legendary" || r === "mythic")
+      .map(([wid, h]) => `${h[r as "epic" | "legendary" | "mythic"]} (${WORLDS.find((x) => x.id === wid)!.name})`);
+    const everyday = WORLDS.flatMap((w) => w.names.family.filter((n) => nameRarity(n) === r));
+    out.push({
+      id: `names:${r}`,
+      cat: "Names",
+      title: `${NAME_RARITY_NAME[r]} family names`,
+      sub: r === "common" || r === "uncommon" || r === "rare" ? "Everyday names" : `About ${HOUSE_ODDS[r] * 100}% of births in each world`,
+      rarity: r,
+      body: [
+        houses.length ? `The old houses: ${houses.join(", ")}.` : `For example: ${everyday.slice(0, 8).join(", ")}.`,
+        `Gifts a ${NAME_RARITY_NAME[r].toLowerCase()} name can give: ${NAME_GIFTS[r].map((g) => `${g.name} (${g.life !== "Nothing outside a fight." ? g.life : g.combat})`).join("; ")}`,
+        "A name's gift never changes, and children are born with it. Names are never sold: there are no codes and no rolls.",
+      ],
+      related: [...NAME_GIFTS[r].map((g) => `skill:${g.id}`), "faq:names"],
+    });
+  }
+  out.push(...NEWS, ...FAQ);
   return out;
+}
+
+/** What's new in Kakusei Life, newest first. */
+const NEWS: CodexEntry[] = [
+  {
+    id: "new:0.21",
+    cat: "What's new",
+    title: "0.21: the basics",
+    sub: "Newest",
+    body: [
+      "Every people can evolve twice in a life, hybrids too: a first form from age 15 and a second from 25.",
+      "The Codex has related links, back and forward, saved articles, What's new and Questions.",
+      "Anomaly skills (glitches in your own story) and the Seven Lights and Seven Shadows, with a bonus for holding a set.",
+      "Family names with a rarity and a small gift, passed down to your children.",
+      "An advisor skill that slowly grows a mind of its own; skills far above your rank strain you; and a beaten foe's skill can be devoured or absorbed.",
+      "Points by age: 1 action point as a small child, 2 from 6, 4 from 13 and 6 from 18, with separate social points for people. Both show as numbers.",
+      "Fair fights: strangers come from the world, not from your level, so a bandit stays a bandit. Speed decides who strikes first, and a faster foe's blow worth more than your whole body kills.",
+    ],
+    related: ["faq:evolve", "faq:names", "faq:strain", "faq:strength", "faq:speed"],
+  },
+  {
+    id: "new:0.20",
+    cat: "What's new",
+    title: "0.20: the soul's road",
+    body: [
+      "Worlds open one by one as your souls do great things; each birth drops you in a random era, sometimes on a what-if timeline.",
+      "Karma, the judge, and each world's afterlife; trials if you fall, boons if you rise.",
+      "The legacy stall, passing traits to kin, the time loop, the old gods and their grimoires, and breaking the world walls.",
+      "Start from the Plain World and step through a gate, or make a custom start.",
+    ],
+    related: ["faq:worlds", "faq:death", "faq:loop"],
+  },
+  {
+    id: "new:0.19",
+    cat: "What's new",
+    title: "0.19: skills and the one ladder",
+    body: [
+      "Skills with rarities, fighting and everyday uses and a catch; fusing and evolving them.",
+      "The one ladder of universal power, the Crossroads and its champions.",
+      "Wounds, conditions and stamina; peoples, hybrids and bloodlines; towns, libraries, hidden books, runes and the Codex.",
+    ],
+    related: ["rank:how", "faq:fuse", "faq:hybrid"],
+  },
+  {
+    id: "new:0.18",
+    cat: "What's new",
+    title: "0.18: Kakusei Life",
+    body: ["A life, year by year, in one of ten worlds with its own power: train, fight, love, grow old, and leave something behind."],
+    related: ["faq:stronger"],
+  },
+];
+
+/** Questions people ask, with the answers. */
+const FAQ: CodexEntry[] = (
+  [
+    ["stronger", "How do I get stronger?", "Train your body, spirit, control and mind; practise shared skills; learn and master techniques; win fights. Your world's ranks are on the Story tab and the one ladder is on the Crossroads.", ["rank:how"]],
+    ["cap", "Why won't my rank go up?", "A young body is capped: the cap lifts as you grow up. Prodigies lift it sooner. Training still counts while you're capped, and it shows once the cap lifts.", []],
+    ["worlds", "How do other worlds open?", "Each world opens to your soul when a life does something great near it: the roads on the world map say what. Your first soul can be born anywhere.", []],
+    ["death", "What happens when I die?", "You face the judge. Your karma decides: rise and choose a boon, return as you are, or fall and face trials. Then you earn legacy points for the stall.", []],
+    ["carry", "What does my soul keep?", "Skills your soul slots can carry, your karma, legacy points and what you bought at the stall. Race gifts, evolutions, blessings and family gifts stay with the life.", []],
+    ["hybrid", "How do hybrids work?", "A child of two peoples gets both gifts and Hybrid Vigor; parents from two worlds add Twin Currents. Hybrids can take a hybrid evolution or one of either people's.", ["form:f-braided-blood"]],
+    ["evolve", "How do I evolve my people?", "From age 15, the Skills tab offers your people's first forms once you meet their needs; take one. From age 25 the second form that grows out of it opens. One first form a life.", []],
+    ["fuse", "How do I fuse skills?", "Get both skills to the level the fusion asks; the Skills tab offers it. Both are used up, and it can fail and cost a level of each.", []],
+    ["books", "Where are the hidden books?", "In libraries, if you search them, or open to anyone at rank 6. Until you find one it's a question mark here.", []],
+    ["loop", "What is the time loop?", "An anchor lets you go back to an earlier year of this life. You can hold three; the legacy stall sells them.", []],
+    ["names", "What is a family name for?", "Every family name has a rarity, from common to mythical, and a small gift that its children are born with. You keep it when you marry, and pass it down. It can't be bought.", []],
+    ["strain", "Why does a skill hurt me?", "A legendary skill strains you below rank 4, a mythical one below 6 and a unique one below 8: fights tire you faster, you hit softer and you heal slower. Raise your rank, or train your mind: every 25 Mind bears one step of it. Your people's, your name's and the gods' gifts never strain you.", []],
+    ["strength", "How do you judge whether someone is strong?", "Everyone, you included, has a power rating on their world's ladder: body, energy, control, mind, skills, techniques and gear all count. The rating gives a tier, 1 to 10 (11 is divine). Strangers come from the world itself: most people are tier 1 to 3, a few are 4 to 6, and only a handful in a whole age reach 8 or more. Nobody is made to match you: if you're a god, a bandit is still a bandit, and most will think better of it. Named people (champions, rivals, examiners, those sent after you, bosses) have their own strength.", ["faq:speed", "rank:how"]],
+    ["speed", "Why did they hit first?", "Power isn't speed. Quick feet, sharp senses and Will: Sense make you faster; heavy armour slows you. A foe faster than you strikes first, and one twice as fast strikes twice. If a faster foe lands a blow worth more than your whole body's health, you die, however lucky you are: only a skill that saves you from a killing blow helps then. Sparring partners pull that punch.", ["faq:strength"]],
+    ["free", "Do I have to pay for anything?", "No. Kakusei Life is free: there is no shop for real money, no passes and no codes. Legacy points are earned by living.", []],
+    ["private", "Does my story leave my PC?", "No. Your lives are saved in Kakusei's life folder on this PC. Ask Kakusei can read your power and rank, never your story log.", []],
+  ] as [string, string, string, string[]][]
+).map(([id, q, a, related]) => ({ id: `faq:${id}`, cat: "Questions" as const, title: q, body: [a], related }));
+
+/** The articles an article links to, as this life sees them. */
+export function relatedOf(entries: CodexEntry[], e: CodexEntry): CodexEntry[] {
+  const by = new Map(entries.map((x) => [x.id, x]));
+  return [...new Set(e.related ?? [])].map((id) => by.get(id)).filter((x): x is CodexEntry => !!x && x.id !== e.id);
 }
 
 function woundText(k: string): string {
@@ -185,6 +347,7 @@ export function codex(l?: Life | null): CodexEntry[] {
     if (e.cat === "Places") return e.id === `place:${l.world}:${l.place}` ? { ...e, known: true } : e;
     if (e.cat === "Titles") return l.titles?.includes(e.id.slice(6)) ? { ...e, known: true } : e;
     if (e.cat === "Worlds") return e.id === `world:${l.world}` ? { ...e, known: true } : e;
+    if (e.cat === "Evolutions") return owned.has(e.id.slice(5)) ? { ...e, known: true } : e;
     return e;
   });
 }

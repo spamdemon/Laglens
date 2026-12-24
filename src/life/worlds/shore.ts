@@ -118,7 +118,7 @@ export const shore: World = {
       once: true,
       text: () => "A captain you trusted put on a wraith mask and turned on the Shore.",
       choices: [
-        { id: "fight", label: "Stand against them", run: (c) => { c.fight(c.foe(Math.min(10, c.tier() + 2), "wraith", "the masked captain"), { lethal: 0.6, title: "The masked captain" }); c.l.renown += 10; } },
+        { id: "fight", label: "Stand against them", run: (c) => { c.fight(c.foe(7, "wraith", "the masked captain"), { lethal: 0.6, title: "The masked captain" }); c.l.renown += 10; } },
         { id: "join", label: "Join the masks", run: (c) => { c.addTrait("masked"); c.l.path = null; c.add("spirit", 15); c.log("You put on a mask of your own. The city calls you traitor.", "bad"); } },
       ],
     },

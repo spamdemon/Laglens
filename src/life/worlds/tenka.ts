@@ -116,7 +116,7 @@ export const tenka: World = {
       weight: 3,
       text: () => "A ship crashed outside town. Something climbed out and asked for the strongest fighter.",
       choices: [
-        { id: "fight", label: "Step forward", run: (c) => { c.fight(c.foe(Math.min(10, c.tier() + c.pick([0, 1, 2])), "invader"), { lethal: 0.45, title: "The invader" }); c.l.renown += 5; } },
+        { id: "fight", label: "Step forward", run: (c) => { c.fight(c.local("invader", undefined, 2), { lethal: 0.45, title: "The invader" }); c.l.renown += 5; } },
         { id: "hide", label: "Stay hidden", run: (c) => (c.l.stats.mood = clamp(c.l.stats.mood - 8)) },
       ],
     },

@@ -40,6 +40,7 @@ import {
   RUNES,
   raceOk,
   scaleOf,
+  strainOf,
   soulSlots,
   stageOf,
 } from "./skills.ts";
@@ -48,7 +49,9 @@ import { deedActions } from "./karma.ts";
 import { divineActions } from "./divine.ts";
 import { healYear, healthCap, hasCond, newWound, woundFight, woundName, CONDITIONS } from "./body.ts";
 import { ALL_CHAMPIONS, champions, CROSSROADS_STOCK, FOE_EXTRA, rankIndex, rankOf, SCALE, soulMult, TRAVELLERS, WORLD_TAGS } from "./universe.ts";
-import { bloodOf, childRace, isHybrid, raceGifts } from "./races.ts";
+import { bloodOf, childRace, halves, isHybrid, raceGifts } from "./races.ts";
+import { FORM_AGE, nextForms } from "./forms.ts";
+import { askDevour } from "./story.ts";
 import {
   bodyRuneSlots,
   booksAt,
@@ -73,6 +76,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Fills in what a save from before 0.19 doesn't have. Safe to run on any save. */
 export function upgrade(l: Life): Life {
+  if (typeof l.sp !== "number") l.sp = l.age < 6 ? 1 : l.age < 13 ? 2 : 3;
   if (!Array.isArray(l.abilities)) {
     l.abilities = raceGifts(l.world, l.race).map((id) => ({ id, lv: 1, xp: 0 }));
   }
@@ -219,7 +223,27 @@ export function dressFoe(c: Ctx, foe: Foe, tier: number): Foe {
     const d = pool[(seed >>> (i * 5)) % pool.length];
     if (!abilities.includes(d.id)) abilities.push(d.id);
   }
-  return { ...foe, tags: [...new Set(tags)], abilities };
+  const quick = tags.includes("beast") || tags.includes("demon") ? 0.1 : 0;
+  return { ...foe, tags: [...new Set(tags)], abilities, speed: foe.speed ?? 0.85 + ((seed >>> 9) % 31) / 100 + quick };
+}
+
+/** How many people of each tier (1 to 10) a world has: most are ordinary, very few are strong. */
+export const POPULATION = [34, 24, 16, 10, 6, 4, 2.6, 1.6, 1, 0.5];
+
+/** A tier drawn from the world's people. A dangerous age has more strong people in it; lift moves the draw up (a dangerous job, a deep place). */
+export function populationTier(roll: number, danger: number, lift = 0): number {
+  const w = POPULATION.map((p, i) => (i >= 3 ? p * (0.6 + danger) : p));
+  let r = roll * w.reduce((a, b) => a + b, 0);
+  let t = 1;
+  for (let i = 0; i < w.length; i++) {
+    r -= w[i];
+    if (r <= 0) {
+      t = i + 1;
+      break;
+    }
+    t = i + 1;
+  }
+  return Math.max(1, Math.min(10, t + lift));
 }
 
 // ------------------------------------------------------------------ fights
@@ -353,6 +377,12 @@ export function kitFor(l: Life, foe: Foe, opts: Pick<FightOpts, "ambush" | "spar
     k.lifeCost += d.cost?.life ?? 0;
   }
   for (const r of activeRunes(l)) if (r.def.fx) add(r.def.fx, 1 + runeBoost.v, `rune:${r.def.id}`, "rune");
+  // Skills far above your rank strain you: less breath and softer blows.
+  const strain = strainOf(l);
+  if (strain > 0) {
+    k.stamina -= 4 * strain;
+    k.dealt -= 0.02 * strain;
+  }
   if (weapon) k.dealt += (weapon.power / 100) * (1 + weaponBoost);
   else if (l.abilities.some((a) => a.id === "weapon-bond")) k.dealt -= 0.05;
   if (armor) k.taken += armor.power / 90;
@@ -462,9 +492,13 @@ export function closeFight(c: Ctx, foe: Foe, opts: FightOpts, st: FightState, ki
   if (report.won && !spar && foe.abilities?.length) {
     const take = foe.abilities.find((a) => !l.abilities.some((x) => x.id === a && x.lv >= 10));
     if (take && kit.absorb > 0 && c.chance(kit.absorb)) {
-      gainAb(c, take, `You took ${abilityDef(take)?.name} from ${foe.name}.`, 3);
-      l.flags.absorbed = (l.flags.absorbed ?? 0) + 1;
-      report.notes.push(`Took ${abilityDef(take)?.name}.`);
+      // You choose: devour them for it, or absorb it and let them go.
+      if (askDevour(c, foe.name, take)) report.notes.push(`You could take ${abilityDef(take)?.name}.`);
+      else {
+        gainAb(c, take, `You took ${abilityDef(take)?.name} from ${foe.name}.`, 3);
+        l.flags.absorbed = (l.flags.absorbed ?? 0) + 1;
+        report.notes.push(`Took ${abilityDef(take)?.name}.`);
+      }
     } else if (take && kit.copy > 0 && c.chance(kit.copy) && !l.abilities.some((x) => x.id === take)) {
       gainAb(c, take, `You copied ${abilityDef(take)?.name} from watching ${foe.name}.`, 1);
       l.flags.copied = (l.flags.copied ?? 0) + 1;
@@ -739,6 +773,24 @@ export function extraActions(c: Ctx): ActionDef[] {
       });
     }
   }
+  // Race evolutions: a first form, then a second that grows out of it.
+  const halvesOf: [WorldId, string][] = isHybrid(l.race) ? halves(w.id, l.race) : [[w.id, l.race]];
+  const bloods = halvesOf.map(([wid, id]) => bloodOf(wid, id));
+  const fctx = {
+    giftsAt: (lv: number) => bloods.filter((b) => ownLv(l, b.gift) >= lv).length,
+    awakened: bloods.some((b) => b.awaken && l.abilities.some((x) => x.id === b.awaken!.into)),
+  };
+  for (const f of nextForms(l)) {
+    list.push({
+      id: `form:${f.id}`,
+      group: "skills",
+      label: `Evolve: ${f.name}`,
+      blurb: `${f.blurb} ${f.stage === 1 ? "A first form" : "A second form"}: ${f.combat} Needs: ${f.needs}.`,
+      cost: 1,
+      can: () => (l.age < FORM_AGE[f.stage] ? `From age ${FORM_AGE[f.stage]}` : f.test(l, fctx) ? true : `Needs: ${f.needs}`),
+      run: (c) => gainAb(c, f.id, f.stage === 1 ? `Your people's blood changed shape in you: you became ${f.name}.` : `You evolved again, into ${f.name}.`),
+    });
+  }
   if ((l.flags.seal ?? 0) > 0)
     list.push({
       id: "seal-strain",
@@ -940,7 +992,8 @@ export function extraActions(c: Ctx): ActionDef[] {
       cost: 1,
       can: () => old(l, 12),
       run: (c) => {
-        const t = clamp(c.tier() + c.pick([-1, 0, 0, 1]), 1, 10);
+        // Ranked by your record, not your power: everyone starts at the bottom.
+        const t = clamp(1 + Math.floor((l.flags.arenaWins ?? 0) / 3) + c.pick([-1, 0, 0, 1]), 1, 10);
         const f = c.foe(t, "human", c.pick(["an arena regular", "a rising star", "a scarred veteran", "the crowd's favourite"]));
         const r = c.fight(f, { lethal: 0.03, title: `Arena: ${f.name}` });
         if (r.won && l.alive) {

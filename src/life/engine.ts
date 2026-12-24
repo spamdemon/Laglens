@@ -36,6 +36,8 @@ import {
 import { COMMON_EVENTS } from "./common.ts";
 import { MORAL_EVENTS } from "./karma.ts";
 import { favourFor, favourYear } from "./divine.ts";
+import { counselYear, DEVOUR_EVENT, omen, storyYear } from "./story.ts";
+import { houseFor, NAME_RARITY_NAME, nameGift, nameRarity } from "./names.ts";
 import { branchText, rollBranch } from "./whatif.ts";
 import { applyCustom, applyIsekai, type Isekai } from "./starts.ts";
 import { AFTERLIVES, beginAfter, chooseBoon, takeTrial } from "./legacy.ts";
@@ -53,7 +55,9 @@ import {
   childOf,
   closeFight,
   dangerMult,
+  armorOf,
   dressFoe,
+  populationTier,
   extraActions,
   gainAb,
   healBonus,
@@ -171,16 +175,25 @@ export function reading(l: Life, w: World): string {
 /** "(+2.4 body)", or that there's nothing left to gain. */
 export const gained = (g: number, what: string) => (g < 0.05 ? `(your ${what} is at its peak)` : `(+${g.toFixed(1)} ${what})`);
 
+/** Action points a year: 1 for the very young, 2 for children, 4 from 13, 6 from 18, plus what skills add. */
 export function apFor(l: Life): number {
-  if (l.age < 3) return 0;
   if (l.age < 6) return 1;
-  const base = l.age < 12 ? 2 : 4;
-  return Math.max(1, base - (injuryOf(l) > 0 ? 1 : 0) - (hasCond(l, "exhausted") ? 1 : 0));
+  const base = l.age < 13 ? 2 : l.age < 18 ? 4 : 6;
+  return Math.max(1, base + Math.round(lifeFx(l, "ap")) - (injuryOf(l) > 0 ? 1 : 0) - (hasCond(l, "exhausted") ? 1 : 0));
 }
+
+/** Social points a year, for time with people and deeds for them: 1, 2 for children, 3 from 13, plus what skills add. */
+export function spFor(l: Life): number {
+  return Math.max(1, (l.age < 6 ? 1 : l.age < 13 ? 2 : 3) + Math.round(lifeFx(l, "social")));
+}
+
+/** Social actions spend social points; everything else spends action points. */
+export const isSocial = (a: { group: string }) => a.group === "people";
+const pointsFor = (l: Life, a: { group: string }) => (isSocial(a) ? (l.sp ?? 0) : l.ap);
 
 // ------------------------------------------------------------------ context
 
-const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, ...w.events];
+const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, ...w.events];
 
 function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx {
   const w = world(l.world);
@@ -301,6 +314,18 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       const hi = tt >= 11 ? lo * 1.6 : TIER_AT[tt];
       const band = tt <= 3 ? 0 : tt <= 6 ? 1 : tt <= 8 ? 2 : 3;
       return dressFoe(c, { name: name ?? c.pick(c.w.foes[band]), rating: Math.max(8, lo + (hi - lo) * (0.15 + c.rand() * 0.7)), kind: kind ?? c.w.foeKind }, tt);
+    },
+    local(kind, name, lift = 0) {
+      return c.foe(populationTier(c.rand(), eraOf(c.w, yearOf(l)).danger, lift), kind, name);
+    },
+    strongest(kind, name, looks = 6) {
+      const want = tier(l, c.w) + 1;
+      let best = 1;
+      for (let i = 0; i < looks; i++) {
+        const t = populationTier(c.rand(), eraOf(c.w, yearOf(l)).danger);
+        if (Math.abs(t - want) < Math.abs(best - want) || (Math.abs(t - want) === Math.abs(best - want) && t > best)) best = t;
+      }
+      return c.foe(best, kind, name);
     },
     fight: (foe, opts) => fight(c, foe, opts),
     ask(event, text, options, data) {
@@ -449,8 +474,54 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
   if (!st.over) w.hooks?.fight?.(c, foe, st);
   const hits: number[] = [];
   let winded = false;
+  // Speed: power alone doesn't say who moves first. Quick feet and sharp senses help; heavy armour slows you.
+  const mySpeed = me * (0.95 + l.skills.shift / 400 + Math.max(...Object.values(l.senses)) / 1000 + (awake("sense") ? l.will.sense / 1000 : 0) - ((armorOf(l)?.power ?? 0) >= 8 ? 0.08 : 0));
+  const foeSpeed = foe.rating * (foe.speed ?? 1);
+  const foeFirst = !kit.first && foeSpeed > mySpeed * 1.1;
+  const foeTwice = !kit.first && foeSpeed >= mySpeed * 2;
+  if (!st.over && foeTwice) st.rounds.push(`${cap(foe.name)} is far faster than you: two blows to your one.`);
+  else if (!st.over && foeFirst) st.rounds.push(`${cap(foe.name)} is faster than you and strikes first.`);
+  else if (!st.over && mySpeed > foeSpeed * 1.5 && !opts.spar) st.rounds.push(`You're much faster than ${foe.name}.`);
+  const foeTurn = (t: TechDef | undefined): boolean => {
+    const foeHit = c.chance(clamp(0.55 + ((st.foe - st.me) / (st.me + st.foe)) * 0.6 - st.dodge - (t?.effect === "dodge" ? 0.12 : 0), 0.05, 0.95));
+    if (foeHit) {
+      let d = w.body.dmg * 22 * Math.pow(st.foe / st.me, 0.9) * (0.7 + c.rand() * 0.6) * st.taken * (t?.effect === "guard" ? 0.7 : 1);
+      if (st.ward > 0) {
+        const soak = Math.min(st.ward, d);
+        st.ward -= soak;
+        d -= soak;
+        if (soak > 0) st.notes.push("ward");
+      }
+      // More than your whole body can take, from someone faster than you: that's a killing blow.
+      if (d >= 100 && foeFirst && !opts.spar) {
+        st.killed = true;
+        st.hp = 0;
+        hits.push(100);
+        st.rounds.push(`${cap(foe.name)} moved before you could see it. One blow, more than any body could take (−${Math.round(d)}).`);
+        st.over = "lost";
+        return true;
+      }
+      d = Math.min(100, d);
+      st.hp -= d;
+      hits.push(d);
+      st.rounds.push(`${cap(foe.name)} hit you (−${Math.round(d)}).`);
+    } else st.rounds.push(c.pick(["You read it and slipped past.", "Their counter missed.", "You turned it aside."]));
+    const regen = st.regen + (kit.rally && st.hp < 40 ? kit.rally : 0);
+    if (regen && st.hp > 0) st.hp = Math.min(100, st.hp + regen);
+    if (st.hp <= 0) st.over = "lost";
+    else if (!opts.spar && !kit.never && st.hp < 25 && st.foe > st.me && c.chance(Math.min(1, 0.35 + l.skills.fightiq / 300 + kit.flee - (foeFirst ? 0.2 : 0)))) {
+      st.rounds.push("Badly hurt, you broke away and escaped.");
+      st.over = "lost";
+    }
+    return !!st.over;
+  };
   for (let round = 0; round < 6 && !st.over; round++) {
     const t = pickTech(c);
+    // A faster foe acts before you do, unless they're stunned.
+    if (foeFirst && st.foeStun > 0) {
+      st.foeStun--;
+      st.rounds.push(`${cap(foe.name)} couldn't answer.`);
+    } else if (foeFirst && foeTurn(t)) break;
     const name = t?.name ?? c.pick(["a plain strike", "a quick combination", "a straight punch"]);
     st.stamina -= 6 + (t ? 2 + t.power / 40 : 0);
     if (st.stamina <= 0 && !winded) {
@@ -485,6 +556,11 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
     if (st.foeRegen && !st.foeCursed) st.foeHp = Math.min(100, st.foeHp + st.foeRegen);
     if (t?.effect === "stun" && hit && c.chance(0.5)) {
       st.rounds.push(`${cap(foe.name)} is stunned and can't answer.`);
+      if (foeFirst) st.foeStun++;
+      continue;
+    }
+    if (foeFirst) {
+      if (foeTwice && foeTurn(t)) break;
       continue;
     }
     if (st.foeStun > 0) {
@@ -492,27 +568,7 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
       st.rounds.push(`${cap(foe.name)} couldn't answer.`);
       continue;
     }
-    const foeHit = c.chance(clamp(0.55 + ((st.foe - st.me) / (st.me + st.foe)) * 0.6 - st.dodge - (t?.effect === "dodge" ? 0.12 : 0), 0.05, 0.95));
-    if (foeHit) {
-      let d = w.body.dmg * 22 * Math.pow(st.foe / st.me, 0.9) * (0.7 + c.rand() * 0.6) * st.taken * (t?.effect === "guard" ? 0.7 : 1);
-      if (st.ward > 0) {
-        const soak = Math.min(st.ward, d);
-        st.ward -= soak;
-        d -= soak;
-        if (soak > 0) st.notes.push("ward");
-      }
-      d = Math.min(100, d);
-      st.hp -= d;
-      hits.push(d);
-      st.rounds.push(`${cap(foe.name)} hit you (−${Math.round(d)}).`);
-    } else st.rounds.push(c.pick(["You read it and slipped past.", "Their counter missed.", "You turned it aside."]));
-    const regen = st.regen + (kit.rally && st.hp < 40 ? kit.rally : 0);
-    if (regen && st.hp > 0) st.hp = Math.min(100, st.hp + regen);
-    if (st.hp <= 0) st.over = "lost";
-    else if (!opts.spar && !kit.never && st.hp < 25 && st.foe > st.me && c.chance(Math.min(1, 0.35 + l.skills.fightiq / 300 + kit.flee))) {
-      st.rounds.push("Badly hurt, you broke away and escaped.");
-      st.over = "lost";
-    }
+    if (foeTurn(t)) break;
   }
   if (!st.over) st.over = 100 - st.foeHp >= start - st.hp ? "won" : "lost";
   const won = st.over !== "lost";
@@ -534,7 +590,7 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
   let hp = st.hp;
   if (opts.spar) hp = Math.max(hp, 10);
   if (hp <= 0) {
-    if (c.chance(opts.lethal * w.body.lethality)) {
+    if (st.killed || c.chance(opts.lethal * w.body.lethality)) {
       if (tryRevive(c, kit, report)) hp = l.stats.health;
       else {
         l.stats.health = 0;
@@ -710,6 +766,8 @@ export function newLife(o: NewLife): Result {
     l.race = origin.race ?? weighted(c, w.races).id;
     if (o.start === "custom" && o.race && raceExists(w.id, o.race)) l.race = o.race;
     l.family = c.pick(w.names.family);
+    // Now and then a child is born into one of the world's old houses (a fixed omen, not the story's dice).
+    l.family = houseFor(w.id, omen(l, "house")) ?? l.family;
     l.name = o.name?.trim().slice(0, 40) || c.pick(w.names[l.gender]);
     l.potential = Math.round((0.8 + c.rand() * 0.5) * (origin.potential ?? 1) * 100) / 100;
     if (origin.prodigy) l.flags.prodigy = origin.prodigy;
@@ -731,6 +789,7 @@ export function newLife(o: NewLife): Result {
     origin.apply?.(c);
     w.hooks?.birth?.(c);
     birth(c);
+    nameGiftFor(c);
     birthPerks(c, o.perks);
     for (const s of ["nose", "ears", "eyes", "touch"] as const) if (l.senses[s]) c.log(`You were born with a keen ${s === "eyes" ? "pair of eyes" : s}.`, "power");
     if (o.start === "isekai" && o.isekai) applyIsekai(c, o.isekai, o.seed);
@@ -741,7 +800,19 @@ export function newLife(o: NewLife): Result {
       if (what.length) c.log(`This isn't the history everyone knows. In this ${w.name}: ${what.join(" And ")}`, "era");
     }
     l.ap = apFor(l);
+    l.sp = spFor(l);
   });
+}
+
+/** The gift of the family name: exactly one, the name's own. */
+function nameGiftFor(c: Ctx) {
+  const l = c.l;
+  const g = nameGift(l.family);
+  l.abilities = l.abilities.filter((a) => !abilityDef(a.id)?.from.includes("family"));
+  if (!g) return;
+  l.abilities.push({ id: g.id, lv: 1, xp: 0 });
+  const r = nameRarity(l.family);
+  if (r !== "common") c.log(`The ${l.family} name is ${NAME_RARITY_NAME[r].toLowerCase()}. Its gift: ${g.name}.`, "power");
 }
 
 function birthPerks(c: Ctx, p: BirthPerks | undefined) {
@@ -830,6 +901,8 @@ function year(c: Ctx) {
   yearly(c);
   if (!l.alive) return;
   favourYear(c);
+  storyYear(c);
+  counselYear(c);
   l.stats.health = clamp(l.stats.health + 30 + l.skills.breath * 0.1 + healBonus(l), 0, healthCap(l));
   // People.
   for (const p of l.people) {
@@ -863,10 +936,14 @@ function year(c: Ctx) {
     const p = l.path ? w.paths.find((x) => x.id === l.path!.id) : undefined;
     const risk = era.danger * (p ? 0.3 + p.risk * 0.7 : 0.35) * 0.22 * dangerMult(l);
     if (c.chance(risk)) {
-      const t = clamp(c.tier() + c.pick([-1, -1, 0, 0, 0, 1]), 1, 10);
-      const f = c.foe(t);
-      c.log(`Trouble found you: ${f.name}.`, "bad");
-      c.fight(f, { lethal: 0.35, title: `Ambush: ${f.name}`, ambush: true });
+      // Whoever happens to be out there: the world's own people, not someone made to match you.
+      const f = c.local(undefined, undefined, p ? Math.round(p.risk) : 0);
+      const gap = c.tier() - tierOf(f.rating);
+      if (gap >= 3 && c.chance(0.85)) c.log(`${cap(f.name)} sized you up and thought better of it.`);
+      else {
+        c.log(`Trouble found you: ${f.name}.`, "bad");
+        c.fight(f, { lethal: 0.35, title: `Ambush: ${f.name}`, ambush: true });
+      }
     }
   }
   if (l.alive && c.chance(0.035 * illnessMult(l))) {
@@ -883,6 +960,7 @@ function year(c: Ctx) {
     if (c.chance(Math.min(0.9, x * x + 0.02))) c.die(c.pick(["you died peacefully in your sleep.", "old age, at last.", "your heart stopped one quiet morning."]));
   }
   l.ap = apFor(l);
+  l.sp = spFor(l);
 }
 
 export function roleName(p: Person): string {
@@ -1129,7 +1207,7 @@ function actionDefs(c: Ctx): ActionDef[] {
       cost: 1,
       can: () => old(6),
       run: (c) => {
-        const f = c.foe(c.tier(), "human", c.pick(["a training partner", "an older student", "a sparring rival", "a visiting fighter"]));
+        const f = c.strongest("human", c.pick(["a training partner", "an older student", "a sparring rival", "a visiting fighter"]), 4);
         const r = c.fight(f, { lethal: 0, spar: true, title: `Spar: ${f.name}` });
         const t = pickTech(c);
         if (t) c.practise(t.id, 4);
@@ -1140,12 +1218,12 @@ function actionDefs(c: Ctx): ActionDef[] {
       id: "trouble",
       group: "fight",
       label: "Look for a real fight",
-      blurb: "Wander where the strong are. Renown if you win; it can go badly.",
+      blurb: "Seek out the strongest you can find. If this world has nobody near you, you'll find out.",
       cost: 1,
       can: () => old(13),
       run: (c) => {
-        const t = clamp(c.tier() + c.pick([-1, 0, 0, 1, 1, 2]), 1, 10);
-        const f = c.foe(t);
+        const f = c.strongest();
+        if (c.tier() - tierOf(f.rating) >= 3) c.log(`The strongest you could find was ${f.name}. Nobody here can give you a real fight anymore.`);
         c.fight(f, { lethal: 0.4, title: `Fight: ${f.name}` });
       },
     },
@@ -1201,7 +1279,8 @@ function actionDefs(c: Ctx): ActionDef[] {
       blurb: `Work for ${p.name}: pay and renown, with real danger.`,
       cost: 1,
       run: (c) => {
-        const t = clamp(c.tier() + c.pick([-2, -1, -1, 0, 0, 1]), 1, 10);
+        // The work's own danger: a higher rank and a riskier trade meet harder people, however strong you are.
+        const t = clamp(1 + l.path!.rank + Math.round(p.risk * 2) + c.pick([-1, 0, 0, 1]), 1, 10);
         const f = c.foe(t);
         const r = c.fight(f, { lethal: 0.3 * p.risk + 0.03, title: `${p.work}: ${f.name}` });
         if (r.won && l.alive) {
@@ -1407,7 +1486,7 @@ export function actions(life: Life): ActionView[] {
     let can: true | string = a.can ? a.can(c) : true;
     if (can === true && !life.alive) can = "This life is over";
     if (can === true && life.pending) can = "Answer the question first";
-    if (can === true && a.cost > life.ap) can = life.age < 3 ? "Too young" : "No time left this year";
+    if (can === true && a.cost > pointsFor(life, a)) can = isSocial(a) ? "No social points left this year" : "No action points left this year";
     return { id: a.id, group: a.group, label: a.label, blurb: a.blurb, cost: a.cost, can };
   });
 }
@@ -1417,8 +1496,9 @@ export function act(life: Life, id: string): Result {
     const a = actionDefs(c).find((x) => x.id === id);
     if (!a || !c.l.alive || c.l.pending) return;
     const can = a.can ? a.can(c) : true;
-    if (can !== true || a.cost > c.l.ap) return;
-    c.l.ap -= a.cost;
+    if (can !== true || a.cost > pointsFor(c.l, a)) return;
+    if (isSocial(a)) c.l.sp = (c.l.sp ?? 0) - a.cost;
+    else c.l.ap -= a.cost;
     a.run(c);
     if (c.l.alive) favourFor(c, id);
   });
@@ -1450,6 +1530,7 @@ export function continueAs(life: Life, childId: string, perks?: BirthPerks): Res
     const l = c.l;
     const prev = upgrade(structuredClone(life));
     l.family = life.family;
+    nameGiftFor(c);
     l.race = kid.race ?? life.race;
     // Gifts of the family's people, not of whoever newLife guessed.
     l.abilities = [...l.abilities.filter((a) => abilityDef(a.id)?.kind !== "race"), ...raceGifts(w.id, l.race).map((id) => ({ id, lv: 1, xp: 0 }))];
@@ -1493,6 +1574,7 @@ export function continueAs(life: Life, childId: string, perks?: BirthPerks): Res
     }
     c.log(`You carry on as ${l.name}, ${kid.age}, child of ${dead.name} (generation ${l.generation}).`, "era");
     l.ap = apFor(l);
+    l.sp = spFor(l);
   });
 }
 
@@ -1634,6 +1716,7 @@ export function loopBack(life: Life, age: number): Result | null {
     else xpAbility(l, "deja-vu");
     c.log(`The Coiled Serpent swallowed its tail. You woke at ${age}, in year ${a.year}, remembering everything that hasn't happened yet.`, "era");
     l.ap = apFor(l);
+    l.sp = spFor(l);
   });
 }
 

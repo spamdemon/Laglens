@@ -4,6 +4,9 @@
 // some of them into the next life, in any world. Every name here is Kakusei's own.
 import { RARITIES, type Combat, type Life, type LifeFx, type Rarity, type WorldId } from "./core.ts";
 import { GOD_SKILLS, RACE_SKILLS, SOUL_TRAITS } from "./skills-divine.ts";
+import { FORMS } from "./forms.ts";
+import { ADVISOR, ANOMALIES, LIGHTS, SHADOWS, STORY_SETS } from "./skills-story.ts";
+import { ALL_NAME_GIFTS } from "./names.ts";
 import { branchFx, branchGain } from "./whatif.ts";
 
 export type AbilityKind = "skill" | "trait" | "blessing" | "seal" | "race" | "grimoire";
@@ -24,7 +27,11 @@ export type Source =
   | "origin"
   | "milestone"
   | "awaken"
-  | "god";
+  | "god"
+  | "form"
+  | "anomaly"
+  | "deeds"
+  | "family";
 
 export const KIND_NAME: Record<AbilityKind, string> = { skill: "Skill", trait: "Trait", blessing: "Blessing", seal: "Seal", race: "Race gift", grimoire: "Grimoire" };
 export const SOURCE_NAME: Record<Source, string> = {
@@ -45,6 +52,10 @@ export const SOURCE_NAME: Record<Source, string> = {
   milestone: "a milestone",
   awaken: "awakening your bloodline",
   god: "a god of the old myths",
+  form: "evolving your people",
+  anomaly: "a crack in your own story",
+  deeds: "what you keep choosing to do",
+  family: "your family name",
 };
 
 export interface AbilityDef {
@@ -1773,7 +1784,25 @@ const DEFS: AbilityDef[] = [
   },
 ];
 
-DEFS.push(...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS);
+DEFS.push(...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS);
+// Race evolutions are race abilities: kept for the life, not carried or passed down.
+DEFS.push(
+  ...FORMS.map(
+    (f): AbilityDef => ({
+      id: f.id,
+      name: f.name,
+      kind: "race",
+      rarity: f.stage === 1 ? "rare" : "epic",
+      blurb: f.blurb,
+      combat: f.combat,
+      life: f.life,
+      limit: f.limit,
+      fx: f.fx,
+      lx: f.lx,
+      from: ["form"],
+    }),
+  ),
+);
 export const ABILITIES: AbilityDef[] = DEFS;
 const BY_ID = new Map(DEFS.map((d) => [d.id, d]));
 
@@ -1866,6 +1895,7 @@ export const EVOLUTIONS: Evolution[] = [
   { from: "danger-sense", into: "foresight", needs: "Keen senses or Will: Sense", test: (l) => l.will.awake.includes("sense") || Math.max(...Object.values(l.senses)) >= 60 },
   { from: "mimicry", into: "mirror-soul", needs: "Three skills copied", test: (l) => (l.flags.copied ?? 0) >= 3 },
   { from: "inner-scribe", into: "thousand-year-mind", needs: "Mind 85", test: (l) => l.stats.mind >= 85 },
+  { from: "thousand-year-mind", into: "second-self", needs: "25 years of its counsel, and Mind 95", test: (l) => (l.flags.counsel ?? 0) >= 25 && l.stats.mind >= 95 },
   { from: "devourer", into: "abyssal-maw", needs: "Five skills taken from foes", test: (l) => (l.flags.absorbed ?? 0) >= 5 },
   { from: "second-wind", into: "undying-blood", needs: "Survive ten near-deaths", test: (l) => (l.flags.brinks ?? 0) >= 10 },
 ];
@@ -1961,6 +1991,27 @@ export function dormant(l: Life, id: string): boolean {
 }
 
 /** The sum of one everyday effect over skills and runes. */
+/** Rank each rarity needs before it stops straining you. */
+export const STRAIN_AT: Partial<Record<Rarity, number>> = { legendary: 4, mythic: 6, unique: 8 };
+
+/** Skills that strain you: far above your rank, and not your people's, your name's or a god's gift. */
+export function strainers(l: Life): { id: string; over: number }[] {
+  const out: { id: string; over: number }[] = [];
+  for (const o of l.abilities ?? []) {
+    const d = abilityDef(o.id);
+    if (!d || d.kind === "race" || d.kind === "blessing" || d.from.includes("family")) continue;
+    const need = STRAIN_AT[d.rarity];
+    if (need !== undefined && l.best.tier < need) out.push({ id: o.id, over: need - l.best.tier });
+  }
+  return out;
+}
+
+/** How hard your skills strain you, 0 to 6. Every 25 Mind bears one step of it. */
+export function strainOf(l: Life): number {
+  const over = strainers(l).reduce((n, s) => n + s.over, 0);
+  return Math.max(0, Math.min(6, over - Math.floor(l.stats.mind / 25)));
+}
+
 export function lifeFx(l: Life, key: Exclude<keyof LifeFx, "gain">): number {
   let n = 0;
   const stage = stageOf(l);
@@ -1968,7 +2019,8 @@ export function lifeFx(l: Life, key: Exclude<keyof LifeFx, "gain">): number {
     const d = abilityDef(o.id);
     const v = d?.lx?.[key];
     if (v === undefined || dormant(l, o.id)) continue;
-    n += typeof v === "boolean" ? (v ? 1 : 0) : key === "floor" || key === "moodcap" ? 0 : v * scaleOf(o.lv) * stage.life;
+    // Points a year are whole and don't grow with level.
+    n += typeof v === "boolean" ? (v ? 1 : 0) : key === "floor" || key === "moodcap" ? 0 : key === "ap" || key === "social" ? v : v * scaleOf(o.lv) * stage.life;
   }
   const boost = 1 + combatSum(l, "runes");
   for (const r of activeRunes(l)) {
@@ -1976,6 +2028,7 @@ export function lifeFx(l: Life, key: Exclude<keyof LifeFx, "gain">): number {
     if (v !== undefined) n += typeof v === "boolean" ? (v ? 1 : 0) : v * boost;
   }
   if (key === "learn") n += STAGE_LEARN[STAGES.indexOf(stage)];
+  if (key === "heal") n -= 0.05 * strainOf(l);
   if (key === "tech" && stage.id === "elder") n += 0.1;
   return n + branchFx(l, key);
 }

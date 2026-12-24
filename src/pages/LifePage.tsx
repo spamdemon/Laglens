@@ -10,6 +10,8 @@ import {
   actions,
   ageUp,
   apFor,
+  isSocial,
+  spFor,
   choose,
   continueAs,
   eraOf,
@@ -33,7 +35,7 @@ import {
 } from "../life/engine";
 import { ago, errMsg } from "../format";
 import { BodyPanel, CodexTab, CrossroadsTab, RankBadge, SkillsTab, StatusStrip, WorldTab } from "./LifeExtras";
-import { abilityDef } from "../life/skills";
+import { abilityDef, strainers, strainOf } from "../life/skills";
 import { soulCarry, upgrade } from "../life/systems";
 import type { LifeGrave } from "../types";
 import {
@@ -49,6 +51,8 @@ import {
   type Legacy,
 } from "../life/legacy";
 import { StartScreen } from "./LifeStart";
+import { formsOf } from "../life/forms";
+import { NAME_RARITY_NAME, nameGift, nameRarity } from "../life/names";
 import { Afterlife, GodsTab, LifeRoad, PassDown, Shop, SoulTab } from "./LifeSoul";
 
 type Tab = "story" | "train" | "skills" | "powers" | "fight" | "world" | "crossroads" | "gods" | "soul" | "people" | "path" | "codex" | "graveyard";
@@ -363,6 +367,23 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
 
 // ------------------------------------------------------------------ the sheet
 
+/** Points left this year, as a number and as dots. */
+function Points(props: { label: string; left: number; max: number; hint: string }) {
+  return (
+    <div className="life-time" aria-label={`${props.label}: ${props.left} of ${props.max} left this year`} title={props.hint}>
+      <span>{props.label}</span>
+      <span className="life-dots" aria-hidden>
+        {Array.from({ length: Math.max(props.max, props.left) }, (_, i) => (
+          <i key={i} className={i < props.left ? "on" : ""} />
+        ))}
+        <b className="life-points-n">
+          {props.left} / {props.max}
+        </b>
+      </span>
+    </div>
+  );
+}
+
 function Bar(props: { label: string; value: number; tone?: string; title?: string }) {
   const v = Math.max(0, Math.min(100, props.value));
   return (
@@ -395,10 +416,16 @@ function Sheet(props: { life: Life; w: World; onAge: () => void; onSkip: () => v
         <div>
           <h2>
             {life.name} {life.family}
+            {life.family && (
+              <span className={`life-name-rarity rar-${nameRarity(life.family)}`} title={`Family gift: ${nameGift(life.family)?.name ?? "none"}`}>
+                {NAME_RARITY_NAME[nameRarity(life.family)]} name
+              </span>
+            )}
           </h2>
           <p className="sub">
             {life.alive ? `${life.gender === "f" ? "Girl" : "Boy"}${life.age >= 18 ? (life.gender === "f" ? " (woman)" : " (man)") : ""}, age ${life.age}` : `Died at ${life.age}`}
-            {w.races.length > 1 ? ` · ${race.name}` : ""}
+            {w.races.length > 1 || formsOf(life).length ? ` · ${race.name}` : ""}
+            {formsOf(life).length ? ` · ${formsOf(life).at(-1)!.name}` : ""}
           </p>
         </div>
       </div>
@@ -453,15 +480,14 @@ function Sheet(props: { life: Life; w: World; onAge: () => void; onSkip: () => v
       {life.alive && <BodyPanel life={life} />}
       {life.alive && (
         <>
-          <div className="life-time" aria-label={`Time left this year: ${life.ap} of ${maxAp}`}>
-            <span>Time this year</span>
-            <span className="life-dots" aria-hidden>
-              {Array.from({ length: Math.max(maxAp, life.ap) }, (_, i) => (
-                <i key={i} className={i < life.ap ? "on" : ""} />
-              ))}
-              {maxAp === 0 && <em className="faint">too young to choose</em>}
-            </span>
-          </div>
+          <Points label="Action points" left={life.ap} max={maxAp} hint="Training, fights, powers, skills and travel" />
+          <Points label="Social points" left={life.sp ?? 0} max={spFor(life)} hint="Time with people, dating and deeds for others" />
+          {strainOf(life) > 0 && (
+            <p className="life-strain" role="status">
+              <b>Strain {strainOf(life)}</b> {strainers(life).map((x) => abilityDef(x.id)?.name).join(", ")} {strainers(life).length === 1 ? "is" : "are"} beyond your rank: fights
+              tire you faster and you heal slower. Raise your rank, or train your mind (every 25 Mind bears one step).
+            </p>
+          )}
           <div className="life-age">
             <button className="btn primary" onClick={props.onAge} disabled={!!life.pending}>
               Age +1 year
@@ -526,7 +552,7 @@ function ActionButton(props: { a: ActionView; onAct: (id: string) => void }) {
     <button className="life-action" disabled={!ok} onClick={() => props.onAct(a.id)} title={ok ? a.blurb : a.can === true ? "" : a.can}>
       <span className="life-action-label">{a.label}</span>
       <span className="life-action-blurb">{ok ? a.blurb : a.can}</span>
-      <span className="life-action-cost">{a.cost === 0 ? "free" : `${a.cost} time`}</span>
+      <span className="life-action-cost">{a.cost === 0 ? "free" : `${a.cost} ${isSocial(a) ? "social" : a.cost === 1 ? "action" : "actions"}`}</span>
     </button>
   );
 }

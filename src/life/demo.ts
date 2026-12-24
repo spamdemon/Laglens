@@ -26,7 +26,7 @@ export function autoplay(start: Result, years: number): Result {
       }
       // Time with family, a partner and a teacher; not with every friend every year.
       const close = new Set(life.people.filter((p) => p.alive && ["mother", "father", "partner", "spouse", "mentor"].includes(p.role)).map((p) => `person:${p.id}:time`));
-      const can = actions(life).filter((a) => a.can === true && (a.cost === 0 ? close.has(a.id) || a.id === "friends" || a.id === "date" : a.cost <= life.ap));
+      const can = actions(life).filter((a) => a.can === true && (a.cost === 0 ? close.has(a.id) || a.id === "friends" || a.id === "date" : true));
       // A little variety from year to year, the same every run.
       const wobble = (id: string) => ((life.age * 31 + id.length * 17 + g * 7) % 13) - 6;
       // Off to a town with books once old enough to read them; then read, kit out and practise.

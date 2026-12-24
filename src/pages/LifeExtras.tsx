@@ -5,10 +5,11 @@ import { RARITY_NAME, type Life, type Part, type World } from "../life/core";
 import { actions, bestUniversal, universal, WORLDS, type ActionView } from "../life/engine";
 import { abilityDef, activeRunes, fuseLevel, KIND_NAME, RECIPES, runeDef, scaleOf, soulSlots, stageOf } from "../life/skills";
 import { karmaWord } from "../life/karma";
+import { storyProgress } from "../life/story";
 import { CONDITIONS, healthCap, PART_NAME, woundName } from "../life/body";
 import { ALL_CHAMPIONS, rankOf, RANKS, SCALE, soulMult } from "../life/universe";
 import { bodyRuneSlots, canVisit, placeOf, PLACES, SERVICE_NAME } from "../life/places";
-import { codex, CODEX_CATS, searchCodex, type CodexCat } from "../life/codex";
+import { codex, CODEX_CATS, relatedOf, searchCodex, type CodexCat, type CodexEntry } from "../life/codex";
 import { crossroadsOpen, TITLES, xpNeed } from "../life/systems";
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en");
@@ -197,6 +198,40 @@ export function Actions(props: { list: ActionView[]; onAct: (id: string) => void
   );
 }
 
+/** The Seven Lights and the Seven Shadows: what's held, and how close the rest are. */
+function StoryMarks(props: { life: Life }) {
+  const rows = storyProgress(props.life);
+  const lights = rows.filter((r) => r.side === "light");
+  const shadows = rows.filter((r) => r.side === "shadow");
+  const held = (side: typeof lights) => side.filter((r) => r.held).length;
+  return (
+    <details className="life-story-marks">
+      <summary>
+        <h3>The Seven Lights and the Seven Shadows</h3>
+        <span className="faint">
+          Lights {held(lights)} of 7 · Shadows {held(shadows)} of 7
+        </span>
+      </summary>
+      <p className="faint">What you keep choosing becomes part of you. Each Light has a Shadow it can't share a soul with. Hold three of one side for a set bonus, and all seven for a greater one.</p>
+      <div className="life-story-cols">
+        {[lights, shadows].map((side, i) => (
+          <ul key={i} aria-label={i === 0 ? "The Seven Lights" : "The Seven Shadows"}>
+            {side.map((r) => (
+              <li key={r.id} className={r.held ? "held" : ""}>
+                <strong>{r.name}</strong>
+                <span className="faint">
+                  {r.held ? "Yours" : r.count !== undefined ? `${r.how} (${r.count} of ${r.need})` : r.how}
+                  {" · "}opposite: {abilityDef(r.opposite)!.name}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 export function SkillsTab(props: { life: Life; onAct: (id: string) => void }) {
   const { life } = props;
   const all = actions(life).filter((a) => a.group === "skills");
@@ -242,6 +277,7 @@ export function SkillsTab(props: { life: Life; onAct: (id: string) => void }) {
           <Actions list={practise} onAct={props.onAct} />
         </>
       )}
+      <StoryMarks life={life} />
       <h3>Gear and runes</h3>
       <div className="life-gear">
         {(["weapon", "armor", "charm"] as const).map((slot) => {
@@ -437,47 +473,161 @@ export function CrossroadsTab(props: { life: Life; onAct: (id: string) => void }
 
 const PAGE = 60;
 
+const SAVED_KEY = "kakusei.life.codex.saved";
+type CodexView = { cat: CodexCat | "All" | "Saved"; q: string; read?: string };
+
+function loadSaved(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(SAVED_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 export function CodexTab(props: { life: Life | null }) {
-  const [q, setQ] = useState("");
-  const [cat, setCat] = useState<CodexCat | "All">("All");
+  const [hist, setHist] = useState<CodexView[]>([{ cat: "All", q: "" }]);
+  const [at, setAt] = useState(0);
   const [shown, setShown] = useState(PAGE);
+  const [saved, setSaved] = useState<string[]>(loadSaved);
+  const view = hist[at];
+  const { q, cat } = view;
   const entries = useMemo(() => codex(props.life), [props.life]);
-  const hits = useMemo(() => searchCodex(entries, q, cat), [entries, q, cat]);
+  const hits = useMemo(
+    () => (cat === "Saved" ? searchCodex(entries, q).filter((e) => saved.includes(e.id)) : searchCodex(entries, q, cat)),
+    [entries, q, cat, saved],
+  );
+  const reading = view.read ? entries.find((e) => e.id === view.read) : undefined;
+  // A new place to be: drop anything ahead of here, then step onto it.
+  const go = (v: Partial<CodexView>) => {
+    setHist((h) => [...h.slice(0, at + 1), { cat, q, ...v }]);
+    setAt((n) => n + 1);
+    setShown(PAGE);
+  };
+  // Typing changes the current place rather than adding one per key.
+  const edit = (v: Partial<CodexView>) => {
+    setHist((h) => h.map((x, i) => (i === at ? { ...x, ...v, read: undefined } : x)));
+    setShown(PAGE);
+  };
+  const toggleSave = (id: string) =>
+    setSaved((s) => {
+      const next = s.includes(id) ? s.filter((x) => x !== id) : [...s, id];
+      localStorage.setItem(SAVED_KEY, JSON.stringify(next));
+      return next;
+    });
+  const browsing = !reading && cat === "All" && !q;
   return (
     <div className="life-codex">
       <div className="life-codex-bar">
-        <input type="search" aria-label="Search the Codex" placeholder={`Search ${entries.length} articles`} value={q} onChange={(e) => (setQ(e.target.value), setShown(PAGE))} />
-        <select aria-label="Codex section" value={cat} onChange={(e) => (setCat(e.target.value as CodexCat | "All"), setShown(PAGE))}>
+        <button className="btn sm" aria-label="Back" title="Back" disabled={at === 0} onClick={() => (setAt(at - 1), setShown(PAGE))}>
+          ←
+        </button>
+        <button className="btn sm" aria-label="Forward" title="Forward" disabled={at >= hist.length - 1} onClick={() => (setAt(at + 1), setShown(PAGE))}>
+          →
+        </button>
+        <input type="search" aria-label="Search the Codex" placeholder={`Search ${entries.length} articles`} value={q} onChange={(e) => edit({ q: e.target.value })} />
+        <select aria-label="Codex section" value={cat} onChange={(e) => go({ cat: e.target.value as CodexView["cat"], read: undefined })}>
           <option value="All">Everything</option>
           {CODEX_CATS.map((c) => (
             <option key={c} value={c}>
               {c} ({entries.filter((e) => e.cat === c).length})
             </option>
           ))}
+          <option value="Saved">Saved ({saved.length})</option>
         </select>
       </div>
-      <p className="faint">{hits.length === entries.length ? `${entries.length} articles.` : `${hits.length} of ${entries.length} articles.`}</p>
-      <div className="life-codex-list">
-        {hits.slice(0, shown).map((e) => (
-          <details key={e.id} className={`life-codex-entry ${e.rarity ? `rar-${e.rarity}` : ""} ${e.secret ? "secret" : ""}`} open={hits.length <= 3}>
-            <summary>
-              <span className="life-skill-head">
-                <strong>{e.title}</strong>
-                {e.known && <span className="life-badge">Yours</span>}
-              </span>
-              {e.sub && <span className="faint">{e.sub}</span>}
-            </summary>
-            {e.body.map((p, i) => (
-              <p key={i}>{p}</p>
+      {reading ? (
+        <CodexArticle entry={reading} entries={entries} saved={saved.includes(reading.id)} onSave={() => toggleSave(reading.id)} onOpen={(id) => go({ read: id })} />
+      ) : (
+        <>
+          <p className="faint">{hits.length === entries.length ? `${entries.length} articles.` : `${hits.length} of ${entries.length} articles.`}</p>
+          {browsing && (
+            <nav className="life-codex-folders" aria-label="Codex folders">
+              {[...CODEX_CATS, "Saved" as const].map((c) => (
+                <button key={c} className={`life-codex-folder ${c === "What's new" || c === "Questions" ? "hot" : ""}`} onClick={() => go({ cat: c })}>
+                  <strong>{c}</strong>
+                  <span className="faint">{c === "Saved" ? saved.length : entries.filter((e) => e.cat === c).length}</span>
+                </button>
+              ))}
+            </nav>
+          )}
+          {cat === "Saved" && !hits.length && <p className="faint">Nothing saved yet. Open an article and choose Save.</p>}
+          <div className="life-codex-list">
+            {hits.slice(0, shown).map((e) => (
+              <details key={e.id} className={`life-codex-entry ${e.rarity ? `rar-${e.rarity}` : ""} ${e.secret ? "secret" : ""}`} open={hits.length <= 3}>
+                <summary>
+                  <span className="life-skill-head">
+                    <strong>{e.title}</strong>
+                    {e.known && <span className="life-badge">Yours</span>}
+                    {saved.includes(e.id) && <span className="life-badge saved">Saved</span>}
+                  </span>
+                  {e.sub && <span className="faint">{e.sub}</span>}
+                </summary>
+                {e.body.map((p, i) => (
+                  <p key={i}>{p}</p>
+                ))}
+                {!e.secret && (
+                  <button className="btn sm" onClick={() => go({ read: e.id })}>
+                    Open article
+                  </button>
+                )}
+              </details>
             ))}
-          </details>
-        ))}
-      </div>
-      {hits.length > shown && (
-        <button className="btn" onClick={() => setShown((n) => n + PAGE)}>
-          Show more ({hits.length - shown})
-        </button>
+          </div>
+          {hits.length > shown && (
+            <button className="btn" onClick={() => setShown((n) => n + PAGE)}>
+              Show more ({hits.length - shown})
+            </button>
+          )}
+        </>
       )}
     </div>
+  );
+}
+
+function CodexArticle(props: { entry: CodexEntry; entries: CodexEntry[]; saved: boolean; onSave: () => void; onOpen: (id: string) => void }) {
+  const e = props.entry;
+  const rel = relatedOf(props.entries, e);
+  const where = props.entries.filter((x) => x.cat === e.cat);
+  const i = where.findIndex((x) => x.id === e.id);
+  return (
+    <article className={`life-codex-article ${e.rarity ? `rar-${e.rarity}` : ""}`} aria-label={e.title}>
+      <p className="faint">
+        {e.cat} · {i + 1} of {where.length}
+      </p>
+      <h3>
+        {e.title} {e.known && <span className="life-badge">Yours</span>}
+      </h3>
+      {e.sub && <p className="faint">{e.sub}</p>}
+      {e.body.map((p, k) => (
+        <p key={k}>{p}</p>
+      ))}
+      <div className="life-codex-acts">
+        <button className="btn sm" aria-pressed={props.saved} onClick={props.onSave}>
+          {props.saved ? "Saved" : "Save"}
+        </button>
+        {i > 0 && (
+          <button className="btn sm" onClick={() => props.onOpen(where[i - 1].id)}>
+            Previous: {where[i - 1].title}
+          </button>
+        )}
+        {i < where.length - 1 && (
+          <button className="btn sm" onClick={() => props.onOpen(where[i + 1].id)}>
+            Next: {where[i + 1].title}
+          </button>
+        )}
+      </div>
+      {rel.length > 0 && (
+        <nav aria-label="Related articles" className="life-codex-related">
+          <h4>Related</h4>
+          {rel.map((r) => (
+            <button key={r.id} className="life-codex-link" onClick={() => props.onOpen(r.id)}>
+              {r.title}
+              <span className="faint"> · {r.cat}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+    </article>
   );
 }

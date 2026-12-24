@@ -170,7 +170,7 @@ export const valleys: World = {
       weight: 3,
       text: () => "The war came to your valley. Everyone who can fight was sent to the front.",
       choices: [
-        { id: "go", label: "Go to the front", run: (c) => { const f = c.foe(Math.min(10, c.tier() + 1)); c.fight(f, { lethal: 0.6, title: `The front: ${f.name}` }); c.l.renown += 5; } },
+        { id: "go", label: "Go to the front", run: (c) => { const f = c.local(undefined, undefined, 1); c.fight(f, { lethal: 0.6, title: `The front: ${f.name}` }); c.l.renown += 5; } },
         { id: "hide", label: "Hide in the hills", run: (c) => { c.l.renown = Math.max(0, c.l.renown - 10); c.log("People called you a coward.", "bad"); } },
       ],
     },

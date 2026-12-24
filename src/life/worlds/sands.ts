@@ -133,7 +133,7 @@ export const sands: World = {
           id: "enter",
           label: "Go in",
           run: (c) => {
-            const r = c.fight(c.foe(Math.min(10, c.tier() + 1), "beast", "the tower's guardian"), { lethal: 0.5, title: "The tower's guardian" });
+            const r = c.fight(c.foe(6, "beast", "the tower's guardian"), { lethal: 0.5, title: "The tower's guardian" });
             if (r.won && c.l.alive) {
               const spirit = c.pick(SPIRITS);
               c.addTrait("relic");
