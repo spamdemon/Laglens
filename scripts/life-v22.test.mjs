@@ -270,3 +270,47 @@ test("unmaking a world you've far outgrown: asked first, it costs karma and ever
   const born = newLife({ world: "valleys", seed: 77, perks: perksOf(g) }).life;
   assert.equal(born.abilities.find((x) => x.id === "world-ash")?.lv, 1);
 });
+
+test("pace skills add action and social points, free training sessions and faster learning, and say so on the card", async () => {
+  const { apFor, spFor, freeLeft, freeSessions, yearOf } = await import("../src/life/engine.ts");
+  const { paceOf, lifeFx } = await import("../src/life/skills.ts");
+  const { PACE } = await import("../src/life/skills-pace.ts");
+  assert.equal(PACE.length, 8);
+  for (const d of PACE) {
+    assert.ok(abilityDef(d.id), d.id);
+    assert.ok(d.limit && d.train, `${d.id} has a catch and a way to train it`);
+    assert.ok(paceOf(d.id, 1).length > 0, `${d.id} shows its pace on the card`);
+  }
+  const base = adult();
+  const ap = apFor(base);
+  const sp = spFor(base);
+  assert.equal(apFor(withSkill(adult(), "early-riser", 1)), ap + 1);
+  assert.equal(spFor(withSkill(adult(), "open-door", 1)), sp + 1);
+  const many = withSkill(adult(), "many-hands", 1);
+  assert.equal(apFor(many), ap + 1);
+  assert.equal(spFor(many), sp + 1);
+  const hearth = withSkill(adult(), "hearthkeeper", 1);
+  assert.equal(spFor(hearth), sp + 2);
+  assert.equal(apFor(hearth), ap - 1, "the hearth costs training time");
+  assert.deepEqual(paceOf("early-riser", 1).slice(0, 1), ["+1 action point a year"]);
+  assert.deepEqual(paceOf("hearthkeeper", 1).slice(0, 2), ["−1 action point a year", "+2 social points a year"]);
+  // Learning speeds up, more with level.
+  const q1 = lifeFx(withSkill(adult(), "quick-study", 1), "learn");
+  const q9 = lifeFx(withSkill(adult(), "quick-study", 9), "learn");
+  assert.ok(q9 > q1 && q1 > lifeFx(adult(), "learn"));
+  // Free sessions: a training action costs nothing, once a year per session.
+  let l = withSkill(adult(), "drill-book", 1);
+  assert.equal(freeSessions(l), 1);
+  l.ap = 0;
+  const train = actions(l).find((a) => a.group === "train" && a.can === true);
+  assert.ok(train, "with no action points left, a free session still lets you train");
+  assert.equal(train.cost, 0);
+  l = act(l, train.id).life;
+  assert.equal(l.ap, 0);
+  assert.equal(freeLeft(l, yearOf(l)), 0);
+  assert.match(String(actions(l).find((a) => a.id === train.id).can), /No action points/);
+  const drill = withSkill(adult(), "drillmaster", 1);
+  assert.equal(freeSessions(drill), 2);
+  // Pace skills can be found and taught.
+  for (const id of ["early-riser", "drill-book", "quick-study"]) assert.ok(abilityDef(id).from.some((f) => f === "book" || f === "trainer"));
+});

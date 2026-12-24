@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactElement } from "react";
 import { RARITY_NAME, type Life, type Part, type World } from "../life/core";
 import { actions, bestUniversal, universal, WORLDS, type ActionView } from "../life/engine";
-import { abilityDef, activeRunes, fuseLevel, KIND_NAME, RECIPES, runeDef, scaleOf, soloCap, soulSlots, stageOf } from "../life/skills";
+import { abilityDef, activeRunes, fuseLevel, KIND_NAME, paceOf, RECIPES, runeDef, scaleOf, soloCap, soulSlots, stageOf } from "../life/skills";
 import { karmaWord } from "../life/karma";
 import { storyProgress } from "../life/story";
 import { CONDITIONS, healthCap, PART_NAME, woundName } from "../life/body";
@@ -137,6 +137,7 @@ export function SkillCard(props: { id: string; lv: number; xp?: number; dormant?
   const d = abilityDef(props.id);
   if (!d) return null;
   const pct = props.lv >= 10 ? 100 : Math.round(((props.xp ?? 0) / xpNeed(props.id, props.lv)) * 100);
+  const pace = paceOf(props.id, props.lv);
   return (
     <div className={`life-skill rar-${d.rarity}`}>
       <div className="life-skill-head">
@@ -159,6 +160,11 @@ export function SkillCard(props: { id: string; lv: number; xp?: number; dormant?
       <p className="life-skill-line limit">
         <b>Catch:</b> {d.limit}
       </p>
+      {pace.length > 0 && (
+        <p className="life-skill-line pace">
+          <b>Pace:</b> {pace.join(" · ")}
+        </p>
+      )}
     </div>
   );
 }

@@ -176,6 +176,8 @@ export interface LifeFx {
   social?: number;
   /** Levels a rare skill can grow by practice alone, before it needs a teacher. */
   solo?: number;
+  /** Free training sessions a year: training or skill practice that costs no action points. */
+  drill?: number;
 }
 
 export interface Person {

@@ -12,6 +12,8 @@ import {
   apFor,
   isSocial,
   spFor,
+  freeLeft,
+  freeSessions,
   choose,
   continueAs,
   eraOf,
@@ -484,6 +486,11 @@ function Sheet(props: { life: Life; w: World; onAge: () => void; onSkip: () => v
         <>
           <Points label="Action points" left={life.ap} max={maxAp} hint="Training, fights, powers, skills and travel" />
           <Points label="Social points" left={life.sp ?? 0} max={spFor(life)} hint="Time with people, dating and deeds for others" />
+          {freeSessions(life) > 0 && (
+            <p className="life-free faint" role="status">
+              <b>Free training</b> {freeLeft(life, yearOf(life))} of {freeSessions(life)} left this year: training or skill practice that costs no action points.
+            </p>
+          )}
           {strainOf(life) > 0 && (
             <p className="life-strain" role="status">
               <b>Strain {strainOf(life)}</b> {strainers(life).map((x) => abilityDef(x.id)?.name).join(", ")} {strainers(life).length === 1 ? "is" : "are"} beyond your rank: fights

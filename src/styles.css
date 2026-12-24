@@ -2330,6 +2330,8 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-skill-line { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
 .life-skill-line b { color: var(--text); font-weight: 600; }
 .life-skill-line.limit { color: color-mix(in srgb, var(--warning) 45%, var(--muted)); }
+.life-skill-line.pace { color: color-mix(in srgb, var(--accent) 60%, var(--text)); }
+.life-free { margin: 2px 0 6px; font-size: 0.85em; }
 .life-leads { margin: 10px 0 0; line-height: 1.5; }
 .life-gear { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 .life-gear-slot { padding: 9px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); border-left: 3px solid var(--rar, var(--border-2)); display: flex; flex-direction: column; gap: 2px; font-size: 13px; }

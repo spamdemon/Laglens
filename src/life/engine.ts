@@ -192,6 +192,14 @@ export function spFor(l: Life): number {
   return Math.max(1, (l.age < 6 ? 1 : l.age < 13 ? 2 : 3) + Math.round(lifeFx(l, "social")));
 }
 
+/** Free training sessions a year, from skills like Drill Book. */
+export const freeSessions = (l: Life) => Math.max(0, Math.round(lifeFx(l, "drill")));
+/** Free sessions still to use this year. */
+export const freeLeft = (l: Life, year: number) => Math.max(0, freeSessions(l) - (l.flags.freeYear === year ? (l.flags.freeUsed ?? 0) : 0));
+/** Training and skill practice can use a free session. */
+export const isTraining = (a: { id: string; group: string }) => a.group === "train" || a.id.startsWith("ab:");
+const isFreeSession = (l: Life, a: { id: string; group: string; cost: number }, year: number) => a.cost > 0 && isTraining(a) && freeLeft(l, year) > 0;
+
 /** Social actions spend social points; everything else spends action points. */
 export const isSocial = (a: { group: string }) => a.group === "people";
 const pointsFor = (l: Life, a: { group: string }) => (isSocial(a) ? (l.sp ?? 0) : l.ap);
@@ -1501,8 +1509,9 @@ export function actions(life: Life): ActionView[] {
     let can: true | string = a.can ? a.can(c) : true;
     if (can === true && !life.alive) can = "This life is over";
     if (can === true && life.pending) can = "Answer the question first";
-    if (can === true && a.cost > pointsFor(life, a)) can = isSocial(a) ? "No social points left this year" : "No action points left this year";
-    return { id: a.id, group: a.group, label: a.label, blurb: a.blurb, cost: a.cost, can };
+    const free = isFreeSession(l, a, yearOf(l));
+    if (can === true && !free && a.cost > pointsFor(life, a)) can = isSocial(a) ? "No social points left this year" : "No action points left this year";
+    return { id: a.id, group: a.group, label: a.label, blurb: a.blurb, cost: free ? 0 : a.cost, can };
   });
 }
 
@@ -1511,9 +1520,16 @@ export function act(life: Life, id: string): Result {
     const a = actionDefs(c).find((x) => x.id === id);
     if (!a || !c.l.alive || c.l.pending) return;
     const can = a.can ? a.can(c) : true;
-    if (can !== true || a.cost > pointsFor(c.l, a)) return;
-    if (isSocial(a)) c.l.sp = (c.l.sp ?? 0) - a.cost;
-    else c.l.ap -= a.cost;
+    if (can !== true) return;
+    // A free training session costs nothing; otherwise pay in action or social points.
+    if (isFreeSession(c.l, a, c.year)) {
+      c.l.flags.freeUsed = (c.l.flags.freeYear === c.year ? (c.l.flags.freeUsed ?? 0) : 0) + 1;
+      c.l.flags.freeYear = c.year;
+    } else {
+      if (a.cost > pointsFor(c.l, a)) return;
+      if (isSocial(a)) c.l.sp = (c.l.sp ?? 0) - a.cost;
+      else c.l.ap -= a.cost;
+    }
     a.run(c);
     if (c.l.alive) favourFor(c, id);
   });

@@ -12,7 +12,7 @@ export const WORLD_ASH: AbilityDef = {
   life: "You learn quicker, as if a whole world's memory were behind you.",
   limit: "Nobody who knows what you did trusts you: people warm to you slower.",
   fx: { presence: 4, dealt: 0.04 },
-  lx: { learn: 0.05, social: -1 },
+  lx: { learn: 0.05, bond: -0.05 },
   from: ["unmaking"],
   soul: true,
 };

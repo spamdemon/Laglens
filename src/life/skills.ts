@@ -9,6 +9,7 @@ import { ADVISOR, ANOMALIES, LIGHTS, SHADOWS, STORY_SETS } from "./skills-story.
 import { ALL_NAME_GIFTS } from "./names.ts";
 import { BREACHES } from "./skills-breach.ts";
 import { WORLD_ASH } from "./skills-ash.ts";
+import { PACE } from "./skills-pace.ts";
 import { branchFx, branchGain } from "./whatif.ts";
 
 export type AbilityKind = "skill" | "trait" | "blessing" | "seal" | "race" | "grimoire" | "breach";
@@ -1790,7 +1791,7 @@ const DEFS: AbilityDef[] = [
   },
 ];
 
-DEFS.push(...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH);
+DEFS.push(...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH, ...PACE);
 // Race evolutions are race abilities: kept for the life, not carried or passed down.
 DEFS.push(
   ...FORMS.map(
@@ -2026,7 +2027,7 @@ export function lifeFx(l: Life, key: Exclude<keyof LifeFx, "gain">): number {
     const v = d?.lx?.[key];
     if (v === undefined || dormant(l, o.id)) continue;
     // Points a year are whole and don't grow with level.
-    n += typeof v === "boolean" ? (v ? 1 : 0) : key === "floor" || key === "moodcap" ? 0 : key === "ap" || key === "social" || key === "solo" ? v : v * scaleOf(o.lv) * stage.life;
+    n += typeof v === "boolean" ? (v ? 1 : 0) : key === "floor" || key === "moodcap" ? 0 : key === "ap" || key === "social" || key === "solo" || key === "drill" ? v : v * scaleOf(o.lv) * stage.life;
   }
   const boost = 1 + combatSum(l, "runes");
   for (const r of activeRunes(l)) {
@@ -2037,6 +2038,28 @@ export function lifeFx(l: Life, key: Exclude<keyof LifeFx, "gain">): number {
   if (key === "heal") n -= 0.05 * strainOf(l);
   if (key === "tech" && stage.id === "elder") n += 0.1;
   return n + branchFx(l, key);
+}
+
+/** What a skill does for your time and training at a level, in plain words: points, free sessions, faster learning. */
+export function paceOf(id: string, lv: number): string[] {
+  const x = abilityDef(id)?.lx;
+  if (!x) return [];
+  const out: string[] = [];
+  const pts = (n: number, what: string) => `${n > 0 ? "+" : "−"}${Math.abs(n)} ${what}${Math.abs(n) === 1 ? "" : "s"} a year`;
+  if (x.ap) out.push(pts(x.ap, "action point"));
+  if (x.social) out.push(pts(x.social, "social point"));
+  if (x.drill) out.push(`${x.drill} free training session${x.drill === 1 ? "" : "s"} a year`);
+  const pct = (v: number | undefined, what: string) => {
+    if (!v) return;
+    const n = Math.round(v * scaleOf(lv) * 100);
+    if (n) out.push(`${what} ${n > 0 ? "+" : "−"}${Math.abs(n)}%`);
+  };
+  pct(x.learn, "skills level");
+  pct(x.skill, "shared skills");
+  pct(x.tech, "techniques");
+  const g = x.gain ? Object.values(x.gain) : [];
+  if (g.length) pct(g.reduce((a, b) => a + (b ?? 0), 0) / g.length, g.length >= 4 ? "stat training" : `${Object.keys(x.gain!).join(" and ")} training`);
+  return out;
 }
 
 /** How far a skill of each rarity grows by practice, fights and time alone. Past this it needs a teacher. */

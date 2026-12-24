@@ -144,7 +144,7 @@ test("the Plain World start: who you were, how it ended, the gate's gift", () =>
   assert.equal(gifts.length, 3);
   assert.deepEqual(gateGifts(7), gifts, "the same gate for the same seed");
   for (const id of gifts) assert.ok(["epic", "legendary"].includes(abilityDef(id).rarity), id);
-  const l = newLife({ world: "lantern", seed: 9, start: "isekai", isekai: { was: "boxer", end: "saved", gift: gifts[0] } }).life;
+  const l = newLife({ world: "lantern", seed: 9, start: "isekai", isekai: { was: "boxer", end: "saved", gift: gifts[0], gate: 7 } }).life;
   assert.equal(l.start, "isekai");
   assert.ok(l.abilities.some((a) => a.id === "otherworld-memory"));
   assert.ok(l.abilities.some((a) => a.id === gifts[0]));
