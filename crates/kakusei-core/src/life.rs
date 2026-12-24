@@ -2,7 +2,8 @@
 //!
 //! The game itself (worlds, years, fights) runs in the app's UI, like the
 //! Dojo's games. This keeps what it needs between visits: the life being
-//! played, and a graveyard of lives that ended. A save is the game's own JSON,
+//! played, a graveyard of lives that ended, and the soul's legacy (the worlds
+//! it has opened, its points, perks and karma). A save is the game's own JSON,
 //! checked for shape and size before it's written, so a broken or huge file
 //! can't be stored or loaded back.
 
@@ -21,6 +22,8 @@ pub const SAVE_MAX: usize = 4 * 1024 * 1024;
 pub const GRAVES_MAX: usize = 500;
 /// The save format this version writes and reads.
 pub const SAVE_VERSION: u64 = 1;
+/// A legacy bigger than this is refused (it holds a few lists and one item).
+pub const LEGACY_MAX: usize = 256 * 1024;
 
 /// A life that ended, as the graveyard shows it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -77,6 +80,10 @@ fn save_path() -> PathBuf {
 
 fn graves_path() -> PathBuf {
     dir().join("graveyard.json")
+}
+
+fn legacy_path() -> PathBuf {
+    dir().join("legacy.json")
 }
 
 fn write_atomic(p: PathBuf, bytes: &[u8], what: &str) -> Result<(), String> {
@@ -182,6 +189,57 @@ pub fn bury(entry: GraveEntry) -> Result<Vec<GraveEntry>, String> {
 }
 
 /// Empties the graveyard. The life being played stays.
+/// Checks a legacy is one this version can use: version 1, only known
+/// worlds, and points and karma in range. Returns why not.
+pub fn check_legacy(g: &serde_json::Value) -> Result<(), String> {
+    let o = g.as_object().ok_or("That legacy isn't right.")?;
+    if o.get("v").and_then(|v| v.as_u64()) != Some(1) {
+        return Err("That legacy is from a different version of Kakusei Life.".into());
+    }
+    let open = o.get("open").and_then(|v| v.as_array()).ok_or("That legacy is missing its worlds.")?;
+    if open.len() > WORLDS.len() || !open.iter().all(|w| w.as_str().is_some_and(|w| WORLDS.contains(&w))) {
+        return Err("That legacy has a world Kakusei Life doesn't know.".into());
+    }
+    if !o.get("points").and_then(|v| v.as_f64()).is_some_and(|p| (0.0..=1e6).contains(&p)) {
+        return Err("That legacy's points aren't right.".into());
+    }
+    if !o.get("karma").and_then(|v| v.as_f64()).is_some_and(|k| (-100.0..=100.0).contains(&k)) {
+        return Err("That legacy's karma isn't right.".into());
+    }
+    if !o.get("loops").and_then(|v| v.as_u64()).is_some_and(|n| n <= 3) {
+        return Err("That legacy's time loops aren't right.".into());
+    }
+    Ok(())
+}
+
+/// The soul's legacy, if it has one that can be used.
+pub fn load_legacy() -> Option<serde_json::Value> {
+    let bytes = fs::read(legacy_path()).ok()?;
+    if bytes.len() > LEGACY_MAX {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    check_legacy(&v).ok().map(|_| v)
+}
+
+/// Stores the soul's legacy, in place of the last one.
+pub fn save_legacy(g: &serde_json::Value) -> Result<(), String> {
+    check_legacy(g)?;
+    let bytes = serde_json::to_vec(g).map_err(|e| e.to_string())?;
+    if bytes.len() > LEGACY_MAX {
+        return Err("That legacy is too big to save.".into());
+    }
+    write_atomic(legacy_path(), &bytes, "your legacy")
+}
+
+/// Starts the soul over: no worlds open, no points, no perks.
+pub fn clear_legacy() -> Result<(), String> {
+    match fs::remove_file(legacy_path()) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Couldn't clear the legacy: {e}")),
+        _ => Ok(()),
+    }
+}
+
 pub fn clear_graveyard() -> Result<(), String> {
     match fs::remove_file(graves_path()) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Couldn't clear the graveyard: {e}")),
@@ -223,6 +281,28 @@ pub fn for_claude() -> serde_json::Value {
             "losses": n("losses"),
             "generation": n("generation"),
             "peopleAlive": alive_people,
+            "karma": n("karma"),
+            "start": n("start"),
+            "whatIfTwists": n("branch"),
+            "worldsBrokenOutOf": n("crossed"),
+            "godFavour": l.get("favour").and_then(|f| f.as_object()).map(|f| {
+                let mut v: Vec<(&String, f64)> = f.iter().filter_map(|(k, x)| x.as_f64().map(|x| (k, x))).collect();
+                v.sort_by(|a, b| b.1.total_cmp(&a.1));
+                v.into_iter().take(5).map(|(k, x)| serde_json::json!({ "god": k, "favour": x })).collect::<Vec<_>>()
+            }),
+            "judgment": l.pointer("/after/verdict").cloned().unwrap_or_default(),
+            "loopMoments": l.get("anchors").and_then(|a| a.as_array()).map(|a| a.iter().map(|x| x["age"].clone()).collect::<Vec<_>>()),
+        })
+    });
+    let legacy = load_legacy().map(|g| {
+        serde_json::json!({
+            "openWorlds": g["open"],
+            "legacyPoints": g["points"],
+            "soulKarma": g["karma"],
+            "livesCounted": g["lives"],
+            "timeLoopCharges": g["loops"],
+            "perks": g["bought"],
+            "recentJudgments": g.get("verdicts").and_then(|v| v.as_array()).map(|v| v.iter().rev().take(5).map(|x| serde_json::json!({ "world": x["world"], "verdict": x["verdict"], "points": x["points"] })).collect::<Vec<_>>()),
         })
     });
     let g = graveyard();
@@ -230,6 +310,7 @@ pub fn for_claude() -> serde_json::Value {
     best.sort_by(|a, b| b.tier.cmp(&a.tier).then(b.renown.cmp(&a.renown)));
     serde_json::json!({
         "playing": now,
+        "legacy": legacy,
         "worlds": WORLDS,
         "livesEnded": g.len(),
         "bestLives": best.iter().take(5).map(|e| serde_json::json!({
@@ -390,6 +471,79 @@ mod tests {
             let text = v.to_string();
             assert!(!text.contains("private-looking"), "{text}");
             assert!(!text.contains("rng"));
+        });
+    }
+
+    fn legacy() -> serde_json::Value {
+        serde_json::json!({
+            "v": 1, "open": ["valleys", "lantern"], "points": 42, "earned": 60, "bought": { "compass": 1 },
+            "karma": 18, "loops": 1, "lives": 3, "settled": ["life-a", "life-b"],
+            "verdicts": [{ "name": "Hana Marrow", "world": "valleys", "verdict": "rise", "points": 30 }],
+        })
+    }
+
+    #[test]
+    fn the_legacy_saves_loads_and_clears() {
+        with_temp_data_dir(|| {
+            assert!(load_legacy().is_none());
+            save_legacy(&legacy()).unwrap();
+            assert_eq!(load_legacy().unwrap()["points"], 42);
+            assert_eq!(load_legacy().unwrap()["open"][1], "lantern");
+            clear_legacy().unwrap();
+            assert!(load_legacy().is_none());
+            clear_legacy().unwrap();
+        });
+    }
+
+    #[test]
+    fn a_broken_legacy_is_refused() {
+        with_temp_data_dir(|| {
+            let mut g = legacy();
+            g["open"] = serde_json::json!(["valleys", "atlantis"]);
+            assert!(save_legacy(&g).unwrap_err().contains("doesn't know"));
+            let mut g = legacy();
+            g["points"] = serde_json::json!(-5);
+            assert!(save_legacy(&g).is_err());
+            let mut g = legacy();
+            g["karma"] = serde_json::json!(140);
+            assert!(save_legacy(&g).is_err());
+            let mut g = legacy();
+            g["loops"] = serde_json::json!(9);
+            assert!(save_legacy(&g).is_err());
+            let mut g = legacy();
+            g["v"] = serde_json::json!(2);
+            assert!(save_legacy(&g).is_err());
+            let mut g = legacy();
+            g["junk"] = serde_json::json!("x".repeat(LEGACY_MAX));
+            assert!(save_legacy(&g).unwrap_err().contains("too big"));
+            // A file written by hand that's broken isn't loaded.
+            fs::create_dir_all(dir()).unwrap();
+            fs::write(legacy_path(), b"{\"v\":1,\"open\":[\"nowhere\"],\"points\":1,\"karma\":0,\"loops\":0}").unwrap();
+            assert!(load_legacy().is_none());
+        });
+    }
+
+    #[test]
+    fn ask_gets_the_legacy_and_karma_but_not_loop_snapshots() {
+        with_temp_data_dir(|| {
+            let mut l = life("valleys", "Hana");
+            l["karma"] = serde_json::json!(31);
+            l["branch"] = serde_json::json!(["valleys/no-war"]);
+            l["favour"] = serde_json::json!({ "thor": 12, "athena": 44, "loki": 3 });
+            l["anchors"] = serde_json::json!([{ "age": 6, "year": 956, "at": "{\"secretSnapshot\":true}" }]);
+            save(&l).unwrap();
+            save_legacy(&legacy()).unwrap();
+            let v = for_claude();
+            assert_eq!(v["playing"]["karma"], 31);
+            assert_eq!(v["playing"]["whatIfTwists"][0], "valleys/no-war");
+            assert_eq!(v["playing"]["godFavour"][0]["god"], "athena");
+            assert_eq!(v["playing"]["loopMoments"][0], 6);
+            assert_eq!(v["legacy"]["legacyPoints"], 42);
+            assert_eq!(v["legacy"]["openWorlds"][0], "valleys");
+            assert_eq!(v["legacy"]["recentJudgments"][0]["verdict"], "rise");
+            let text = v.to_string();
+            assert!(!text.contains("secretSnapshot"), "{text}");
+            assert!(!text.contains("Hana Marrow"), "judgment names stay out: {text}");
         });
     }
 }

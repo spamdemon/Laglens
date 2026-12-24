@@ -3,8 +3,10 @@
 // from 1 to 10, two can be fused into a stronger one, and the soul carries
 // some of them into the next life, in any world. Every name here is Kakusei's own.
 import { RARITIES, type Combat, type Life, type LifeFx, type Rarity, type WorldId } from "./core.ts";
+import { GOD_SKILLS, RACE_SKILLS, SOUL_TRAITS } from "./skills-divine.ts";
+import { branchFx, branchGain } from "./whatif.ts";
 
-export type AbilityKind = "skill" | "trait" | "blessing" | "seal" | "race";
+export type AbilityKind = "skill" | "trait" | "blessing" | "seal" | "race" | "grimoire";
 export type Source =
   | "birth"
   | "train"
@@ -21,9 +23,10 @@ export type Source =
   | "near-death"
   | "origin"
   | "milestone"
-  | "awaken";
+  | "awaken"
+  | "god";
 
-export const KIND_NAME: Record<AbilityKind, string> = { skill: "Skill", trait: "Trait", blessing: "Blessing", seal: "Seal", race: "Race gift" };
+export const KIND_NAME: Record<AbilityKind, string> = { skill: "Skill", trait: "Trait", blessing: "Blessing", seal: "Seal", race: "Race gift", grimoire: "Grimoire" };
 export const SOURCE_NAME: Record<Source, string> = {
   birth: "born with it",
   train: "training a shared skill past 80",
@@ -41,6 +44,7 @@ export const SOURCE_NAME: Record<Source, string> = {
   origin: "a rare family",
   milestone: "a milestone",
   awaken: "awakening your bloodline",
+  god: "a god of the old myths",
 };
 
 export interface AbilityDef {
@@ -68,6 +72,8 @@ export interface AbilityDef {
   inherit?: boolean;
   /** Only found (books, trainers) in these worlds. */
   worlds?: WorldId[];
+  /** Only these peoples can learn it: "world/race", or "any/race" style keys starting with a star, for that people in any world. */
+  races?: string[];
 }
 
 /** Tags of foes whose power is energy of some kind (Spell Eater and friends). */
@@ -1767,8 +1773,46 @@ const DEFS: AbilityDef[] = [
   },
 ];
 
+DEFS.push(...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS);
 export const ABILITIES: AbilityDef[] = DEFS;
 const BY_ID = new Map(DEFS.map((d) => [d.id, d]));
+
+/** "world/race" for each people in this person's blood (both halves of a hybrid). */
+export function raceKeys(l: Pick<Life, "world" | "race">): string[] {
+  return l.race
+    .split("+")
+    .slice(0, 2)
+    .map((p) => (p.includes(":") ? p.replace(":", "/") : `${l.world}/${p}`));
+}
+
+/** True when this person's people can learn it. */
+export function raceOk(l: Pick<Life, "world" | "race">, d: AbilityDef): boolean {
+  if (!d.races) return true;
+  const keys = raceKeys(l);
+  return d.races.some((r) => keys.includes(r) || (r.startsWith("*/") && keys.some((k) => k.endsWith(r.slice(1)))));
+}
+
+/** Which people a race-only skill is for, in words. */
+export const raceSkillFor = (id: string) => RACE_SKILLS.find((r) => r.id === id)?.races ?? [];
+
+// ------------------------------------------------------------------ age
+
+export type Stage = "child" | "youth" | "prime" | "seasoned" | "elder";
+export const STAGES: { id: Stage; name: string; blurb: string; fight: number; life: number }[] = [
+  { id: "child", name: "Childhood", blurb: "Skills level 20% faster; they work at 90%.", fight: 0.9, life: 0.9 },
+  { id: "youth", name: "Youth", blurb: "Skills level 15% faster, and body training sticks 10% better.", fight: 1, life: 1 },
+  { id: "prime", name: "Prime", blurb: "Skills hit 8% harder in a fight.", fight: 1.08, life: 1 },
+  { id: "seasoned", name: "Seasoned", blurb: "Everyday uses of skills 10% stronger; control and study go 8% further.", fight: 1, life: 1.1 },
+  { id: "elder", name: "Elder", blurb: "Everyday uses 25% stronger, study 12% further and techniques 10% faster; fights at 85%, and body training 15% weaker.", fight: 0.85, life: 1.25 },
+];
+/** The stage of life the engine last worked out (kept in a flag). */
+export const stageOf = (l: Life) => STAGES[Math.max(0, Math.min(4, l.flags?.stage ?? 2))];
+const STAGE_LEARN = [0.2, 0.15, 0, 0, -0.1];
+const STAGE_GAIN: Partial<Record<"body" | "spirit" | "control" | "mind" | "charm", number[]>> = {
+  body: [0, 0.1, 0, 0, -0.15],
+  control: [0, 0, 0, 0.08, 0],
+  mind: [0, 0, 0, 0.08, 0.12],
+};
 export const abilityDef = (id: string): AbilityDef | undefined => BY_ID.get(id);
 export const rarityIndex = (r: Rarity) => RARITIES.indexOf(r);
 
@@ -1857,7 +1901,7 @@ export const BIRTH_ODDS: [Rarity, number][] = [
 
 /** Skills a soul carries into the next life. */
 export function soulSlots(l: Life): number {
-  return Math.min(10, 3 + Math.floor((l.soul?.lives ?? 0) / 2) + Math.round(lifeFx(l, "slots")));
+  return Math.min(12, 3 + Math.floor((l.soul?.lives ?? 0) / 2) + Math.round(lifeFx(l, "slots")) + (l.flags?.vessel ?? 0));
 }
 
 /** Runes: what they do and how. Engraved on the body or on gear. */
@@ -1919,18 +1963,21 @@ export function dormant(l: Life, id: string): boolean {
 /** The sum of one everyday effect over skills and runes. */
 export function lifeFx(l: Life, key: Exclude<keyof LifeFx, "gain">): number {
   let n = 0;
+  const stage = stageOf(l);
   for (const o of l.abilities ?? []) {
     const d = abilityDef(o.id);
     const v = d?.lx?.[key];
     if (v === undefined || dormant(l, o.id)) continue;
-    n += typeof v === "boolean" ? (v ? 1 : 0) : key === "floor" || key === "moodcap" ? 0 : v * scaleOf(o.lv);
+    n += typeof v === "boolean" ? (v ? 1 : 0) : key === "floor" || key === "moodcap" ? 0 : v * scaleOf(o.lv) * stage.life;
   }
   const boost = 1 + combatSum(l, "runes");
   for (const r of activeRunes(l)) {
     const v = r.def.lx?.[key];
     if (v !== undefined) n += typeof v === "boolean" ? (v ? 1 : 0) : v * boost;
   }
-  return n;
+  if (key === "learn") n += STAGE_LEARN[STAGES.indexOf(stage)];
+  if (key === "tech" && stage.id === "elder") n += 0.1;
+  return n + branchFx(l, key);
 }
 
 /** Training bonus for a stat from skills and runes. */
@@ -1938,10 +1985,10 @@ export function gainFx(l: Life, stat: "body" | "spirit" | "control" | "mind" | "
   let n = 0;
   for (const o of l.abilities ?? []) {
     const v = abilityDef(o.id)?.lx?.gain?.[stat];
-    if (v !== undefined && !dormant(l, o.id)) n += v * scaleOf(o.lv);
+    if (v !== undefined && !dormant(l, o.id)) n += v * scaleOf(o.lv) * stageOf(l).life;
   }
   for (const r of activeRunes(l)) n += r.def.lx?.gain?.[stat] ?? 0;
-  return n;
+  return n + branchGain(l, stat) + (STAGE_GAIN[stat]?.[STAGES.indexOf(stageOf(l))] ?? 0);
 }
 
 /** Mood limits from skills: the highest floor and the lowest cap. */

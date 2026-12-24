@@ -1,0 +1,341 @@
+// Kakusei Life: what a soul keeps between lives. The worlds it has opened,
+// the legacy points it has earned, what it bought at the Coiled Serpent's
+// stall, its karma, and the afterlife each world judges it into.
+import type { Afterlife, Item, Life, Verdict, WorldId } from "./core.ts";
+import { clamp } from "./core.ts";
+import { rankIndex, SCALE, soulMult } from "./universe.ts";
+
+/** Everything the soul keeps across lives. Saved on its own, next to the life. */
+export interface Legacy {
+  v: 1;
+  /** Worlds this soul can be born into. */
+  open: WorldId[];
+  /** Legacy points to spend. */
+  points: number;
+  /** Every point ever earned. */
+  earned: number;
+  /** Perk id to how many times it was bought. */
+  bought: Record<string, number>;
+  /** The soul's karma, -100 to 100: half the last life's, plus half of what it was. */
+  karma: number;
+  /** Time-loop charges. */
+  loops: number;
+  /** Lives counted so far. */
+  lives: number;
+  /** Ids of the lives already counted, newest last (so a life is never paid twice). */
+  settled: string[];
+  /** The last few judgments. */
+  verdicts: { name: string; world: WorldId; verdict: Verdict; points: number }[];
+  /** A piece of gear kept for the next life. */
+  heirloom?: Item;
+  /** A boon chosen in a heaven, used at the next birth. */
+  boon?: string;
+}
+
+export const SETTLED_KEPT = 50;
+export const VERDICTS_KEPT = 20;
+
+export const emptyLegacy = (): Legacy => ({ v: 1, open: [], points: 0, earned: 0, bought: {}, karma: 0, loops: 0, lives: 0, settled: [], verdicts: [] });
+
+/** Makes any saved legacy safe to use. */
+export function fixLegacy(x: unknown, known: WorldId[]): Legacy {
+  const l = (x && typeof x === "object" ? x : {}) as Partial<Legacy>;
+  const num = (n: unknown, lo: number, hi: number) => (typeof n === "number" && Number.isFinite(n) ? clamp(n, lo, hi) : 0);
+  return {
+    v: 1,
+    open: Array.isArray(l.open) ? [...new Set(l.open.filter((w): w is WorldId => known.includes(w as WorldId)))] : [],
+    points: Math.floor(num(l.points, 0, 1e6)),
+    earned: Math.floor(num(l.earned, 0, 1e7)),
+    bought: l.bought && typeof l.bought === "object" ? Object.fromEntries(Object.entries(l.bought).filter(([k, v]) => PERKS.some((p) => p.id === k) && typeof v === "number").map(([k, v]) => [k, clamp(Math.floor(v as number), 0, perk(k)!.max)])) : {},
+    karma: num(l.karma, -100, 100),
+    loops: Math.floor(num(l.loops, 0, 3)),
+    lives: Math.floor(num(l.lives, 0, 1e6)),
+    settled: Array.isArray(l.settled) ? l.settled.filter((s) => typeof s === "string").slice(-SETTLED_KEPT) : [],
+    verdicts: Array.isArray(l.verdicts) ? l.verdicts.slice(-VERDICTS_KEPT) : [],
+    ...(l.heirloom && typeof l.heirloom === "object" ? { heirloom: l.heirloom } : {}),
+    ...(typeof l.boon === "string" && BOONS.some((b) => b.id === l.boon) ? { boon: l.boon } : {}),
+  };
+}
+
+// ------------------------------------------------------------------ the map
+
+export type NodeId = WorldId | "plain" | "crossroads" | "olympus" | "asgard" | "duat";
+export interface MapNode {
+  id: NodeId;
+  x: number;
+  y: number;
+  kind: "world" | "plain" | "hub" | "realm";
+}
+export const MAP_W = 100;
+export const MAP_H = 76;
+export const MAP_NODES: MapNode[] = [
+  { id: "valleys", x: 22, y: 18, kind: "world" },
+  { id: "lantern", x: 34, y: 6, kind: "world" },
+  { id: "tenka", x: 52, y: 4, kind: "world" },
+  { id: "grey", x: 70, y: 6, kind: "world" },
+  { id: "sands", x: 84, y: 18, kind: "world" },
+  { id: "grimoire", x: 86, y: 38, kind: "world" },
+  { id: "wilds", x: 72, y: 54, kind: "world" },
+  { id: "heroes", x: 52, y: 58, kind: "world" },
+  { id: "capital", x: 34, y: 54, kind: "world" },
+  { id: "shore", x: 20, y: 40, kind: "world" },
+  { id: "plain", x: 5, y: 29, kind: "plain" },
+  { id: "crossroads", x: 52, y: 30, kind: "hub" },
+  { id: "olympus", x: 34, y: 72, kind: "realm" },
+  { id: "asgard", x: 52, y: 72, kind: "realm" },
+  { id: "duat", x: 70, y: 72, kind: "realm" },
+];
+
+/** A road between two worlds, opened by a deed done in either. */
+export interface Road {
+  a: WorldId;
+  b: WorldId;
+  deed: string;
+  test: (l: Life) => boolean;
+}
+
+const uni = (l: Life) => rankIndex(l.best.universal ?? 0);
+const mastered = (l: Life) => l.techs.filter((t) => t.mastery >= 100).length;
+
+export const ROADS: Road[] = [
+  { a: "valleys", b: "lantern", deed: "Reach rank C on the one ladder", test: (l) => uni(l) >= 3 },
+  { a: "lantern", b: "tenka", deed: "Win 15 fights", test: (l) => l.wins >= 15 },
+  { a: "tenka", b: "grey", deed: "Reach tier 6 in your world", test: (l) => l.best.tier >= 6 },
+  { a: "grey", b: "sands", deed: "Live to 60", test: (l) => l.age >= 60 },
+  { a: "sands", b: "grimoire", deed: "Read 3 books to the end", test: (l) => (l.flags.booksRead ?? 0) >= 3 },
+  { a: "grimoire", b: "wilds", deed: "Find a hidden book", test: (l) => l.found.length >= 1 },
+  { a: "wilds", b: "heroes", deed: "Reach rank B on the one ladder", test: (l) => uni(l) >= 4 },
+  { a: "heroes", b: "capital", deed: "Live a good life: karma +30 or more", test: (l) => (l.karma ?? 0) >= 30 },
+  { a: "capital", b: "shore", deed: "Live a dark life: karma −30 or less", test: (l) => (l.karma ?? 0) <= -30 },
+  { a: "shore", b: "valleys", deed: "Come back from the brink of death 3 times", test: (l) => (l.flags.brinks ?? 0) >= 3 },
+  { a: "tenka", b: "heroes", deed: "Beat a champion's echo at the Crossroads", test: (l) => (l.flags.echoes ?? 0) >= 1 },
+  { a: "valleys", b: "capital", deed: "Master 5 techniques", test: (l) => mastered(l) >= 5 },
+];
+
+/** The roads out of a world, and whether each is open. */
+export const roadsFrom = (w: WorldId) => ROADS.filter((r) => r.a === w || r.b === w).map((r) => ({ ...r, to: r.a === w ? r.b : r.a }));
+
+/** Worlds this life has opened that the soul hadn't. */
+export function opened(l: Life, open: WorldId[]): WorldId[] {
+  const out = new Set<WorldId>();
+  const have = new Set(open);
+  const here = [l.world, ...(l.crossed ?? [])];
+  for (const w of here) if (!have.has(w)) out.add(w);
+  for (const r of roadsFrom(l.world)) if (!have.has(r.to) && r.test(l)) out.add(r.to);
+  return [...out];
+}
+
+// ------------------------------------------------------------------ the shop
+
+export interface Perk {
+  id: string;
+  name: string;
+  blurb: string;
+  /** Cost of each level, in order. */
+  cost: number[];
+  max: number;
+}
+
+export const PERKS: Perk[] = [
+  { id: "compass", name: "Era Compass", blurb: "Choose the year you're born in. Without it, every birth drops you into a random time.", cost: [15], max: 1 },
+  { id: "lineage", name: "Lineage Thread", blurb: "Choose your origin (family, clan or station) in a normal birth.", cost: [20], max: 1 },
+  { id: "vessel", name: "Wider Vessel", blurb: "Your soul carries one more skill into the next life.", cost: [25, 45, 70], max: 3 },
+  { id: "kin", name: "Kin Thread", blurb: "Pass one more of your skills to each child, before you die.", cost: [15, 35], max: 2 },
+  { id: "gifted", name: "Gifted Soul", blurb: "Every life is born with 10% more potential.", cost: [20, 35, 55], max: 3 },
+  { id: "loop", name: "Coil of Time", blurb: "One time-loop charge: when a life ends, go back to an earlier moment of it (up to 3 charges).", cost: [25], max: 99 },
+  { id: "purse", name: "Full Purse", blurb: "Start each life with 60 of the local money.", cost: [6], max: 1 },
+  { id: "heirloom", name: "Heirloom", blurb: "Keep your best piece of gear for the next life (once; buy it again to keep another).", cost: [12], max: 99 },
+  { id: "keen", name: "Keen Birth", blurb: "Every life is born with one keen sense.", cost: [10], max: 1 },
+  { id: "clean", name: "Clean Slate", blurb: "Your soul's karma goes back to zero.", cost: [15], max: 99 },
+];
+export const perk = (id: string) => PERKS.find((p) => p.id === id);
+export const owns = (g: Legacy, id: string) => g.bought[id] ?? 0;
+
+/** What the next level costs, or a reason it can't be bought. */
+export function priceOf(g: Legacy, id: string): number | string {
+  const p = perk(id);
+  if (!p) return "Unknown";
+  const n = owns(g, id);
+  if (id === "loop") return g.loops >= 3 ? "You hold 3 charges" : p.cost[0];
+  if (id === "clean") return g.karma === 0 ? "Your karma is already 0" : p.cost[0];
+  if (id === "heirloom") return g.heirloom ? "You're already keeping one" : p.cost[0];
+  if (n >= p.max) return "Bought";
+  return p.cost[Math.min(n, p.cost.length - 1)];
+}
+
+/** Buys a perk. The heirloom needs the life it comes from. */
+export function buy(g: Legacy, id: string, life?: Life | null): Legacy | string {
+  const price = priceOf(g, id);
+  if (typeof price === "string") return price;
+  if (g.points < price) return `Needs ${price} legacy points`;
+  const next: Legacy = { ...g, points: g.points - price, bought: { ...g.bought } };
+  if (id === "loop") next.loops = g.loops + 1;
+  else if (id === "clean") next.karma = 0;
+  else if (id === "heirloom") {
+    const best = [...(life?.gear ?? [])].sort((a, b) => b.power - a.power)[0];
+    if (!best) return "You have no gear to keep";
+    next.heirloom = structuredClone(best);
+  } else next.bought[id] = owns(g, id) + 1;
+  return next;
+}
+
+// ------------------------------------------------------------------ judgment
+
+export interface WorldAfter {
+  judge: string;
+  rise: string;
+  fall: string;
+  back: string;
+  /** What falling there is like. */
+  fallBlurb: string;
+  riseBlurb: string;
+}
+
+export const AFTERLIVES: Record<WorldId, WorldAfter> = {
+  valleys: { judge: "the Ferryman of the Mist", rise: "the Quiet Peaks", fall: "the Ash Hollows", back: "the Valley of Echoes", fallBlurb: "Grey valleys where every wrong you did echoes back at you.", riseBlurb: "Still mountains above the clouds, where old masters drink tea." },
+  shore: { judge: "the Scale-Keeper", rise: "the Lantern Shallows", fall: "the Undertow", back: "the Grey Tide", fallBlurb: "A cold current that drags souls down and won't let go.", riseBlurb: "Warm shallows lit by lanterns, where the drowned are at peace." },
+  sands: { judge: "the Sphinx of Glass", rise: "the Oasis of Stars", fall: "the Burning Erg", back: "the Turning Dune", fallBlurb: "Endless dunes under a sun that never sets.", riseBlurb: "A pool under a sky so clear you can drink the stars." },
+  tenka: { judge: "the Weigher of Ki", rise: "the Cloud Orchards", fall: "the Ironroot Pits", back: "the Wheel Road", fallBlurb: "Pits where iron roots twist around the wicked and squeeze.", riseBlurb: "Orchards on the clouds where fighters train forever without tiring." },
+  grey: { judge: "the Pale Waiter", rise: "the Lit Café at the End", fall: "the Hunger Below", back: "the Grey Stair", fallBlurb: "A dark under the city where the hunger never stops.", riseBlurb: "A small café with warm lights, where no one is hungry again." },
+  lantern: { judge: "the Lantern-Keeper", rise: "the Dawn Fields", fall: "the Night Without Lamps", back: "the Morning Road", fallBlurb: "A night with no lamps and something breathing in it.", riseBlurb: "Fields where it is always the first minute of dawn." },
+  capital: { judge: "the Curse-Reader", rise: "the Shrine Above the Clouds", fall: "the Pit of Grudges", back: "the Hall of Ink", fallBlurb: "A pit where every grudge ever held against you takes shape.", riseBlurb: "A shrine where no curse can reach." },
+  wilds: { judge: "the Old Warden of Beasts", rise: "the Last Green", fall: "the Thorn Maze", back: "the Hunter's Trail", fallBlurb: "A maze of thorns with no way out you can see.", riseBlurb: "A forest that was never cut, full of every beast you loved." },
+  grimoire: { judge: "the Archivist Below", rise: "the Library of Light", fall: "the Veil's Underside", back: "the Blank Page", fallBlurb: "The far side of the veil, where torn-out pages wander.", riseBlurb: "A library where every book you wished to read is waiting." },
+  heroes: { judge: "the Last Witness", rise: "the Hall of Saved Lives", fall: "the Rogues' Gallery", back: "the Waiting Room", fallBlurb: "A gallery where every villain is a portrait, and you're being painted.", riseBlurb: "A hall filled with everyone you ever saved." },
+};
+
+/** How a soul is judged. The karma of the life weighs most; the soul's old karma a little. */
+export function judgeOf(l: Life, soulKarma: number): { verdict: Verdict; depth: number; score: number } {
+  const score = Math.round((l.karma ?? 0) + soulKarma * 0.3);
+  const verdict: Verdict = score >= 25 ? "rise" : score <= -25 ? "fall" : "return";
+  // Every world judges by its own power: the stronger you were there, the higher or deeper you go.
+  const depth = 1 + (l.best.tier >= 7 ? 1 : 0) + (l.best.tier >= 9 ? 1 : 0);
+  return { verdict, depth, score };
+}
+
+export const TRIALS_IN_HELL = 3;
+
+export interface TrialChoice {
+  id: "endure" | "fight" | "amends";
+  name: string;
+  blurb: string;
+}
+export const TRIAL_CHOICES: TrialChoice[] = [
+  { id: "endure", name: "Endure it", blurb: "Hold on with spirit and Will." },
+  { id: "fight", name: "Fight the warden", blurb: "Your power against theirs." },
+  { id: "amends", name: "Make amends", blurb: "Mind and charm: face who you hurt and mean it." },
+];
+
+/** Each hell has its own three trials, harder the deeper you fell. */
+export const TRIAL_TEXT = [
+  "The first warden blocks the way up.",
+  "The second warden shows you everyone you hurt.",
+  "The last warden holds the door, and it's heavy.",
+];
+
+/** Odds of passing a trial, 0.1 to 0.9. */
+export function trialOdds(l: Life, choice: TrialChoice["id"], depth: number): number {
+  const s = l.stats;
+  const uniPower = rankIndex(l.best.universal ?? 0) / 11;
+  const base =
+    choice === "endure"
+      ? (s.spirit / 100) * 0.5 + (l.will.iron / 100) * 0.35
+      : choice === "fight"
+        ? uniPower * 0.8 + (l.best.tier / 10) * 0.2
+        : (s.mind / 100) * 0.4 + (s.charm / 100) * 0.4;
+  return clamp(0.2 + base - (depth - 1) * 0.1, 0.1, 0.9);
+}
+
+export interface Boon {
+  id: string;
+  name: string;
+  blurb: string;
+}
+export const BOONS: Boon[] = [
+  { id: "light", name: "Carry the light", blurb: "Your next life is born Heaven-Touched." },
+  { id: "double", name: "A full harvest", blurb: "Double the legacy points this life earned." },
+  { id: "choose", name: "Choose your door", blurb: "Your next life picks its own world, year and origin, even without the perks." },
+  { id: "family", name: "A warm house", blurb: "Your next life is born into a loving family with a little money." },
+];
+
+/** Legacy points a finished life is worth, before the judgment. */
+export function lifePoints(l: Life): number {
+  const rank = rankIndex(Math.max(l.best.universal ?? 0, l.best.rating * SCALE[l.world] * soulMult(l)));
+  const kids = Math.min(5, l.people.filter((p) => p.role === "child").length);
+  return Math.round(3 + rank * 2 + l.age / 15 + l.titles.length + kids + Math.min(10, l.flags.echoes ?? 0) + l.techs.filter((t) => t.founded).length * 2);
+}
+
+/** Starts the afterlife: the judge's verdict, and what follows. */
+export function beginAfter(l: Life, soulKarma: number): Afterlife {
+  const { verdict, depth, score } = judgeOf(l, soulKarma);
+  const a = AFTERLIVES[l.world];
+  const notes = [
+    `${cap(a.judge)} weighed your life: karma ${fmtKarma(l.karma ?? 0)}, and your soul's old karma ${fmtKarma(soulKarma)} (score ${score}).`,
+    verdict === "rise"
+      ? `You rose to ${a.rise}${depth > 1 ? `, higher than most (level ${depth})` : ""}. ${a.riseBlurb}`
+      : verdict === "fall"
+        ? `You fell to ${a.fall}${depth > 1 ? `, deeper than most (level ${depth})` : ""}. ${a.fallBlurb} Climb out through ${TRIALS_IN_HELL} trials.`
+        : `You were sent back along ${a.back}, neither raised nor punished.`,
+  ];
+  return { verdict, depth, step: 0, passed: 0, done: verdict === "return", notes };
+}
+
+/** One trial in a hell. The roll comes from the caller so it stays seeded. */
+export function takeTrial(l: Life, choice: TrialChoice["id"], roll: number): Afterlife | null {
+  const a = l.after;
+  if (!a || a.verdict !== "fall" || a.done) return null;
+  const odds = trialOdds(l, choice, a.depth);
+  const ok = roll < odds;
+  const c = TRIAL_CHOICES.find((x) => x.id === choice)!;
+  const step = a.step + 1;
+  const passed = a.passed + (ok ? 1 : 0);
+  const notes = [...a.notes, `${TRIAL_TEXT[a.step] ?? "Another warden waits."} You chose to ${c.name.toLowerCase()}: ${ok ? "you passed" : "you failed"} (${Math.round(odds * 100)}% odds).`];
+  const done = step >= TRIALS_IN_HELL;
+  if (done)
+    notes.push(
+      passed >= 2
+        ? "You climbed out of the hell. Your soul came out harder: Hell-Forged."
+        : passed === 1
+          ? "You dragged yourself out, with nothing to show for it."
+          : "You crawled out, but the hell kept something of yours: one skill your soul would have carried.",
+    );
+  return { ...a, step, passed, done, notes };
+}
+
+/** Choosing a boon in a heaven. */
+export function chooseBoon(l: Life, id: string): Afterlife | null {
+  const a = l.after;
+  const b = BOONS.find((x) => x.id === id);
+  if (!a || a.verdict !== "rise" || a.done || !b) return null;
+  return { ...a, boon: id, done: true, notes: [...a.notes, `You chose a boon: ${b.name}. ${b.blurb}`] };
+}
+
+/** Points earned for a finished life, after the judgment. */
+export function pointsFor(l: Life): number {
+  const base = lifePoints(l);
+  const a = l.after;
+  if (!a) return base;
+  const mult = a.verdict === "rise" ? 1.5 * (a.boon === "double" ? 2 : 1) : a.verdict === "fall" ? 0.75 : 1;
+  return Math.round(base * mult + (a.verdict === "fall" ? a.passed * 2 : 0) + (a.depth - 1) * 3);
+}
+
+/** Folds a finished, judged life into the legacy. Counted once per life. */
+export function settleLife(g: Legacy, l: Life): Legacy {
+  if (l.alive || !l.after?.done || g.settled.includes(l.id)) return g;
+  const pts = pointsFor(l);
+  const open = [...new Set([...g.open, ...opened(l, g.open)])];
+  return {
+    ...g,
+    open,
+    points: g.points + pts,
+    earned: g.earned + pts,
+    karma: clamp(Math.round(g.karma * 0.5 + (l.karma ?? 0) * 0.5), -100, 100),
+    lives: g.lives + 1,
+    settled: [...g.settled, l.id].slice(-SETTLED_KEPT),
+    verdicts: [...g.verdicts, { name: `${l.name} ${l.family}`.trim(), world: l.world, verdict: l.after.verdict, points: pts }].slice(-VERDICTS_KEPT),
+    ...(l.after.verdict === "rise" && l.after.boon && l.after.boon !== "double" ? { boon: l.after.boon } : {}),
+  };
+}
+
+export const fmtKarma = (k: number) => (k > 0 ? `+${Math.round(k)}` : `${Math.round(k)}`);
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

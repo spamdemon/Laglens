@@ -192,6 +192,8 @@ export interface Person {
   world?: WorldId;
   /** Skills they have (a teacher can teach them). */
   abilities?: string[];
+  /** Skills you passed down to this child. */
+  gifts?: string[];
 }
 
 export interface Tech {
@@ -281,6 +283,48 @@ export interface Life {
   title?: string;
   /** The soul under every life: how many it has lived, and how much stronger it is for them. */
   soul: { lives: number; power: number };
+  /** The branch of this world's history this life was born on ("world/twist"); none is the main timeline. */
+  branch?: string[];
+  /** Good and harm done in this life, -100 to 100. */
+  karma?: number;
+  /** Favour with each god, 0 to 100. */
+  favour?: Record<string, number>;
+  /** Earlier moments the Coiled Serpent can take you back to. */
+  anchors?: Anchor[];
+  /** Power brought from a world you broke out of, counted at this world's scale. */
+  foreign?: number;
+  /** The worlds this life broke out of, oldest first. */
+  crossed?: WorldId[];
+  /** How this life began: born, or brought over from the Plain World. */
+  start?: "born" | "isekai" | "custom";
+  /** The afterlife, once this life is over. */
+  after?: Afterlife;
+}
+
+/** A moment to loop back to: the life as it was then, without its story. */
+export interface Anchor {
+  age: number;
+  year: number;
+  /** The life at that age, as JSON (no story log, no anchors). */
+  at: string;
+}
+
+export type Verdict = "rise" | "return" | "fall";
+
+/** Judgment after death, and the trials or boon that follow it. */
+export interface Afterlife {
+  verdict: Verdict;
+  /** 1 to 3: how high you rise or how deep you fall, set by the power you had. */
+  depth: number;
+  /** Trials faced so far (only when falling). */
+  step: number;
+  /** Trials passed. */
+  passed: number;
+  done: boolean;
+  /** The boon chosen when rising. */
+  boon?: string;
+  /** What happened, a line per trial. */
+  notes: string[];
 }
 
 // ------------------------------------------------------------------ dice
@@ -566,7 +610,7 @@ export interface LifeEvent {
 
 export interface ActionDef {
   id: string;
-  group: "train" | "fight" | "people" | "path" | "powers" | "skills" | "world" | "crossroads";
+  group: "train" | "fight" | "people" | "path" | "powers" | "skills" | "world" | "crossroads" | "gods";
   label: string;
   blurb: string;
   cost: number;

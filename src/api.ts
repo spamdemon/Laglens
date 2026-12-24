@@ -2,6 +2,7 @@ import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import type { Life } from "./life/core";
 import type { GraveEntry } from "./life/engine";
+import type { Legacy } from "./life/legacy";
 import type {
   DataDeleted,
   LifeGrave,
@@ -731,6 +732,9 @@ export const lifeAbandon = (): Promise<void> => (isDesktop ? call("life_abandon"
 export const lifeGraveyard = (): Promise<LifeGrave[]> => (isDesktop ? call("life_graveyard") : demo().then((d) => d.lifeGraveyard()));
 export const lifeBury = (entry: GraveEntry): Promise<LifeGrave[]> => (isDesktop ? call("life_bury", { entry }) : demo().then((d) => d.lifeBury(entry)));
 export const lifeClearGraveyard = (): Promise<void> => (isDesktop ? call("life_clear_graveyard") : demo().then((d) => d.lifeClearGraveyard()));
+export const lifeLegacyLoad = (): Promise<unknown | null> => (isDesktop ? call("life_legacy_load") : demo().then((d) => d.lifeLegacyLoad()));
+export const lifeLegacySave = (legacy: Legacy): Promise<void> => (isDesktop ? call("life_legacy_save", { legacy }) : demo().then((d) => d.lifeLegacySave(legacy)));
+export const lifeLegacyClear = (): Promise<void> => (isDesktop ? call("life_legacy_clear") : demo().then((d) => d.lifeLegacyClear()));
 
 // ---------------------------------------------------------------- Books
 

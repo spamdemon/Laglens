@@ -16,6 +16,7 @@ import {
   type FightReport,
   type FightState,
   type Foe,
+  type Item,
   type Life,
   type LifeEvent,
   type LogLine,
@@ -33,8 +34,14 @@ import {
   type WorldId,
 } from "./core.ts";
 import { COMMON_EVENTS } from "./common.ts";
+import { MORAL_EVENTS } from "./karma.ts";
+import { favourFor, favourYear } from "./divine.ts";
+import { branchText, rollBranch } from "./whatif.ts";
+import { applyCustom, applyIsekai, type Isekai } from "./starts.ts";
+import { AFTERLIVES, beginAfter, chooseBoon, takeTrial } from "./legacy.ts";
+import { raceExists } from "./races.ts";
 import { WORLDS } from "./worlds/index.ts";
-import { abilityDef, lifeFx, rarityIndex } from "./skills.ts";
+import { abilityDef, lifeFx, raceOk, rarityIndex } from "./skills.ts";
 import { hasCond, healthCap, injuryOf, newWound, woundFactor } from "./body.ts";
 import { rankIndex, rankOf, SCALE, soulMult } from "./universe.ts";
 import { raceGifts, resolveRace } from "./races.ts";
@@ -64,6 +71,9 @@ import {
 } from "./systems.ts";
 
 export const LOG_KEPT = 1500;
+/** Ages the Coiled Serpent remembers, for looping back; the last few are kept. */
+export const ANCHOR_AGES = [6, 12, 18, 25, 35, 50, 65, 80, 100, 150, 200, 300];
+export const ANCHORS_KEPT = 5;
 
 export function world(id: WorldId): World {
   const w = WORLDS.find((x) => x.id === id);
@@ -141,7 +151,8 @@ export const bestUniversal = (l: Life) => Math.max(l.best?.universal ?? 0, (l.be
 export function rating(l: Life, w: World): number {
   const r = rawRating(l, w);
   const cap = tierCap(l);
-  return cap >= 11 ? r : Math.min(r, TIER_AT[cap] - 1);
+  // Power brought through the wall from another world counts as it was, past this world's ceiling, hurt by wounds like the rest.
+  return (cap >= 11 ? r : Math.min(r, TIER_AT[cap] - 1)) + (l.foreign ?? 0) * woundFactor(l);
 }
 
 export const tier = (l: Life, w: World) => tierOf(rating(l, w), l.traits.includes("divine"));
@@ -169,7 +180,7 @@ export function apFor(l: Life): number {
 
 // ------------------------------------------------------------------ context
 
-const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...w.events];
+const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, ...w.events];
 
 function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx {
   const w = world(l.world);
@@ -197,15 +208,15 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       let eff = l.potential;
       const sk = l.skills;
       if (stat === "body") eff *= (1 + (sk.weights / 100) * 0.6) * (l.flags.bodyGain ?? 1);
-      if (stat === "spirit") eff *= (1 + (sk.breath / 100) * 0.4) * w.energy.ease;
-      if (stat === "control") eff *= (1 + (sk.stillness / 100) * 0.5) * w.energy.ease;
+      if (stat === "spirit") eff *= (1 + (sk.breath / 100) * 0.4) * c.w.energy.ease;
+      if (stat === "control") eff *= (1 + (sk.stillness / 100) * 0.5) * c.w.energy.ease;
       if (stat === "mind") eff *= 1 + (sk.study / 100) * 0.5;
       const mentor = c.person("mentor");
       if (mentor?.alive && mentor.bond >= 40) eff *= 1.25;
       if (injuryOf(l) > 0) eff *= 0.6;
       if (stat === "body" && l.age < 10) eff *= 0.6;
       if (stat !== "health" && stat !== "mood") eff *= statGain(l, stat);
-      eff *= decline(l, w);
+      eff *= decline(l, c.w);
       const before = l.stats[stat];
       const amount = base * eff * (0.7 + c.rand() * 0.6) * Math.max(0.03, 1 - before / 110);
       l.stats[stat] = clamp(before + amount);
@@ -222,7 +233,7 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
     },
     learn(id, mastery = 0) {
       if (c.has(id)) return false;
-      const d = techDef(w, id);
+      const d = techDef(c.w, id);
       const founded = !!d?.invented && d.invented > yearOf(l);
       l.techs.push({ id, mastery, ...(founded ? { founded: true } : {}) });
       return true;
@@ -232,7 +243,7 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
     practise(id, base = 12) {
       c.learn(id);
       const t = l.techs.find((x) => x.id === id)!;
-      const d = techDef(w, id);
+      const d = techDef(c.w, id);
       if (t.mastery >= 100) return 0;
       let eff = (1 + (l.skills.shift / 100) * 0.4) * (1 + (l.skills.study / 100) * 0.25) * Math.sqrt(l.potential) * (1 + lifeFx(l, "tech"));
       if (c.person("mentor")?.alive) eff *= 1.2;
@@ -266,11 +277,11 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       const taken = new Set([l.name, ...l.people.map((p) => p.name.split(" ")[0])]);
       const unused = (names: string[]) => (names.some((n) => !taken.has(n)) ? names.filter((n) => !taken.has(n)) : names);
       // Partners and friends can be of any people in this world.
-      const peoples = w.races.filter((r) => r.weight > 0);
+      const peoples = c.w.races.filter((r) => r.weight > 0);
       const race = (role === "partner" || role === "friend") && peoples.length > 1 && !over.race ? weighted(c, peoples).id : undefined;
       const p: Person = {
         id: `p${l.people.length + 1}-${Math.floor(c.rand() * 1e6)}`,
-        name: `${c.pick(unused(w.names[gender]))}${role === "mother" || role === "father" || role === "sibling" || role === "child" ? "" : ` ${c.pick(w.names.family)}`}`,
+        name: `${c.pick(unused(c.w.names[gender]))}${role === "mother" || role === "father" || role === "sibling" || role === "child" ? "" : ` ${c.pick(c.w.names.family)}`}`,
         role,
         gender,
         age: 0,
@@ -282,14 +293,14 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       l.people.push(p);
       return p;
     },
-    rating: () => rating(l, w),
-    tier: () => tier(l, w),
+    rating: () => rating(l, c.w),
+    tier: () => tier(l, c.w),
     foe(t, kind, name) {
       const tt = clamp(t, 1, 11);
       const lo = TIER_AT[tt - 1];
       const hi = tt >= 11 ? lo * 1.6 : TIER_AT[tt];
       const band = tt <= 3 ? 0 : tt <= 6 ? 1 : tt <= 8 ? 2 : 3;
-      return dressFoe(c, { name: name ?? c.pick(w.foes[band]), rating: Math.max(8, lo + (hi - lo) * (0.15 + c.rand() * 0.7)), kind: kind ?? w.foeKind }, tt);
+      return dressFoe(c, { name: name ?? c.pick(c.w.foes[band]), rating: Math.max(8, lo + (hi - lo) * (0.15 + c.rand() * 0.7)), kind: kind ?? c.w.foeKind }, tt);
     },
     fight: (foe, opts) => fight(c, foe, opts),
     ask(event, text, options, data) {
@@ -331,7 +342,7 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
   return c;
 }
 
-function run(life: Life, f: (c: Ctx) => void) {
+export function run(life: Life, f: (c: Ctx) => void): Result {
   const l: Life = upgrade(structuredClone(life));
   const out = { lines: [] as LogLine[], fights: [] as FightReport[] };
   const c = makeCtx(l, out);
@@ -345,7 +356,14 @@ function settle(c: Ctx) {
   const { l, w } = c;
   if (l.alive && l.stats.health <= 0) c.die("Your wounds were too much.");
   l.injury = injuryOf(l);
+  const grown = raceOf(l, w).mature ?? 16;
+  const span = lifespan(l, w);
+  l.flags.stage = l.age < 13 ? 0 : l.age < Math.max(18, grown) ? 1 : l.age < span * 0.55 ? 2 : l.age < span * 0.75 ? 3 : 4;
   settleExtras(c);
+  if (l.alive && ANCHOR_AGES.includes(l.age) && !(l.anchors ?? []).some((a) => a.age === l.age)) {
+    const at = JSON.stringify({ ...l, log: [], anchors: [], pending: null });
+    l.anchors = [...(l.anchors ?? []), { age: l.age, year: yearOf(l), at }].slice(-ANCHORS_KEPT);
+  }
   const r = rating(l, w);
   const t = tier(l, w);
   if (t > l.best.tier) {
@@ -365,7 +383,11 @@ function settle(c: Ctx) {
   }
 }
 
-export type Result = ReturnType<typeof run>;
+export interface Result {
+  life: Life;
+  lines: LogLine[];
+  fights: FightReport[];
+}
 
 export function meets(c: Ctx, n: Needs): true | string {
   const { l } = c;
@@ -583,6 +605,29 @@ export interface NewLife {
   origin?: string;
   gender?: "f" | "m";
   name?: string;
+  /** How it begins: born as usual, brought from the Plain World, or a custom start. */
+  start?: "born" | "isekai" | "custom";
+  /** Custom start: the people (plain, "world:race", or a hybrid "a+b"). */
+  race?: string;
+  /** Custom start: abilities, within the points. */
+  picks?: string[];
+  /** Plain World start: who you were, how it ended, and the gate's gift. */
+  isekai?: Isekai;
+  /** What the soul bought and earned, from the legacy. */
+  perks?: BirthPerks;
+  /** Born on the main timeline, with no what-if twist. */
+  mainline?: boolean;
+}
+
+/** The legacy's gifts to a new life. */
+export interface BirthPerks {
+  gifted?: number;
+  purse?: boolean;
+  keen?: boolean;
+  vessel?: number;
+  kin?: number;
+  heirloom?: Item;
+  boon?: string;
 }
 
 function blank(o: NewLife, year: number): Life {
@@ -663,6 +708,7 @@ export function newLife(o: NewLife): Result {
     const origin = (o.origin && allowed.find((x) => x.id === o.origin)) || weighted(c, allowed);
     l.origin = origin.id;
     l.race = origin.race ?? weighted(c, w.races).id;
+    if (o.start === "custom" && o.race && raceExists(w.id, o.race)) l.race = o.race;
     l.family = c.pick(w.names.family);
     l.name = o.name?.trim().slice(0, 40) || c.pick(w.names[l.gender]);
     l.potential = Math.round((0.8 + c.rand() * 0.5) * (origin.potential ?? 1) * 100) / 100;
@@ -685,9 +731,41 @@ export function newLife(o: NewLife): Result {
     origin.apply?.(c);
     w.hooks?.birth?.(c);
     birth(c);
+    birthPerks(c, o.perks);
     for (const s of ["nose", "ears", "eyes", "touch"] as const) if (l.senses[s]) c.log(`You were born with a keen ${s === "eyes" ? "pair of eyes" : s}.`, "power");
+    if (o.start === "isekai" && o.isekai) applyIsekai(c, o.isekai, o.seed);
+    else if (o.start === "custom") applyCustom(c, o.picks ?? []);
+    if (!o.mainline) {
+      l.branch = rollBranch(w.id, l.birthYear, () => c.rand());
+      const what = branchText(l);
+      if (what.length) c.log(`This isn't the history everyone knows. In this ${w.name}: ${what.join(" And ")}`, "era");
+    }
     l.ap = apFor(l);
   });
+}
+
+function birthPerks(c: Ctx, p: BirthPerks | undefined) {
+  if (!p) return;
+  const l = c.l;
+  if (p.gifted) l.potential = Math.round(l.potential * (1 + 0.1 * clamp(p.gifted, 0, 3)) * 100) / 100;
+  if (p.purse) l.money += 60;
+  if (p.vessel) l.flags.vessel = clamp(p.vessel, 0, 3);
+  if (p.kin) l.flags.kin = clamp(p.kin, 0, 2);
+  if (p.keen) {
+    const dull = (["nose", "ears", "eyes", "touch"] as const).filter((s) => !l.senses[s]);
+    if (dull.length) l.senses[c.pick(dull)] = c.int(25, 45);
+  }
+  if (p.heirloom && typeof p.heirloom === "object" && p.heirloom.slot) {
+    l.gear = l.gear.filter((g) => g.slot !== p.heirloom!.slot);
+    l.gear.push(structuredClone(p.heirloom));
+    c.log(`You were born holding on to something from before: ${p.heirloom.name}.`, "power");
+  }
+  if (p.boon === "light") gainAb(c, "heaven-touched", "A little light came with you from above.");
+  if (p.boon === "family") {
+    for (const x of l.people) if (x.role === "mother" || x.role === "father") x.bond = Math.max(x.bond, 90);
+    l.money += 40;
+    c.log("You were born into a warm house. Everyone here wanted you.", "good");
+  }
 }
 
 // ------------------------------------------------------------------ the year
@@ -751,6 +829,7 @@ function year(c: Ctx) {
   l.stats.mood = clamp(l.stats.mood + (62 - l.stats.mood) * 0.25 + (c.rand() - 0.5) * 8);
   yearly(c);
   if (!l.alive) return;
+  favourYear(c);
   l.stats.health = clamp(l.stats.health + 30 + l.skills.breath * 0.1 + healBonus(l), 0, healthCap(l));
   // People.
   for (const p of l.people) {
@@ -1338,6 +1417,7 @@ export function act(life: Life, id: string): Result {
     if (can !== true || a.cost > c.l.ap) return;
     c.l.ap -= a.cost;
     a.run(c);
+    if (c.l.alive) favourFor(c, id);
   });
 }
 
@@ -1348,7 +1428,7 @@ export function setFocus(life: Life, focus: Life["focus"]): Life {
 // ------------------------------------------------------------------ after death
 
 /** Carry on as one of your children. */
-export function continueAs(life: Life, childId: string): Result | null {
+export function continueAs(life: Life, childId: string, perks?: BirthPerks): Result | null {
   const kid = life.people.find((p) => p.id === childId && p.role === "child" && p.alive);
   if (!kid || life.alive) return null;
   const w = world(life.world);
@@ -1360,6 +1440,8 @@ export function continueAs(life: Life, childId: string): Result | null {
     origin: origin.inherit ? origin.id : w.origins[0].id,
     gender: kid.gender,
     name: kid.name,
+    perks: { ...perks, heirloom: undefined, boon: undefined },
+    mainline: true,
   });
   return run(base.life, (c) => {
     const l = c.l;
@@ -1374,8 +1456,21 @@ export function continueAs(life: Life, childId: string): Result | null {
       l.abilities.push({ id: t.id, lv: 1, xp: 0 });
       c.log(`You inherited ${abilityDef(t.id)!.name} from ${life.name}.`, "power");
     }
+    // What the parent chose to pass down before dying.
+    for (const id of kid.gifts ?? []) {
+      const from = prev.abilities.find((a) => a.id === id);
+      if (!from || !abilityDef(id) || !raceOk(l, abilityDef(id)!)) continue;
+      const lv = Math.max(1, Math.ceil(from.lv / 2));
+      const have = l.abilities.find((a) => a.id === id);
+      if (have) have.lv = Math.max(have.lv, lv);
+      else l.abilities.push({ id, lv, xp: 0 });
+      c.log(`${life.name} passed ${abilityDef(id)!.name} down to you (level ${lv}).`, "power");
+    }
+    l.branch = [...(prev.branch ?? [])];
+    l.karma = Math.round((prev.karma ?? 0) * 0.2);
+    l.favour = Object.fromEntries(Object.entries(prev.favour ?? {}).map(([g, n]) => [g, Math.round(n * 0.25)]));
     l.place = prev.place;
-    l.potential = kid.potential ?? l.potential;
+    l.potential = Math.round((kid.potential ?? l.potential) * (1 + 0.1 * clamp(perks?.gifted ?? 0, 0, 3)) * 100) / 100;
     l.generation = life.generation + 1;
     l.money = Math.round(life.money * 0.6);
     l.people = l.people.filter((p) => p.role === "sibling");
@@ -1399,9 +1494,9 @@ export function continueAs(life: Life, childId: string): Result | null {
 }
 
 /** Born again in another world, keeping a little of what this soul learned. Power starts over at that world's scale. */
-export function reincarnate(life: Life, to: WorldId, seed: number): Result {
+export function reincarnate(life: Life, to: WorldId, seed: number, opts: Omit<NewLife, "world" | "seed"> = {}): Result {
   const from = world(life.world);
-  const base = newLife({ world: to, seed });
+  const base = newLife({ ...opts, world: to, seed });
   return run(base.life, (c) => {
     const l = c.l;
     l.past = [...(life.past ?? []), `${life.name} ${life.family} of ${from.name} (${life.age})`];
@@ -1411,7 +1506,17 @@ export function reincarnate(life: Life, to: WorldId, seed: number): Result {
     for (const s of SKILLS) l.skills[s.id] = Math.round(life.skills[s.id] * 0.3);
     for (const s of ["nose", "ears", "eyes", "touch"] as const) l.senses[s] = Math.max(l.senses[s], Math.round(life.senses[s] * 0.5));
     c.addTrait("remembers");
-    const carried = soulCarry(upgrade(structuredClone(life)));
+    const prev = upgrade(structuredClone(life));
+    if (opts.perks?.vessel) prev.flags.vessel = clamp(opts.perks.vessel, 0, 3);
+    const carried = soulCarry(prev);
+    // A hell that wasn't climbed out of keeps the best of what the soul would have carried.
+    if (life.after?.verdict === "fall" && life.after.done && life.after.passed === 0) {
+      const lost = carried.keep.findIndex((k) => !abilityDef(k.id)?.soul);
+      if (lost >= 0) {
+        c.log(`${AFTER_NAME(life)} kept ${abilityDef(carried.keep[lost].id)!.name}. Your soul came through without it.`, "bad");
+        carried.keep.splice(lost, 1);
+      }
+    }
     l.soul = carried.soul;
     for (const k of carried.keep) {
       const have = l.abilities.find((a) => a.id === k.id);
@@ -1425,6 +1530,113 @@ export function reincarnate(life: Life, to: WorldId, seed: number): Result {
       "power",
     );
   });
+}
+
+const AFTER_NAME = (l: Life) => {
+  const n = AFTERLIVES[l.world].fall;
+  return n.charAt(0).toUpperCase() + n.slice(1);
+};
+
+/** How many skills a parent can pass to each child. */
+export const giftSlots = (l: Life) => 1 + clamp(l.flags.kin ?? 0, 0, 2);
+
+/** Whether a skill can be passed down: not race gifts or the gods' blessings, and only what the child's people can learn. */
+export function canPass(l: Life, kidId: string, abId: string): true | string {
+  const kid = l.people.find((p) => p.id === kidId && p.role === "child");
+  const d = abilityDef(abId);
+  if (!kid || !kid.alive) return "No such child";
+  if (!d || !l.abilities.some((a) => a.id === abId)) return "You don't have it";
+  if (d.kind === "race" || d.kind === "blessing" || abId === "calamity-core") return "That can't be taught";
+  if (!raceOk({ world: l.world, race: kid.race ?? l.race }, d)) return "Their people can't learn it";
+  if ((kid.gifts ?? []).includes(abId)) return true;
+  if ((kid.gifts ?? []).length >= giftSlots(l)) return `${kid.name} can take ${giftSlots(l)} of your skills`;
+  return true;
+}
+
+/** Chooses (or un-chooses) a skill for a child to inherit. */
+export function passDown(life: Life, kidId: string, abId: string): Life {
+  const l = structuredClone(life);
+  const kid = l.people.find((p) => p.id === kidId);
+  if (!kid) return life;
+  if ((kid.gifts ?? []).includes(abId)) kid.gifts = kid.gifts!.filter((x) => x !== abId);
+  else if (canPass(l, kidId, abId) === true) kid.gifts = [...(kid.gifts ?? []), abId];
+  else return life;
+  return l;
+}
+
+/** The judge weighs a finished life. */
+export function judge(life: Life, soulKarma: number): Life {
+  if (life.alive || life.after) return life;
+  const l = structuredClone(life);
+  l.after = beginAfter(l, soulKarma);
+  return l;
+}
+
+/** One trial in a hell; seeded by the life. */
+export function afterTrial(life: Life, choice: "endure" | "fight" | "amends"): Life {
+  const [rng, roll] = step(life.rng);
+  const next = takeTrial(life, choice, roll);
+  if (!next) return life;
+  const l = structuredClone(life);
+  l.rng = rng;
+  l.after = next;
+  if (next.done && next.passed >= 2 && !l.abilities.some((a) => a.id === "hell-forged")) l.abilities.push({ id: "hell-forged", lv: 1 + next.depth, xp: 0 });
+  return l;
+}
+
+/** Choosing a boon after rising. */
+export function afterBoon(life: Life, id: string): Life {
+  const next = chooseBoon(life, id);
+  if (!next) return life;
+  return { ...life, after: next };
+}
+
+/** The Coiled Serpent takes you back to an earlier moment of this life, memories and all. */
+export function loopBack(life: Life, age: number): Result | null {
+  const a = (life.anchors ?? []).find((x) => x.age === age);
+  if (!a) return null;
+  let snap: Life;
+  try {
+    snap = JSON.parse(a.at) as Life;
+  } catch {
+    return null;
+  }
+  const root = (id: string) => String(id).split("~")[0];
+  if (!snap || typeof snap !== "object" || root(snap.id) !== root(life.id)) return null;
+  return run(snap, (c) => {
+    const l = c.l;
+    const loops = (life.flags.loops ?? 0) + 1;
+    l.id = `${root(life.id)}~${loops}`;
+    l.flags.loops = loops;
+    l.rng = (life.rng ^ 0x5bd1e995) >>> 0;
+    l.log = life.log.slice(-LOG_KEPT + 50);
+    l.anchors = (life.anchors ?? []).filter((x) => x.age <= age);
+    // Memories: what you learned comes back with you, most of it.
+    for (const sk of SKILLS) l.skills[sk.id] = Math.max(l.skills[sk.id], Math.round(life.skills[sk.id] * 0.6));
+    for (const o of life.abilities) {
+      const d = abilityDef(o.id);
+      if (!d || d.kind === "race" || o.id === "calamity-core") continue;
+      const have = l.abilities.find((x) => x.id === o.id);
+      if (have) have.lv = Math.max(have.lv, Math.floor(o.lv * 0.75));
+      else if (d.kind !== "blessing") l.abilities.push({ id: o.id, lv: Math.max(1, Math.floor(o.lv / 2)), xp: 0 });
+    }
+    for (const t of life.techs) {
+      const have = l.techs.find((x) => x.id === t.id);
+      if (have) have.mastery = Math.max(have.mastery, Math.round(t.mastery * 0.5));
+      else l.techs.push({ id: t.id, mastery: Math.round(t.mastery * 0.4) });
+    }
+    for (const s of ["nose", "ears", "eyes", "touch"] as const) l.senses[s] = Math.max(l.senses[s], Math.round(life.senses[s] * 0.5));
+    l.patterns = [...new Set([...l.patterns, ...life.patterns])];
+    if (!l.abilities.some((x) => x.id === "deja-vu")) l.abilities.push({ id: "deja-vu", lv: 1, xp: 0 });
+    else xpAbility(l, "deja-vu");
+    c.log(`The Coiled Serpent swallowed its tail. You woke at ${age}, in year ${a.year}, remembering everything that hasn't happened yet.`, "era");
+    l.ap = apFor(l);
+  });
+}
+
+function xpAbility(l: Life, id: string) {
+  const a = l.abilities.find((x) => x.id === id);
+  if (a && a.lv < 10) a.lv++;
 }
 
 // ------------------------------------------------------------------ for the page

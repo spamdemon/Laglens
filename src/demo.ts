@@ -3446,7 +3446,7 @@ export const {
 
 // The Dojo (v0.15): sample progress and texts, in its own file.
 export { dojoStatus, dojoRecord, dojoReset, dojoTexts, dojoSaveText, dojoDeleteText } from "./dojo/demo";
-export { lifeLoad, lifeSave, lifeAbandon, lifeGraveyard, lifeBury, lifeClearGraveyard } from "./life/demo";
+export { lifeLoad, lifeSave, lifeAbandon, lifeGraveyard, lifeBury, lifeClearGraveyard, lifeLegacyLoad, lifeLegacySave, lifeLegacyClear } from "./life/demo";
 
 // Books and co-writing (v0.16): sample books and a pretend co-writer, in their own files.
 export {
@@ -3495,7 +3495,7 @@ export async function yourData(): Promise<YourData> {
     { id: "changes", label: "Changes and Clean up", about: "The list of changes Kakusei made to Windows with what's needed to undo them, and files from Clean up waiting in the holding folder.", bytes: 412_000 + held.reduce((n, h) => n + h.bytes, 0), files: 3 + held.reduce((n, h) => n + h.files, 0) },
     { id: "calendar", label: "Calendar", about: "Your events, repeats, reminders and their backups.", bytes: 96_000, files: 9 },
     { id: "dojo", label: "Dojo", about: "Typing and mind-training scores and your own practice texts.", bytes: 41_000, files: 3 },
-    { id: "life", label: "Life game", about: "The life you're playing in Kakusei Life and its graveyard of lives that ended.", bytes: 96_000, files: 2 },
+    { id: "life", label: "Life game", about: "The life you're playing in Kakusei Life, its graveyard of lives that ended, and your soul's legacy (worlds opened, points and perks).", bytes: 98_000, files: 3 },
     { id: "settings", label: "Settings", about: "Your settings, the Terms you agreed to, network check history and what Kakusei last showed you.", bytes: 22_000, files: 4 },
     { id: "keys", label: "Saved keys", about: "API keys, the device key and the Spotify sign-in, encrypted so only your Windows account can read them.", bytes: 3_100, files: 3 },
     { id: "devices", label: "My devices", about: "This PC's My devices settings. The device key is with the saved keys.", bytes: 1_400, files: 1 },

@@ -2,6 +2,8 @@
 // by the same engine, and a small graveyard, kept in memory.
 import type { LifeGrave } from "../types";
 import type { Life } from "./core.ts";
+import { fixLegacy, type Legacy } from "./legacy.ts";
+import { WORLDS } from "./worlds/index.ts";
 import { act, actions, ageUp, choose, newLife, world, type GraveEntry, type Result } from "./engine.ts";
 import { bookById, placeOf, PLACES } from "./places.ts";
 
@@ -47,6 +49,9 @@ export function autoplay(start: Result, years: number): Result {
         : id === "work" ? 40
         : id.startsWith("skill:") ? 45
         : id.startsWith("cross:") || id.startsWith("fuse:") || id === "search" ? -100
+        : id === "deed:help" || id === "deed:heal" ? 30
+        : id.startsWith("god:pray:") ? (id.endsWith(":thor") || id.endsWith(":athena") ? 24 : -100)
+        : id.startsWith("deed:") || id.startsWith("god:") || id.startsWith("wall:") ? -100
         : 10;
       const score = (id: string) => base(id) + wobble(id);
       const pick = can.sort((a, b) => score(b.id) - score(a.id) || a.id.localeCompare(b.id))[0];
@@ -74,8 +79,29 @@ function sampleGraves(): LifeGrave[] {
   ];
 }
 
+/** The soul's legacy: the worlds its past lives opened, and what they earned. */
+function sampleLegacy(): Legacy {
+  return {
+    v: 1,
+    open: ["tenka", "valleys", "lantern", "grimoire"],
+    points: 38,
+    earned: 74,
+    bought: { compass: 1 },
+    karma: 12,
+    loops: 1,
+    lives: 3,
+    settled: [],
+    verdicts: [
+      { name: "Marisol Ashgrove", world: "grimoire", verdict: "return", points: 21 },
+      { name: "Yoshiro Shiranui", world: "lantern", verdict: "rise", points: 33 },
+      { name: "Rin Amagi", world: "valleys", verdict: "rise", points: 20 },
+    ],
+  };
+}
+
 let saved: Life | null | undefined;
 let graves: LifeGrave[] | undefined;
+let legacy: Legacy | null | undefined;
 
 const wantsEmpty = () => typeof location !== "undefined" && new URLSearchParams(location.search).get("life") === "new";
 
@@ -101,4 +127,15 @@ export async function lifeBury(entry: GraveEntry): Promise<LifeGrave[]> {
 }
 export async function lifeClearGraveyard(): Promise<void> {
   graves = [];
+}
+export async function lifeLegacyLoad(): Promise<Legacy | null> {
+  if (legacy === undefined) legacy = wantsEmpty() ? null : sampleLegacy();
+  return legacy ? structuredClone(legacy) : null;
+}
+export async function lifeLegacySave(g: Legacy): Promise<void> {
+  if (!g || g.v !== 1 || !Array.isArray(g.open)) throw new Error("That legacy isn't right.");
+  legacy = fixLegacy(structuredClone(g), WORLDS.map((w) => w.id));
+}
+export async function lifeLegacyClear(): Promise<void> {
+  legacy = null;
 }

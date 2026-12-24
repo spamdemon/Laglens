@@ -85,7 +85,8 @@ export const NEW_RACES: Partial<Record<WorldId, Race[]>> = {
 };
 
 export function bloodOf(world: WorldId, race: string): Blood {
-  return BLOODS[`${world}/${race}`] ?? human;
+  const [wid, id] = qualify(world, race);
+  return BLOODS[`${wid}/${id}`] ?? human;
 }
 
 /** "elder" or "tenka:star": a race id seen from `home`. */
@@ -107,7 +108,10 @@ function findRace(world: WorldId, id: string): Race | undefined {
 
 /** A race, hybrids included: a blend of both peoples. */
 export function resolveRace(w: World, race: string): Race {
-  if (!isHybrid(race)) return w.races.find((r) => r.id === race) ?? w.races[0];
+  if (!isHybrid(race)) {
+    const [wid, id] = qualify(w.id, race);
+    return findRace(wid, id) ?? w.races.find((r) => r.id === race) ?? w.races[0];
+  }
   const [a, b] = halves(w.id, race).map(([wid, id]) => findRace(wid, id) ?? w.races[0]);
   const cross = halves(w.id, race).some(([wid]) => wid !== w.id);
   return {
@@ -118,6 +122,16 @@ export function resolveRace(w: World, race: string): Race {
     lifespan: Math.round((a.lifespan + b.lifespan) / 2),
     mature: Math.max(a.mature ?? 16, b.mature ?? 16),
   };
+}
+
+/** True when every half of this race id is a real people somewhere. */
+export function raceExists(home: WorldId, race: string): boolean {
+  const parts = race.split("+");
+  if (parts.length > 2 || !race) return false;
+  return parts.every((p) => {
+    const [wid, id] = qualify(home, p);
+    return findRace(wid, id) !== undefined;
+  });
 }
 
 /** The race id a child of these two parents has. */
@@ -131,7 +145,10 @@ export function childRace(home: WorldId, mine: string, theirs: string | undefine
 
 /** Gifts a person of this race is born with. */
 export function raceGifts(home: WorldId, race: string): string[] {
-  if (!isHybrid(race)) return [bloodOf(home, race).gift];
+  if (!isHybrid(race)) {
+    const [wid, id] = qualify(home, race);
+    return [bloodOf(wid, id).gift];
+  }
   const hs = halves(home, race);
   const gifts = hs.map(([wid, id]) => bloodOf(wid, id).gift);
   gifts.push("hybrid-vigor");

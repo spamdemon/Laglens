@@ -1411,6 +1411,21 @@ async fn life_clear_graveyard() -> Result<(), String> {
     blocking(life::clear_graveyard).await
 }
 
+#[tauri::command]
+async fn life_legacy_load() -> Result<Option<serde_json::Value>, String> {
+    blocking(|| Ok(life::load_legacy())).await
+}
+
+#[tauri::command]
+async fn life_legacy_save(legacy: serde_json::Value) -> Result<(), String> {
+    blocking(move || life::save_legacy(&legacy)).await
+}
+
+#[tauri::command]
+async fn life_legacy_clear() -> Result<(), String> {
+    blocking(life::clear_legacy).await
+}
+
 // ---------------------------------------------------------------- dojo
 
 use kakusei_core::dojo::{self, DojoStatus, OwnText, Recorded, Session};
@@ -2119,6 +2134,9 @@ pub fn run() {
             life_graveyard,
             life_bury,
             life_clear_graveyard,
+            life_legacy_load,
+            life_legacy_save,
+            life_legacy_clear,
             dojo_status,
             dojo_record,
             dojo_reset,

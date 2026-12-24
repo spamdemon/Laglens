@@ -38,9 +38,14 @@ import {
   RECIPES,
   runeDef,
   RUNES,
+  raceOk,
   scaleOf,
   soulSlots,
+  stageOf,
 } from "./skills.ts";
+import { RACE_SKILLS } from "./skills-divine.ts";
+import { deedActions } from "./karma.ts";
+import { divineActions } from "./divine.ts";
 import { healYear, healthCap, hasCond, newWound, woundFight, woundName, CONDITIONS } from "./body.ts";
 import { ALL_CHAMPIONS, champions, CROSSROADS_STOCK, FOE_EXTRA, rankIndex, rankOf, SCALE, soulMult, TRAVELLERS, WORLD_TAGS } from "./universe.ts";
 import { bloodOf, childRace, isHybrid, raceGifts } from "./races.ts";
@@ -83,6 +88,13 @@ export function upgrade(l: Life): Life {
   if (!Array.isArray(l.found)) l.found = [];
   if (!Array.isArray(l.titles)) l.titles = [];
   if (!l.soul || typeof l.soul !== "object") l.soul = { lives: l.past?.length ?? 0, power: (l.past?.length ?? 0) * 10 };
+  // 0.20: karma, branches, gods, loops.
+  if (typeof l.karma !== "number") l.karma = 0;
+  if (!Array.isArray(l.branch)) l.branch = [];
+  if (!l.favour || typeof l.favour !== "object") l.favour = {};
+  if (!Array.isArray(l.anchors)) l.anchors = [];
+  if (!Array.isArray(l.crossed)) l.crossed = [];
+  if (!l.start) l.start = "born";
   return l;
 }
 
@@ -99,7 +111,7 @@ export function xpNeed(id: string, lv: number): number {
 export function gainAb(c: Ctx, id: string, why?: string, lv = 1, quiet = false): boolean {
   const { l } = c;
   const d = abilityDef(id);
-  if (!d) return false;
+  if (!d || !raceOk(l, d)) return false;
   const have = l.abilities.find((a) => a.id === id);
   if (have) {
     if (have.lv >= 10) return false;
@@ -335,7 +347,7 @@ export function kitFor(l: Life, foe: Foe, opts: Pick<FightOpts, "ambush" | "spar
   for (const o of l.abilities) {
     const d = abilityDef(o.id);
     if (!d?.fx || dormant(l, o.id)) continue;
-    add(d.fx, scaleOf(o.lv), o.id, "skill");
+    add(d.fx, scaleOf(o.lv) * stageOf(l).fight, o.id, "skill");
     k.used.push(o.id);
     k.staminaCost += d.cost?.stamina ?? 0;
     k.lifeCost += d.cost?.life ?? 0;
@@ -587,6 +599,14 @@ export function settleExtras(c: Ctx) {
       l.flags[`ms:${id}`] = 1;
       gainAb(c, id, "Earned:");
     }
+  // A people's own skill, taught by its blood once the gift is strong.
+  const gift = l.abilities.find((x) => abilityDef(x.id)?.kind === "race" && x.lv >= 5);
+  if (gift)
+    for (const r of RACE_SKILLS)
+      if (raceOk(l, r) && !l.flags[`rs:${r.id}`]) {
+        l.flags[`rs:${r.id}`] = 1;
+        gainAb(c, r.id, "Your people's blood taught you its own art.");
+      }
   for (const t of TITLES)
     if (!l.titles.includes(t.id) && t.test(l)) {
       l.titles.push(t.id);
@@ -865,8 +885,13 @@ export function extraActions(c: Ctx): ActionDef[] {
     }
   }
   if (here.services.includes("shrine")) {
-    const blessings = ABILITIES.filter((d) => d.kind === "blessing");
-    const held = l.abilities.filter((a) => abilityDef(a.id)?.kind === "blessing").length;
+    // A shrine's blessings; the gods' own favour and a heaven's light come other ways.
+    const shrineBlessing = (d: { kind: string; from: string[]; id: string }) => d.kind === "blessing" && !d.from.includes("god") && d.id !== "heaven-touched";
+    const blessings = ABILITIES.filter(shrineBlessing);
+    const held = l.abilities.filter((a) => {
+      const d = abilityDef(a.id);
+      return d !== undefined && shrineBlessing(d);
+    }).length;
     list.push({
       id: "pray",
       group: "world",
@@ -1046,6 +1071,7 @@ export function extraActions(c: Ctx): ActionDef[] {
       c.log(`You met ${p.name}, ${race.id === "human" ? "" : `${race.name.toLowerCase()}, `}from ${from.name}.${role === "partner" ? " Something clicked." : ""}`, "good");
     },
   });
+  list.push(...deedActions(c), ...divineActions(c));
   return list;
 }
 
@@ -1078,14 +1104,17 @@ export function childOf(l: Life, w: World, spouse: Person): Partial<Person> {
 /** What a soul carries into its next life. */
 export function soulCarry(prev: Life): { keep: { id: string; lv: number }[]; soul: Life["soul"] } {
   const slots = soulSlots(prev);
+  // Soul-bound things (grimoires, what a soul earns in hells, loops and other worlds) always come, nearly whole.
+  const bound = prev.abilities.filter((a) => abilityDef(a.id)?.soul).map((a) => ({ id: a.id, lv: Math.max(1, a.lv - 2) }));
   const keep = prev.abilities
     .filter((a) => {
       const d = abilityDef(a.id);
-      return d && d.kind !== "race" && d.kind !== "blessing" && a.id !== "calamity-core";
+      return d && !d.soul && d.kind !== "race" && d.kind !== "blessing" && a.id !== "calamity-core" && !d.races;
     })
     .sort((a, b) => rarityIndex(abilityDef(b.id)!.rarity) - rarityIndex(abilityDef(a.id)!.rarity) || b.lv - a.lv)
     .slice(0, slots)
-    .map((a) => ({ id: a.id, lv: Math.max(1, Math.floor(a.lv / 2)) }));
+    .map((a) => ({ id: a.id, lv: Math.max(1, Math.floor(a.lv / 2)) }))
+    .concat(bound);
   const rank = rankIndex(prev.best.rating * SCALE[prev.world] * soulMult(prev));
   return { keep, soul: { lives: (prev.soul?.lives ?? 0) + 1, power: (prev.soul?.power ?? 0) + 6 + prev.best.tier * 2 + rank * 2 } };
 }

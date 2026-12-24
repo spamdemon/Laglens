@@ -85,7 +85,8 @@ test("hundreds of random lives in every world run without breaking", () => {
       assert.ok(Number.isFinite(l.money));
       best = Math.max(best, l.best.tier);
       const g = grave(l);
-      assert.equal(g.world, w.id);
+      // A life strong enough can break through into another world and die there.
+      assert.ok(g.world === w.id || (l.crossed ?? [])[0] === w.id, `${w.id}: the grave is in the world it was born in, or the first one it left`);
     }
     assert.ok(best >= 3, `${w.id}: someone gets past tier 3 (best ${best})`);
     assert.ok(deaths.length >= 20, `${w.id}: lives end`);

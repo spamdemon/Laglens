@@ -259,8 +259,11 @@ const DEFS: &[Def] = &[
                       or how they died, best power tier 1-10 or 11 for divine, best universal power, people (race), the town \
                       they're in, title, path and rank, stats, training skills, skills and traits with levels, wounds and \
                       conditions, gear, Will awakenings, techniques and mastery, renown, wins and losses, generation, how \
-                      many past lives the soul has) and the graveyard (how many lives ended and the five best, with their \
-                      universal rank and best skills). Never the life's story log. Use for questions about their game, what \
+                      many past lives the soul has, karma, how it started, its what-if twists, worlds it broke out of, the \
+                      gods it's closest to, its judgment once dead, and which ages a time loop could go back to), the soul's \
+                      legacy (open worlds, legacy points, soul karma, perks bought, time-loop charges, recent judgments) and \
+                      the graveyard (how many lives ended and the five best, with their universal rank and best skills). \
+                      Never the life's story log. Use for questions about their game, what \
                       to train, fuse or read next, or how a world's power works.",
         schema: no_input,
     },
