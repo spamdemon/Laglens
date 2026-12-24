@@ -107,6 +107,8 @@ export function healthCap(l: Life): number {
   let cap = 100;
   for (const w of l.wounds ?? []) if (w.heal > 0 && w.sev >= 2) cap -= w.part === "torso" ? w.sev * 10 : w.sev * 5;
   if (hasCond(l, "sick")) cap -= 10;
+  // A demon's pact takes a tenth of you while it holds.
+  if (l.pact?.kind === "pact") cap -= 10;
   return Math.max(40, cap);
 }
 

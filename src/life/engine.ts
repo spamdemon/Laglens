@@ -39,6 +39,7 @@ import { MORAL_EVENTS } from "./karma.ts";
 import { favourFor, favourYear } from "./divine.ts";
 import { INTRUDER_MULT, intrudeYear } from "./intrude.ts";
 import { jobActions, jobYear } from "./jobs.ts";
+import { ageless, canLinger, deathDenied, ghost, keepsYouth, livedOutDays, noChildren, oldAgeJump, PRISON_EVENT, riseAsSpirit, sealFoe, soulOwed, SPIRIT_KEEP, undyingActions, undyingMult, undyingYear } from "./undying.ts";
 import { counselYear, DEVOUR_EVENT, omen, storyYear } from "./story.ts";
 import { SUBMIT_EVENT, teamYear } from "./team.ts";
 import { UNMAKE_EVENT } from "./unmake.ts";
@@ -48,6 +49,7 @@ import { applyCustom, applyIsekai, type Isekai } from "./starts.ts";
 import { AFTERLIVES, beginAfter, chooseBoon, takeTrial } from "./legacy.ts";
 import { raceExists } from "./races.ts";
 import { ELEM_MAX, rollElements, seedOf, type ElementId } from "./elements.ts";
+import { bornAffinity } from "./undying.ts";
 import { folkOf } from "./folk.ts";
 import { keepNotice, noticeOf } from "./notices.ts";
 import type { Spun } from "./spin.ts";
@@ -116,6 +118,8 @@ export function maturity(l: Life, w: World): number {
 
 /** Old age, slowly. Long-lived races keep their prime for centuries. */
 export function decline(l: Life, w: World): number {
+  // The Blood and Pact roads, and spirits, stop the years wearing you down.
+  if (keepsYouth(l)) return 1;
   const span = lifespan(l, w);
   const start = span * 0.6;
   if (l.age <= start) return 1;
@@ -152,7 +156,7 @@ export function rawRating(l: Life, w: World): number {
     const d = abilityDef(a.id);
     if (d && !(a.id === "calamity-core" && (l.flags.seal ?? 0) > 0)) abil += (rarityIndex(d.rarity) + 1) * a.lv * 0.4;
   }
-  const mult = l.potential * (w.hooks?.mult?.(l) ?? 1) * woundFactor(l);
+  const mult = l.potential * (w.hooks?.mult?.(l) ?? 1) * woundFactor(l) * undyingMult(l);
   return (base + tech + will + skill + abil) * mult * maturity(l, w) * decline(l, w);
 }
 
@@ -216,7 +220,7 @@ const pointsFor = (l: Life, a: { group: string }) => (isSocial(a) ? (l.sp ?? 0) 
 
 // ------------------------------------------------------------------ context
 
-const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, ...w.events];
+const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, ...w.events];
 
 function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx {
   const w = world(l.world);
@@ -362,6 +366,8 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
     },
     die(cause) {
       if (!l.alive) return;
+      // A death hidden outside the body turns the blow aside (undying.ts).
+      if (deathDenied(c, cause)) return;
       l.alive = false;
       l.cause = cause;
       l.stats.health = 0;
@@ -485,6 +491,12 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
   }
   const kit = kitFor(l, foe, opts);
   if (opts.burden) st.rounds.push(opts.burden.note);
+  // The seal arts can lock part of a foe's power away before the first blow.
+  const sealed = sealFoe(c, foe, opts);
+  if (sealed) {
+    st.foe *= sealed.mult;
+    st.rounds.push(sealed.note);
+  }
   // Spells: your grimoires' and the ones you took from higher beings; spells from elsewhere go quiet where you weren't invited.
   const book = spellsKnown(l).filter((x) => !(opts.burden?.sealed ?? []).includes(x.id));
   const myT = uni ? rankIndex(me) + 1 : tierOf(me, l.traits.includes("divine"));
@@ -721,8 +733,12 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
       if (tryRevive(c, kit, report)) hp = l.stats.health;
       else {
         l.stats.health = 0;
-        report.died = true;
         c.die(`killed by ${foe.name}.`);
+        if (!l.alive) report.died = true;
+        else {
+          hp = l.stats.health;
+          report.notes.push("The killing blow slid off you: your death isn't in your body.");
+        }
       }
     } else {
       hp = 5;
@@ -907,6 +923,7 @@ export function newLife(o: NewLife): Result {
     if (sp?.family?.trim()) l.family = sp.family.trim().slice(0, 30);
     // Element affinities: spun, or from a fixed omen of the seed, so the story's dice stay as they were.
     l.elem = sp?.elements ? { ...sp.elements } : rollElements(seedOf(`${o.seed}:elements`));
+    l.soulAff = bornAffinity(seedOf(`${o.seed}:soul`));
     // A people's blood carries its elements.
     const blood = folkOf(l);
     for (const f of blood) for (const [k, v] of Object.entries(f.elements)) l.elem[k as ElementId] = Math.min(ELEM_MAX, (l.elem[k as ElementId] ?? 0) + (v ?? 0));
@@ -1061,10 +1078,12 @@ function year(c: Ctx) {
   l.age++;
   const era = eraOf(w, yearOf(l));
   if (era !== prevEra) c.log(`A new age began: ${era.name}. ${era.blurb}`, "era");
+  // A Grudgebound has no body to grow or wear out, and no living life to lead (undying.ts).
+  const spirit = ghost(l);
   // Growing up and growing old.
   const grown = raceOf(l, w).mature ?? 16;
-  if (l.age <= grown) c.add("body", 1.5 + c.rand() * 2);
-  if (l.age >= 6 && l.age <= 18) c.add("mind", 1 + c.rand() * 2);
+  if (!spirit && l.age <= grown) c.add("body", 1.5 + c.rand() * 2);
+  if (!spirit && l.age >= 6 && l.age <= 18) c.add("mind", 1 + c.rand() * 2);
   const d = decline(l, w);
   if (d < 1) {
     c.add("body", -(1 - d) * 4 * c.rand());
@@ -1073,11 +1092,16 @@ function year(c: Ctx) {
   l.stats.mood = clamp(l.stats.mood + (62 - l.stats.mood) * 0.25 + (c.rand() - 0.5) * 8);
   yearly(c);
   if (!l.alive) return;
-  favourYear(c);
-  intrudeYear(c);
-  storyYear(c);
-  counselYear(c);
-  teamYear(c);
+  // Pacts, hidden deaths, stolen bodies, the vows, and a spirit's year.
+  undyingYear(c);
+  if (!l.alive) return;
+  if (!spirit) {
+    favourYear(c);
+    intrudeYear(c);
+    storyYear(c);
+    counselYear(c);
+    teamYear(c);
+  }
   l.stats.health = clamp(l.stats.health + 30 + l.skills.breath * 0.1 + healBonus(l), 0, healthCap(l));
   // People.
   for (const p of l.people) {
@@ -1091,6 +1115,11 @@ function year(c: Ctx) {
       l.stats.mood = clamp(l.stats.mood - (p.bond / 3 + 5));
       l.flags.grief = l.age;
     }
+  }
+  if (spirit) {
+    l.ap = apFor(l);
+    l.sp = spFor(l);
+    return;
   }
   // Work pays.
   if (l.path) {
@@ -1129,11 +1158,14 @@ function year(c: Ctx) {
     if (l.stats.health > 0) c.cond("sick", 1);
     if (l.stats.health <= 0) c.die("an illness took you.");
   }
-  // Old age.
+  // Old age: the Undying are past it, and on the Vessel road a worn-out body gives way to a new one.
   const span = lifespan(l, w);
-  if (l.alive && l.age > span * 0.85) {
+  if (l.alive && l.age > span * 0.85 && !ageless(l)) {
     const x = (l.age - span * 0.85) / (span * 0.3);
-    if (c.chance(Math.min(0.9, x * x + 0.02))) c.die(c.pick(["you died peacefully in your sleep.", "old age, at last.", "your heart stopped one quiet morning."]));
+    if (c.chance(Math.min(0.9, x * x + 0.02)) && !oldAgeJump(c)) {
+      livedOutDays(c);
+      c.die(c.pick(["you died peacefully in your sleep.", "old age, at last.", "your heart stopped one quiet morning."]));
+    }
   }
   l.ap = apFor(l);
   l.sp = spFor(l);
@@ -1592,7 +1624,7 @@ function actionDefs(c: Ctx): ActionDef[] {
         label: "Try for a child",
         blurb: `With ${p.name}.`,
         cost: 1,
-        can: () => (c.flag("tried") === c.year ? "Already this year" : l.age > 55 || p.age > 55 ? "Too old now" : true),
+        can: () => (noChildren(l) ? "Your blood no longer quickens" : c.flag("tried") === c.year ? "Already this year" : l.age > 55 || p.age > 55 ? "Too old now" : true),
         run: (c) => {
           c.setFlag("tried", c.year);
           if (c.chance(0.55)) {
@@ -1641,7 +1673,9 @@ function actionDefs(c: Ctx): ActionDef[] {
   });
   for (const a of w.hooks?.actions?.(c) ?? []) list.push(a);
   for (const a of extraActions(c)) list.push(a);
-  return list;
+  // The roads to the Undying, the seal arts and pacts; a Grudgebound has only these and a little training.
+  list.push(...undyingActions(c));
+  return ghost(l) ? list.filter((a) => a.group === "undying" || SPIRIT_KEEP.has(a.id)) : list;
 }
 
 export function actions(life: Life): ActionView[] {
@@ -1830,7 +1864,16 @@ export function judge(life: Life, soulKarma: number): Life {
   if (life.alive || life.after) return life;
   const l = structuredClone(life);
   l.after = beginAfter(l, soulKarma);
+  // A demon's pact skips the judge: the soul was owed.
+  const owed = soulOwed(l);
+  if (owed) l.after = { verdict: "fall", depth: owed.depth, step: 0, passed: 0, done: false, notes: [owed.note] };
   return l;
+}
+
+/** Refusing the judge: a soul with a grudge rises as a Grudgebound (undying.ts). */
+export function linger(life: Life): Result | null {
+  if (canLinger(life) !== true) return null;
+  return withNotice(life, run(life, (c) => riseAsSpirit(c)), "You lingered");
 }
 
 /** One trial in a hell; seeded by the life. */

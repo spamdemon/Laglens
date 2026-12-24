@@ -266,8 +266,11 @@ const DEFS: &[Def] = &[
                       trying, whether it was spun or a god-mode start, its ambition and those fulfilled, how many \
                       notices are kept, the higher beings it has beaten in the ascent, the gods it made yield or slew, \
                       spells learned from beings, realms and worlds that gave it leave or accepted it, whether it's an \
-                      intruder in its world (acceptance out of 10 and sealed abilities), and its trade with skill in \
-                      each, ore and star-iron), the soul's legacy (open worlds, legacy points, soul karma, perks \
+                      intruder in its world (acceptance out of 10 and sealed abilities), its trade with skill in \
+                      each, ore and star-iron, the roads to the Undying it has walked to the end, its grade and dread \
+                      if it lingers as a Grudgebound, bodies worn, how safe a hidden death is (never where it is), its \
+                      pact or contract and knots tied, seal mastery and whether it was taught, talismans carried and old prisons opened, whether it learned \
+                      to move a soul, its born soul affinity, its taboo with the wardens, and its vows), the soul's legacy (open worlds, legacy points, soul karma, perks \
                       bought, time-loop charges, recent judgments, unmade worlds and lives until each grows back, worlds \
                       ever unmade, feats earned and the size of its skill collection) and \
                       the graveyard (how many lives ended and the five best, with their universal rank and best skills). \

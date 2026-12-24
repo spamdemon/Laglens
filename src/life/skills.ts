@@ -1800,7 +1800,7 @@ DEFS.push(
       id: f.id,
       name: f.name,
       kind: "race",
-      rarity: f.stage === 1 ? "rare" : "epic",
+      rarity: f.stage === 1 ? "rare" : f.stage === 2 ? "epic" : "legendary",
       blurb: f.blurb,
       combat: f.combat,
       life: f.life,

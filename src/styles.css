@@ -2776,3 +2776,114 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-job:hover:not(:disabled) { border-color: var(--shu); }
 .life-job:disabled { opacity: 0.55; cursor: default; }
 .life-job .life-chip { font-size: 10.5px; padding: 0 6px; }
+
+/* ---------------------------------------------------------------- Life 0.25: the roads to the Undying */
+.life-undying { display: flex; flex-direction: column; gap: 10px; }
+.life-mountain { width: 100%; max-height: 360px; display: block; border-radius: 10px; border: 1px solid var(--border); }
+.life-mist ellipse { fill: color-mix(in srgb, var(--text) 6%, transparent); animation: life-mist 14s ease-in-out infinite alternate; }
+.life-mist ellipse:nth-child(2) { animation-duration: 19s; }
+.life-mist ellipse:nth-child(3) { animation-duration: 23s; }
+@keyframes life-mist { from { transform: translateX(-12px); } to { transform: translateX(12px); } }
+.life-gate rect, .life-gate path { fill: var(--shu); }
+.life-gate-jp { font-size: 15px; font-weight: 700; fill: #fff8f0; }
+.life-gate-glow { animation: life-gate 4s ease-in-out infinite alternate; }
+@keyframes life-gate { from { opacity: 0.55; } to { opacity: 1; } }
+.life-road { cursor: pointer; outline: none; }
+.life-mountain > rect, .life-mountain > path, .life-mountain > circle, .life-mountain .life-mist, .life-mountain .life-gate { pointer-events: none; }
+.life-road-hit { fill: none; stroke: transparent; stroke-width: 24; pointer-events: stroke; }
+.life-road-path { fill: none; stroke: color-mix(in srgb, var(--text) 22%, transparent); stroke-width: 3; stroke-dasharray: 2 6; stroke-linecap: round; }
+.life-road.sel .life-road-path { stroke: color-mix(in srgb, var(--shu) 75%, var(--text)); stroke-width: 4; stroke-dasharray: none; }
+.life-road.end .life-road-path { stroke: var(--warning); stroke-dasharray: none; }
+.life-stone { fill: color-mix(in srgb, var(--text) 18%, var(--surface-3)); stroke: color-mix(in srgb, var(--text) 30%, transparent); stroke-width: 1; transition: fill 0.4s; }
+.life-stone.lit { fill: var(--warning); stroke: color-mix(in srgb, var(--warning) 60%, #fff); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--warning) 70%, transparent)); }
+.life-road-foot { fill: var(--panel-2); stroke: var(--border-2); stroke-width: 1.5; }
+.life-road.sel .life-road-foot, .life-road:focus-visible .life-road-foot { stroke: var(--shu); stroke-width: 2.5; }
+.life-road-jp { font-size: 16px; fill: var(--text); pointer-events: none; }
+.life-road-names { display: flex; flex-wrap: wrap; gap: 6px; }
+.life-road-card h3, .life-pact h3, .life-seals h3, .life-days h3, .life-spirit h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.life-road-card-jp, .life-pact-jp, .life-seal-jp, .life-days-jp, .life-spirit-jp {
+  display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 4px; box-sizing: border-box; border-radius: 6px; font-size: 19px; flex: none; white-space: nowrap;
+  border: 1.5px solid color-mix(in srgb, var(--shu) 60%, var(--border)); color: color-mix(in srgb, var(--shu) 70%, var(--text));
+}
+.life-road-card.end { border-color: color-mix(in srgb, var(--warning) 55%, var(--border)); }
+.life-road-steps { margin: 6px 0; padding-left: 0; list-style: none; display: grid; gap: 3px; counter-reset: step; }
+.life-road-steps li { counter-increment: step; display: flex; gap: 8px; align-items: baseline; color: var(--muted); }
+.life-road-steps li::before { content: counter(step); display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; flex: none; font-size: 11px; border: 1px solid var(--border-2); }
+.life-road-steps li.done { color: var(--text); }
+.life-road-steps li.done::before { content: "✓"; background: var(--warning); color: #1a0c06; border-color: var(--warning); }
+.life-road-price { color: color-mix(in srgb, var(--critical) 70%, var(--text)); }
+.life-undying-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.life-cord { width: 100%; height: 44px; }
+.life-cord-line { fill: none; stroke-width: 3; stroke: var(--shu); }
+.life-pact.white .life-cord-line { stroke: color-mix(in srgb, var(--text) 85%, transparent); }
+.life-knot { fill: var(--panel); stroke: currentColor; stroke-width: 2; color: var(--shu); }
+.life-pact.white .life-knot { color: color-mix(in srgb, var(--text) 85%, transparent); }
+.life-knot.tied circle { fill: var(--shu); stroke: color-mix(in srgb, var(--shu) 60%, #fff); stroke-width: 1.5; }
+.life-pact.white .life-knot.tied circle { fill: color-mix(in srgb, var(--text) 85%, transparent); }
+.life-knot.tied path { stroke: var(--panel); stroke-width: 2; stroke-linecap: round; }
+.life-seal-bar, .life-dread { position: relative; height: 10px; border-radius: 5px; background: var(--panel-2); border: 1px solid var(--border); overflow: visible; margin: 4px 0; }
+.life-seal-bar > span, .life-dread > span { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: linear-gradient(90deg, color-mix(in srgb, var(--shu) 55%, transparent), var(--shu)); }
+.life-seal-bar > i, .life-dread > i { position: absolute; top: -3px; width: 2px; height: 16px; background: var(--border-2); }
+.life-seal-bar > i.on { background: var(--warning); }
+.life-ofuda { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.life-ofuda li {
+  width: 46px; min-height: 96px; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
+  background: color-mix(in srgb, #f4e9d0 88%, var(--warning)); color: #2a120c; border-radius: 2px; transform: rotate(-1.5deg);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); border-top: 6px solid var(--shu);
+}
+.life-ofuda li:nth-child(even) { transform: rotate(1.5deg); }
+.life-ofuda li span { font-size: 22px; line-height: 1; font-weight: 700; color: #8f1f14; margin-top: 4px; }
+.life-ofuda li small { font-size: 9px; line-height: 1.15; margin-top: auto; }
+.life-hidden-note { border-left: 3px solid var(--warning); padding-left: 8px; }
+.life-days.vowed { border-color: color-mix(in srgb, var(--good) 50%, var(--border)); }
+.life-spirit { position: relative; overflow: hidden; border-color: color-mix(in srgb, var(--info) 45%, var(--border)); background: linear-gradient(160deg, color-mix(in srgb, var(--info) 10%, var(--panel)), var(--panel)); }
+.life-spirit .life-spirit-jp { border-color: color-mix(in srgb, var(--info) 60%, var(--border)); color: color-mix(in srgb, var(--info) 70%, var(--text)); }
+.life-dread > span { background: linear-gradient(90deg, color-mix(in srgb, var(--info) 40%, transparent), var(--info)); }
+.life-hitodama { position: absolute; inset: 0; pointer-events: none; }
+.life-hitodama i { position: absolute; width: 14px; height: 18px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: radial-gradient(circle at 50% 65%, #e8f4ff, color-mix(in srgb, var(--info) 70%, transparent) 60%, transparent 72%); opacity: 0.7; animation: life-hitodama 6s ease-in-out infinite; }
+.life-hitodama i:nth-child(1) { right: 6%; top: 10%; }
+.life-hitodama i:nth-child(2) { right: 16%; top: 24%; animation-delay: -2s; animation-duration: 7.5s; }
+.life-hitodama i:nth-child(3) { right: 26%; top: 8%; animation-delay: -4s; animation-duration: 9s; }
+@keyframes life-hitodama { 0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.5; } 50% { transform: translate(-8px, -10px) scale(1.15); opacity: 0.9; } }
+.life-page.life-ghost .life-sheet { filter: saturate(0.45); }
+.life-linger { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; margin: 10px 0; border-radius: 8px; border: 1px dashed var(--border-2); }
+.life-linger.open { border: 1px solid color-mix(in srgb, var(--info) 50%, var(--border)); background: color-mix(in srgb, var(--info) 8%, var(--panel)); }
+.life-linger h3 { margin: 0 0 4px; }
+.life-linger-jp { font-size: 28px; color: color-mix(in srgb, var(--info) 70%, var(--text)); }
+@media (prefers-reduced-motion: reduce) { .life-mist ellipse, .life-gate-glow, .life-hitodama i { animation: none; } }
+
+/* Life 0.25: who teaches the seal arts, the soul's affinity, and the wardens. */
+.life-seal-ways { list-style: none; margin: 6px 0 8px; padding: 0; display: grid; gap: 3px; font-size: 12.5px; }
+.life-seal-ways li { display: flex; gap: 6px; align-items: baseline; padding-left: 16px; position: relative; color: var(--text-dim, #b9b0a6); }
+.life-seal-ways li::before { content: ""; position: absolute; left: 2px; top: 6px; width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--accent, #c8463b); }
+.life-seal-ways li.done::before { background: var(--accent, #c8463b); }
+.life-seal-ways li.locked { opacity: 0.55; }
+.life-seal-ways b { color: var(--text, #eee); font-weight: 600; min-width: 60px; }
+.life-soul { display: grid; grid-template-columns: 88px 1fr; gap: 4px 12px; align-items: center; align-content: start; }
+.life-soul-foot { grid-column: 1 / -1; }
+.life-soul h3 { margin: 0 0 2px; }
+.life-soul-grade { color: #9fc7e8; }
+.life-soul-ring { width: 88px; height: 88px; }
+.life-soul-ring .track { fill: rgba(120, 150, 190, 0.08); stroke: rgba(160, 190, 230, 0.18); stroke-width: 7; }
+.life-soul-ring .fill { fill: none; stroke: #8fc3ee; stroke-width: 7; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(143, 195, 238, 0.6)); transition: stroke-dasharray 0.5s ease; }
+.life-soul-ring .jp { font-size: 22px; fill: #dfeeff; font-family: var(--font-jp, serif); }
+.life-soul-ring .num { font-size: 11px; fill: #a9c6de; font-variant-numeric: tabular-nums; }
+.life-soul-odds { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
+.life-soul-odds li { display: grid; grid-template-columns: minmax(0, 1fr) 70px 36px; gap: 8px; align-items: center; font-size: 12.5px; }
+.life-soul-odds li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.life-soul-odds li i { display: block; height: 5px; border-radius: 3px; background: linear-gradient(90deg, #5a87b0, #9fd0f5); box-shadow: inset 0 0 0 70px transparent; max-width: 70px; }
+.life-soul-odds li b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.life-wardens { display: grid; grid-template-columns: auto auto 1fr; gap: 12px; align-items: center; margin: 8px 0; padding: 8px 12px; border: 1px solid rgba(200, 160, 90, 0.35); border-left: 4px solid #c9a24f; border-radius: 6px; background: linear-gradient(90deg, rgba(201, 162, 79, 0.12), transparent 70%); }
+.life-wardens.hunted { border-color: rgba(200, 70, 59, 0.5); border-left-color: var(--accent, #c8463b); background: linear-gradient(90deg, rgba(200, 70, 59, 0.16), transparent 70%); }
+.life-wardens p { margin: 0; font-size: 13px; }
+.life-wardens-jp { font-family: var(--font-jp, serif); font-size: 20px; letter-spacing: 1px; color: #e6c37a; white-space: nowrap; }
+.life-wardens.hunted .life-wardens-jp { color: #f08a7e; }
+.life-wardens-row { display: flex; gap: 5px; }
+.life-wardens-row i { width: 10px; height: 22px; border-radius: 5px 5px 2px 2px; background: rgba(255, 255, 255, 0.1); position: relative; }
+.life-wardens-row i::before { content: ""; position: absolute; left: 1px; top: -9px; width: 8px; height: 8px; border-radius: 50%; background: inherit; }
+.life-wardens-row i.on { background: #e2604f; box-shadow: 0 0 6px rgba(226, 96, 79, 0.6); animation: life-warden-step 2.4s ease-in-out infinite; }
+.life-wardens-row i.on:nth-child(2) { animation-delay: 0.3s; }
+.life-wardens-row i.on:nth-child(3) { animation-delay: 0.6s; }
+.life-wardens-row i.on:nth-child(4) { animation-delay: 0.9s; }
+@keyframes life-warden-step { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .life-wardens-row i.on { animation: none; } }

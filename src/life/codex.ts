@@ -19,6 +19,8 @@ import { JOB_RANKS, JOBS } from "./jobs.ts";
 import { folkByKey } from "./folk.ts";
 import { ACCEPT_AT, WILLS } from "./intrude.ts";
 import { GODS } from "./skills-divine.ts";
+import { AFF_GRADES, DAYS, HIDE_IN, KNOTS, PRISONS, ROADS, SEAL_CAP, SEAL_MASTERS, SPIRIT_GRADES, SPIRIT_NAME, UNENDING_AT, WARDENS } from "./undying.ts";
+import { DEATHLESS_AT } from "./deathless.ts";
 
 export type CodexCat =
   | "Worlds"
@@ -37,9 +39,10 @@ export type CodexCat =
   | "Ascent"
   | "Spells"
   | "Jobs"
+  | "Undying"
   | "What's new"
   | "Questions";
-export const CODEX_CATS: CodexCat[] = ["Worlds", "Peoples", "Evolutions", "Skills", "Fusions", "Runes", "Places", "Books", "Champions", "Ranks", "Body", "Titles", "Names", "Ascent", "Spells", "Jobs", "What's new", "Questions"];
+export const CODEX_CATS: CodexCat[] = ["Worlds", "Peoples", "Evolutions", "Skills", "Fusions", "Runes", "Places", "Books", "Champions", "Ranks", "Body", "Titles", "Names", "Ascent", "Spells", "Jobs", "Undying", "What's new", "Questions"];
 
 export interface CodexEntry {
   id: string;
@@ -212,15 +215,19 @@ function build(): CodexEntry[] {
       id: `form:${f.id}`,
       cat: "Evolutions",
       title: f.name,
-      sub: `${f.stage === 1 ? "First" : "Second"} form · ${peoples.length > 60 ? `${peoples.slice(0, 57)}...` : peoples}`,
-      rarity: f.stage === 1 ? "rare" : "epic",
+      sub: `${f.stage === 1 ? "First" : f.stage === 2 ? "Second" : "Deathless"} form · ${peoples.length > 60 ? `${peoples.slice(0, 57)}...` : peoples}`,
+      rarity: f.stage === 1 ? "rare" : f.stage === 2 ? "epic" : "legendary",
       body: [
         f.blurb,
         `In a fight: ${f.combat}`,
         `In life: ${f.life}`,
         `Catch: ${f.limit}`,
         `Needs: ${f.needs}, from age ${FORM_AGE[f.stage]}.`,
-        prev ? `Grows out of ${prev.name}.` : `Grows into ${next.map((g) => g.name).join(" or ")}.`,
+        f.stage === 3
+          ? "Grows out of either of your people's second forms. It ends the Blood road to the Undying: old age can't take you and the years stop wearing you down, but no more children are born to you."
+          : prev
+            ? `Grows out of ${prev.name}.`
+            : `Grows into ${next.map((g) => g.name).join(" or ")}.`,
         `For: ${peoples}. One first form a life, and only its own second form after it. A form stays with this life.`,
       ],
       related: [
@@ -249,7 +256,7 @@ function build(): CodexEntry[] {
       related: [...NAME_GIFTS[r].map((g) => `skill:${g.id}`), "faq:names"],
     });
   }
-  out.push(...ascentEntries(), ...NEWS, ...FAQ);
+  out.push(...ascentEntries(), ...undyingEntries(), ...NEWS, ...FAQ);
   return out;
 }
 
@@ -352,8 +359,114 @@ function ascentEntries(): CodexEntry[] {
   return out;
 }
 
+/** The roads to the Undying, the Grudgebound, the seal arts, pacts and the old prisons. */
+function undyingEntries(): CodexEntry[] {
+  const out: CodexEntry[] = ROADS.map((r) => ({
+    id: `road:${r.id}`,
+    cat: "Undying" as const,
+    title: r.name,
+    sub: `Road to the Undying · ${r.jp}`,
+    body: [r.blurb, ...r.steps.map((s, i) => `Step ${i + 1}: ${s.label}.`), `Once you reach its end: ${r.gift}`, `Price: ${r.price}`],
+    related: ["road:days", "faq:undying", ...(r.id === "spirit" ? ["undying:spirit"] : r.id === "hidden" || r.id === "vessel" ? ["undying:seals"] : r.id === "pact" ? ["undying:pacts"] : [])],
+  }));
+  out.push(
+    { id: "road:days", cat: "Undying", title: DAYS.name, sub: `A vow · ${DAYS.jp}`, body: [DAYS.blurb, DAYS.gift, "While the vow holds, no road to the Undying opens and no pact or contract can be taken. You can break it (karma −5)."], related: ["faq:undying"] },
+    {
+      id: "undying:spirit",
+      cat: "Undying",
+      title: `The ${SPIRIT_NAME}`,
+      sub: "A vengeful spirit, after the onryō of the Japanese tales",
+      body: [
+        "A soul that dies with a grudge (sworn with the grudge-vow, or a violent death with karma −25 or worse) can refuse the judge, once a life, and linger.",
+        ...SPIRIT_GRADES.map((g) => `${g.name} (${g.jp}, dread ${g.at}): ${g.blurb}`),
+        "A spirit doesn't age or wither. It haunts, feeds on fear, watches over people it loved, or possesses a living body and lives again in it. Its karma sinks a point a year, and exorcists come for it: lose to one before the Unending Grudge and you're exorcised and judged. Letting go sends you to the judge with karma +10.",
+      ],
+      related: ["road:spirit", "faq:linger"],
+    },
+    {
+      id: "undying:seals",
+      cat: "Undying",
+      title: "The seal arts",
+      sub: "Seals that lock power away",
+      body: [
+        `Nobody learns them alone. From age 12 with Control 30, find the seal master in your world, or read the seal books in a library (Mind 40). Books take you to ${SEAL_CAP.books}; practice alone only to ${SEAL_CAP.practice}; past ${SEAL_CAP.books} only a master teaches, all the way to ${SEAL_CAP.master}. Whether a master takes you on is up to chance and your soul affinity; how fast you learn depends on it too.`,
+        ...Object.entries(SEAL_MASTERS).map(([w, m]) => `${WORLDS.find((x) => x.id === w)?.name ?? w}: ${m.name}, in ${PLACES[w as keyof typeof PLACES].find((p) => p.id === m.place)?.name ?? m.place}.`),
+        "From 20, a seal can lock 10% to 18% of a foe's power away at the start of a fight, more often against demons and spirits.",
+        "From 40, bind a demon or angel you beat on the ascent into a talisman: each one you carry (six at most) adds 3% harder hits and a ward of 2. And break open the old prisons: one in every world.",
+        "From 50 (with Mind 60), learn to move your soul: from a demon of the third floor or deeper you've beaten, or from the forbidden pages in your world's hidden library. From 60 (with Mind 50), hide your death outside your body.",
+        "None of it is sure. Binding a being, hiding your death, moving your soul, and learning to: each has a chance from your soul affinity and seal arts, shown on the action, and every failed try makes the next a little likelier.",
+        ...HIDE_IN.map((h) => `Hide it in ${h.name}: hidden ${h.safe}/100. ${h.blurb}`),
+      ],
+      related: ["road:hidden", "road:vessel", "undying:affinity", "undying:wardens"],
+    },
+    {
+      id: "undying:affinity",
+      cat: "Undying",
+      title: "Soul affinity",
+      sub: "How readily a soul lets go, holds a seal and is heard · 魂",
+      body: [
+        "Every soul is born with one, from about 8 to 72. Skills that touch the soul (spirits, seals, fate, rebirth and the like) add 3 or more each, up to 25; Spirit adds a point for every 8, up to 12; an old soul adds one for every two lives before, up to 10.",
+        ...AFF_GRADES.map((g) => `${g.name} (${g.jp}): ${g.at} and up.`),
+        "It sets the chance of every undying art, and how fast you learn the seal arts. The Undying tab shows yours and where it comes from.",
+      ],
+      related: ["undying:seals", "faq:undying"],
+    },
+    {
+      id: "undying:wardens",
+      cat: "Undying",
+      title: "The wardens",
+      sub: "Those who keep the old rules · 守",
+      body: [
+        "Every world has people who keep its oldest rules. Take a body (+2 taboo), free what was sealed (+2), make a demon's pact (+1), learn a demon's art (+1), or hide your death (+1), and they hear of it.",
+        "From taboo 2 they come, a chance each year of 6% a point (half at most). They don't come alone: one at first, two from taboo 3, three from 6, four from 9, all at once, each one making the fight half as hard again.",
+        "Beat them and the taboo drops by 2, and they'll be fewer next time. Lose and they take a fine of three tenths of your money, and the taboo drops by 1. They can kill you.",
+        ...Object.entries(WARDENS).map(([w, x]) => `${WORLDS.find((y) => y.id === w)?.name ?? w}: ${x.name} (${x.jp}).`),
+      ],
+      related: ["road:vessel", "road:pact", "undying:seals"],
+    },
+    {
+      id: "undying:pacts",
+      cat: "Undying",
+      title: "Pacts and contracts",
+      sub: `A red cord or a white one, ${KNOTS} knots`,
+      body: [
+        "Beat a demon or an angel on the ascent and it offers you a bond. One at a time; breaking one keeps every being away for ten years.",
+        `A demon's pact: power +7.5% (first floor) to +15% (fourth), +3% a knot; 10% less health while it holds. Win a pact duel a year to tie a knot; with all ${KNOTS} the demon holds your death. When you finally fall, your soul skips the judge and goes down to the hells, a level deeper for every four knots.`,
+        `An angel's contract (karma +10): power +3% to +6%, +1% a knot, karma +1 a year, and no price. Do its errand once a year to tie a knot; with all ${KNOTS} it keeps you sixty more years.`,
+      ],
+      related: ["road:pact", "faq:pact"],
+    },
+  );
+  for (const p of PRISONS)
+    out.push({
+      id: `prison:${p.id}`,
+      cat: "Undying",
+      title: p.name,
+      sub: `An old prison · ${WORLDS.find((w) => w.id === p.world)?.name}`,
+      body: [p.blurb, `Inside: ${p.inside}.`, "Break the seal (seal arts 40, from age 16) and its guard fights you. Win, and choose: let it out (karma −15, spirit +8, and it follows you if your team has room) or seal it deeper (karma +10, seal arts +10)."],
+      related: ["undying:seals"],
+    });
+  return out;
+}
+
 /** What's new in Kakusei Life, newest first. */
 const NEWS: CodexEntry[] = [
+  {
+    id: "new:0.25",
+    cat: "What's new",
+    title: "0.25: the roads to the Undying",
+    body: [
+      "Immortality as the last goal: five roads on the new Undying tab, each with its price, or a vow to live out your days.",
+      `Every people has a deathless last form, from age 40 once you've stood at rank SS (${DEATHLESS_AT.toLocaleString("en")}).`,
+      `Die with a grudge and linger as a ${SPIRIT_NAME}: haunt, possess, and grow your dread to ${UNENDING_AT} to become the Unending Grudge.`,
+      "Take another body: a rival's, a follower's, or one you grew.",
+      "The seal arts, talismans, the old prisons, a hidden death, and pacts with demons and contracts with angels.",
+      "Nothing undying learns itself: the seal arts come from a seal master in one town of each world, or a library's seal books; moving a soul from a beaten demon or a hidden library's forbidden pages.",
+      "Every undying art is a chance, from your soul affinity (born, then raised by soul skills, Spirit and past lives) and your seal arts. A failed try makes the next likelier.",
+      "Break the old taboos and each world's wardens come for you, more of them at once the more you've broken.",
+    ],
+    related: ["faq:undying", "faq:linger", "faq:pact", "undying:seals", "undying:affinity", "undying:wardens"],
+  },
   {
     id: "new:0.24",
     cat: "What's new",
@@ -477,6 +590,9 @@ const FAQ: CodexEntry[] = (
     ["intrusion", "Why is my power held back?", "You went into a world or realm uninvited. A realm's law takes 20% and silences other gods' spells while you're there. A world's will takes 25% and seals your strongest gift until it accepts you (10 points: one a year, more if you're good, more if you serve it). Ask leave first and you go in as a guest.", ["faq:ascent"]],
     ["jobs", "How do jobs work?", "From age 14, pick a trade on the Path tab. It pays every year, and each shift you put in (an action point) teaches you the trade and brings what it brings: ore, gear, pelts, books, friends. Five ranks, Apprentice to Grandmaster, each paying more; your people and the trade's god can make you learn faster. Leaving keeps what you learned.", []],
     ["folk", "What can the new peoples do?", "Each is born with a gift and grows into an awakening and four evolutions. Dwarves mine faster, never get caught in a cave-in and bring up more ore; elves win every god's favour faster; orcs grow fiercer with every win; gnomes tinker; giantkin hit like landslides; merfolk sing to the sea; oni and tengu are Tenka's and the Valleys' old folk; fox folk grow tails as they age. Read each people's page under Peoples.", []],
+    ["undying", "Can I become immortal?", "Yes, by one of five roads on the Undying tab: your people's deathless form, lingering as a Grudgebound, taking new bodies, hiding your death, or a demon's pact. Each has a price written on its card, and a road can be walked while you're one of the Undying by another. Or vow to live out your days, for a calmer life and more legacy. You can still be killed on every road but the Hidden one.", ["road:blood", "road:spirit", "road:vessel", "road:hidden", "road:pact", "road:days"]],
+    ["linger", "Why can't I linger after I die?", "Only a soul with a grudge lingers: swear the grudge-vow on the Undying tab while you live (from 16, with karma −25 or worse, ten fights lost or someone you loved gone), or die by violence with karma −25 or worse. It happens once a life, never while a demon's pact holds your soul, and never after the judge has seen you.", ["undying:spirit"]],
+    ["pact", "Should I take a demon's pact?", "It makes you stronger at once and, with ten knots, keeps you from old age. But you lose a tenth of your health while it holds, and when you die your soul goes to the hells without a judgment. An angel's contract is weaker and costs nothing.", ["undying:pacts"]],
     ["free", "Do I have to pay for anything?", "No. Kakusei Life is free: there is no shop for real money, no passes and no codes. Legacy points are earned by living.", []],
     ["private", "Does my story leave my PC?", "No. Your lives are saved in Kakusei's life folder on this PC. Ask Kakusei can read your power and rank, never your story log.", []],
   ] as [string, string, string, string[]][]

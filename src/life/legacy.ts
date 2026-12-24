@@ -309,7 +309,7 @@ export const BOONS: Boon[] = [
 export function lifePoints(l: Life): number {
   const rank = rankIndex(Math.max(l.best.universal ?? 0, l.best.rating * SCALE[l.world] * soulMult(l)));
   const kids = Math.min(5, l.people.filter((p) => p.role === "child").length);
-  return Math.round(3 + rank * 2 + l.age / 15 + l.titles.length + kids + Math.min(10, l.flags.echoes ?? 0) + l.techs.filter((t) => t.founded).length * 2 + (l.flags.ambPts ?? 0));
+  return Math.round(3 + rank * 2 + l.age / 15 + l.titles.length + kids + Math.min(10, l.flags.echoes ?? 0) + l.techs.filter((t) => t.founded).length * 2 + (l.flags.ambPts ?? 0) + (l.flags.fullLife ? 6 : 0));
 }
 
 /** Starts the afterlife: the judge's verdict, and what follows. */

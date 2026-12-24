@@ -599,3 +599,44 @@ test("v0.24: the Codex has the ascent, every spell, the trades and what the new 
   await search.fill("Thunderbolt");
   await expect(page.locator(".life-codex-entry", { hasText: "Zeus's grimoire" }).first()).toContainText("breath");
 });
+
+test("v0.25: the Undying tab: five roads up the mountain, who teaches the seal arts, soul affinity and the wardens", async ({ page }) => {
+  await open(page, "?life=undying");
+  await page.getByRole("tab", { name: "Undying", exact: true }).click();
+  const tab = page.locator(".life-undying");
+  await expect(tab.locator(".life-mountain")).toBeVisible();
+  for (const r of ["Blood road", "Spirit road", "Vessel road", "Hidden road", "Pact road"]) await expect(tab.getByRole("listitem").filter({ hasText: r })).toBeVisible();
+  // Breaking the old taboos brings the wardens: taboo 4 is two at once.
+  const wardens = tab.getByRole("complementary", { name: "The wardens" });
+  await expect(wardens).toContainText("Taboo 4.");
+  await expect(wardens).toContainText("The Heaven's Ledger know what you've done: two of them at once, a 24% chance each year");
+  // Nothing learns itself: the seal master, the books, then practice.
+  const ways = tab.getByRole("list", { name: "Ways to learn the seal arts" });
+  await expect(ways).toContainText("Grandmother Sora, the talisman-maker, in Jade Gate City · to 100");
+  await expect(ways).toContainText("any library · to 60");
+  // Soul affinity sets the odds of every undying art.
+  const soul = tab.getByRole("region", { name: "Soul affinity" });
+  await expect(soul.getByRole("meter", { name: /^Soul affinity \d+ of 100, (Thin|Common|Clear|Deep|Heaven-touched)$/ })).toBeVisible();
+  await expect(soul).toContainText("Learn to move a soul");
+  await expect(soul).toContainText("Each failed try makes the next a little likelier");
+  // Moving a soul comes from a beaten demon or the forbidden pages, and its chance is on the action.
+  await tab.getByRole("listitem").filter({ hasText: "Vessel road" }).click();
+  const card = tab.locator(".life-road-card");
+  await expect(card).toContainText("the forbidden pages in your world's hidden library");
+  await expect(card.getByRole("button", { name: /Read the forbidden pages on moving a soul/ })).toBeVisible();
+});
+
+test("v0.25: a death with a grudge can linger as a Grudgebound, and the spirit plays on", async ({ page }) => {
+  await open(page, "?life=grudge");
+  const linger = page.getByRole("region", { name: "Linger" });
+  await expect(linger).toContainText("Linger as a Grudgebound");
+  await linger.getByRole("button", { name: "Linger" }).click();
+  await clearModals(page);
+  await expect(page.getByRole("tab", { name: "Undying", exact: true })).toHaveAttribute("aria-selected", "true");
+  const spirit = page.getByRole("region", { name: "Grudgebound" });
+  await expect(spirit).toContainText("Wisp");
+  await expect(spirit.getByRole("meter", { name: "Dread" })).toBeVisible();
+  await expect(sheet(page)).toContainText("Grudgebound since age");
+  // A spirit has no seal arts or soul card: it haunts.
+  await expect(page.getByRole("region", { name: "Soul affinity" })).toHaveCount(0);
+});

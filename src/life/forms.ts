@@ -1,10 +1,13 @@
 // Kakusei Life: race evolutions. Every people can evolve twice in a life: a
 // first form (two to choose from) and then a second that grows out of it.
+// Since 0.25 a third, deathless form grows out of either second form
+// (deathless.ts): the Blood road to the Undying.
 // Hybrids have forms of their own. Each form is a race ability (it isn't
 // carried by the soul or passed down) with a fighting use, an everyday use
 // and a catch. All names here are Kakusei's own.
 import type { Combat, Life, LifeFx } from "./core.ts";
 import { FOLK_FORMS } from "./folk.ts";
+import { DEATHLESS_FORMS } from "./deathless.ts";
 
 /** What the form tests can look at besides the life itself. */
 export interface FormCtx {
@@ -18,7 +21,8 @@ export interface FormDef {
   id: string;
   /** Peoples it belongs to: "world/race", "*\/race" for that people in any world, or "hybrid". */
   of: string[];
-  stage: 1 | 2;
+  /** 3 is the deathless form, which grows out of either of the people's second forms. */
+  stage: 1 | 2 | 3;
   /** Second forms grow out of this first form. */
   after?: string;
   name: string;
@@ -33,7 +37,7 @@ export interface FormDef {
 }
 
 /** Ages a person can first evolve at. */
-export const FORM_AGE = { 1: 15, 2: 25 } as const;
+export const FORM_AGE = { 1: 15, 2: 25, 3: 40 } as const;
 
 const bonds = (l: Life, n: number) => l.people.filter((p) => p.alive && p.bond >= n && p.role !== "rival").length;
 const keen = (l: Life) => Math.max(...Object.values(l.senses));
@@ -437,7 +441,7 @@ export const FORMS: FormDef[] = [
   },
 ];
 
-FORMS.push(...FOLK_FORMS);
+FORMS.push(...FOLK_FORMS, ...DEATHLESS_FORMS);
 
 export const formDef = (id: string) => FORMS.find((f) => f.id === id);
 
@@ -467,7 +471,8 @@ export const formsOf = (l: Pick<Life, "abilities">) =>
 export function nextForms(l: Life): FormDef[] {
   const have = formsOf(l);
   const s1 = have.filter((f) => f.stage === 1);
-  if (have.some((f) => f.stage === 2)) return [];
+  if (have.some((f) => f.stage === 3)) return [];
+  if (have.some((f) => f.stage === 2)) return FORMS.filter((f) => f.stage === 3 && formFits(l, f));
   if (s1.length) return FORMS.filter((f) => f.stage === 2 && s1.some((x) => x.id === f.after));
   // A hybrid can take its people's form or a hybrid one, but only one first form.
   return FORMS.filter((f) => f.stage === 1 && formFits(l, f));

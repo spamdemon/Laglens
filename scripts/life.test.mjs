@@ -77,7 +77,8 @@ test("hundreds of random lives in every world run without breaking", () => {
     let best = 0;
     for (let s = 1; s <= 25; s++) {
       const l = play(w.id, s * 7919);
-      assert.ok(!l.alive || l.age >= 400 - 1, `${w.id} seed ${s} still alive at ${l.age}`);
+      // Only one of the Undying (or a lingering spirit) outlasts 400 years of play.
+      assert.ok(!l.alive || l.age >= 400 - 1 || (l.undying?.roads ?? []).length > 0 || (l.spirit && !l.spirit.ended), `${w.id} seed ${s} still alive at ${l.age}`);
       if (!l.alive) {
         assert.ok(l.cause && l.cause.length > 3, `${w.id}: a death has a cause`);
         deaths.push(l.age);

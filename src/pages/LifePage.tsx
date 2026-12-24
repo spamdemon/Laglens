@@ -60,10 +60,12 @@ import { NAME_RARITY_NAME, nameGift, nameRarity } from "../life/names";
 import { Afterlife, LifeRoad, PassDown, Shop, SoulTab } from "./LifeSoul";
 import { AmbitionCard, ElementsPanel, FeatsPanel, NoticeCard, Timeline } from "./LifeV23";
 import { AgeDock, GodsTab, IntruderBanner, JobsPanel } from "./LifeV24";
+import { LingerChoice, UndyingTab } from "./LifeV25";
+import { ghost, SPIRIT_NAME } from "../life/undying";
 import { jobTitle } from "../life/jobs";
 import { WILLS as WORLD_WILLS } from "../life/intrude";
 
-type Tab = "story" | "train" | "skills" | "powers" | "fight" | "world" | "crossroads" | "gods" | "soul" | "people" | "path" | "codex" | "graveyard";
+type Tab = "story" | "train" | "skills" | "powers" | "fight" | "world" | "crossroads" | "gods" | "undying" | "soul" | "people" | "path" | "codex" | "graveyard";
 /** Each tab with a kanji of Kakusei's own choosing (shown, not read out: the label is the name). */
 const TABS: { id: Tab; label: string; jp: string }[] = [
   { id: "story", label: "Story", jp: "語" },
@@ -74,6 +76,7 @@ const TABS: { id: Tab; label: string; jp: string }[] = [
   { id: "world", label: "World", jp: "界" },
   { id: "crossroads", label: "Crossroads", jp: "辻" },
   { id: "gods", label: "Gods", jp: "神" },
+  { id: "undying", label: "Undying", jp: "永" },
   { id: "soul", label: "Soul", jp: "魂" },
   { id: "people", label: "People", jp: "絆" },
   { id: "path", label: "Path", jp: "道" },
@@ -239,10 +242,15 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
 
   const w = world(life.world);
   // After death there's nothing left to do: only what can still be looked at.
-  const tabs = life.alive ? TABS : TABS.filter((t) => ["story", "skills", "powers", "soul", "people", "codex", "graveyard"].includes(t.id));
-  const shownTab = tabs.some((t) => t.id === tab) ? tab : "story";
+  // A Grudgebound has no body: no fighting for pay, no paths, no crossing worlds; its own deeds are on the Undying tab.
+  const tabs = !life.alive
+    ? TABS.filter((t) => ["story", "skills", "powers", "soul", "people", "codex", "graveyard"].includes(t.id))
+    : ghost(life)
+      ? TABS.filter((t) => ["story", "train", "skills", "powers", "undying", "soul", "people", "codex", "graveyard"].includes(t.id))
+      : TABS;
+  const shownTab = tabs.some((t) => t.id === tab) ? tab : ghost(life) ? "undying" : "story";
   return (
-    <div className={`page life-page ${details ? "" : "life-compact"}`}>
+    <div className={`page life-page ${details ? "" : "life-compact"} ${ghost(life) ? "life-ghost" : ""}`}>
       <div className="page-head">
         <div>
           <h1>Life</h1>
@@ -277,6 +285,8 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
               onResult={(r, used) => {
                 if (used && (legacy.heirloom || legacy.boon)) keepLegacy(afterBirth(legacy));
                 apply(r);
+                // A soul that lingers goes straight to what it can do now.
+                if (ghost(r.life)) setTab("undying");
               }}
               onLife={(l) => apply({ life: l, lines: [], fights: [] })}
               onLoop={(r) => {
@@ -334,6 +344,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
                 </>
               )}
               {shownTab === "gods" && <GodsTab life={life} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "undying" && <UndyingTab life={life} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "soul" && (
                 <>
                   <SoulTab life={life} legacy={legacy} />
@@ -470,7 +481,11 @@ function Sheet(props: { life: Life; w: World }) {
             )}
           </h2>
           <p className="sub">
-            {life.alive ? `${life.gender === "f" ? "Girl" : "Boy"}${life.age >= 18 ? (life.gender === "f" ? " (woman)" : " (man)") : ""}, age ${life.age}` : `Died at ${life.age}`}
+            {!life.alive
+              ? `Died at ${life.age}`
+              : ghost(life)
+                ? `${SPIRIT_NAME} since age ${life.spirit!.since}${life.age > life.spirit!.since ? ` (${life.age - life.spirit!.since} ${life.age - life.spirit!.since === 1 ? "year" : "years"} lingering)` : ""}`
+                : `${life.gender === "f" ? "Girl" : "Boy"}${life.age >= 18 ? (life.gender === "f" ? " (woman)" : " (man)") : ""}, age ${life.age}`}
             {w.races.length > 1 || formsOf(life).length ? ` · ${race.name}` : ""}
             {formsOf(life).length ? ` · ${formsOf(life).at(-1)!.name}` : ""}
           </p>
@@ -883,6 +898,7 @@ function Death(props: {
         {g.rank ? `, ${g.rank}` : ""}. Renown {round(life.renown)}. {life.wins} fights won, {life.losses} lost.
         {g.founded.length ? ` Invented ${g.founded.join(", ")}.` : ""}
       </p>
+      <LingerChoice life={life} onResult={(r) => props.onResult(r, false)} />
       <Afterlife life={life} legacy={legacy} onLife={props.onLife} onLoop={props.onLoop} />
       <PassDown life={life} onLife={props.onLife} />
       {judged ? (

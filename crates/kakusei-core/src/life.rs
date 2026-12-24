@@ -249,6 +249,19 @@ pub fn clear_graveyard() -> Result<(), String> {
 
 /// Kakusei Life for Ask Kakusei: the life being played and the graveyard's
 /// best. Game facts only; the life's story log isn't sent.
+/// A Grudgebound's grade by its dread (0-100), as the game names them.
+fn spirit_grade(dread: f64) -> &'static str {
+    if dread >= 90.0 {
+        "The Unending Grudge"
+    } else if dread >= 50.0 {
+        "Grudge-Lord"
+    } else if dread >= 25.0 {
+        "Haunt"
+    } else {
+        "Wisp"
+    }
+}
+
 pub fn for_claude() -> serde_json::Value {
     let now = load().map(|l| {
         let n = |k: &str| l.get(k).cloned().unwrap_or(serde_json::Value::Null);
@@ -340,6 +353,34 @@ pub fn for_claude() -> serde_json::Value {
             "starIron": flags.and_then(|f| f.get("starIron")).cloned().unwrap_or_default(),
         });
         if let (Some(o), serde_json::Value::Object(m)) = (v.as_object_mut(), ascent) {
+            o.extend(m);
+        }
+        // Since 0.25: the roads to the Undying. Where a death is hidden stays out: only how safe it is.
+        let spirit = l.get("spirit").filter(|s| s.is_object() && s.get("ended").is_none_or(|e| e.is_null()));
+        let undying = serde_json::json!({
+            "undyingRoads": l.pointer("/undying/roads").cloned().unwrap_or_else(|| serde_json::json!([])),
+            "grudgebound": spirit.map(|s| {
+                let dread = s["dread"].as_f64().unwrap_or(0.0);
+                serde_json::json!({ "grade": spirit_grade(dread), "dread": s["dread"], "since": s["since"] })
+            }),
+            "bodiesWorn": l.pointer("/vessel/bodies").cloned().unwrap_or_else(|| serde_json::json!(0)),
+            "hiddenDeath": l.get("hidden").filter(|h| h.is_object()).map(|h| serde_json::json!({ "safe": h["safe"] })),
+            "pact": l.get("pact").filter(|p| p.is_object()).map(|p| serde_json::json!({ "kind": p["kind"], "with": p["with"], "knots": p["knots"], "of": 10 })),
+            "seals": l.get("seals").filter(|s| s.is_object()).map(|s| {
+                serde_json::json!({
+                    "mastery": s["art"],
+                    "talismans": s["talismans"].as_array().map_or(0, |t| t.len()),
+                    "prisonsOpened": s["opened"],
+                    "taught": flags.is_some_and(|f| f.contains_key("seal:taught")),
+                })
+            }),
+            "soulMovingLearned": flags.is_some_and(|f| f.contains_key("art:vessel")),
+            "bornSoulAffinity": l.get("soulAff").cloned(),
+            "taboo": flags.and_then(|f| f.get("taboo")).and_then(|t| t.as_f64()).unwrap_or(0.0),
+            "vowToLiveOutDays": flags.is_some_and(|f| f.contains_key("vow:days")),
+            "grudgeVow": flags.is_some_and(|f| f.contains_key("vow:grudge")),
+        });
+        if let (Some(o), serde_json::Value::Object(m)) = (v.as_object_mut(), undying) {
             o.extend(m);
         }
         v
@@ -691,11 +732,60 @@ mod tests {
     }
 
     #[test]
+    fn ask_sees_the_undying_but_not_where_a_death_is_hidden() {
+        with_temp_data_dir(|| {
+            let mut l = life("tenka", "Aoi");
+            l["flags"] = serde_json::json!({ "vow:grudge": 20, "seal:taught": 1, "art:vessel": 1, "taboo": 5 });
+            l["soulAff"] = serde_json::json!(47);
+            l["undying"] = serde_json::json!({ "roads": ["hidden", "vessel"], "since": 40 });
+            l["spirit"] = serde_json::json!({ "since": 41, "dread": 55 });
+            l["vessel"] = serde_json::json!({ "bodies": 2, "since": 22 });
+            l["hidden"] = serde_json::json!({ "in": "needle", "safe": 70, "since": 40 });
+            l["pact"] = serde_json::json!({ "with": "brand-fiend", "kind": "pact", "knots": 4, "since": 35 });
+            l["seals"] = serde_json::json!({ "art": 64, "talismans": ["cinder-imp", "lamp-herald"], "opened": ["bell-falls"] });
+            save(&l).unwrap();
+            let v = for_claude();
+            let p = &v["playing"];
+            assert_eq!(p["undyingRoads"][1], "vessel");
+            assert_eq!(p["grudgebound"]["grade"], "Grudge-Lord");
+            assert_eq!(p["grudgebound"]["dread"], 55);
+            assert_eq!(p["bodiesWorn"], 2);
+            assert_eq!(p["hiddenDeath"]["safe"], 70);
+            assert_eq!(p["seals"]["taught"], true);
+            assert_eq!(p["soulMovingLearned"], true);
+            assert_eq!(p["bornSoulAffinity"], 47);
+            assert_eq!(p["taboo"], 5.0);
+            assert_eq!(p["pact"]["knots"], 4);
+            assert_eq!(p["pact"]["kind"], "pact");
+            assert_eq!(p["seals"]["mastery"], 64);
+            assert_eq!(p["seals"]["talismans"], 2);
+            assert_eq!(p["seals"]["prisonsOpened"][0], "bell-falls");
+            assert_eq!(p["grudgeVow"], true);
+            assert_eq!(p["vowToLiveOutDays"], false);
+            assert!(!v.to_string().contains("needle"), "where a death is hidden stays out");
+            // A spirit that was exorcised or let go is no longer a Grudgebound.
+            l["spirit"] = serde_json::json!({ "since": 41, "dread": 55, "ended": 50 });
+            save(&l).unwrap();
+            assert!(for_claude()["playing"]["grudgebound"].is_null());
+        });
+    }
+
+    #[test]
+    fn spirit_grades_follow_dread() {
+        assert_eq!(spirit_grade(0.0), "Wisp");
+        assert_eq!(spirit_grade(25.0), "Haunt");
+        assert_eq!(spirit_grade(89.0), "Grudge-Lord");
+        assert_eq!(spirit_grade(90.0), "The Unending Grudge");
+    }
+
+    #[test]
     fn ask_says_nothing_of_intrusion_for_a_life_that_was_invited() {
         with_temp_data_dir(|| {
             save(&life("valleys", "Rin")).unwrap();
             let v = for_claude();
             assert!(v["playing"]["intruder"].is_null());
+            assert_eq!(v["playing"]["undyingRoads"].as_array().unwrap().len(), 0);
+            assert!(v["playing"]["pact"].is_null() && v["playing"]["hiddenDeath"].is_null() && v["playing"]["grudgebound"].is_null());
             assert_eq!(v["playing"]["godsYielded"].as_array().unwrap().len(), 0);
         });
     }

@@ -4,10 +4,13 @@ import type { LifeGrave } from "../types";
 import type { Life } from "./core.ts";
 import { fixLegacy, type Legacy } from "./legacy.ts";
 import { WORLDS } from "./worlds/index.ts";
-import { act, actions, ageUp, choose, newLife, world, type GraveEntry, type Result } from "./engine.ts";
+import { act, actions, ageUp, choose, linger, newLife, run, world, type GraveEntry, type Result } from "./engine.ts";
 import { bookById, placeOf, PLACES } from "./places.ts";
 
 /** Plays `years` years the way a keen player would: train, learn, rise, rest when hurt. */
+/** The 0.25 roads, seals and pacts: the sample story stays out of them. */
+const UNDYING_IDS = ["road:", "vessel:", "hidden:", "pact:", "seal:", "spirit:", "form:f3-"];
+
 export function autoplay(start: Result, years: number, variety = 0): Result {
   let r = start;
   let life = r.life;
@@ -52,7 +55,7 @@ export function autoplay(start: Result, years: number, variety = 0): Result {
         : id.startsWith("cross:") || id.startsWith("fuse:") || id === "search" ? -100
         : id === "deed:help" || id === "deed:heal" ? 30
         : id.startsWith("god:pray:") ? (id.endsWith(":thor") || id.endsWith(":athena") ? 24 : -100)
-        : id.startsWith("deed:") || id.startsWith("god:") || id.startsWith("wall:") || id.startsWith("ascent:") || id.startsWith("realm:") || id.startsWith("job:") ? -100
+        : id.startsWith("deed:") || id.startsWith("god:") || id.startsWith("wall:") || id.startsWith("ascent:") || id.startsWith("realm:") || id.startsWith("job:") || UNDYING_IDS.some((x) => id.startsWith(x)) ? -100
         : 10;
       const score = (id: string) => base(id) + wobble(id);
       const pick = can.sort((a, b) => score(b.id) - score(a.id) || a.id.localeCompare(b.id))[0];
@@ -83,6 +86,35 @@ function climbLife(): Life {
   l.jobs = { miner: 55 };
   l.flags = { ...l.flags, ore: 6, starIron: 1 };
   return l;
+}
+
+/**
+ * ?life=undying: the climb life with seal arts at 64, two talismans and a
+ * demon's pact four knots in, so the preview and its tests can walk the roads
+ * to the Undying through the real engine.
+ */
+function undyingLife(): Life {
+  const l = climbLife();
+  l.flags = { ...l.flags, "beat:cinder-imp": 1, "beat:lamp-herald": 1, "beat:brand-fiend": 1 };
+  l.stats = { ...l.stats, control: Math.max(l.stats.control, 55), mind: Math.max(l.stats.mind, 62) };
+  l.seals = { art: 64, talismans: ["cinder-imp", "lamp-herald"], opened: [] };
+  l.flags["seal:taught"] = 1;
+  l.flags.taboo = 4;
+  l.pact = { with: "brand-fiend", kind: "pact", knots: 4, since: l.age - 1 };
+  return l;
+}
+
+/** ?life=grudge: the sample life killed with a grudge sworn, before the judge: it can linger. */
+function grudgeLife(): Life {
+  const l = sampleLife();
+  l.flags = { ...l.flags, "vow:grudge": l.age };
+  l.karma = -30;
+  return run(l, (c) => c.die("killed by a masked stranger on the mountain road.")).life;
+}
+
+/** ?life=spirit: the same life, lingering as a Grudgebound. */
+function spiritLife(): Life {
+  return linger(grudgeLife())!.life;
 }
 
 /** Three lives that ended, as the engine buries them (kept fixed: playing them out takes seconds). */
@@ -123,7 +155,10 @@ let legacy: Legacy | null | undefined;
 const wanted = () => (typeof location !== "undefined" ? new URLSearchParams(location.search).get("life") : null);
 
 export async function lifeLoad(): Promise<Life | null> {
-  if (saved === undefined) saved = wanted() === "new" ? null : wanted() === "climb" ? climbLife() : sampleLife();
+  if (saved === undefined) {
+    const w = wanted();
+    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : sampleLife();
+  }
   return saved ? structuredClone(saved) : null;
 }
 export async function lifeSave(life: Life): Promise<void> {

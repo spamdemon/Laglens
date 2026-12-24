@@ -52,6 +52,7 @@ import { healYear, healthCap, hasCond, newWound, woundFight, woundName, CONDITIO
 import { ALL_CHAMPIONS, champions, CROSSROADS_STOCK, FOE_EXTRA, rankIndex, rankOf, SCALE, soulMult, TRAVELLERS, WORLD_TAGS } from "./universe.ts";
 import { bloodOf, childRace, halves, isHybrid, raceGifts } from "./races.ts";
 import { FORM_AGE, nextForms } from "./forms.ts";
+import { becomeUndying, talismanFx } from "./undying.ts";
 import { askDevour } from "./story.ts";
 import { teachActions, TRAINER_TO } from "./teach.ts";
 import { breachActions } from "./breach.ts";
@@ -394,6 +395,9 @@ export function kitFor(l: Life, foe: Foe, opts: Pick<FightOpts, "ambush" | "spar
     k.lifeCost += d.cost?.life ?? 0;
   }
   for (const r of activeRunes(l)) if (r.def.fx) add(r.def.fx, 1 + runeBoost.v, `rune:${r.def.id}`, "rune");
+  // Beings bound into talismans by the seal arts (undying.ts).
+  const tal = talismanFx(l);
+  if (tal) add(tal, 1, "talismans", "rune");
   // Skills far above your rank strain you: less breath and softer blows.
   const strain = strainOf(l);
   if (strain > 0) {
@@ -821,10 +825,13 @@ export function extraActions(c: Ctx): ActionDef[] {
       id: `form:${f.id}`,
       group: "skills",
       label: `Evolve: ${f.name}`,
-      blurb: `${f.blurb} ${f.stage === 1 ? "A first form" : "A second form"}: ${f.combat} Needs: ${f.needs}.`,
+      blurb: `${f.blurb} ${f.stage === 1 ? "A first form" : f.stage === 2 ? "A second form" : "Your people's deathless form, the end of the Blood road (no more children after it)"}: ${f.combat} Needs: ${f.needs}.`,
       cost: 1,
       can: () => (l.age < FORM_AGE[f.stage] ? `From age ${FORM_AGE[f.stage]}` : f.test(l, fctx) ? true : `Needs: ${f.needs}`),
-      run: (c) => gainAb(c, f.id, f.stage === 1 ? `Your people's blood changed shape in you: you became ${f.name}.` : `You evolved again, into ${f.name}.`),
+      run: (c) => {
+        gainAb(c, f.id, f.stage === 1 ? `Your people's blood changed shape in you: you became ${f.name}.` : f.stage === 2 ? `You evolved again, into ${f.name}.` : `You grew into your people's last shape: ${f.name}.`);
+        if (f.stage === 3) becomeUndying(c, "blood", "Old age has no hold on you now.");
+      },
     });
   }
   if ((l.flags.seal ?? 0) > 0)

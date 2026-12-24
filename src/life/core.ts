@@ -318,6 +318,8 @@ export interface Life {
   after?: Afterlife;
   /** Element affinities, 0 to 600, spun at birth. */
   elem?: Partial<Record<ElementId, number>>;
+  /** Soul affinity as born (0–100), before skills; worked out from the id for older lives. */
+  soulAff?: number;
   /** Elements opened by hand (those at Awake or higher are open anyway). */
   elemOpen?: ElementId[];
   /** What changed, action by action and year by year, newest last. */
@@ -331,6 +333,18 @@ export interface Life {
   /** The job you work, and what you've learned in each job you've had. */
   job?: string;
   jobs?: Record<string, number>;
+  /** The roads to the Undying this life walked to the end (undying.ts), and the age the first one ended. */
+  undying?: { roads: string[]; since: number };
+  /** Lingering after death as a Grudgebound: since what age, its dread (0 to 100), and the age it ended. */
+  spirit?: { since: number; dread: number; ended?: number };
+  /** Bodies this soul has taken, and the age the body it wears had then. */
+  vessel?: { bodies: number; since: number };
+  /** A death hidden outside the body: where, how safe (0 to 100), since when. */
+  hidden?: { in: string; safe: number; since: number };
+  /** A demon's pact or an angel's contract, and the knots tied in its cord (10 is all). */
+  pact?: { with: string; kind: "pact" | "contract"; knots: number; since: number };
+  /** The seal arts: mastery (0 to 100), beings bound into talismans, old prisons opened. */
+  seals?: { art: number; talismans: string[]; opened: string[] };
 }
 
 /** What one action or year changed, in numbers. */
@@ -664,7 +678,7 @@ export interface LifeEvent {
 
 export interface ActionDef {
   id: string;
-  group: "train" | "fight" | "people" | "path" | "powers" | "skills" | "world" | "crossroads" | "gods";
+  group: "train" | "fight" | "people" | "path" | "powers" | "skills" | "world" | "crossroads" | "gods" | "undying";
   label: string;
   blurb: string;
   cost: number;
