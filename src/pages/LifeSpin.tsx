@@ -1,12 +1,15 @@
 // Kakusei Life: the spin at the start of every life, and god mode for admins.
-// Six slots, each with a kanji: when you're born, your family, your people,
-// your family name, a birth gift and your element affinities. A few re-spins
+// Nine slots, each with a kanji: when you're born, your family, your people,
+// your family name, a birth gift, your element affinities, and since 0.26 your
+// talent, an inborn art of your world and your soul's affinity. A few re-spins
 // come free with each birth; nobody can pay for one.
 import { useState } from "react";
 import { RARITY_NAME, type WorldId } from "../life/core";
 import { eraOf, originsFor, world } from "../life/engine";
 import { ELEM_MAX, ELEMENTS, gradeOf, OPEN_AT, type ElementId } from "../life/elements";
-import { fixedRace, giftPool, settle, SLOTS, spinSlot, type Slot, type Spun } from "../life/spin";
+import { fixedRace, giftPool, settle, SLOTS, SOUL_RANGE, spinSlot, TALENTS, talentName, type Slot, type Spun } from "../life/spin";
+import { times } from "../life/mult";
+import { artsOf } from "../life/arts";
 import { abilityDef } from "../life/skills";
 import { nameRarity, NAME_RARITY_NAME } from "../life/names";
 import { resolveRace } from "../life/races";
@@ -35,6 +38,20 @@ function slotText(worldId: WorldId, s: Spun, slot: Slot): { value: string; note?
   if (slot === "gift") {
     const d = s.gift ? abilityDef(s.gift) : undefined;
     return d ? { value: d.name, note: `${RARITY_NAME[d.rarity]}: ${d.blurb}`, rar: d.rarity } : { value: "None", note: "Most people are born with no gift but their people's own." };
+  }
+  if (slot === "talent") {
+    const t = s.talent ?? 100;
+    return { value: `${talentName(t)} ${times(t / 100)}`, note: "Multiplies everything training gives your body, energy, control and mind.", rar: t >= 300 ? "legendary" : t >= 200 ? "epic" : t >= 150 ? "rare" : undefined };
+  }
+  if (slot === "art") {
+    const d = s.art ? abilityDef(s.art) : undefined;
+    return d
+      ? { value: d.name, note: `${RARITY_NAME[d.rarity]} art of ${w.name}, yours from birth${d.mult ? `: up to ${times(d.mult)}` : ""}.`, rar: d.rarity }
+      : { value: "None", note: `Most people learn ${w.name}'s arts from a master, if they ever do.` };
+  }
+  if (slot === "soul") {
+    const n = s.soul ?? 40;
+    return { value: `${n} of ${SOUL_RANGE[1]}`, note: "How readily your soul takes to soul arts: moving a soul, sealing, the roads to the Undying.", rar: n >= 64 ? "legendary" : n >= 52 ? "rare" : undefined };
   }
   const top = sortedElements(s).slice(0, 3);
   return {
@@ -183,6 +200,31 @@ export function GodPanel(props: { worldId: WorldId; spun: Spun; onChange: (s: Sp
           <label htmlFor="god-family">Family name</label>
           <input id="god-family" maxLength={30} value={spun.family} onChange={(e) => props.onChange({ ...spun, family: e.target.value })} />
           <p className="faint">{NAME_RARITY_NAME[nameRarity(spun.family)]} family name</p>
+        </div>
+        <div className="life-field">
+          <label htmlFor="god-talent">Talent</label>
+          <select id="god-talent" value={spun.talent ?? 100} onChange={(e) => set({ talent: Number(e.target.value) })}>
+            {TALENTS.map((t) => (
+              <option key={t.pct} value={t.pct}>
+                {t.name} ({times(t.pct / 100)})
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="life-field">
+          <label htmlFor="god-art">Inborn art</label>
+          <select id="god-art" value={spun.art ?? ""} onChange={(e) => set({ art: e.target.value })}>
+            <option value="">None</option>
+            {artsOf(worldId).map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name} ({RARITY_NAME[d.rarity]})
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="life-field">
+          <label htmlFor="god-soul">Soul affinity {spun.soul ?? 40}</label>
+          <input id="god-soul" type="range" min={SOUL_RANGE[0]} max={SOUL_RANGE[1]} value={spun.soul ?? 40} onChange={(e) => set({ soul: Number(e.target.value) })} />
         </div>
         <div className="life-field">
           <label htmlFor="god-gift">Birth gift</label>

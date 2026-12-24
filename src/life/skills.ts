@@ -8,6 +8,7 @@ import { FORMS } from "./forms.ts";
 import { FOLK_ABILITIES } from "./folk.ts";
 import { ADVISOR, ANOMALIES, LIGHTS, SHADOWS, STORY_SETS } from "./skills-story.ts";
 import { CLAN_ARTS } from "./clans.ts";
+import { WORLD_ARTS } from "./arts.ts";
 import { ALL_NAME_GIFTS } from "./names.ts";
 import { BREACHES } from "./skills-breach.ts";
 import { WORLD_ASH } from "./skills-ash.ts";
@@ -38,7 +39,9 @@ export type Source =
   | "deeds"
   | "family"
   | "breach"
-  | "unmaking";
+  | "unmaking"
+  | "inborn"
+  | "art";
 
 export const KIND_NAME: Record<AbilityKind, string> = { skill: "Skill", trait: "Trait", blessing: "Blessing", seal: "Seal", race: "Race gift", grimoire: "Grimoire", breach: "Breach" };
 export const SOURCE_NAME: Record<Source, string> = {
@@ -65,6 +68,8 @@ export const SOURCE_NAME: Record<Source, string> = {
   family: "your family name",
   breach: "studying the seams of the world, then opening one",
   unmaking: "unmaking a world you outgrew",
+  inborn: "born with the world's own art (the Inborn art spin)",
+  art: "a master of the world's arts, sought out from 12",
 };
 
 export interface AbilityDef {
@@ -83,6 +88,8 @@ export interface AbilityDef {
   lx?: LifeFx;
   /** Paid each fight it's used in: stamina, or years of life. */
   cost?: { stamina?: number; life?: number };
+  /** Works like a form: multiplies all power by this at level 10 (half the extra at level 1); see mult.ts. */
+  mult?: number;
   from: Source[];
   /** How it's practised; without this it grows by itself and in fights. */
   train?: string;
@@ -1793,7 +1800,7 @@ const DEFS: AbilityDef[] = [
   },
 ];
 
-DEFS.push(...FOLK_ABILITIES, ...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH, ...PACE, ...CLAN_ARTS);
+DEFS.push(...FOLK_ABILITIES, ...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH, ...PACE, ...CLAN_ARTS, ...WORLD_ARTS);
 // Race evolutions are race abilities: kept for the life, not carried or passed down.
 DEFS.push(
   ...FORMS.map(

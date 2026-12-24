@@ -13,6 +13,7 @@ import { codex, CODEX_CATS, relatedOf, searchCodex, type CodexCat, type CodexEnt
 import { crossroadsOpen, TITLES, xpNeed } from "../life/systems";
 import { WILLS as WORLD_WILLS } from "../life/intrude";
 import { IntruderBanner } from "./LifeV24";
+import { WorldWays } from "./LifeV26";
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en");
 
@@ -352,6 +353,7 @@ const SECTIONS: { name: string; test: (id: string) => boolean }[] = [
   { name: "Shrine", test: (id) => id === "pray" || id === "shrine-heal" },
   { name: "Trainer", test: (id) => id.startsWith("teach:") },
   { name: "Travel", test: (id) => id.startsWith("travel:") },
+  { name: "Masters of this world's arts", test: (id) => id.startsWith("art:") },
 ];
 
 export function WorldTab(props: { life: Life; w: World; onAct: (id: string) => void }) {
@@ -360,6 +362,7 @@ export function WorldTab(props: { life: Life; w: World; onAct: (id: string) => v
   const all = actions(life).filter((a) => a.group === "world");
   return (
     <div className="life-world-tab">
+      <WorldWays life={life} w={w} />
       <div className="life-here">
         <h3>{here.name}</h3>
         <p className="sub">{here.blurb}</p>

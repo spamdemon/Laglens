@@ -1,0 +1,177 @@
+// Kakusei Life: power by multiplying. Training a stat adds to it until the stat
+// tops out, and then nothing more comes of it: that's where a life used to get
+// stuck. Since 0.26 power past that point grows by × multipliers instead, the
+// way each world's strongest grow in its own stories:
+//
+// - a people's own multiplier (the Star-born of Tenka start at ×1.5),
+// - breakthroughs: training fills a bar (a third of each session, all of it
+//   once a stat tops out), and each breakthrough multiplies power (×1.08 to
+//   ×1.2 by world), each needing more than the last,
+// - surges: coming back from the edge of death in a real fight multiplies it
+//   (by how much depends on the people: most ×1.03, the Star-born ×1.12),
+// - forms: a people's evolutions (×1.25, ×1.6, the deathless form ×2),
+// - skills that work like a form (their own ×, growing with level).
+//
+// Multipliers work past the world's ceiling, like a world's scale on the one
+// ladder. Training still sets the base; nothing here draws the story's dice.
+// All names are Kakusei's own.
+import type { Ctx, Life, WorldId } from "./core.ts";
+import { abilityDef } from "./skills.ts";
+import { FORMS, keysOf } from "./forms.ts";
+
+/** Each form's stage, by id (growthOf runs with every rating, so it looks forms up fast). */
+const FORM_STAGE = new Map(FORMS.map((f) => [f.id, f.stage]));
+
+/** No skill, perk or form gives more than this many points of any kind a year. */
+export const POINT_CAP = 30;
+
+/** What each breakthrough multiplies power by, true to each world: the martial world's walls give the most. */
+export const BREAK_MULT: Record<WorldId, number> = {
+  tenka: 1.2,
+  valleys: 1.15,
+  shore: 1.12,
+  capital: 1.12,
+  grimoire: 1.12,
+  heroes: 1.12,
+  sands: 1.1,
+  wilds: 1.1,
+  lantern: 1.08,
+  grey: 1.08,
+};
+/** Surges stop adding after this many. */
+export const SURGE_MAX = 25;
+/** What a people's forms multiply power by, by stage. */
+export const FORM_MULT = { 1: 1.25, 2: 1.6, 3: 2 } as const;
+
+interface PeopleGrowth {
+  /** Power multiplier the people are born with. */
+  x: number;
+  /** Each surge multiplies power by 1 + this. */
+  surge: number;
+  why: string;
+}
+
+/** "world/race" (or "*\/race" for that people anywhere): the people's growth. */
+const PEOPLE: Record<string, PeopleGrowth> = {
+  "tenka/star": { x: 1.5, surge: 0.12, why: "Star-born come back from every brush with death stronger than before." },
+  "tenka/oni": { x: 1.3, surge: 0.05, why: "Oni bodies are built for fighting." },
+  "tenka/green": { x: 1.1, surge: 0.04, why: "Greenfolk regrow what they lose, and a little more." },
+  "valleys/kin": { x: 1.15, surge: 0.04, why: "The kin clan's blood runs thick with Vein." },
+  "valleys/tengu": { x: 1.2, surge: 0.04, why: "Tengu have trained on the peaks for centuries." },
+  "shore/mer": { x: 1.1, surge: 0.03, why: "Merfolk carry the sea's weight." },
+  "sands/dune": { x: 1.1, surge: 0.03, why: "The dune-born are made of the desert's motes." },
+  "grey/hungry": { x: 1.3, surge: 0.06, why: "The hungry grow from what nearly kills them." },
+  "lantern/fox": { x: 1.25, surge: 0.04, why: "Fox folk grow a tail of power with every age." },
+  "capital/cursed": { x: 1.2, surge: 0.05, why: "Curse-blooded turn their own Malice into strength." },
+  "wilds/wild": { x: 1.15, surge: 0.05, why: "Wildfolk fight like the beasts they live among." },
+  "wilds/giant": { x: 1.3, surge: 0.04, why: "Giantkin are simply bigger." },
+  "grimoire/elder": { x: 1.1, surge: 0.03, why: "Elves have long lives to grow in." },
+  "grimoire/stone": { x: 1.15, surge: 0.04, why: "Dwarves are hard to break, and harder each time." },
+  "grimoire/orc": { x: 1.25, surge: 0.06, why: "Orcs come back from a beating wanting more." },
+  "heroes/shaped": { x: 1.2, surge: 0.04, why: "The shaped were made to hold a gift." },
+};
+const PLAIN: PeopleGrowth = { x: 1, surge: 0.03, why: "" };
+
+/** A people's growth: a hybrid takes the middle of its two peoples. */
+export function peopleGrowth(l: Pick<Life, "world" | "race">): PeopleGrowth {
+  const keys = keysOf(l);
+  const one = (k: string) => PEOPLE[k] ?? PEOPLE[`*/${k.split("/")[1]}`] ?? PLAIN;
+  const all = keys.map(one);
+  if (all.length < 2) return all[0] ?? PLAIN;
+  return { x: (all[0].x + all[1].x) / 2, surge: (all[0].surge + all[1].surge) / 2, why: "A child of two peoples has a little of each." };
+}
+
+/** Every people with a growth of its own, for the Codex. */
+// (Plain humans grow ×1, and ×1.03 a surge.)
+export const PEOPLE_GROWTH = Object.entries(PEOPLE).map(([key, g]) => ({ key, ...g }));
+
+/** Each world's name for a breakthrough. */
+export const BREAK_NAME: Record<WorldId, string> = {
+  valleys: "a Vein gate opened",
+  shore: "the soul's weight deepened",
+  sands: "the motes condensed",
+  tenka: "a wall broken",
+  grey: "the bloom deepened",
+  lantern: "the breath refined",
+  capital: "the Malice deepened",
+  wilds: "the aura hardened",
+  grimoire: "the mana vessel widened",
+  heroes: "the gift pushed past its limit",
+};
+
+/** How full the bar must be for the next breakthrough: 120, then 72 more for each one after. */
+export const breakNeed = (breaks: number) => Math.round(120 * (1 + 0.6 * breaks));
+
+/** The talent a life was born with (a spin slot since 0.26): it multiplies what training gives. */
+export const talentOf = (l: Pick<Life, "flags">) => (l.flags.talent ?? 100) / 100;
+
+export interface Growth {
+  people: number;
+  breaks: number;
+  surges: number;
+  forms: number;
+  skills: number;
+  total: number;
+}
+
+/** Everything that multiplies this life's power, and the product. */
+export function growthOf(l: Life): Growth {
+  const people = peopleGrowth(l).x;
+  const breaks = Math.pow(BREAK_MULT[l.world] ?? 1.1, l.flags.breaks ?? 0);
+  const surges = Math.pow(1 + peopleGrowth(l).surge, Math.min(SURGE_MAX, l.flags.surges ?? 0));
+  let top = 0;
+  for (const a of l.abilities ?? []) top = Math.max(top, FORM_STAGE.get(a.id) ?? 0);
+  const forms = top === 1 || top === 2 || top === 3 ? FORM_MULT[top] : 1;
+  let skills = 1;
+  for (const a of l.abilities ?? []) {
+    const m = abilityDef(a.id)?.mult;
+    if (m && m > 1) skills *= artMult(m, a.lv);
+  }
+  const total = Math.min(1e6, people * breaks * surges * forms * skills);
+  return { people, breaks, surges, forms, skills, total };
+}
+
+/** What a form-like skill multiplies power by at a level: half the extra at level 1, all of it at 10. */
+export const artMult = (m: number, lv: number) => 1 + (m - 1) * (0.5 + (Math.max(1, Math.min(10, lv)) - 1) / 18);
+
+/** "×2.31", one decimal from ×10 up, none from ×100. */
+export function times(x: number): string {
+  if (x >= 100) return `×${Math.round(x).toLocaleString("en")}`;
+  if (x >= 10) return `×${x.toFixed(1)}`;
+  return `×${x.toFixed(2)}`;
+}
+
+/**
+ * Training fills the breakthrough bar: a third of every session, and all of
+ * it once the stat is at its peak, so training never stops paying. Grown
+ * bodies only.
+ */
+export function pushPeak(c: Ctx, amount: number) {
+  const l = c.l;
+  if (l.age < 16 || amount <= 0) return;
+  const breaks = l.flags.breaks ?? 0;
+  const bar = (l.flags.breakBar ?? 0) + amount;
+  const need = breakNeed(breaks);
+  if (bar < need) {
+    l.flags.breakBar = Math.round(bar * 10) / 10;
+    return;
+  }
+  l.flags.breaks = breaks + 1;
+  l.flags.breakBar = 0;
+  c.log(`Breakthrough: ${BREAK_NAME[c.w.id]}. Your power is multiplied ${times(BREAK_MULT[c.w.id] ?? 1.1)} (${times(growthOf(l).total)} in all).`, "power");
+}
+
+/** Back from the edge of death in a real fight: a surge, if any are left. */
+export function surge(c: Ctx): string | undefined {
+  const l = c.l;
+  const n = l.flags.surges ?? 0;
+  if (n >= SURGE_MAX) return;
+  l.flags.surges = n + 1;
+  const g = peopleGrowth(l);
+  const line = `Back from the edge, stronger: power ${times(1 + g.surge)} (${times(growthOf(l).total)} in all).`;
+  c.log(line, "power");
+  return line;
+}
+
+/** Points a year are capped, whatever adds to them. */
+export const capPoints = (n: number) => Math.min(POINT_CAP, n);

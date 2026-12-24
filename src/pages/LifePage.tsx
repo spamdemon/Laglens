@@ -62,6 +62,7 @@ import { AmbitionCard, ElementsPanel, FeatsPanel, NoticeCard, Timeline } from ".
 import { AgeDock, GodsTab, IntruderBanner, JobsPanel } from "./LifeV24";
 import { LingerChoice, UndyingTab } from "./LifeV25";
 import { GodHand } from "./LifeAdmin";
+import { GrowthCard } from "./LifeV26";
 import { useAdmin } from "../admin";
 import { ghost, SPIRIT_NAME } from "../life/undying";
 import { jobTitle } from "../life/jobs";
@@ -558,6 +559,7 @@ function Sheet(props: { life: Life; w: World }) {
         <Bar label="Mind" value={life.stats.mind} />
         <Bar label="Charm" value={life.stats.charm} />
       </div>
+      {life.alive && <GrowthCard life={life} w={w} />}
       {life.alive && (
         <details className="life-body-fold" open={(life.wounds ?? []).some((x) => x.kind !== "scar") || (life.conditions ?? []).length > 0}>
           <summary>

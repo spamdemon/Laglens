@@ -58,6 +58,10 @@ import { WORLDS } from "./worlds/index.ts";
 import { abilityDef, lifeFx, raceOk, rarityIndex } from "./skills.ts";
 import { hasCond, healthCap, injuryOf, newWound, woundFactor } from "./body.ts";
 import { rankIndex, rankOf, SCALE, soulMult } from "./universe.ts";
+import { capPoints, growthOf, pushPeak, surge, talentOf } from "./mult.ts";
+import { INBORN_ODDS, pickInborn } from "./arts.ts";
+import { rivalYear } from "./rivals.ts";
+import { flowSpan, scenarioYear, SCENARIO_EVENTS } from "./worldways.ts";
 import { raceGifts, resolveRace } from "./races.ts";
 import {
   birth,
@@ -127,7 +131,8 @@ export function decline(l: Life, w: World): number {
 }
 
 export function lifespan(l: Life, w: World): number {
-  return Math.max(20, raceOf(l, w).lifespan + (l.flags.lifespan ?? 0) + Math.round(lifeFx(l, "life")));
+  // Each world's years wear a body at their own pace (worldways.ts).
+  return Math.max(20, Math.round(flowSpan(w.id, raceOf(l, w).lifespan + (l.flags.lifespan ?? 0) + Math.round(lifeFx(l, "life")))));
 }
 
 export function tierCap(l: Life): number {
@@ -154,7 +159,10 @@ export function rawRating(l: Life, w: World): number {
   let abil = 0;
   for (const a of l.abilities ?? []) {
     const d = abilityDef(a.id);
-    if (d && !(a.id === "calamity-core" && (l.flags.seal ?? 0) > 0)) abil += (rarityIndex(d.rarity) + 1) * a.lv * 0.4;
+    // A skill from one world keeps that world's scale wherever you take it (since 0.26).
+    const home = d?.worlds?.length === 1 ? d.worlds[0] : undefined;
+    const keep = home && home !== l.world ? SCALE[home] / SCALE[l.world] : 1;
+    if (d && !(a.id === "calamity-core" && (l.flags.seal ?? 0) > 0)) abil += (rarityIndex(d.rarity) + 1) * a.lv * 0.4 * keep;
   }
   const mult = l.potential * (w.hooks?.mult?.(l) ?? 1) * woundFactor(l) * undyingMult(l);
   return (base + tech + will + skill + abil) * mult * maturity(l, w) * decline(l, w);
@@ -175,7 +183,11 @@ export function rating(l: Life, w: World): number {
   // Power brought through the wall from another world counts as it was, past this world's ceiling, hurt by wounds like the rest.
   // An intruder's power doesn't all come through: the world holds back a quarter until it accepts them.
   const held = l.intruder && l.intruder.world === l.world ? INTRUDER_MULT : 1;
-  return ((cap >= 11 ? r : Math.min(r, TIER_AT[cap] - 1)) + (l.foreign ?? 0) * woundFactor(l)) * held;
+  // Growth (people, breakthroughs, surges, forms) multiplies past the world's ceiling, like a world's
+  // scale does on the one ladder; a young body still holds all of it back.
+  const g = growthOf(l).total;
+  const own = cap >= 11 ? r * g : cap < 10 ? Math.min(r * g, TIER_AT[cap] - 1) : Math.min(r, TIER_AT[10] - 1) * g;
+  return (own + (l.foreign ?? 0) * woundFactor(l)) * held;
 }
 
 export const tier = (l: Life, w: World) => tierOf(rating(l, w), l.traits.includes("divine"));
@@ -194,20 +206,20 @@ export function reading(l: Life, w: World): string {
 /** "(+2.4 body)", or that there's nothing left to gain. */
 export const gained = (g: number, what: string) => (g < 0.05 ? `(your ${what} is at its peak)` : `(+${g.toFixed(1)} ${what})`);
 
-/** Action points a year: 1 for the very young, 2 for children, 4 from 13, 6 from 18, plus what skills add. */
+/** Action points a year: 1 for the very young, 2 for children, 4 from 13, 6 from 18, plus what skills add; never more than 30. */
 export function apFor(l: Life): number {
   if (l.age < 6) return 1;
   const base = l.age < 13 ? 2 : l.age < 18 ? 4 : 6;
-  return Math.max(1, base + Math.round(lifeFx(l, "ap")) - (injuryOf(l) > 0 ? 1 : 0) - (hasCond(l, "exhausted") ? 1 : 0));
+  return capPoints(Math.max(1, base + Math.round(lifeFx(l, "ap")) - (injuryOf(l) > 0 ? 1 : 0) - (hasCond(l, "exhausted") ? 1 : 0)));
 }
 
-/** Social points a year, for time with people and deeds for them: 1, 2 for children, 3 from 13, plus what skills add. */
+/** Social points a year, for time with people and deeds for them: 1, 2 for children, 3 from 13, plus what skills add. Never more than 30. */
 export function spFor(l: Life): number {
-  return Math.max(1, (l.age < 6 ? 1 : l.age < 13 ? 2 : 3) + Math.round(lifeFx(l, "social")));
+  return capPoints(Math.max(1, (l.age < 6 ? 1 : l.age < 13 ? 2 : 3) + Math.round(lifeFx(l, "social"))));
 }
 
-/** Free training sessions a year, from skills like Drill Book. */
-export const freeSessions = (l: Life) => Math.max(0, Math.round(lifeFx(l, "drill")));
+/** Free training sessions a year, from skills like Drill Book. Never more than 30. */
+export const freeSessions = (l: Life) => capPoints(Math.max(0, Math.round(lifeFx(l, "drill"))));
 /** Free sessions still to use this year. */
 export const freeLeft = (l: Life, year: number) => Math.max(0, freeSessions(l) - (l.flags.freeYear === year ? (l.flags.freeUsed ?? 0) : 0));
 /** Training and skill practice can use a free session. */
@@ -220,7 +232,7 @@ const pointsFor = (l: Life, a: { group: string }) => (isSocial(a) ? (l.sp ?? 0) 
 
 // ------------------------------------------------------------------ context
 
-const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, ...w.events];
+const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, ...w.events, ...SCENARIO_EVENTS];
 
 function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx {
   const w = world(l.world);
@@ -256,11 +268,15 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       if (injuryOf(l) > 0) eff *= 0.6;
       if (stat === "body" && l.age < 10) eff *= 0.6;
       if (stat !== "health" && stat !== "mood") eff *= statGain(l, stat);
+      if (stat !== "health" && stat !== "mood" && stat !== "charm") eff *= talentOf(l);
       eff *= decline(l, c.w);
       const before = l.stats[stat];
-      const amount = base * eff * (0.7 + c.rand() * 0.6) * Math.max(0.03, 1 - before / 110);
-      l.stats[stat] = clamp(before + amount);
-      return l.stats[stat] - before;
+      const full = base * eff * (0.7 + c.rand() * 0.6);
+      l.stats[stat] = clamp(before + full * Math.max(0.03, 1 - before / 110));
+      const got = l.stats[stat] - before;
+      // Training is never wasted: a third of it (all of it at the peak) fills the breakthrough bar.
+      if (stat !== "health" && stat !== "mood" && stat !== "charm") pushPeak(c, before >= 75 ? full : full * 0.35);
+      return got;
     },
     add(stat, d) {
       if ((stat === "spirit" || stat === "control") && l.flags.noEnergy) return;
@@ -764,6 +780,8 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
     if (hp < 15 && !opts.spar) {
       l.flags.brinks = (l.flags.brinks ?? 0) + 1;
       nearDeath(c, report);
+      const up = surge(c);
+      if (up) report.notes.push(up);
     }
     if (hp < 30 && !won && injuryOf(l) === 0 && c.chance(0.5)) c.wound(2);
     closeFight(c, foe, opts, st, kit, report, hits);
@@ -935,7 +953,9 @@ export function newLife(o: NewLife): Result {
     if (sp?.family?.trim()) l.family = sp.family.trim().slice(0, 30);
     // Element affinities: spun, or from a fixed omen of the seed, so the story's dice stay as they were.
     l.elem = sp?.elements ? { ...sp.elements } : rollElements(seedOf(`${o.seed}:elements`));
-    l.soulAff = bornAffinity(seedOf(`${o.seed}:soul`));
+    l.soulAff = sp?.soul ?? bornAffinity(seedOf(`${o.seed}:soul`));
+    // Talent multiplies what training gives (since 0.26): spun, or steady.
+    if (sp?.talent && sp.talent !== 100) l.flags.talent = sp.talent;
     // A people's blood carries its elements.
     const blood = folkOf(l);
     for (const f of blood) for (const [k, v] of Object.entries(f.elements)) l.elem[k as ElementId] = Math.min(ELEM_MAX, (l.elem[k as ElementId] ?? 0) + (v ?? 0));
@@ -968,6 +988,9 @@ export function newLife(o: NewLife): Result {
       const d = abilityDef(sp.gift)!;
       c.log(`You were born with ${d.name} (${RARITY_NAME[d.rarity]}): ${d.blurb.toLowerCase().replace(/\.$/, "")}.`, rarityIndex(d.rarity) >= 3 ? "power" : "good");
     }
+    // An inborn art of the world: spun, or now and then from a fixed omen of the life.
+    const art = sp ? sp.art : omen(l, "inborn") < INBORN_ODDS ? pickInborn(w.id, omen(l, "inborn:which")) : "";
+    if (art && gainAb(c, art, undefined, 1, true)) c.log(`You were born with ${abilityDef(art)!.name}, an art of ${w.name}: ${abilityDef(art)!.blurb.toLowerCase().replace(/\.$/, "")}.`, "power");
     nameGiftFor(c);
     birthPerks(c, o.perks);
     for (const s of ["nose", "ears", "eyes", "touch"] as const) if (l.senses[s]) c.log(`You were born with a keen ${s === "eyes" ? "pair of eyes" : s}.`, "power");
@@ -1179,6 +1202,10 @@ function year(c: Ctx) {
       c.die(c.pick(["you died peacefully in your sleep.", "old age, at last.", "your heart stopped one quiet morning."]));
     }
   }
+  // Strong rivals grow, someone in town wakes a power, and you feel what's in reach; and the world's own
+  // stories (fixed omens, not the story's dice).
+  if (l.alive) rivalYear(c, rating(l, w));
+  if (l.alive) scenarioYear(c);
   l.ap = apFor(l);
   l.sp = spFor(l);
 }
@@ -1452,7 +1479,8 @@ function actionDefs(c: Ctx): ActionDef[] {
       },
     },
   );
-  const rival = l.people.find((p) => p.role === "rival" && p.alive);
+  // Strong rivals (with their own power) have their own fights, in rivals.ts.
+  const rival = l.people.find((p) => p.role === "rival" && p.alive && p.power === undefined);
   if (rival)
     list.push({
       id: "rival",

@@ -387,6 +387,37 @@ pub fn for_claude() -> serde_json::Value {
         // God's hand has touched it.
         v["bornInto"] = n("origin");
         v["godsHandUsed"] = serde_json::json!(flags.and_then(|f| f.get("godhand")).and_then(|n| n.as_f64()).unwrap_or(0.0));
+        // Since 0.26: what multiplies the life's power, its talent, the world's arts it holds,
+        // its rivals (traits, ages and power only, never names), what it has sensed, and how far
+        // it has come in its world's story.
+        let flag = |k: &str| flags.and_then(|f| f.get(k)).and_then(|n| n.as_f64()).unwrap_or(0.0);
+        v["breakthroughs"] = serde_json::json!(flag("breaks"));
+        v["breakthroughBar"] = serde_json::json!(flag("breakBar"));
+        v["brinkSurges"] = serde_json::json!(flag("surges"));
+        v["talentPercent"] = serde_json::json!(flags.and_then(|f| f.get("talent")).and_then(|n| n.as_f64()).unwrap_or(100.0));
+        v["worldArts"] = serde_json::json!(l["abilities"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|x| x["id"].as_str()).filter(|id| id.starts_with("art-")).collect::<Vec<_>>())
+            .unwrap_or_default());
+        v["rivals"] = serde_json::json!(l["people"]
+            .as_array()
+            .map(|p| {
+                p.iter()
+                    .filter(|x| x["role"] == "rival" && x["alive"] == true && x["power"].is_number())
+                    .map(|x| serde_json::json!({ "trait": x["trait"], "age": x["age"], "power": x["power"], "metresAway": x["dist"] }))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default());
+        v["rivalsBeaten"] = serde_json::json!(flag("rivalWins"));
+        v["awakeningsSensed"] = serde_json::json!(flag("sensed"));
+        v["storyParts"] = serde_json::json!(flags
+            .map(|f| {
+                f.iter()
+                    .filter(|(k, _)| k.starts_with("sc:") && k.matches(':').count() == 1)
+                    .map(|(k, n)| (k[3..].to_string(), n.clone()))
+                    .collect::<serde_json::Map<_, _>>()
+            })
+            .unwrap_or_default());
         v
     });
     let legacy = load_legacy().map(|g| {
@@ -683,7 +714,9 @@ mod tests {
             l["elem"] = serde_json::json!({ "fire": 40, "star": 250, "water": 75 });
             l["elemOpen"] = serde_json::json!(["fire"]);
             l["ambition"] = serde_json::json!({ "id": "fortune", "since": 14 });
-            l["flags"] = serde_json::json!({ "spun": 1, "amb:summit": 1, "godhand": 3 });
+            l["flags"] = serde_json::json!({ "spun": 1, "amb:summit": 1, "godhand": 3, "breaks": 2, "breakBar": 40.5, "surges": 1, "talent": 150, "sensed": 3, "rivalWins": 1, "sc:shrine-box": 2, "sc:shrine-box:at": 19 });
+            l["abilities"] = serde_json::json!([{ "id": "art-capital-outflow", "lv": 2, "xp": 0 }, { "id": "iron-gut", "lv": 1, "xp": 0 }]);
+            l["people"] = serde_json::json!([{ "id": "p1", "name": "A Secret Name", "role": "rival", "alive": true, "age": 30, "trait": "prodigy", "power": 480, "dist": 900 }]);
             l["origin"] = serde_json::json!("clan-clock");
             l["notices"] = serde_json::json!([{ "age": 12, "year": 962, "title": "You chose: A private-looking notice", "parts": [["Mood", 3]], "levels": [] }]);
             save(&l).unwrap();
@@ -698,6 +731,17 @@ mod tests {
             assert_eq!(v["playing"]["spunStart"], true);
             assert_eq!(v["playing"]["godModeStart"], false);
             assert_eq!(v["playing"]["godsHandUsed"], 3.0);
+            assert_eq!(v["playing"]["breakthroughs"], 2.0);
+            assert_eq!(v["playing"]["breakthroughBar"], 40.5);
+            assert_eq!(v["playing"]["brinkSurges"], 1.0);
+            assert_eq!(v["playing"]["talentPercent"], 150.0);
+            assert_eq!(v["playing"]["worldArts"], serde_json::json!(["art-capital-outflow"]));
+            assert_eq!(v["playing"]["rivals"][0]["trait"], "prodigy");
+            assert_eq!(v["playing"]["rivals"][0]["power"], 480);
+            assert_eq!(v["playing"]["rivalsBeaten"], 1.0);
+            assert_eq!(v["playing"]["awakeningsSensed"], 3.0);
+            assert_eq!(v["playing"]["storyParts"], serde_json::json!({ "shrine-box": 2 }));
+            assert!(!v.to_string().contains("A Secret Name"), "rival names stay out of Ask");
             assert_eq!(v["playing"]["bornInto"], "clan-clock");
             assert_eq!(v["playing"]["ambition"], "fortune");
             assert_eq!(v["playing"]["ambitionsFulfilled"][0], "summit");

@@ -78,6 +78,8 @@ import {
 } from "./places.ts";
 import { WORLDS } from "./worlds/index.ts";
 import { meets, rawRating } from "./engine.ts";
+import { artActions } from "./arts.ts";
+import { rivalActions } from "./rivals.ts";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -234,7 +236,8 @@ export function dressFoe(c: Ctx, foe: Foe, tier: number): Foe {
   }
   if (["grimoire", "heroes", "tenka", "sands", "wilds"].includes(w.id) && seed % 7 === 0) tags.push("armored");
   const band: Rarity[] = tier <= 3 ? ["common", "uncommon"] : tier <= 6 ? ["uncommon", "rare"] : tier <= 8 ? ["rare", "epic"] : ["epic", "legendary"];
-  const pool = ABILITIES.filter((d) => (d.kind === "skill" || d.kind === "trait" || d.kind === "seal") && band.includes(d.rarity) && (!d.worlds || d.worlds.includes(w.id)));
+  // A world's own arts are for its rivals and masters (rivals.ts, arts.ts), not every passer-by.
+  const pool = ABILITIES.filter((d) => (d.kind === "skill" || d.kind === "trait" || d.kind === "seal") && band.includes(d.rarity) && (!d.worlds || d.worlds.includes(w.id)) && !d.from.includes("inborn"));
   const n = tier <= 4 ? 1 : 2;
   const abilities: string[] = [];
   for (let i = 0; i < n && pool.length; i++) {
@@ -1169,7 +1172,7 @@ export function extraActions(c: Ctx): ActionDef[] {
       c.log(`You met ${p.name}, ${race.id === "human" ? "" : `${race.name.toLowerCase()}, `}from ${from.name}.${role === "partner" ? " Something clicked." : ""}`, "good");
     },
   });
-  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...elementActions(c), ...ambitionActions(c), ...breachActions(c), ...teamActions(c), ...unmakeActions(c, rawRating(c.l, c.w)));
+  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...elementActions(c), ...ambitionActions(c), ...breachActions(c), ...teamActions(c), ...unmakeActions(c, rawRating(c.l, c.w)), ...artActions(c), ...rivalActions(c));
   return list;
 }
 

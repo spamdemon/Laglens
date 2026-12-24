@@ -254,7 +254,9 @@ test("folk carry their elements, their knack for jobs and their gods' liking", (
 // ------------------------------------------------------------------ jobs
 
 test("jobs: ten trades, five ranks and a Grandmaster's title; a shift pays and teaches", () => {
-  assert.equal(JOBS.length, 10);
+  // Ten trades open in every world; since 0.26 each world adds two of its own.
+  assert.equal(JOBS.filter((j) => !j.worlds).length, 10);
+  assert.equal(JOBS.filter((j) => j.worlds).length, 20);
   assert.deepEqual(JOB_RANKS.map((r) => r.name), ["Apprentice", "Journeyman", "Adept", "Master", "Grandmaster"]);
   assert.equal(jobRank(0), 0);
   assert.equal(jobRank(200), 4);

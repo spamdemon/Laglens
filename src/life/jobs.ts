@@ -4,7 +4,8 @@
 // Your people help (dwarves mine, merfolk sail, fox folk trade) and so does
 // the god of the trade, if they like you. Miners dig up ore, gems and now and
 // then star-iron; smiths turn ore into gear.
-import { clamp, type ActionDef, type Ctx, type Life, type Rarity } from "./core.ts";
+import { clamp, type ActionDef, type Ctx, type Life, type Rarity, type WorldId } from "./core.ts";
+import { WORLD_JOBS, worldJobShift } from "./worldways.ts";
 import { folkJob, folkOf } from "./folk.ts";
 import { makeItem } from "./places.ts";
 
@@ -25,6 +26,10 @@ export interface Job {
   title: string;
   /** What a shift can bring besides pay, in words. */
   perk: string;
+  /** Only in these worlds (since 0.26: each world has two trades of its own). */
+  worlds?: WorldId[];
+  /** What a world-only trade's shift brings (worldways.ts). */
+  kind?: "fight" | "lore" | "renown" | "karma" | "trade";
 }
 
 export const JOBS: Job[] = [
@@ -38,9 +43,12 @@ export const JOBS: Job[] = [
   { id: "sailor", name: "Sailor", jp: "船", blurb: "Ropes, sails and far shores.", work: "Ship out", stat: "body", pay: 11, god: "poseidon", title: "Master of the Tides", perk: "Good pay and far ports; now and then a storm." },
   { id: "guard", name: "Guard", jp: "衛", blurb: "A gate, a spear and a long night.", work: "Stand watch", stat: "body", pay: 10, god: "tyr", title: "Shield of the Gate", perk: "Renown, and now and then someone tries the gate." },
   { id: "bard", name: "Bard", jp: "楽", blurb: "Songs, stories and a full room.", work: "Play for a crowd", stat: "charm", pay: 9, god: "freyja", title: "Voice of the Age", perk: "Charm, mood and friends." },
+  ...WORLD_JOBS,
 ];
 
 export const jobDef = (id: string | undefined) => JOBS.find((j) => j.id === id);
+/** The trades open in a world: the ten every world has, and its own two. */
+export const jobsIn = (w: WorldId) => JOBS.filter((j) => !j.worlds || j.worlds.includes(w));
 
 /** Ranks by what you've learned in the trade. */
 export const JOB_RANKS = [
@@ -189,6 +197,8 @@ function shift(c: Ctx, j: Job) {
       c.add("charm", 0.6);
       l.stats.mood = clamp(l.stats.mood + 4);
       break;
+    default:
+      if (j.kind) extra = worldJobShift(c, j.kind, rank, j.stat);
   }
   if (!l.alive) return;
   l.money += pay;
@@ -210,7 +220,7 @@ export function jobActions(c: Ctx): ActionDef[] {
       cost: 1,
       run: (c) => shift(c, cur),
     });
-  for (const j of JOBS) {
+  for (const j of jobsIn(l.world)) {
     if (j.id === l.job) continue;
     const knack = folkJob(l, j.id);
     list.push({

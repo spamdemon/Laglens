@@ -1,6 +1,7 @@
 // Kakusei Life: the spin. Every new life spins for its start: when it's born,
-// its family, its people, its family name, a birth gift and its element
-// affinities. A few re-spins are free with every birth (more with the Turning
+// its family, its people, its family name, a birth gift, its element
+// affinities, and since 0.26 its talent (a training multiplier), an inborn art
+// of its world and its soul's affinity. A few re-spins are free with every birth (more with the Turning
 // Thread, bought with legacy points earned in play). Nobody can pay for a
 // spin. In admin mode (the owner's password) every slot can be picked instead.
 import type { WorldId } from "./core.ts";
@@ -9,6 +10,7 @@ import { houseFor } from "./names.ts";
 import { raceExists } from "./races.ts";
 import { ABILITIES, BIRTH_ODDS, abilityDef, rarityIndex, type AbilityDef } from "./skills.ts";
 import { rollElements, seedOf, type Affinities } from "./elements.ts";
+import { artsOf } from "./arts.ts";
 
 /** What a spin settled: everything a birth needs from it. */
 export interface Spun {
@@ -19,9 +21,15 @@ export interface Spun {
   /** A birth gift (ability id), or "" for none. */
   gift: string;
   elements: Affinities;
+  /** Talent: training multiplied by this, in percent (100 is ×1). Since 0.26. */
+  talent?: number;
+  /** An inborn art of the world (ability id), or "" for none. Since 0.26. */
+  art?: string;
+  /** The soul's affinity, 8 to 72. Since 0.26. */
+  soul?: number;
 }
 
-export type Slot = "year" | "origin" | "race" | "family" | "gift" | "elements";
+export type Slot = "year" | "origin" | "race" | "family" | "gift" | "elements" | "talent" | "art" | "soul";
 export const SLOTS: { id: Slot; label: string; jp: string }[] = [
   { id: "year", label: "Born in", jp: "時" },
   { id: "origin", label: "Family", jp: "家" },
@@ -29,7 +37,25 @@ export const SLOTS: { id: Slot; label: string; jp: string }[] = [
   { id: "family", label: "Family name", jp: "姓" },
   { id: "gift", label: "Birth gift", jp: "賜" },
   { id: "elements", label: "Elements", jp: "素" },
+  { id: "talent", label: "Talent", jp: "才" },
+  { id: "art", label: "Inborn art", jp: "技" },
+  { id: "soul", label: "Soul affinity", jp: "魂" },
 ];
+
+/** Talents a spin can land on: training is multiplied by `pct`/100. Most people are steady. */
+export const TALENTS = [
+  { pct: 80, name: "Slow learner", weight: 14 },
+  { pct: 100, name: "Steady", weight: 38 },
+  { pct: 125, name: "Quick", weight: 26 },
+  { pct: 150, name: "Gifted", weight: 13 },
+  { pct: 200, name: "Rare talent", weight: 7 },
+  { pct: 300, name: "Once in an age", weight: 2 },
+] as const;
+export const talentName = (pct: number) => [...TALENTS].reverse().find((t) => pct >= t.pct)?.name ?? TALENTS[0].name;
+/** How often a spin lands on an inborn art at all, and on each rarity of one. */
+export const ART_ODDS = 0.3;
+const ART_WEIGHT: Record<string, number> = { rare: 6, epic: 3, legendary: 1 };
+export const SOUL_RANGE = [8, 72] as const;
 
 /** Free re-spins with every birth. */
 export const FREE_SPINS = 3;
@@ -101,6 +127,18 @@ function spinGift(worldId: WorldId, r: () => number) {
   return "";
 }
 
+function spinTalent(r: () => number) {
+  return weighted(r, [...TALENTS]).pct;
+}
+function spinArt(worldId: WorldId, r: () => number) {
+  if (r() >= ART_ODDS) return "";
+  const pool = artsOf(worldId).map((a) => ({ id: a.id, weight: ART_WEIGHT[a.rarity] ?? 1 }));
+  return pool.length ? weighted(r, pool).id : "";
+}
+function spinSoul(r: () => number) {
+  return Math.round(SOUL_RANGE[0] + r() * (SOUL_RANGE[1] - SOUL_RANGE[0]));
+}
+
 /** The first spin of every slot. `year` is fixed when the soul can choose its year. */
 export function spinAll(worldId: WorldId, seed: number, year?: number): Spun {
   const r = (slot: Slot) => dice(seedOf(`${seed}:${slot}`));
@@ -113,6 +151,9 @@ export function spinAll(worldId: WorldId, seed: number, year?: number): Spun {
     family: spinFamily(worldId, r("family")),
     gift: spinGift(worldId, r("gift")),
     elements: rollElements(seedOf(`${seed}:elements`)),
+    talent: spinTalent(r("talent")),
+    art: spinArt(worldId, r("art")),
+    soul: spinSoul(r("soul")),
   };
 }
 
@@ -129,6 +170,9 @@ export function spinSlot(worldId: WorldId, cur: Spun, slot: Slot, seed: number):
   if (slot === "family") next.family = spinFamily(worldId, r);
   if (slot === "gift") next.gift = spinGift(worldId, r);
   if (slot === "elements") next.elements = rollElements(seedOf(`${seed}:elements:again`));
+  if (slot === "talent") next.talent = spinTalent(r);
+  if (slot === "art") next.art = spinArt(worldId, r);
+  if (slot === "soul") next.soul = spinSoul(r);
   return settle(worldId, next, r);
 }
 
@@ -142,6 +186,10 @@ export function settle(worldId: WorldId, s: Spun, r: () => number = dice(seedOf(
   if (fixed) out.race = fixed;
   else if (!raceExists(worldId, out.race)) out.race = w.races[0].id;
   if (out.gift && !abilityDef(out.gift)) out.gift = "";
+  out.talent = Math.max(50, Math.min(300, Math.round(out.talent ?? 100)));
+  if (out.art && !artsOf(worldId).some((a) => a.id === out.art)) out.art = "";
+  out.art ??= "";
+  if (out.soul !== undefined) out.soul = Math.max(SOUL_RANGE[0], Math.min(SOUL_RANGE[1], Math.round(out.soul)));
   return out;
 }
 

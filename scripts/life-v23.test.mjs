@@ -27,7 +27,8 @@ const adult = (o = {}) => {
 // ------------------------------------------------------------------ the spin
 
 test("a spin settles every slot: a year, a family the year allows, a real people, a family name, a gift and twelve elements", () => {
-  assert.deepEqual(SLOTS.map((s) => s.id), ["year", "origin", "race", "family", "gift", "elements"]);
+  // Since 0.26 three more follow the first six, in this order: talent, an inborn art and soul affinity.
+  assert.deepEqual(SLOTS.map((s) => s.id), ["year", "origin", "race", "family", "gift", "elements", "talent", "art", "soul"]);
   for (const w of ["valleys", "tenka", "grimoire", "lantern", "heroes"]) {
     for (let seed = 1; seed < 25; seed++) {
       const s = spinAll(w, seed);

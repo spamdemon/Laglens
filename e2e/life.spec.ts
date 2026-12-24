@@ -368,14 +368,16 @@ test("the Plain World start: who you were, how it ended, the gate's gift and the
   await expect(page.locator(".life-main")).toContainText(gift);
 });
 
-test("everyone spins: six slots, three free re-spins, and the birth is exactly the spin", async ({ page }) => {
+test("everyone spins: nine slots, three free re-spins, and the birth is exactly the spin", async ({ page }) => {
   await open(page, "?life=new");
   await expect(page.getByRole("tab", { name: "Spin and be born" })).toHaveAttribute("aria-selected", "true");
   // No god mode without admin mode.
   await expect(page.getByRole("tab", { name: "God mode (admin)" })).toHaveCount(0);
   await page.getByRole("radio", { name: /The Tome Kingdom/ }).click();
   const spin = page.getByLabel("Your spin");
-  await expect(spin.locator(".life-slot")).toHaveCount(6);
+  await expect(spin.locator(".life-slot")).toHaveCount(9);
+  await expect(spin.locator(".life-slot", { hasText: "Talent" })).toContainText(/×\d\.\d\d/);
+  await expect(spin.locator(".life-slot", { hasText: "Soul affinity" })).toContainText(/\d+ of 72/);
   await expect(spin).toContainText("3 of 3 re-spins left");
   const name = spin.locator(".life-slot", { hasText: "Family name" }).locator(".life-slot-value");
   const gift = spin.locator(".life-slot", { hasText: "Birth gift" }).locator(".life-slot-value");
@@ -691,4 +693,52 @@ test("v0.25: a death with a grudge can linger as a Grudgebound, and the spirit p
   await expect(sheet(page)).toContainText("Grudgebound since age");
   // A spirit has no seal arts or soul card: it haunts.
   await expect(page.getByRole("region", { name: "Soul affinity" })).toHaveCount(0);
+});
+
+test("v0.26: the Growth card multiplies, the World tab shows the world's time, story, arts and rivals", async ({ page }) => {
+  await open(page);
+  const growth = sheet(page).getByRole("region", { name: "Growth" });
+  await expect(growth).toContainText(/×\d+\.\d\d/);
+  await expect(growth.locator(".life-growth-stack li")).toHaveCount(5);
+  await expect(growth.getByRole("meter", { name: "Next breakthrough" })).toBeVisible();
+  await expect(growth).toContainText(/You sense [\d,]+ m around you/);
+  // The 30-point cap is said where the points are.
+  await expect(dock(page).locator(".life-time").first()).toHaveAttribute("title", /Never more than 30 a year/);
+
+  await page.getByRole("tab", { name: "World", exact: true }).click();
+  const ways = page.getByRole("region", { name: "This world's ways" });
+  await expect(ways).toContainText("Steady years");
+  await expect(ways).toContainText("The Heaven Cup");
+  await expect(ways.locator(".life-ways-arts li")).toHaveCount(3);
+  await expect(ways).toContainText("Heaven-Splitting Ki");
+  await expect(page.locator(".life-world-tab")).toContainText("Masters of this world's arts");
+  await expect(page.locator(".life-action", { hasText: "Seek a master of Ki Sight" })).toBeVisible();
+
+  // The Codex has the new folders, and 0.26 is the newest.
+  await page.getByRole("tab", { name: "Codex", exact: true }).click();
+  const folders = page.getByRole("navigation", { name: "Codex folders" });
+  await expect(folders.getByRole("button", { name: /^Growth/ })).toBeVisible();
+  await folders.getByRole("button", { name: /^Ways/ }).click();
+  await expect(page.locator(".life-codex")).toContainText("Rivals");
+});
+
+test("v0.26: god mode picks talent, an inborn art and soul affinity, and the life is born with them", async ({ page }) => {
+  await open(page, "?life=new");
+  await page.getByRole("navigation").getByRole("button", { name: "Admin", exact: true }).click();
+  await page.getByRole("tab", { name: "Admin mode" }).click();
+  await page.getByPlaceholder("Admin password").fill("owner-demo-1");
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Life", exact: true }).click();
+  await page.getByRole("tab", { name: "God mode (admin)" }).click();
+  await page.getByRole("radio", { name: /Tenka/ }).click();
+  const god = page.getByLabel("God mode");
+  await god.locator("#god-talent").selectOption("200");
+  await god.locator("#god-art").selectOption("art-tenka-sight");
+  await god.locator("#god-soul").fill("70");
+  await expect(god).toContainText("Soul affinity 70");
+  await page.getByRole("button", { name: "Be born (god mode)" }).click();
+  await expect(sheet(page)).toContainText("age 0");
+  await expect(sheet(page).getByRole("region", { name: "Growth" })).toContainText("Rare talent");
+  await page.getByRole("tab", { name: "Skills", exact: true }).click();
+  await expect(page.locator(".life-main")).toContainText("Ki Sight");
 });

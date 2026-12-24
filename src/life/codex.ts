@@ -21,6 +21,11 @@ import { ACCEPT_AT, WILLS } from "./intrude.ts";
 import { GODS } from "./skills-divine.ts";
 import { AFF_GRADES, DAYS, HIDE_IN, KNOTS, PRISONS, ROADS, SEAL_CAP, SEAL_MASTERS, SPIRIT_GRADES, SPIRIT_NAME, UNENDING_AT, WARDENS } from "./undying.ts";
 import { DEATHLESS_AT } from "./deathless.ts";
+import { BREAK_MULT, BREAK_NAME, breakNeed, FORM_MULT, PEOPLE_GROWTH, POINT_CAP, SURGE_MAX, times } from "./mult.ts";
+import { TALENTS } from "./spin.ts";
+import { ART_AGE, ART_TRIES, artsOf, FEE, INBORN_ODDS } from "./arts.ts";
+import { RIVAL_TRAITS } from "./rivals.ts";
+import { SCENARIOS, TIME_FLOW, WORLD_JOBS } from "./worldways.ts";
 
 export type CodexCat =
   | "Worlds"
@@ -41,9 +46,11 @@ export type CodexCat =
   | "Spells"
   | "Jobs"
   | "Undying"
+  | "Growth"
+  | "Ways"
   | "What's new"
   | "Questions";
-export const CODEX_CATS: CodexCat[] = ["Worlds", "Peoples", "Evolutions", "Skills", "Fusions", "Runes", "Places", "Books", "Champions", "Ranks", "Body", "Titles", "Names", "Clans", "Ascent", "Spells", "Jobs", "Undying", "What's new", "Questions"];
+export const CODEX_CATS: CodexCat[] = ["Worlds", "Peoples", "Evolutions", "Skills", "Fusions", "Runes", "Places", "Books", "Champions", "Ranks", "Body", "Titles", "Names", "Clans", "Ascent", "Spells", "Jobs", "Undying", "Growth", "Ways", "What's new", "Questions"];
 
 export interface CodexEntry {
   id: string;
@@ -277,7 +284,149 @@ function build(): CodexEntry[] {
       related: [...NAME_GIFTS[r].map((g) => `skill:${g.id}`), "faq:names"],
     });
   }
-  out.push(...ascentEntries(), ...undyingEntries(), ...NEWS, ...FAQ);
+  out.push(...ascentEntries(), ...undyingEntries(), ...growthEntries(), ...waysEntries(), ...NEWS, ...FAQ);
+  return out;
+}
+
+/** Since 0.26: power grows by multiplying, and what multiplies it. */
+function growthEntries(): CodexEntry[] {
+  const peopleName = (key: string) => {
+    const [wid, rid] = key.split("/");
+    const w = WORLDS.find((x) => x.id === wid);
+    return `${w?.races.find((r) => r.id === rid)?.name ?? rid} (${w?.name ?? wid})`;
+  };
+  return [
+    {
+      id: "growth:times",
+      cat: "Growth",
+      title: "Growing by ×, not by +",
+      sub: "How power grows · 倍",
+      body: [
+        "Your stats top out at 100, but your power doesn't stop there. Everything that makes you stronger in a lasting way multiplies your power instead of adding a few percent: your people, your breakthroughs, coming back from the brink, your form and your arts. The sheet's Growth card shows each of them and the product.",
+        "Multipliers stack: a ×1.3 people with three ×1.2 breakthroughs and a ×1.6 form is ×1.3 × 1.2 × 1.2 × 1.2 × 1.6, about ×3.6. So training in a hard world never leaves you stuck at the top.",
+        "A world's ceiling still holds until you've broken it; past it, growth multiplies what you have.",
+      ],
+      related: ["growth:breaks", "growth:surges", "growth:peoples", "growth:talent", "growth:cap"],
+    },
+    {
+      id: "growth:talent",
+      cat: "Growth",
+      title: "Talent",
+      sub: "A spin slot · 才",
+      body: [
+        "Talent multiplies everything training gives your body, energy, control and mind. You spin it at birth, like your family and your gift.",
+        ...TALENTS.map((t) => `${t.name}: ${times(t.pct / 100)} (${t.weight} in 100 births).`),
+        "Talent never changes in a life. It speeds training; it doesn't raise a ceiling.",
+      ],
+      related: ["growth:times", "faq:spin"],
+    },
+    {
+      id: "growth:breaks",
+      cat: "Growth",
+      title: "Breakthroughs",
+      sub: "Training never stops paying · 破",
+      body: [
+        `From 16, a third of every training session fills the breakthrough bar, and all of it once that stat is at its peak. The first breakthrough needs ${breakNeed(0)}, then ${breakNeed(1)}, ${breakNeed(2)} and so on.`,
+        ...WORLDS.map((w) => `${w.name}: ${BREAK_NAME[w.id]}, ${times(BREAK_MULT[w.id])} each.`),
+        "There's no limit to how many you can have.",
+      ],
+      related: ["growth:times"],
+    },
+    {
+      id: "growth:surges",
+      cat: "Growth",
+      title: "Back from the brink",
+      sub: "Surges · 甦",
+      body: [
+        `Come back from a real fight with almost nothing left (not a spar) and you come back stronger: each surge multiplies your power by your people's surge, up to ${SURGE_MAX} surges a life.`,
+        "Most peoples surge ×1.03; some far more (see Peoples' growth). It's never worth dying for: lethal fights stay lethal.",
+      ],
+      related: ["growth:peoples", "growth:times"],
+    },
+    {
+      id: "growth:peoples",
+      cat: "Growth",
+      title: "Peoples' growth",
+      sub: "What each people is born with",
+      body: [
+        "Every people multiplies its power from birth, and surges by its own amount. Humans and peoples not listed are ×1, surging ×1.03. A hybrid takes the middle of its two peoples.",
+        ...PEOPLE_GROWTH.map((g) => `${peopleName(g.key)}: ${times(g.x)}, surge ${times(1 + g.surge)}. ${g.why}`),
+        `A people's forms multiply on top: first form ${times(FORM_MULT[1])}, second ${times(FORM_MULT[2])}, deathless third ${times(FORM_MULT[3])} (the highest you have counts).`,
+      ],
+      related: ["growth:surges", "growth:times"],
+    },
+    {
+      id: "growth:arts",
+      cat: "Growth",
+      title: "Each world's arts",
+      sub: "Three in every world · 技",
+      body: [
+        `Every world has three arts of its own: one that multiplies your power (half its × at level 1, all of it at level 10), one that guards or mends, and one that senses. A world's art used in another world keeps its home world's strength.`,
+        `Born with one: a spin can land on one (about 3 births in 10), and an unspun life has a ${Math.round(INBORN_ODDS * 100)}% chance.`,
+        `Learn one: from ${ART_AGE}, seek a master on the World tab. It costs 2 actions and a fee (${FEE.rare} for rare, ${FEE.epic} for epic, ${FEE.legendary} for legendary); a failed try makes the next likelier, and by try ${ART_TRIES} the master always takes you on. Some of each world's stories teach one too.`,
+        ...WORLDS.map((w) => `${w.name}: ${artsOf(w.id).map((a) => `${a.name}${a.mult ? ` (up to ${times(a.mult)})` : ""}`).join(", ")}.`),
+      ],
+      related: ["growth:times", "ways:sense"],
+    },
+    {
+      id: "growth:cap",
+      cat: "Growth",
+      title: `Never more than ${POINT_CAP} points`,
+      sub: "Action and social points · 限",
+      body: [
+        `However many skills, perks and titles add action points or social points, you never have more than ${POINT_CAP} of either in a year. Free training sessions are capped at ${POINT_CAP} too.`,
+      ],
+      related: ["faq:pace"],
+    },
+  ];
+}
+
+/** Since 0.26: each world's own time, stories, trades and rivals, and sensing. */
+function waysEntries(): CodexEntry[] {
+  const out: CodexEntry[] = WORLDS.map((w) => {
+    const flow = TIME_FLOW[w.id];
+    const story = SCENARIOS.filter((x) => x.world === w.id);
+    const jobs = WORLD_JOBS.filter((j) => j.worlds.includes(w.id));
+    return {
+      id: `ways:${w.id}`,
+      cat: "Ways" as const,
+      title: `${w.name}: its ways`,
+      sub: `${flow.name} · 時`,
+      body: [
+        `${flow.blurb} ${flow.rate === 1 ? "A year here is a year anywhere." : `A year here ages you ${times(flow.rate)}, so a lifetime here lasts ${times(1 / flow.rate)} as long.`}`,
+        ...story.map((x) => `Its story, ${x.name}: ${x.blurb} Three parts, years apart; each choice changes what comes next.`),
+        `Its own trades: ${jobs.map((j) => `${j.name} (${j.blurb.replace(/\.$/, "")})`).join("; ")}.`,
+        `Its arts: ${artsOf(w.id).map((a) => a.name).join(", ")}.`,
+      ],
+      related: [`world:${w.id}`, "growth:arts", "ways:rivals"],
+    };
+  });
+  out.push(
+    {
+      id: "ways:rivals",
+      cat: "Ways",
+      title: "Rivals",
+      sub: "They grow when you do · 敵",
+      body: [
+        "Now and then someone strong takes notice of you and becomes your rival: their own age, their own trait, sometimes their own art. They train while you do, and they keep pace: a rival is never far behind you or far ahead for long.",
+        "A rival can awaken: one sudden jump in power. If they're within your sensing reach you feel it, and how far away they were.",
+        "Face a rival from the Fight tab. Beat them and they come closer, wanting another go.",
+        ...RIVAL_TRAITS.map((t) => `${t.name}: ${t.blurb} (grows ${times(t.growth)} a year while young)`),
+      ],
+      related: ["ways:sense"],
+    },
+    {
+      id: "ways:sense",
+      cat: "Ways",
+      title: "Sensing",
+      sub: "How far you feel · 感",
+      body: [
+        "You feel what happens around you to a radius in metres: wider with your control, your keenest sense, your eye, a sensing art, and most of all an awakened sensing Will.",
+        "Your town has a size too: bigger the more it has. When your reach covers the town you feel every awakening in it; less, and only the ones close to you. Within reach you can read a rival's power; outside it, only guess.",
+      ],
+      related: ["ways:rivals", "growth:arts"],
+    },
+  );
   return out;
 }
 
@@ -357,7 +506,7 @@ function ascentEntries(): CodexEntry[] {
       id: `job:${j.id}`,
       cat: "Jobs",
       title: j.name,
-      sub: `${j.jp} · from age 14`,
+      sub: `${j.jp} · from age 14${j.worlds ? ` · only in ${WORLDS.find((w) => w.id === j.worlds![0])?.name}` : ""}`,
       body: [
         `${j.blurb} ${j.perk}`,
         `Ranks: ${JOB_RANKS.map((r) => `${r.name} (${r.at})`).join(", ")}. A Grandmaster ${j.name.toLowerCase()} is called ${j.title}.`,
@@ -473,10 +622,24 @@ function undyingEntries(): CodexEntry[] {
 /** What's new in Kakusei Life, newest first. */
 const NEWS: CodexEntry[] = [
   {
+    id: "new:0.26",
+    cat: "What's new",
+    title: "0.26: growth by ×, rivals, and each world's own ways",
+    sub: "Newest",
+    body: [
+      "Power grows by multiplying: your people, breakthroughs (training fills the bar, all of it once a stat tops out), coming back from the brink, your form and your arts. Stats still top out at 100; power doesn't. The sheet's Growth card shows each multiplier.",
+      `Three more slots to spin: talent (${times(0.8)} to ${times(3)} on everything training gives), an inborn art of your world, and your soul affinity. God mode picks them too.`,
+      "Every world has its own flow of time (a year on the Pale Shore wears you like half a year), its own three-part story with choices, two trades of its own, and three arts you can be born with or learn from a master.",
+      "Rivals: strong people with their own age, trait and art, who grow while you do. Your sensing reach shows how far around you that you can feel, and you feel it when someone in town awakens.",
+      "The Cursed Capital's healing art, Malice turned back, can now be learned from the academy doctor in its story (and, rarely, on the brink), with a second art, run backwards, for those who master it.",
+      `However much adds to them, never more than ${POINT_CAP} action or social points a year.`,
+    ],
+    related: ["growth:times", "growth:talent", "ways:rivals", "ways:sense", "ways:capital", "faq:stuck"],
+  },
+  {
     id: "new:0.25.1",
     cat: "What's new",
     title: "0.25.1: more clans, admin tools, and a steadier game",
-    sub: "Newest",
     body: [
       `Thirty new clans to be born into, three in every world: two clans and a rarer great clan, each with an art its children are born with. They come from the spin like any family, and pass down. Each world's Codex page under Clans lists every family and its odds.`,
       "Admin mode (the owner's admin password) now spins without limit, and adds God's hand to a life: refill points, heal, +1,000 money, +10 to every stat, clear taboo, show hidden places. Each use is written in the life.",
@@ -610,18 +773,19 @@ const FAQ: CodexEntry[] = (
     ["breach", "What is a Breach?", "A Breach is a power that breaks one of the laws every life here follows: the top of your world's ladder, who strikes first, death, the length of a year, energy, needing a teacher, or how much your soul can carry. Nobody is born with one. Once you've seen the world's rules bend (nearly dying, breaking out of a world, a time loop, a crack in your story, or tier 7), you can study the seams of the world on the Skills tab. At 100% you open one Breach, one a life, and it grows only by rehearsing it, at the price it names.", ["faq:teacher"]],
     ["team", "How do I get followers?", "Beat someone you clearly outclass, fairly, and they may kneel and ask to follow you. With renown 15 or more, admirers ask too, once a year. You can lead 2, more with charm and presence. Followers fight beside you in real fights (not spars), can be drilled stronger or sent on jobs for money, and leave if you ignore them for years. One who leaves angry may take money with them.", ["faq:strength"]],
     ["unmake", "Can I unmake a world?", "Only once you've grown to twice its ceiling. The Crossroads tab offers it, and you're asked before anything happens. It costs most of your karma and everyone you had in that world, and the world stays closed to your soul for 3 lives before it grows back. You keep its ash (a soul-bound trait every later life is born with), its best champion's art and a heavier soul, and you step out into a neighbouring world.", ["faq:worlds"]],
-    ["spin", "How does the spin work?", "Every new life spins six slots: the year you're born, your family, your people, your family name, a birth gift and your twelve elements. Each slot can be spun again on its own, three times a birth for free, one more for each Turning Thread bought at the stall (up to three). The Era Compass and the Lineage Thread let you choose the year and the family instead. Spins can't be bought with money, and nothing here ever asks for any.", ["faq:god", "faq:elements"]],
-    ["god", "What is god mode?", "With admin mode unlocked (the owner's admin password), the start screen offers god mode: pick the year, family, people, family name, birth gift, every element and up to twelve abilities by hand, with no points. Everyone else spins. Admin mode is checked in the app, like the rest of admin mode; a save file edited by hand could always change a life.", ["faq:spin"]],
+    ["spin", "How does the spin work?", "Every new life spins nine slots: the year you're born, your family, your people, your family name, a birth gift, your twelve elements, your talent, an inborn art of your world (most get none) and your soul affinity. Each slot can be spun again on its own, three times a birth for free, one more for each Turning Thread bought at the stall (up to three). The Era Compass and the Lineage Thread let you choose the year and the family instead. Spins can't be bought with money, and nothing here ever asks for any.", ["faq:god", "faq:elements"]],
+    ["god", "What is god mode?", "With admin mode unlocked (the owner's admin password), the start screen offers god mode: pick the year, family, people, family name, birth gift, talent, inborn art, soul affinity, every element and up to twelve abilities by hand, with no points. Everyone else spins. Admin mode is checked in the app, like the rest of admin mode; a save file edited by hand could always change a life.", ["faq:spin"]],
     ["elements", "What are elements for?", "Fire, Water, Thunder, Wind, Earth, Frost, Wood, Metal, Light, Shadow, Void and Star. Each has a score up to 600 and a grade: Dormant, Faint (25), Awake (60), Keen (120), Radiant (220), Peerless (360) and Sovereign (600). At 60 or more an element is open: train it on the Train tab, and skills of its kind level up to 50% faster at the top. Below 60 it's locked: from age 10 you can try to open one a year (spirit helps). Your leading open element adds up to 20% weight to every blow.", ["faq:spin"]],
     ["notices", "Where do I see exactly what changed?", "After each action, choice or year, a notice shows each number that moved (health, stats, trainings, elements, money, karma, renown) and any new skill, level, technique or tier. The Story tab's Timeline keeps the last 60.", []],
     ["ambition", "What is an ambition?", "One big goal for this life, chosen on the Story tab from age 12: reach tier 8, hold 5,000 money, lead six followers, top a path, bring a skill to level 10, live to 90, raise three children, finish eight books, raise an element to Peerless, karma +60, renown 80, or break into another world. Fulfil it for legacy points, a title and a good mood, then choose another. You can change your ambition every five years.", ["faq:feats"]],
     ["feats", "What are feats and the collection?", "Feats are deeds your soul keeps from life to life: first win, tier 10, Sovereign element, three ambitions in one life and more. Each pays 2 legacy points once, when the life that earned it is judged. The collection counts every skill, trait, gift and blessing your soul has ever held; both are on the Soul tab.", ["faq:ambition"]],
-    ["pace", "How do I get more points or train faster?", "Pace skills: Early Riser and Long Day add action points, Open Door and Hearthkeeper add social points, Many Hands adds both, Drill Book and Drillmaster give free training sessions, and Quick Study makes skills level faster. Each has a catch. Look for them in libraries, with town trainers and teachers. The Pace line on a skill card gives the numbers.", ["faq:teacher"]],
+    ["pace", "How do I get more points or train faster?", "Pace skills: Early Riser and Long Day add action points, Open Door and Hearthkeeper add social points, Many Hands adds both, Drill Book and Drillmaster give free training sessions, and Quick Study makes skills level faster. Each has a catch. Look for them in libraries, with town trainers and teachers. The Pace line on a skill card gives the numbers. However many add up, a year never has more than 30 action points or 30 social points.", ["faq:teacher", "growth:cap"]],
     ["ascent", "How do I fight a god?", "From age 16, once the Crossroads is open to you, the Gods tab's Ascent view shows the climb: beat a demon or an angel on each of four floors, then one of the old giants, then both of a god's own people, then the god itself. You can face a being once a year, from 40% of its power. Go in invited (the god's favour, your karma, or leave asked in Realms) or each realm's law weighs on you.", ["ascent:gods", "faq:intrusion"]],
     ["grimoire", "Why is my second grimoire quiet?", "By the usual rule, one grimoire speaks for you a life: your strongest, besides any you won from a god. Beat a god or make it yield and its grimoire speaks on top. Quiet grimoires stay in your skills and come back if the one that speaks is lost.", ["faq:ascent"]],
     ["spells", "How do spells work?", "In a fight you cast in place of a blow, when it helps: a heal when you're hurt, a ward or a veil at the start, a hex or a bind against someone stronger, a strike otherwise. Each costs breath and waits a few rounds; some only once a fight. Strikes, drains and binds can miss unless they never miss. The Spellbook view lists yours with exact numbers.", ["faq:grimoire"]],
     ["intrusion", "Why is my power held back?", "You went into a world or realm uninvited. A realm's law takes 20% and silences other gods' spells while you're there. A world's will takes 25% and seals your strongest gift until it accepts you (10 points: one a year, more if you're good, more if you serve it). Ask leave first and you go in as a guest.", ["faq:ascent"]],
-    ["jobs", "How do jobs work?", "From age 14, pick a trade on the Path tab. It pays every year, and each shift you put in (an action point) teaches you the trade and brings what it brings: ore, gear, pelts, books, friends. Five ranks, Apprentice to Grandmaster, each paying more; your people and the trade's god can make you learn faster. Leaving keeps what you learned.", []],
+    ["stuck", "My stats are at 100. Can I still get stronger?", "Yes. Power grows by multiplying, not adding: from 16, training fills the breakthrough bar (all of it once a stat tops out), and each breakthrough multiplies your power. Coming back from the brink, your people's forms and each world's arts multiply it too. The Growth card on the sheet shows them all.", ["growth:times", "growth:breaks"]],
+    ["jobs", "How do jobs work?", "From age 14, pick a trade on the Path tab. It pays every year, and each shift you put in (an action point) teaches you the trade and brings what it brings: ore, gear, pelts, books, friends. Five ranks, Apprentice to Grandmaster, each paying more; your people and the trade's god can make you learn faster. Leaving keeps what you learned. Every world also has two trades of its own, found only there.", ["ways:tenka"]],
     ["folk", "What can the new peoples do?", "Each is born with a gift and grows into an awakening and four evolutions. Dwarves mine faster, never get caught in a cave-in and bring up more ore; elves win every god's favour faster; orcs grow fiercer with every win; gnomes tinker; giantkin hit like landslides; merfolk sing to the sea; oni and tengu are Tenka's and the Valleys' old folk; fox folk grow tails as they age. Read each people's page under Peoples.", []],
     ["undying", "Can I become immortal?", "Yes, by one of five roads on the Undying tab: your people's deathless form, lingering as a Grudgebound, taking new bodies, hiding your death, or a demon's pact. Each has a price written on its card, and a road can be walked while you're one of the Undying by another. Or vow to live out your days, for a calmer life and more legacy. You can still be killed on every road but the Hidden one.", ["road:blood", "road:spirit", "road:vessel", "road:hidden", "road:pact", "road:days"]],
     ["linger", "Why can't I linger after I die?", "Only a soul with a grudge lingers: swear the grudge-vow on the Undying tab while you live (from 16, with karma −25 or worse, ten fights lost or someone you loved gone), or die by violence with karma −25 or worse. It happens once a life, never while a demon's pact holds your soul, and never after the judge has seen you.", ["undying:spirit"]],

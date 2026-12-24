@@ -2,6 +2,7 @@
 // as four views (the gods, the ascent drawn as a pagoda of floors, the
 // spellbook, the realms), the jobs panel on the Path tab, and the intruder's
 // banner at the Crossroads.
+import { POINT_CAP } from "../life/mult";
 import { useState } from "react";
 import type { Life } from "../life/core";
 import { actions, apFor, spFor, world, yearOf, type ActionView } from "../life/engine";
@@ -11,7 +12,7 @@ import { abilityDef, activeGrimoires } from "../life/skills";
 import { ascentTier, beaten, BEINGS, GOD_POWER, godOpens, invited, LADDER, peopleOf, REALMS, type Being } from "../life/ascent";
 import { spellDef, spellsKnown, spellText, type Spell } from "../life/spells";
 import { ACCEPT_AT, isIntruder, WILLS } from "../life/intrude";
-import { JOB_RANKS, jobDef, jobRank, jobTitle, JOBS, jobXp, wage } from "../life/jobs";
+import { JOB_RANKS, jobDef, jobRank, jobTitle, jobsIn, jobXp, wage } from "../life/jobs";
 import { folkJob, folkOf } from "../life/folk";
 import { rankOf } from "../life/universe";
 import { Actions } from "./LifeExtras";
@@ -25,7 +26,7 @@ const FOCUS: { id: Life["focus"]; label: string }[] = [
 
 function Dots(props: { label: string; short: string; jp: string; left: number; max: number; hint: string }) {
   return (
-    <div className="life-time" aria-label={`${props.label}: ${props.left} of ${props.max} left this year`} title={`${props.label}: ${props.hint}`}>
+    <div className="life-time" aria-label={`${props.label}: ${props.left} of ${props.max} left this year`} title={`${props.label}: ${props.hint}. Never more than ${POINT_CAP} a year, whatever adds to them.`}>
       <span>
         <span lang="ja" aria-hidden className="life-dock-jp">
           {props.jp}
@@ -458,7 +459,7 @@ export function JobsPanel(props: { life: Life; onAct: (id: string) => void }) {
         <p className="faint">No trade yet. Pick one from age 14: it pays a wage every year and more for each shift you put in.</p>
       )}
       <div className="life-job-list">
-        {JOBS.filter((j) => j.id !== life.job).map((j) => {
+        {jobsIn(life.world).filter((j) => j.id !== life.job).map((j) => {
           const a = all.find((x) => x.id === `job:take:${j.id}`);
           const knack = folkJob(life, j.id);
           return (

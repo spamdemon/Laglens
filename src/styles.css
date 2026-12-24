@@ -2896,3 +2896,42 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-godhand-ops { display: flex; flex-wrap: wrap; gap: 6px; }
 .life-godhand-ops .btn { display: inline-flex; gap: 6px; align-items: center; }
 .life-godhand-jp { font-weight: 700; color: var(--accent); }
+
+/* 0.26: the multiplier stack (counting rods), the sensing ripple and each world's ways. */
+.life-growth { margin-top: 10px; padding: 10px 12px 11px; border-radius: 4px 14px 4px 14px; background: color-mix(in srgb, var(--shu) 5%, var(--panel-2)); border: 1px solid var(--ink-line); display: flex; flex-direction: column; gap: 8px; }
+.life-growth-head { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; }
+.life-growth-seal, .life-sense-seal, .life-ways-seal { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 4px; background: var(--shu); color: #fff8f0; font-size: 19px; font-weight: 700; transform: rotate(-4deg); }
+.life-growth-head .life-label { display: block; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.life-growth-total { font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.life-growth-talent { font-size: 11.5px; text-align: right; line-height: 1.3; }
+.life-growth-stack { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+.life-growth-stack li { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 1px 4px; border-radius: 3px; font-size: 10px; white-space: nowrap; overflow: hidden; color: var(--muted); border-top: 3px solid var(--border); background: var(--panel); text-align: center; }
+.life-growth-stack li b { font-size: 11.5px; color: var(--text); font-variant-numeric: tabular-nums; }
+.life-growth-stack li.on { border-top-color: var(--shu); color: color-mix(in srgb, var(--shu) 45%, var(--text)); }
+.life-growth-bar { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 12px; }
+.life-growth-bar b { font-variant-numeric: tabular-nums; }
+.life-growth-why { margin: 0; font-size: 12px; }
+.life-sense { display: grid; grid-template-columns: 34px 46px 1fr; gap: 8px; align-items: center; font-size: 12.5px; }
+.life-sense p { margin: 0; }
+.life-sense-ring { position: relative; width: 46px; height: 46px; border-radius: 50%; border: 1.5px dashed color-mix(in srgb, var(--muted) 60%, transparent); background: repeating-radial-gradient(circle, transparent 0 7px, color-mix(in srgb, var(--border) 50%, transparent) 7px 8px); }
+.life-sense-ring > span { position: absolute; inset: 50%; width: var(--reach); height: var(--reach); min-width: 6px; min-height: 6px; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--shu) 55%, transparent), color-mix(in srgb, var(--shu) 15%, transparent)); box-shadow: 0 0 0 1.5px var(--shu); }
+@media (prefers-reduced-motion: no-preference) {
+  .life-sense-ring > span { animation: life-ripple 3.2s ease-out infinite; }
+  @keyframes life-ripple { 0% { box-shadow: 0 0 0 1.5px var(--shu), 0 0 0 0 color-mix(in srgb, var(--shu) 40%, transparent); } 100% { box-shadow: 0 0 0 1.5px var(--shu), 0 0 0 10px transparent; } }
+}
+.life-ways { margin-bottom: 14px; padding: 12px 14px; border-radius: 4px 14px 4px 14px; border: 1px solid var(--ink-line); background: linear-gradient(180deg, color-mix(in srgb, #c9a86a 8%, var(--panel-2)), var(--panel-2)); }
+.life-ways-time { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; }
+.life-ways-time h3, .life-ways-time p { margin: 0; }
+.life-ways-grid { margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.life-ways-grid h4 { margin: 0 0 6px; font-size: 13px; }
+.life-ways-story { padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 12.5px; }
+.life-ways-story p { margin: 3px 0 0; }
+.life-ways-steps { display: flex; align-items: center; gap: 0; margin-top: 5px; }
+.life-ways-steps span { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--panel); }
+.life-ways-steps span + span { margin-left: 18px; position: relative; }
+.life-ways-steps span + span::before { content: ""; position: absolute; right: 100%; top: 50%; width: 20px; height: 2px; background: var(--border); }
+.life-ways-steps span.done { background: var(--shu); border-color: var(--shu); }
+.life-ways-arts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.life-ways-arts li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border); }
+.life-ways-arts li.have { border-color: color-mix(in srgb, var(--shu) 50%, var(--border)); background: color-mix(in srgb, var(--shu) 7%, var(--panel)); }
+.life-ways-rival { display: flex; flex-direction: column; gap: 1px; padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 12.5px; }

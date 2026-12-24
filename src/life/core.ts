@@ -180,6 +180,8 @@ export interface LifeFx {
   solo?: number;
   /** Free training sessions a year: training or skill practice that costs no action points. */
   drill?: number;
+  /** How far you sense, in metres, at level 10 (see rivals.ts). */
+  sense?: number;
 }
 
 export interface Person {
@@ -208,6 +210,12 @@ export interface Person {
   teaches?: number;
   /** What a lesson with this teacher costs. */
   fee?: number;
+  /** A strong rival's trait (rivals.ts), art (ability id), power, how far away they live in metres, and whether they've woken a new power. Since 0.26. */
+  trait?: string;
+  art?: string;
+  power?: number;
+  dist?: number;
+  awoke?: number;
 }
 
 export interface Tech {

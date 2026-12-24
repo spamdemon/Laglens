@@ -119,7 +119,8 @@ export const capital: World = {
     { id: "reinforce", name: "Reinforcement", kind: "base", blurb: "Pour malice into your fists and feet.", train: "Break bricks with exactly enough malice, never more.", needs: { techs: ["flow"] }, power: 12, difficulty: 2 },
     { id: "spark", name: "Spark strike", kind: "advanced", blurb: "Malice that lands within a sliver of an instant of your fist hits like lightning. Nobody can do it on purpose; some do it more.", train: "Punch ten thousand times, trying to land inside the instant.", needs: { techs: ["reinforce"], control: 35 }, power: 16, difficulty: 3, effect: "crit" },
     { id: "veil", name: "Veil craft", kind: "art", blurb: "Drop a black veil over a place so ordinary people can't see.", train: "Chant the veil over your school's gym every night.", needs: { mind: 25, control: 25 }, power: 6, difficulty: 2, effect: "guard" },
-    { id: "turned", name: "Turned malice", kind: "advanced", blurb: "Run malice backwards through itself: it heals instead of harms. Wounds close, limbs regrow.", train: "Nearly die, and in that moment understand malice from the other side.", needs: { control: 55, mind: 40, tier: 6 }, power: 12, difficulty: 5, effect: "heal" },
+    { id: "turned", name: "Turned malice", kind: "advanced", blurb: "Run malice backwards through itself: it heals instead of harms. Wounds close, limbs regrow.", train: "Nearly die, and in that moment understand malice from the other side; or have the academy doctor show you.", needs: { control: 50, mind: 35, tier: 5 }, power: 12, difficulty: 5, effect: "heal" },
+    { id: "reversed", name: "Art run backwards", kind: "advanced", blurb: "Pour Turned malice through the art you were born with: it does the opposite of what it was born to do, and hits far harder.", train: "Turn your malice backwards, then push it through your art without letting it turn again.", needs: { techs: ["turned"], control: 65, mind: 45, tier: 6 }, power: 30, difficulty: 4, effect: "pierce" },
     { id: "garden", name: "Walled Garden", kind: "ultimate", blurb: "Raise your own world around your enemy, built from your art. Inside it, your art cannot miss.", train: "Picture your inner world until you could draw every stone of it; then build it in the air.", needs: { tier: 7, control: 65, mind: 45 }, power: 45, difficulty: 5, effect: "domain", invented: 40 },
     { id: "circle", name: "Bare circle", kind: "art", blurb: "A small circle of empty space where nobody's art reaches you. The weak's answer to a garden.", train: "Draw the circle with your foot and hold it while your teacher attacks.", needs: { control: 40 }, power: 10, difficulty: 3, effect: "guard", invented: 420 },
     { id: "unreached", name: "The Unreached", kind: "origin", blurb: "Space folds between you and anything coming: blows slow to nothing an inch from your skin.", train: "Calculate the space around you with your glass eyes, every waking second.", needs: { trait: "glass-eyes", control: 50, tier: 5 }, power: 70, difficulty: 5, effect: "dodge" },
@@ -206,7 +207,7 @@ export const capital: World = {
         c.log(`${foe.name.charAt(0).toUpperCase() + foe.name.slice(1)} took your arm.`, "bad");
         r.notes.push("You lost an arm.");
       }
-      if (l.alive && !c.has("turned") && l.stats.health < 15 && c.tier() >= 6 && l.stats.control >= 50 && c.chance(0.3)) {
+      if (l.alive && !c.has("turned") && l.stats.health < 15 && c.tier() >= 5 && l.stats.control >= 45 && c.chance(0.3 + (l.soulAff ?? 0) / 400)) {
         c.learn("turned", 20);
         c.log("At the edge of death you understood malice backwards. Your wounds began to close.", "power");
       }
