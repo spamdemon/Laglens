@@ -385,6 +385,8 @@ Ask Kakusei can see your current life's facts (world, name and family name, age,
 
 ![Kakusei Life's elements and a notice (sample data)](docs/life-elements.png)
 
+![The roads to the Undying in Kakusei Life, with the wardens and the seal arts (sample data)](docs/life-undying.png)
+
 ![The Codex: folders, search, back and forward (sample data)](docs/life-codex.png)
 
 ![The ascent: the gods on the top floor, demons and angels below (sample data)](docs/life-ascent.png)
