@@ -54,3 +54,20 @@ test("Later puts the update off", async ({ page }) => {
   await button(page, "Later").click();
   await expect(banner(page)).toHaveCount(0);
 });
+
+// v0.23: Kakusei left open checks again every six hours, and the version chip
+// in the sidebar checks now.
+test("the version chip checks now: up to date, or the banner comes back", async ({ page }) => {
+  await page.goto("/");
+  const chip = page.getByRole("button", { name: /Check for updates/ });
+  await chip.click();
+  await expect(chip).toContainText("Up to date");
+  await expect(banner(page)).toHaveCount(0);
+
+  await page.goto("/?update");
+  await button(page, "Later").click();
+  await expect(banner(page)).toHaveCount(0);
+  await page.getByRole("button", { name: /Check for updates/ }).click();
+  await expect(banner(page)).toContainText("Kakusei 0.99.0 is available.");
+  await expect(page.getByRole("button", { name: /Check for updates/ })).toContainText("Update found");
+});

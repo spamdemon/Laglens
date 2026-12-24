@@ -213,7 +213,7 @@ test("a new life in a chosen world, year and family; a rare family says what onl
   await expect(page.locator(".life-unique")).toContainText("Null conditioning");
   await page.locator("#life-year").fill("500");
   await expect(page.getByText("Born in year 500 of 1000: the Age of Houses")).toBeVisible();
-  await page.getByLabel("Name").fill("Tomas");
+  await page.getByLabel("Name", { exact: true }).fill("Tomas");
   await page.getByRole("radio", { name: "Boy" }).check();
   await page.getByRole("button", { name: "Be born" }).click();
 
@@ -241,7 +241,10 @@ test("living to the end buries the life, and you can be born again elsewhere", a
   await expect(death).toContainText("Aoi Ishida, 962–");
   await expect(death).toContainText(/Died at \d+/);
   // Only what can still be looked at.
-  await expect(page.getByRole("tab")).toHaveText(["Story", "Skills", "Powers", "Soul", "People", "Codex", "Graveyard"]);
+  const tabs = page.getByRole("tablist", { name: "Life" }).getByRole("tab");
+  const left = ["Story", "Skills", "Powers", "Soul", "People", "Codex", "Graveyard"];
+  await expect(tabs).toHaveCount(left.length);
+  for (const [i, name] of left.entries()) await expect(tabs.nth(i)).toHaveAccessibleName(name);
   await page.getByRole("tab", { name: "Graveyard", exact: true }).click();
   await expect(page.locator(".life-grave")).toHaveCount(4);
   await expect(page.locator(".life-grave").first()).toContainText("Aoi Ishida");
@@ -293,13 +296,13 @@ test("a question must be answered before anything else, and clearing the graveya
   await expect(page.getByText("No lives have ended yet.")).toBeVisible();
 });
 
-test("a brand-new soul chooses its first world, any of the ten, and is born in a random year", async ({ page }) => {
+test("a brand-new soul chooses its first world, any of the ten, and is born in a spun year", async ({ page }) => {
   await open(page, "?life=new");
   await expect(page.getByRole("heading", { name: "Choose your soul's first world" })).toBeVisible();
   await expect(page.getByText("Lives that ended")).toHaveCount(0);
   await expect(page.locator(".life-world.locked")).toHaveCount(0);
   await expect(page.locator("#life-year")).toHaveCount(0);
-  await expect(page.getByText("Born in a random year")).toBeVisible();
+  await expect(page.getByText("Your year is spun")).toBeVisible();
   await expect(page.locator("#life-origin")).toHaveCount(0);
   await page.getByRole("radio", { name: /Hero City/ }).click();
   await page.getByRole("button", { name: "Be born", exact: true }).click();
@@ -358,22 +361,70 @@ test("the Plain World start: who you were, how it ended, the gate's gift and the
   await expect(page.locator(".life-main")).toContainText(gift);
 });
 
-test("a custom start: a hybrid people, a family and abilities within the points", async ({ page }) => {
+test("everyone spins: six slots, three free re-spins, and the birth is exactly the spin", async ({ page }) => {
   await open(page, "?life=new");
-  await page.getByRole("tab", { name: "Custom start" }).click();
+  await expect(page.getByRole("tab", { name: "Spin and be born" })).toHaveAttribute("aria-selected", "true");
+  // No god mode without admin mode.
+  await expect(page.getByRole("tab", { name: "God mode (admin)" })).toHaveCount(0);
   await page.getByRole("radio", { name: /The Tome Kingdom/ }).click();
-  await expect(page.getByText("Abilities: 6 of 6 points left")).toBeVisible();
-  await page.locator("#life-race2").selectOption({ index: 1 });
-  await page.locator("#life-origin").selectOption("null");
-  await expect(page.locator(".life-unique")).toContainText("Null conditioning");
-  const picks = page.locator(".life-custom-pick:not(:disabled)");
-  await picks.first().click();
-  await expect(page.getByText(/Abilities: [0-5] of 6 points left/)).toBeVisible();
-  const chosen = (await page.locator(".life-custom-pick.on strong").first().textContent())!;
+  const spin = page.getByLabel("Your spin");
+  await expect(spin.locator(".life-slot")).toHaveCount(6);
+  await expect(spin).toContainText("3 of 3 re-spins left");
+  const name = spin.locator(".life-slot", { hasText: "Family name" }).locator(".life-slot-value");
+  const gift = spin.locator(".life-slot", { hasText: "Birth gift" }).locator(".life-slot-value");
+  await spin.getByRole("button", { name: "Spin family name again" }).click();
+  await expect(spin).toContainText("2 of 3 re-spins left");
+  await spin.getByRole("button", { name: "Spin birth gift again" }).click();
+  await spin.getByRole("button", { name: "Spin elements again" }).click();
+  await expect(spin).toContainText("0 of 3 re-spins left");
+  await expect(spin.getByRole("button", { name: /again$/ }).first()).toBeDisabled();
+  await expect(spin).toContainText("this is the life you were dealt");
+  const family = (await name.textContent())!;
+  const born = (await gift.textContent())!;
   await page.getByRole("button", { name: "Be born", exact: true }).click();
   await expect(sheet(page)).toContainText("age 0");
+  await expect(sheet(page).locator("h2")).toContainText(family);
+  if (born !== "None") {
+    await page.getByRole("tab", { name: "Skills", exact: true }).click();
+    await expect(page.locator(".life-main")).toContainText(born);
+  }
+  // The spun elements are the life's own.
+  await page.getByRole("tab", { name: "Train", exact: true }).click();
+  await expect(page.getByLabel("Elements").locator(".life-elem")).toHaveCount(12);
+});
+
+test("god mode, for an admin: pick every slot and abilities with no points", async ({ page }) => {
+  await open(page, "?life=new");
+  // Unlock admin mode in the app (the preview's owner password), then come back.
+  await page.getByRole("navigation").getByRole("button", { name: "Admin", exact: true }).click();
+  await page.getByRole("tab", { name: "Admin mode" }).click();
+  await page.getByPlaceholder("Admin password").fill("owner-demo-1");
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Life", exact: true }).click();
+  await page.getByRole("tab", { name: "God mode (admin)" }).click();
+  await page.getByRole("radio", { name: /The Tome Kingdom/ }).click();
+  const god = page.getByLabel("God mode");
+  await god.locator("#god-year").fill("500");
+  await god.locator("#god-origin").selectOption("null");
+  await god.locator("#god-family").fill("Starfall");
+  await god.getByLabel("Fire affinity").fill("600");
+  await expect(god).toContainText("Fire 600 Sovereign");
+  const picks = page.locator(".life-custom-pick:not(:disabled)");
+  for (let i = 0; i < 8; i++) await picks.nth(i).click();
+  await expect(page.getByText("Abilities: 8 of 12")).toBeVisible();
+  const chosen = (await page.locator(".life-custom-pick.on strong").first().textContent())!;
+  await page.getByRole("button", { name: "Be born (god mode)" }).click();
+  await expect(sheet(page)).toContainText("age 0");
   await expect(sheet(page)).toContainText("Null-born");
-  await expect(page.locator(".life-year-block").first()).toContainText(`You chose this life: ${chosen}`);
+  await expect(sheet(page)).toContainText("500, the Age of Houses");
+  await expect(sheet(page).locator("h2")).toContainText("Starfall");
+  await expect(page.locator(".life-year-block").first()).toContainText(`You chose this life in god mode: ${chosen}`);
+  await page.getByRole("tab", { name: "Train", exact: true }).click();
+  await expect(page.getByLabel("Elements").locator(".life-elem.lead")).toContainText("Fire 600");
+  // Still an admin: god mode is there for the next life too.
+  await page.getByRole("button", { name: "New life" }).first().click();
+  await page.getByRole("button", { name: "End this life" }).click();
+  await expect(page.getByRole("tab", { name: "God mode (admin)" })).toBeVisible();
 });
 
 test("the time loop: spend a charge to wake at an earlier age of the life that just ended", async ({ page }) => {

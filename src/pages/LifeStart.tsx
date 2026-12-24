@@ -1,20 +1,23 @@
 // Kakusei Life: the start screen. Choose a world your soul has opened (the
-// first life can go anywhere) and begin: born as usual, brought over from the
-// Plain World after dying there, or a custom start (free in beta).
+// first life can go anywhere) and begin: spin for your start and be born, or
+// be brought over from the Plain World after dying there. In admin mode (the
+// owner's password) god mode picks every slot by hand.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useAdmin } from "../admin";
 import { RARITY_NAME, type WorldId } from "../life/core";
 import { eraOf, newLife, originsFor, world, WORLDS, type Result } from "../life/engine";
 import { bornInto, canChooseOrigin, canChooseYear, perksOf, type Legacy } from "../life/legacy";
-import { CUSTOM_POINTS, customCost, customPicks, customPool, gateGifts, PLAIN_ENDS, PLAIN_LIVES } from "../life/starts";
+import { customPool, gateGifts, GOD_PICKS, godPicks, PLAIN_ENDS, PLAIN_LIVES } from "../life/starts";
 import { abilityDef, rarityIndex } from "../life/skills";
-import { raceExists } from "../life/races";
+import { settle, spinAll, spinsFor, type Slot, type Spun } from "../life/spin";
 import { WorldMap } from "./LifeSoul";
+import { GodPanel, SpinPanel } from "./LifeSpin";
 
-type Mode = "born" | "isekai" | "custom";
+type Mode = "born" | "isekai" | "god";
 const MODES: { id: Mode; label: string; blurb: string }[] = [
-  { id: "born", label: "Be born", blurb: "Born into a family in the world you choose." },
+  { id: "born", label: "Spin and be born", blurb: "Spin for your start: when you're born, your family, your people, your family name, a birth gift and your elements. Re-spin any slot a few times, then be born." },
   { id: "isekai", label: "From the Plain World", blurb: "You lived and died in a world like ours. A gate opens, and you're born again somewhere with power in it, remembering." },
-  { id: "custom", label: "Custom start", blurb: "Choose your people (a hybrid if you like), your family and a few abilities. Free while Kakusei Life is in beta." },
+  { id: "god", label: "God mode (admin)", blurb: "Admin mode is unlocked: pick every slot and up to twelve abilities by hand, with no points." },
 ];
 
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
@@ -24,11 +27,15 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
   const first = g.open.length === 0;
   const canBorn = bornInto(g);
   const openIds = first || g.boon === "choose" ? WORLDS.filter((w) => !g.unmade?.[w.id]).map((w) => w.id) : WORLDS.filter((w) => (canBorn.length ? canBorn : g.open).includes(w.id)).map((w) => w.id);
-  const [mode, setMode] = useState<Mode>("born");
+  const admin = useAdmin();
+  const god = !!admin.password;
+  const [modeWanted, setMode] = useState<Mode>("born");
+  // God mode closes the moment admin mode locks.
+  const mode: Mode = modeWanted === "god" && !god ? "born" : modeWanted;
   const [worldId, setWorldId] = useState<WorldId>(openIds.includes("valleys") ? "valleys" : openIds[0]);
   const w = world(worldId);
   const pickYear = canChooseYear(g);
-  const pickOrigin = canChooseOrigin(g) || mode === "custom";
+  const pickOrigin = canChooseOrigin(g) && mode === "born";
   const [year, setYear] = useState(975);
   const [anyYear, setAnyYear] = useState(false);
   const [origin, setOrigin] = useState("");
@@ -42,22 +49,27 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
   const [gift, setGift] = useState(gifts[0] ?? "");
   /** The Voice asks which power system to start in; "" leaves it to chance. */
   const [system, setSystem] = useState<WorldId | "">("");
-  // Custom.
-  const [race, setRace] = useState("");
-  const [race2, setRace2] = useState("");
+  // The spin: one seed per birth, so switching worlds and back shows the same spin.
+  const [spinSeed] = useState(newSeed);
+  const [spins, setSpins] = useState<Partial<Record<WorldId, Spun>>>({});
+  const [used, setUsed] = useState(0);
+  const total = spinsFor(g.bought);
+  // God mode.
+  const [godSpins, setGodSpins] = useState<Partial<Record<WorldId, Spun>>>({});
   const [picks, setPicks] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
 
   const usedYear = pickYear && !anyYear ? year : undefined;
-  const origins = originsFor(w, usedYear ?? 500);
   const era = eraOf(w, year);
+  const baseSpin = spins[worldId] ?? spinAll(worldId, spinSeed);
+  const origins = originsFor(w, usedYear ?? baseSpin.year);
   const picked = origins.find((o) => o.id === origin);
-  const raceId = race2 ? `${race || w.races[0].id}+${race2}` : race;
-  const raceOk = !raceId || raceExists(w.id, raceId);
-  const pool = useMemo(() => customPool(w.id, raceId || w.races[0].id).sort((a, b) => rarityIndex(b.rarity) - rarityIndex(a.rarity) || a.name.localeCompare(b.name)), [w.id, raceId]);
-  const chosen = customPicks(w.id, raceId || w.races[0].id, picks);
-  const left = CUSTOM_POINTS - chosen.reduce((n, id) => n + customCost(id), 0);
-  const others = WORLDS.filter((x) => openIds.includes(x.id));
+  // A year or a family chosen with a perk overrides the spin; the rest follows.
+  const spun = settle(worldId, { ...baseSpin, ...(usedYear !== undefined ? { year: usedYear } : {}), ...(pickOrigin && origin ? { origin } : {}) });
+  const held: Slot[] = [...(usedYear !== undefined ? (["year"] as const) : []), ...(pickOrigin && origin ? (["origin"] as const) : [])];
+  const godSpun = godSpins[worldId] ?? baseSpin;
+  const pool = useMemo(() => customPool(w.id, godSpun.race).sort((a, b) => rarityIndex(b.rarity) - rarityIndex(a.rarity) || a.name.localeCompare(b.name)), [w.id, godSpun.race]);
+  const chosen = godPicks(w.id, godSpun.race, picks);
 
   useEffect(() => {
     if (origin && !origins.some((o) => o.id === origin)) setOrigin("");
@@ -72,9 +84,10 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
     if (mode === "isekai") {
       const wid = system && openIds.includes(system) ? system : openIds[s % openIds.length];
       props.onBorn(newLife({ ...base, world: wid, start: "isekai", isekai: { was, end, gift, gate: gateSeed } }));
-    } else if (mode === "custom") {
-      props.onBorn(newLife({ ...base, world: worldId, origin: origin || undefined, start: "custom", race: raceOk && raceId ? raceId : undefined, picks: chosen }));
-    } else props.onBorn(newLife({ ...base, world: worldId, origin: pickOrigin && origin ? origin : undefined }));
+    } else if (mode === "god" && god) {
+      const sp = { ...godSpun, family: godSpun.family.trim() || baseSpin.family };
+      props.onBorn(newLife({ ...base, year: sp.year, world: worldId, origin: sp.origin, start: "custom", race: sp.race, picks: chosen, god: true, spun: sp }));
+    } else props.onBorn(newLife({ ...base, world: worldId, origin: spun.origin, spun }));
   }
 
   return (
@@ -91,7 +104,7 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
 
       <section className="card life-start">
         <div className="tabs life-modes" role="tablist" aria-label="How to begin">
-          {MODES.map((m) => (
+          {MODES.filter((m) => m.id !== "god" || god).map((m) => (
             <button key={m.id} role="tab" aria-selected={mode === m.id} className={`tab ${mode === m.id ? "active" : ""}`} onClick={() => setMode(m.id)}>
               {m.label}
             </button>
@@ -207,9 +220,59 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
           </>
         )}
 
+        {mode === "born" && (
+          <SpinPanel
+            worldId={worldId}
+            spun={spun}
+            left={Math.max(0, total - used)}
+            total={total}
+            held={held}
+            seed={spinSeed + used * 7919}
+            onSpin={(next) => {
+              setUsed((n) => n + 1);
+              setSpins((m) => ({ ...m, [worldId]: next }));
+            }}
+          />
+        )}
+
+        {mode === "god" && god && (
+          <>
+            <GodPanel worldId={worldId} spun={godSpun} onChange={(next) => setGodSpins((m) => ({ ...m, [worldId]: next }))} />
+            <div className="life-custom">
+              <h3>
+                Abilities: {chosen.length} of {GOD_PICKS}
+              </h3>
+              <p className="faint">Any of this people's abilities, with no points.{chosen.length ? ` Chosen: ${chosen.map((id) => abilityDef(id)!.name).join(", ")}.` : ""}</p>
+              <input className="life-custom-filter" placeholder="Find an ability" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Find an ability" />
+              <div className="life-custom-list">
+                {pool
+                  .filter((d) => !filter || `${d.name} ${d.blurb}`.toLowerCase().includes(filter.toLowerCase()))
+                  .slice(0, 120)
+                  .map((d) => {
+                    const on = chosen.includes(d.id);
+                    return (
+                      <button
+                        key={d.id}
+                        className={`life-custom-pick rar-${d.rarity} ${on ? "on" : ""}`}
+                        aria-pressed={on}
+                        disabled={!on && chosen.length >= GOD_PICKS}
+                        title={`${d.combat} ${d.life} Catch: ${d.limit}`}
+                        onClick={() => setPicks(on ? picks.filter((x) => x !== d.id) : [...chosen, d.id])}
+                      >
+                        <strong>{d.name}</strong> <span className="faint">{RARITY_NAME[d.rarity]}</span>
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          </>
+        )}
+
         <div className="life-start-row">
           <div className="life-field life-year">
-            {pickYear ? (
+            {mode === "god" ? (
+              <p className="faint">God mode: pick the year, the family and everything else below.</p>
+            ) : pickYear ? (
               <>
                 <label htmlFor="life-year">
                   Born in year {anyYear ? "?" : year} of 1000{anyYear ? " (any)" : `: ${era.name}`}
@@ -228,55 +291,27 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
                 </div>
                 {!anyYear && <p className="faint">{era.blurb}</p>}
                 <label className="check">
-                  <input type="checkbox" checked={anyYear} onChange={(e) => setAnyYear(e.target.checked)} /> Any year, by chance
+                  <input type="checkbox" checked={anyYear} onChange={(e) => setAnyYear(e.target.checked)} /> Spin the year instead
                 </label>
               </>
             ) : (
               <>
-                <span className="life-label">Born in a random year</span>
+                <span className="life-label">Your year is spun</span>
                 <p className="faint">
-                  Every soul drops into a random year of its world's thousand, and most land on a what-if branch of its history. Buy the Era Compass at the Coiled
+                  Every soul drops into a spun year of its world's thousand, and most land on a what-if branch of its history. Buy the Era Compass at the Coiled
                   Serpent's stall (between lives) to choose the year.
                 </p>
               </>
             )}
 
-            {mode === "custom" && (
-              <div className="life-custom-race">
-                <label htmlFor="life-race">People</label>
-                <select id="life-race" value={race} onChange={(e) => setRace(e.target.value)}>
-                  <option value="">Leave it to chance</option>
-                  {w.races.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-                <label htmlFor="life-race2">Half of another people (a hybrid)</label>
-                <select id="life-race2" value={race2} onChange={(e) => setRace2(e.target.value)}>
-                  <option value="">None</option>
-                  {others.flatMap((x) =>
-                    x.races
-                      .filter((r) => x.id !== w.id || r.id !== (race || w.races[0].id))
-                      .map((r) => (
-                        <option key={`${x.id}:${r.id}`} value={x.id === w.id ? r.id : `${x.id}:${r.id}`}>
-                          {r.name}
-                          {x.id === w.id ? "" : ` (${x.name})`}
-                        </option>
-                      )),
-                  )}
-                </select>
-                {!raceOk && <p className="notice warning">That mix isn't a people anyone has heard of.</p>}
-              </div>
-            )}
           </div>
 
           <div className="life-field">
             {pickOrigin ? (
               <>
                 <label htmlFor="life-origin">Born into</label>
-                <select id="life-origin" value={origin} onChange={(e) => setOrigin(e.target.value)} disabled={anyYear && mode !== "custom"}>
-                  <option value="">Leave it to chance</option>
+                <select id="life-origin" value={origin} onChange={(e) => setOrigin(e.target.value)}>
+                  <option value="">Leave it to the spin</option>
                   {origins.map((o) => (
                     <option key={o.id} value={o.id}>
                       {o.name}
@@ -292,7 +327,7 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
                 )}
               </>
             ) : (
-              mode === "born" && <p className="faint">Your family is left to chance. The Lineage Thread at the stall lets you choose it.</p>
+              mode === "born" && <p className="faint">Your family is spun. The Lineage Thread at the stall lets you choose it.</p>
             )}
 
             <label htmlFor="life-name">Name</label>
@@ -304,44 +339,11 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
                 </label>
               ))}
             </div>
-            <button className="btn primary life-born" onClick={born} disabled={mode === "custom" && !raceOk}>
-              {mode === "isekai" ? "Step through the gate" : "Be born"}
+            <button className="btn primary life-born" onClick={born}>
+              {mode === "isekai" ? "Step through the gate" : mode === "god" ? "Be born (god mode)" : "Be born"}
             </button>
           </div>
         </div>
-
-        {mode === "custom" && (
-          <div className="life-custom">
-            <h3>
-              Abilities: {left} of {CUSTOM_POINTS} points left
-            </h3>
-            <p className="faint">
-              Common and uncommon cost 1, rare 2, epic 3, legendary 5.{chosen.length ? ` Chosen: ${chosen.map((id) => abilityDef(id)!.name).join(", ")}.` : ""}
-            </p>
-            <input className="life-custom-filter" placeholder="Find an ability" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Find an ability" />
-            <div className="life-custom-list">
-              {pool
-                .filter((d) => !filter || `${d.name} ${d.blurb}`.toLowerCase().includes(filter.toLowerCase()))
-                .slice(0, 80)
-                .map((d) => {
-                  const on = chosen.includes(d.id);
-                  const can = on || customCost(d.id) <= left;
-                  return (
-                    <button
-                      key={d.id}
-                      className={`life-custom-pick rar-${d.rarity} ${on ? "on" : ""}`}
-                      aria-pressed={on}
-                      disabled={!can}
-                      title={`${d.combat} ${d.life} Catch: ${d.limit}`}
-                      onClick={() => setPicks(on ? picks.filter((x) => x !== d.id) : [...chosen, d.id])}
-                    >
-                      <strong>{d.name}</strong> <span className="faint">{RARITY_NAME[d.rarity]} · {customCost(d.id)}</span>
-                    </button>
-                  );
-                })}
-            </div>
-          </div>
-        )}
 
         <p className="faint life-own">
           These worlds, their people and their powers are Kakusei's own, inspired by kinds of stories (shinobi, soul guardians, desert magic and more), not taken from

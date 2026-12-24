@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { lifeAbandon, lifeBury, lifeClearGraveyard, lifeGraveyard, lifeLegacyLoad, lifeLegacySave, lifeLoad, lifeSave } from "../api";
 import { Modal } from "../components/Modal";
-import { SENSES, SKILLS, WILLS, type FightReport, type Life, type LogLine, type World, type WorldId } from "../life/core";
+import { SENSES, SKILLS, WILLS, type FightReport, type Life, type LogLine, type Notice, type World, type WorldId } from "../life/core";
 import {
   act,
   actions,
@@ -60,22 +60,24 @@ import { FEAT_POINTS } from "../life/ambitions";
 import { formsOf } from "../life/forms";
 import { NAME_RARITY_NAME, nameGift, nameRarity } from "../life/names";
 import { Afterlife, GodsTab, LifeRoad, PassDown, Shop, SoulTab } from "./LifeSoul";
+import { AmbitionCard, ElementsPanel, FeatsPanel, NoticeCard, Timeline } from "./LifeV23";
 
 type Tab = "story" | "train" | "skills" | "powers" | "fight" | "world" | "crossroads" | "gods" | "soul" | "people" | "path" | "codex" | "graveyard";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "story", label: "Story" },
-  { id: "train", label: "Train" },
-  { id: "skills", label: "Skills" },
-  { id: "powers", label: "Powers" },
-  { id: "fight", label: "Fight" },
-  { id: "world", label: "World" },
-  { id: "crossroads", label: "Crossroads" },
-  { id: "gods", label: "Gods" },
-  { id: "soul", label: "Soul" },
-  { id: "people", label: "People" },
-  { id: "path", label: "Path" },
-  { id: "codex", label: "Codex" },
-  { id: "graveyard", label: "Graveyard" },
+/** Each tab with a kanji of Kakusei's own choosing (shown, not read out: the label is the name). */
+const TABS: { id: Tab; label: string; jp: string }[] = [
+  { id: "story", label: "Story", jp: "語" },
+  { id: "train", label: "Train", jp: "鍛" },
+  { id: "skills", label: "Skills", jp: "技" },
+  { id: "powers", label: "Powers", jp: "力" },
+  { id: "fight", label: "Fight", jp: "戦" },
+  { id: "world", label: "World", jp: "界" },
+  { id: "crossroads", label: "Crossroads", jp: "辻" },
+  { id: "gods", label: "Gods", jp: "神" },
+  { id: "soul", label: "Soul", jp: "魂" },
+  { id: "people", label: "People", jp: "絆" },
+  { id: "path", label: "Path", jp: "道" },
+  { id: "codex", label: "Codex", jp: "鑑" },
+  { id: "graveyard", label: "Graveyard", jp: "墓" },
 ];
 const TAB_KEY = "kakusei.life.tab";
 const FOCUS: { id: Life["focus"]; label: string }[] = [
@@ -98,6 +100,9 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   const [legacy, setLegacy] = useState<Legacy>(emptyLegacy);
   const [tab, setTabState] = useState<Tab>(() => (localStorage.getItem(TAB_KEY) as Tab) || "story");
   const [latest, setLatest] = useState<LogLine[]>([]);
+  /** The notice of the last thing done, when it changed something. */
+  const [note, setNote] = useState<Notice | null>(null);
+  const [storyView, setStoryView] = useState<"story" | "timeline">("story");
   const [fights, setFights] = useState<FightReport[]>([]);
   const [confirm, setConfirm] = useState<"new" | "clear" | null>(null);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
@@ -162,6 +167,9 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
         .then(setGraves)
         .catch((e) => notify(`Couldn't add ${next.name} to the graveyard: ${errMsg(e)}`));
     }
+    const was = life?.notices?.at(-1);
+    const now = next.notices?.at(-1);
+    setNote(now && JSON.stringify(now) !== JSON.stringify(was) ? now : null);
     setLife(next);
     setLatest(r.lines);
     if (opts.showFights !== false && r.fights.length) setFights(r.fights.slice(-4));
@@ -266,7 +274,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
               onNew={startOver}
             />
           ) : (
-            latest.length > 0 && (
+            (latest.length > 0 || note) && (
               <section className="card life-latest" aria-live="polite">
                 {latest.slice(-8).map((x, i) => (
                   <p key={i} className={`life-line tone-${x.tone}`}>
@@ -274,6 +282,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
                   </p>
                 ))}
                 {latest.length > 8 && <p className="faint">…and {latest.length - 8} more in the story.</p>}
+                {note && <NoticeCard n={note} />}
               </section>
             )
           )}
@@ -281,20 +290,44 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
             <div className="tabs" role="tablist" aria-label="Life">
               {tabs.map((t) => (
                 <button key={t.id} role="tab" aria-selected={shownTab === t.id} className={`tab ${shownTab === t.id ? "active" : ""}`} onClick={() => setTab(t.id)}>
+                  <span className="life-tab-jp" lang="ja" aria-hidden>
+                    {t.jp}
+                  </span>
                   {t.label}
                 </button>
               ))}
             </div>
             <div className="life-tab-body">
+              <span className="life-watermark" lang="ja" aria-hidden>
+                {TABS.find((t) => t.id === shownTab)?.jp}
+              </span>
               {shownTab === "story" && (
                 <>
                   <LifeRoad life={life} w={w} />
-                  <Story life={life} />
+                  <AmbitionCard life={life} w={w} onAct={(id) => apply(act(life, id))} />
+                  <div className="tabs life-story-view" role="tablist" aria-label="Story view">
+                    {(["story", "timeline"] as const).map((v) => (
+                      <button key={v} role="tab" aria-selected={storyView === v} className={`tab ${storyView === v ? "active" : ""}`} onClick={() => setStoryView(v)}>
+                        {v === "story" ? "Year by year" : "Timeline of notices"}
+                      </button>
+                    ))}
+                  </div>
+                  {storyView === "story" ? <Story life={life} /> : <Timeline life={life} />}
                 </>
               )}
               {shownTab === "gods" && <GodsTab life={life} onAct={(id) => apply(act(life, id))} />}
-              {shownTab === "soul" && <SoulTab life={life} legacy={legacy} />}
-              {shownTab === "train" && <ActionList life={life} group="train" onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "soul" && (
+                <>
+                  <SoulTab life={life} legacy={legacy} />
+                  <FeatsPanel life={life} legacy={legacy} />
+                </>
+              )}
+              {shownTab === "train" && (
+                <>
+                  <ElementsPanel life={life} onAct={(id) => apply(act(life, id))} />
+                  <ActionList life={life} group="train" filter={(a) => !a.id.startsWith("elem:")} onAct={(id) => apply(act(life, id))} />
+                </>
+              )}
               {shownTab === "skills" && <SkillsTab life={life} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "world" && <WorldTab life={life} w={w} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "crossroads" && <CrossroadsTab life={life} onAct={(id) => apply(act(life, id))} />}
@@ -418,7 +451,10 @@ function Sheet(props: { life: Life; w: World; onAge: () => void; onSkip: () => v
   const maxAp = apFor(life);
   const noEnergy = !!life.flags.noEnergy;
   return (
-    <aside className="card life-sheet">
+    <aside className="card life-sheet ink-frame">
+      <span className="life-vertical" lang="ja" aria-hidden>
+        {w.jp}
+      </span>
       <div className="life-who">
         <div className="life-sigil" aria-hidden lang="ja">
           {w.jp[0]}
@@ -504,7 +540,10 @@ function Sheet(props: { life: Life; w: World; onAge: () => void; onSkip: () => v
             </p>
           )}
           <div className="life-age">
-            <button className="btn primary" onClick={props.onAge} disabled={!!life.pending}>
+            <button className="btn primary life-age-seal" onClick={props.onAge} disabled={!!life.pending}>
+              <span lang="ja" aria-hidden>
+                歳
+              </span>
               Age +1 year
             </button>
             <button className="btn" onClick={props.onSkip} disabled={!!life.pending} title="Live five years, training your focus each year. Stops for questions.">
@@ -721,7 +760,7 @@ function PathTab(props: { life: Life; w: World; onAct: (id: string) => void }) {
       ) : (
         <p className="sub">No path yet. Join one to earn a rank and pay; each world has its own.</p>
       )}
-      <ActionList life={life} group="path" onAct={props.onAct} />
+      <ActionList life={life} group="path" filter={(a) => !a.id.startsWith("ambition:")} onAct={props.onAct} />
     </div>
   );
 }

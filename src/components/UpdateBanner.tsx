@@ -10,22 +10,57 @@ type Phase =
   | { kind: "downloading"; update: AppUpdate; percent: number | null }
   | { kind: "error"; message: string };
 
+/** How often a Kakusei left open checks again. */
+export const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
+/** Ask the banner to check now (the sidebar's version chip sends it). */
+export const CHECK_EVENT = "kakusei:check-update";
+/** The banner's answer to a check asked for: "found", "none" or "failed". */
+export const CHECKED_EVENT = "kakusei:update-checked";
+export type Checked = "found" | "none" | "failed";
+
+/** Asks for an update check and resolves with its answer. */
+export function checkNow(): Promise<Checked> {
+  return new Promise((resolve) => {
+    const done = (e: Event) => {
+      window.removeEventListener(CHECKED_EVENT, done);
+      resolve((e as CustomEvent<Checked>).detail);
+    };
+    window.addEventListener(CHECKED_EVENT, done);
+    window.dispatchEvent(new Event(CHECK_EVENT));
+  });
+}
+
 /**
- * Checks GitHub Releases once on launch. If a newer, correctly signed version
- * exists, offers a one-click update. Offline or "no release yet" is silent.
+ * Checks GitHub Releases on launch, every six hours while Kakusei stays open,
+ * and whenever asked (the version chip in the sidebar). If a newer, correctly
+ * signed version exists, offers a one-click update. Offline or "no release
+ * yet" is silent unless the check was asked for.
  */
 export function UpdateBanner() {
   const [phase, setPhase] = useState<Phase>({ kind: "none" });
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([checkForUpdate(), isPortable().catch(() => false)])
-      .then(([update, portable]) => {
-        if (!cancelled && update) setPhase({ kind: "available", update, portable });
-      })
-      .catch((e) => console.warn("Update check failed:", e));
+    const check = (asked: boolean) =>
+      Promise.all([checkForUpdate(), isPortable().catch(() => false)])
+        .then(([update, portable]) => {
+          if (cancelled) return;
+          // Don't interrupt an update already under way.
+          if (update) setPhase((p) => (p.kind === "downloading" || p.kind === "gamesOpen" ? p : { kind: "available", update, portable }));
+          if (asked) window.dispatchEvent(new CustomEvent<Checked>(CHECKED_EVENT, { detail: update ? "found" : "none" }));
+        })
+        .catch((e) => {
+          console.warn("Update check failed:", e);
+          if (asked && !cancelled) window.dispatchEvent(new CustomEvent<Checked>(CHECKED_EVENT, { detail: "failed" }));
+        });
+    check(false);
+    const timer = window.setInterval(() => check(false), UPDATE_EVERY_MS);
+    const onAsk = () => check(true);
+    window.addEventListener(CHECK_EVENT, onAsk);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener(CHECK_EVENT, onAsk);
     };
   }, []);
 
@@ -138,4 +173,35 @@ export function UpdateBanner() {
 function listOf(titles: string[]): string {
   if (titles.length < 2) return titles.join("");
   return `${titles.slice(0, -1).join(", ")} and ${titles[titles.length - 1]}`;
+}
+
+/** The sidebar's version: press it to check for an update now. */
+export function VersionChip(props: { version: string }) {
+  const [state, setState] = useState<"idle" | "checking" | Checked>("idle");
+  useEffect(() => {
+    if (state === "idle" || state === "checking") return;
+    const t = window.setTimeout(() => setState("idle"), 6000);
+    return () => window.clearTimeout(t);
+  }, [state]);
+  const said = state === "checking" ? "Checking…" : state === "none" ? "Up to date" : state === "failed" ? "Couldn't check" : state === "found" ? "Update found" : null;
+  return (
+    <button
+      className={`version version-check ${state}`}
+      title="Check for updates"
+      aria-label={`Kakusei ${props.version}. Check for updates`}
+      disabled={state === "checking"}
+      onClick={() => {
+        setState("checking");
+        checkNow().then(setState);
+      }}
+    >
+      v{props.version}
+      {said && (
+        <span className="version-said" role="status">
+          {" "}
+          · {said}
+        </span>
+      )}
+    </button>
+  );
 }

@@ -5,7 +5,7 @@ import { ScoreRing } from "./components/ScoreRing";
 import { FindingCard } from "./components/FindingCard";
 import { SystemPanel } from "./components/SystemPanel";
 import { Logo } from "./components/Logo";
-import { UpdateBanner } from "./components/UpdateBanner";
+import { UpdateBanner, VersionChip } from "./components/UpdateBanner";
 import { Modal } from "./components/Modal";
 import { KeepChangesDialog } from "./components/KeepChangesDialog";
 import { StartupPicker } from "./components/StartupPicker";
@@ -377,7 +377,7 @@ export default function App() {
           </div>
         )}
         <div className="side-foot">
-          <span className="version">v{version}</span>
+          <VersionChip version={version} />
           <button className="side-legal" onClick={() => setLegal(true)}>
             Legal
           </button>
