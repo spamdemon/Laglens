@@ -253,6 +253,10 @@ pub fn for_claude() -> serde_json::Value {
     let now = load().map(|l| {
         let n = |k: &str| l.get(k).cloned().unwrap_or(serde_json::Value::Null);
         let alive_people = l.get("people").and_then(|p| p.as_array()).map_or(0, |p| p.iter().filter(|x| x["alive"] == true).count());
+        // Followers by count only: their names stay out.
+        let followers = l.get("people").and_then(|p| p.as_array()).map_or(0, |p| p.iter().filter(|x| x["alive"] == true && x["role"] == "follower").count());
+        let flags = l.get("flags").and_then(|f| f.as_object());
+        let unmade: Vec<String> = flags.map_or(Vec::new(), |f| f.keys().filter_map(|k| k.strip_prefix("unmade:").map(str::to_string)).collect());
         serde_json::json!({
             "world": n("world"),
             "name": n("name"),
@@ -284,6 +288,9 @@ pub fn for_claude() -> serde_json::Value {
             "losses": n("losses"),
             "generation": n("generation"),
             "peopleAlive": alive_people,
+            "followers": followers,
+            "seamsStudiedPercent": flags.and_then(|f| f.get("seams")).cloned().unwrap_or_default(),
+            "worldsUnmadeThisLife": unmade,
             "karma": n("karma"),
             "start": n("start"),
             "whatIfTwists": n("branch"),
@@ -305,6 +312,8 @@ pub fn for_claude() -> serde_json::Value {
             "livesCounted": g["lives"],
             "timeLoopCharges": g["loops"],
             "perks": g["bought"],
+            "unmadeWorldsLivesToRegrow": g.get("unmade").cloned().unwrap_or_default(),
+            "worldsEverUnmade": g.get("ash").cloned().unwrap_or_default(),
             "recentJudgments": g.get("verdicts").and_then(|v| v.as_array()).map(|v| v.iter().rev().take(5).map(|x| serde_json::json!({ "world": x["world"], "verdict": x["verdict"], "points": x["points"] })).collect::<Vec<_>>()),
         })
     });
@@ -550,6 +559,33 @@ mod tests {
             let text = v.to_string();
             assert!(!text.contains("secretSnapshot"), "{text}");
             assert!(!text.contains("Hana Marrow"), "judgment names stay out: {text}");
+        });
+    }
+
+    #[test]
+    fn ask_sees_the_team_by_count_the_seams_and_unmade_worlds() {
+        with_temp_data_dir(|| {
+            let mut l = life("tenka", "Rin");
+            l["people"] = serde_json::json!([
+                { "alive": true, "role": "follower", "name": "Secret Follower" },
+                { "alive": true, "role": "follower", "name": "Other Follower" },
+                { "alive": false, "role": "follower", "name": "Gone Follower" },
+                { "alive": true, "role": "mother", "name": "Mum" }
+            ]);
+            l["flags"] = serde_json::json!({ "seams": 64, "unmade:sands": 1, "brinks": 1 });
+            save(&l).unwrap();
+            let mut g = legacy();
+            g["unmade"] = serde_json::json!({ "sands": 3 });
+            g["ash"] = serde_json::json!(1);
+            save_legacy(&g).unwrap();
+            let v = for_claude();
+            assert_eq!(v["playing"]["followers"], 2);
+            assert_eq!(v["playing"]["seamsStudiedPercent"], 64);
+            assert_eq!(v["playing"]["worldsUnmadeThisLife"][0], "sands");
+            assert_eq!(v["legacy"]["unmadeWorldsLivesToRegrow"]["sands"], 3);
+            assert_eq!(v["legacy"]["worldsEverUnmade"], 1);
+            let text = v.to_string();
+            assert!(!text.contains("Secret Follower"), "followers' names stay out: {text}");
         });
     }
 }

@@ -246,10 +246,23 @@ function build(): CodexEntry[] {
 /** What's new in Kakusei Life, newest first. */
 const NEWS: CodexEntry[] = [
   {
+    id: "new:0.22",
+    cat: "What's new",
+    title: "0.22: teachers, Breaches and your team",
+    sub: "Newest",
+    body: [
+      "Rare skills only grow so far alone (rare to level 7, epic to 5, legendary to 4, mythical to 3). Teachers, town trainers and masters you go looking for take them further, and teachers can teach skills you don't have yet.",
+      "Breaches: seven powers that each break one of the game's laws. Study the seams of the world once its rules have bent for you, open one Breach a life, and grow it only by rehearsing it, at a price.",
+      "Your team: a foe you clearly outclass may kneel and ask to follow you, and with a name, admirers ask too. Followers fight beside you, can be drilled, sent on jobs or let go, and leave if their loyalty fades.",
+      "Unmaking: grow to twice your world's ceiling and you can end it, after a question, for its ash and its best champion's art. It costs most of your karma and everyone you had there, and the world stays closed to your soul for 3 lives.",
+      "Pace skills give more action or social points, free training sessions or faster learning. Skill cards show the numbers.",
+    ],
+    related: ["faq:teacher", "faq:breach", "faq:team", "faq:unmake", "faq:pace"],
+  },
+  {
     id: "new:0.21",
     cat: "What's new",
     title: "0.21: the basics",
-    sub: "Newest",
     body: [
       "Every people can evolve twice in a life, hybrids too: a first form from age 15 and a second from 25.",
       "The Codex has related links, back and forward, saved articles, What's new and Questions.",
@@ -310,6 +323,11 @@ const FAQ: CodexEntry[] = (
     ["strain", "Why does a skill hurt me?", "A legendary skill strains you below rank 4, a mythical one below 6 and a unique one below 8: fights tire you faster, you hit softer and you heal slower. Raise your rank, or train your mind: every 25 Mind bears one step of it. Your people's, your name's and the gods' gifts never strain you.", []],
     ["strength", "How do you judge whether someone is strong?", "Everyone, you included, has a power rating on their world's ladder: body, energy, control, mind, skills, techniques and gear all count. The rating gives a tier, 1 to 10 (11 is divine). Strangers come from the world itself: most people are tier 1 to 3, a few are 4 to 6, and only a handful in a whole age reach 8 or more. Nobody is made to match you: if you're a god, a bandit is still a bandit, and most will think better of it. Named people (champions, rivals, examiners, those sent after you, bosses) have their own strength.", ["faq:speed", "rank:how"]],
     ["speed", "Why did they hit first?", "Power isn't speed. Quick feet, sharp senses and Will: Sense make you faster; heavy armour slows you. A foe faster than you strikes first, and one twice as fast strikes twice. If a faster foe lands a blow worth more than your whole body's health, you die, however lucky you are: only a skill that saves you from a killing blow helps then. Sparring partners pull that punch.", ["faq:strength"]],
+    ["teacher", "Why won't my skill grow?", "Rare skills only grow so far by practice, fights and time alone: rare to level 7, epic to 5, legendary to 4, mythical to 3. The card says \"needs a teacher\" when you get there. A teacher who knows the skill can take you as far as they can go (it says how far on their card); town trainers go to 7. If nobody you know can teach it, the Skills tab lets you look for a master, once a year: bigger places and more renown help. Unique powers can't be taught, so they grow alone all the way.", ["faq:breach"]],
+    ["breach", "What is a Breach?", "A Breach is a power that breaks one of the laws every life here follows: the top of your world's ladder, who strikes first, death, the length of a year, energy, needing a teacher, or how much your soul can carry. Nobody is born with one. Once you've seen the world's rules bend (nearly dying, breaking out of a world, a time loop, a crack in your story, or tier 7), you can study the seams of the world on the Skills tab. At 100% you open one Breach, one a life, and it grows only by rehearsing it, at the price it names.", ["faq:teacher"]],
+    ["team", "How do I get followers?", "Beat someone you clearly outclass, fairly, and they may kneel and ask to follow you. With renown 15 or more, admirers ask too, once a year. You can lead 2, more with charm and presence. Followers fight beside you in real fights (not spars), can be drilled stronger or sent on jobs for money, and leave if you ignore them for years. One who leaves angry may take money with them.", ["faq:strength"]],
+    ["unmake", "Can I unmake a world?", "Only once you've grown to twice its ceiling. The Crossroads tab offers it, and you're asked before anything happens. It costs most of your karma and everyone you had in that world, and the world stays closed to your soul for 3 lives before it grows back. You keep its ash (a soul-bound trait every later life is born with), its best champion's art and a heavier soul, and you step out into a neighbouring world.", ["faq:worlds"]],
+    ["pace", "How do I get more points or train faster?", "Pace skills: Early Riser and Long Day add action points, Open Door and Hearthkeeper add social points, Many Hands adds both, Drill Book and Drillmaster give free training sessions, and Quick Study makes skills level faster. Each has a catch. Look for them in libraries, with town trainers and teachers. The Pace line on a skill card gives the numbers.", ["faq:teacher"]],
     ["free", "Do I have to pay for anything?", "No. Kakusei Life is free: there is no shop for real money, no passes and no codes. Legacy points are earned by living.", []],
     ["private", "Does my story leave my PC?", "No. Your lives are saved in Kakusei's life folder on this PC. Ask Kakusei can read your power and rank, never your story log.", []],
   ] as [string, string, string, string[]][]

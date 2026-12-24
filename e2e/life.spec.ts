@@ -121,9 +121,12 @@ test("skills have a rarity, a fighting use, an everyday use and a catch, and pra
   await expect(card).toContainText("Fight:");
   await expect(card).toContainText("Life:");
   await expect(card).toContainText("Catch:");
-  await expect(page.locator(".life-skill.rar-uncommon", { hasText: "Field Medic" })).toBeVisible();
+  // A pace skill says what it does for your time.
+  const door = page.locator(".life-skill.rar-uncommon", { hasText: "Open Door" });
+  await expect(door).toBeVisible();
+  await expect(door.locator(".life-skill-line.pace")).toHaveText("Pace: +1 social point a year");
   // Fusions it's halfway to, and the gift of its people.
-  await expect(page.locator(".life-leads")).toContainText("Field Medic + Second Wind → Mender's Hands");
+  await expect(page.locator(".life-leads")).toContainText("Quick Feet + Soft Step → Shadow Meld");
   await expect(page.locator(".life-skill", { hasText: "Human Spark" })).toContainText("Race gift");
   await expect(page.locator(".life-gear")).toContainText("Rune of Swiftness");
   // The family name's gift, there from birth.
@@ -149,17 +152,17 @@ test("towns have libraries to read in, shops and engravers, and travel changes w
   await expect(page.locator(".life-map-place.here")).toContainText("Jade Gate City");
   await expect(page.locator(".life-map-place.unknown")).toContainText("Somewhere hidden");
   // A book already started is on top; reading it moves it on.
-  const book = page.locator(".life-action", { hasText: "Beast Speaker" });
-  await expect(book).toContainText("(65%)");
+  const book = page.locator(".life-action", { hasText: "Living Library" }).first();
+  await expect(book).toContainText("(68%)");
   await book.click();
-  await expect(page.locator(".life-latest")).toContainText("Beast Speaker");
-  await expect(page.locator(".life-action", { hasText: "Beast Speaker (65%)" })).toHaveCount(0);
+  await expect(page.locator(".life-latest")).toContainText("Living Library");
+  await expect(page.locator(".life-action", { hasText: "Living Library (68%)" })).toHaveCount(0);
   // Shelves fold away until opened.
   const shelf = page.locator(".life-shelf", { hasText: "Skill books" });
   await expect(shelf.locator(".life-action").first()).toBeHidden();
   await shelf.locator("summary").click();
   await expect(shelf.locator(".life-action").first()).toBeVisible();
-  // The sample has 24 gold: the shop says what's missing.
+  // The sample has 22 gold: the shop says what's missing.
   await expect(page.locator(".life-action", { hasText: "Buy Plain jade bead (25 gold)" })).toBeDisabled();
   await expect(page.locator(".life-action", { hasText: "Buy Plain jade bead (25 gold)" })).toHaveAttribute("title", "Needs 25 gold");
 
@@ -331,7 +334,7 @@ test("the Gods tab: three pantheons from the old myths, favour, and what each go
   await expect(page.locator(".life-pantheon")).toHaveCount(3);
   await expect(page.locator(".life-god")).toHaveCount(18);
   for (const name of ["Zeus", "Hades", "Thor", "Odin", "Anubis", "Thoth"]) await expect(page.locator(".life-god", { hasText: name }).first()).toBeVisible();
-  await expect(page.getByRole("meter", { name: "Favour with Freyja" })).toHaveAttribute("aria-valuenow", "26");
+  await expect(page.getByRole("meter", { name: "Favour with Freyja" })).toHaveAttribute("aria-valuenow", "30");
   // A 17-year-old can't take a god to the death.
   await expect(page.getByRole("button", { name: "Challenge Zeus to the death" })).toBeDisabled();
   await expect(page.locator(".life-god", { hasText: "Zeus" }).first()).toContainText("Grimoire: The Thunder Codex");
@@ -390,15 +393,15 @@ test("the time loop: spend a charge to wake at an earlier age of the life that j
 
 test("v0.21: points by age with numbers, social points apart, the family name's rarity, and the Codex's folders and history", async ({ page }) => {
   await open(page);
-  // At 17: four action points and three social points, each shown as a number.
+  // At 17: four action points and three social points (four with Open Door), each shown as a number.
   await expect(sheet(page).getByLabel("Action points: 4 of 4 left this year")).toBeVisible();
-  await expect(sheet(page).getByLabel("Social points: 3 of 3 left this year")).toContainText("3 / 3");
+  await expect(sheet(page).getByLabel("Social points: 4 of 4 left this year")).toContainText("4 / 4");
   await expect(sheet(page).locator(".life-name-rarity")).toHaveText("Common name");
   // Time with someone costs a social point, not an action point.
   await page.getByRole("tab", { name: "People", exact: true }).click();
   await page.locator(".life-person", { hasText: "Yuzu" }).getByRole("button", { name: "Time", exact: true }).click();
   await expect(page.locator(".life-latest")).toContainText("Yuzu");
-  await expect(sheet(page).getByLabel("Social points: 2 of 3 left this year")).toBeVisible();
+  await expect(sheet(page).getByLabel("Social points: 3 of 4 left this year")).toBeVisible();
   await expect(sheet(page).getByLabel("Action points: 4 of 4 left this year")).toBeVisible();
 
   // The Codex opens on its folders; back and forward step through where you've been.
@@ -422,4 +425,28 @@ test("v0.21: points by age with numbers, social points apart, the family name's 
   await expect(page.getByRole("button", { name: "Saved", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByLabel("Codex section").selectOption("Saved");
   await expect(page.locator(".life-codex-entry", { hasText: "Why did they hit first?" })).toBeVisible();
+});
+
+test("v0.22: Breaches wait behind the seams of the world, followers need a name, and the Codex explains teachers", async ({ page }) => {
+  await open(page);
+  // The sample has never seen the world's rules bend, so the seams stay shut.
+  await page.getByRole("tab", { name: "Skills", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Breach", exact: true })).toBeVisible();
+  const seams = page.locator(".life-action", { hasText: "Study the seams of the world (0%)" });
+  await expect(seams).toBeDisabled();
+  await expect(seams).toHaveAttribute("title", /haven't seen the world's rules bend/);
+  // Nobody has heard of the sample yet, so nobody asks to follow her.
+  await page.getByRole("tab", { name: "People", exact: true }).click();
+  const recruit = page.locator(".life-action", { hasText: "Take on a follower" });
+  await expect(recruit).toBeDisabled();
+  await expect(recruit).toHaveAttribute("title", "Nobody's heard of you yet (needs renown 15)");
+  // The Codex has 0.22 in What's new and answers the new questions.
+  await page.getByRole("tab", { name: "Codex", exact: true }).click();
+  const folders = page.getByRole("navigation", { name: "Codex folders" });
+  await folders.getByRole("button", { name: /^What's new/ }).click();
+  await expect(page.locator(".life-codex-entry", { hasText: "0.22: teachers, Breaches and your team" })).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await folders.getByRole("button", { name: /^Questions/ }).click();
+  for (const q of ["Why won't my skill grow?", "What is a Breach?", "How do I get followers?", "Can I unmake a world?", "How do I get more points or train faster?"])
+    await expect(page.locator(".life-codex-entry", { hasText: q })).toBeVisible();
 });

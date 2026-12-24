@@ -260,8 +260,11 @@ const DEFS: &[Def] = &[
                       they're in, title, path and rank, stats, training skills, skills and traits with levels, wounds and \
                       conditions, gear, Will awakenings, techniques and mastery, renown, wins and losses, generation, how \
                       many past lives the soul has, karma, how it started, its what-if twists, worlds it broke out of, the \
-                      gods it's closest to, its judgment once dead, and which ages a time loop could go back to), the soul's \
-                      legacy (open worlds, legacy points, soul karma, perks bought, time-loop charges, recent judgments) and \
+                      gods it's closest to, its judgment once dead, which ages a time loop could go back to, how many \
+                      followers are on its team (a count, no names), how far it has studied the seams of the world toward \
+                      a Breach, and worlds it unmade), the soul's legacy (open worlds, legacy points, soul karma, perks \
+                      bought, time-loop charges, recent judgments, unmade worlds and lives until each grows back, worlds \
+                      ever unmade) and \
                       the graveyard (how many lives ended and the five best, with their universal rank and best skills). \
                       Never the life's story log. Use for questions about their game, what \
                       to train, fuse or read next, or how a world's power works.",

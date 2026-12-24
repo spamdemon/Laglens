@@ -65,7 +65,7 @@ export function autoplay(start: Result, years: number, variety = 0): Result {
 }
 
 function sampleLife(): Life {
-  const r = autoplay(newLife({ world: "tenka", seed: 20261222, year: 962, gender: "f", name: "Aoi" }), 17, 4);
+  const r = autoplay(newLife({ world: "tenka", seed: 20261222, year: 962, gender: "f", name: "Aoi" }), 17, 5);
   return r.life.pending ? choose(r.life, r.life.pending.options[0].id).life : r.life;
 }
 
