@@ -1,0 +1,302 @@
+// node --import ./scripts/ts-resolve-hook.mjs scripts/life-playtest.mjs [souls] [seed]
+//
+// Kakusei Life, a goal-driven playthrough. Where the stability sweep plays at
+// random, this plays to win: each soul aims for one road to the Undying and for
+// the top of every world (beat all three champions' echoes of a world at the
+// Crossroads, and climb the ascent to the gods), living one life in each of the
+// ten worlds in turn. It prints a report: how every life ended (cause, age,
+// people), which roads were walked to the end and when, which worlds were won,
+// where a goal stopped moving (a dead end, with the reason the game gave), and
+// mirror fights against an exact copy of yourself.
+//
+// It's a report, not a test: it changes nothing and fails on nothing but a crash.
+import { act, actions, afterBoon, afterTrial, ageUp, choose, judge, lifespan, linger, newLife, rating, reincarnate, run, world } from "../src/life/engine.ts";
+import { WORLDS } from "../src/life/worlds/index.ts";
+import { ALL_CHAMPIONS, SCALE, soulMult } from "../src/life/universe.ts";
+import { BEINGS, GOD_POWER } from "../src/life/ascent.ts";
+import { ROADS, onRoad, isUndying, ghost } from "../src/life/undying.ts";
+
+const SOULS = Number(process.argv[2] ?? 10);
+const SEED = Number(process.argv[3] ?? 2026);
+const ONLY = process.argv[4]; // one road for every soul (blood, spirit, vessel, hidden, pact), to run the roads side by side
+const ROAD_IDS = ROADS.map((r) => r.id);
+const WORLD_IDS = WORLDS.map((w) => w.id);
+const YEARS_CAP = 400; // a deathless life is stopped here and counted as still standing
+const STEPS_A_YEAR = 40;
+
+/** The report's own dice: the same seed plays the same souls. */
+function dice(seed) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return (s >>> 0) / 4294967296;
+  };
+}
+
+const uni = (l) => rating(l, world(l.world)) * SCALE[l.world] * soulMult(l);
+const champ = new Map(ALL_CHAMPIONS().map((c) => [c.id, c]));
+const being = new Map(BEINGS.map((b) => [b.id, b]));
+const statLow = (l) => ["body", "energy", "control", "mind"].sort((a, b) => l.stats[a] - l.stats[b])[0];
+
+/** How much the bot wants an action, for a soul aiming at `road`. Below 0: never. */
+function score(a, l, road, memo) {
+  const id = a.id;
+  const me = uni(l);
+  const hp = l.stats.health;
+  const target = ROADS.find((r) => r.id === road);
+  if (/^(spirit:letgo|pact:break|road:days-break|road:days$|leave$|trouble$)/.test(id)) return -1;
+  if (target?.acts.some((p) => id.startsWith(p))) return 300;
+  if (id === "rest") return hp < 55 ? 250 : -1;
+  if (id.startsWith("cross:echo:")) {
+    const ch = champ.get(id.slice(11));
+    if (!ch || l.flags[`echo:${ch.id}`]) return -1;
+    return hp >= 70 && me >= ch.power * 1.05 ? 260 : -1;
+  }
+  if (id.startsWith("ascent:")) {
+    const b = being.get(id.slice(7));
+    if (!b || l.flags[`beat:${b.id}`]) return -1;
+    const want = road === "pact" && b.kind === "demon" ? 0.95 : 1.1;
+    return hp >= 75 && me >= b.power * want ? 240 : -1;
+  }
+  if (id.startsWith("god:slay:") || id.startsWith("god:yield:")) return hp >= 85 && me >= GOD_POWER * 1.1 ? 230 : -1;
+  if (id.startsWith("wall:")) return 40;
+  if (id.startsWith("form:")) return 220;
+  if (id === "promote") return 210;
+  if (id.startsWith("art:")) return 200;
+  if (id.startsWith("read:")) return 190;
+  if (id.startsWith("seal:") && road === "hidden") return 280;
+  if (id.startsWith("seal:") && road === "vessel") return 270;
+  if (id.startsWith("tech:") || id.startsWith("will:") || id === "presence") return 180;
+  if (id.startsWith("ab:")) return 175;
+  if (id.startsWith("rival:")) {
+    const p = l.people.find((x) => x.id === id.slice(6));
+    return p && rating(l, world(l.world)) > (p.power ?? 1e9) * 1.15 && hp >= 80 ? 170 : -1;
+  }
+  if (id === "t-tournament") return hp >= 80 ? 120 : -1;
+  if (id.startsWith("travel:") && memo.goTo && a.label.includes(memo.goTo)) return 285;
+  if (id.startsWith("travel:")) {
+    const here = memo.library;
+    return !here && l.age >= 11 && memo.libraryAt?.includes(id.slice(7)) ? 160 : -1;
+  }
+  if (id === "search") return memo.searched === l.age ? -1 : 150;
+  // The stats the roads' gates ask for (forms: Body 60, Mind 60; seal arts: Control 30, then Mind 60).
+  const need = { body: road === "blood" ? 65 : 45, control: road === "hidden" || road === "vessel" ? 65 : 35, mind: 62, energy: 40 };
+  const short = Object.entries(need).filter(([k, v]) => (l.stats[k === "energy" ? "spirit" : k] ?? 0) < v);
+  if (short.some(([k]) => id === `train-${k}`) || (id === "study" && short.some(([k]) => k === "mind"))) return 255;
+  if (id === `train-${statLow(l)}`) return 140;
+  if (id.startsWith("train-")) return 110;
+  if (id.startsWith("skill:")) return 115;
+  if (id.startsWith("elem:")) return 90;
+  if (id.startsWith("ambition:")) return l.ambition ? -1 : id === "ambition:beyond" ? 100 : -1;
+  if (id.startsWith("buy:")) return 60;
+  if (id === "work") return l.money < 200 ? 80 : 20;
+  if (id.startsWith("job:take:")) return l.job ? -1 : 50;
+  if (/^person:.*:train$/.test(id)) return 70;
+  if (/^person:.*:time$/.test(id)) return 30;
+  if (id === "spar") return 25;
+  return 0;
+}
+
+/** The answer the bot gives to a question, for a soul aiming at `road`. */
+function answer(l, road) {
+  const opts = l.pending.options;
+  const want = (o) => {
+    const t = `${o.id} ${o.label ?? ""}`.toLowerCase();
+    if (road === "pact" && /pact|accept|take/.test(t)) return 5;
+    if (/seal it|seal$/.test(t)) return 4;
+    if (/accept|learn|teach|train|fight|face|yes|join|take|keep|agree|stay/.test(t)) return 3;
+    if (/refuse|decline|flee|run|no\b|let it out|free/.test(t)) return 0;
+    return 1;
+  };
+  return [...opts].sort((a, b) => want(b) - want(a))[0].id;
+}
+
+/** Where each road has got to: the index of its first step not yet done. */
+const roadStep = (l, road) => {
+  const r = ROADS.find((x) => x.id === road);
+  const i = r.steps.findIndex((s) => !s.done(l));
+  return i < 0 ? r.steps.length : i;
+};
+
+function playLife(start, road, rep) {
+  let l = start;
+  const memo = {};
+  let lastStep = roadStep(l, road);
+  let stuckSince = l.age;
+  const life = { world: l.world, race: l.race, road, born: l.age, fights: 0, won: 0, deadEnd: null, roadDoneAt: null, echoes: 0, ascent: 0 };
+  for (let y = 0; y < YEARS_CAP && l.alive; y++) {
+    const placeLib = (p) => p.services?.includes("library");
+    memo.library = false;
+    for (let step = 0; step < STEPS_A_YEAR && l.alive; step++) {
+      if (l.pending) {
+        l = choose(l, answer(l, road)).life;
+        continue;
+      }
+      const all = actions(l);
+      const can = all.filter((a) => a.can === true);
+      const target = ROADS.find((x) => x.id === road);
+      const where = all.find((a) => target.acts.some((p) => a.id.startsWith(p)) && typeof a.can === "string" && /^Only in (.+): travel there/.test(a.can));
+      memo.goTo = where ? where.can.match(/^Only in (.+): travel there/)[1] : undefined;
+      if (!can.length) break;
+      let best = null;
+      let bestScore = 0;
+      for (const a of can) {
+        const s = score(a, l, road, memo);
+        if (s > bestScore) [best, bestScore] = [a, s];
+      }
+      if (!best) break;
+      if (best.id === "search") memo.searched = l.age;
+      const r = act(l, best.id);
+      life.fights += r.fights.length;
+      life.won += r.fights.filter((f) => f.won).length;
+      if (r.life === l) break;
+      l = r.life;
+    }
+    if (!l.alive) break;
+    if (l.pending) continue;
+    const s = roadStep(l, road);
+    if (s !== lastStep) {
+      lastStep = s;
+      stuckSince = l.age;
+    }
+    if (onRoad(l, road) && life.roadDoneAt === null) life.roadDoneAt = l.age;
+    if (!onRoad(l, road) && l.age - stuckSince >= 60 && !life.deadEnd) {
+      const r = ROADS.find((x) => x.id === road);
+      const related = road === "blood" ? ["form:"] : road === "pact" ? ["pact:", "ascent:"] : road === "vessel" ? ["vessel:", "seal:"] : r.acts;
+      const why = actions(l).filter((a) => related.some((p) => a.id.startsWith(p)) && a.can !== true).map((a) => `${a.id}: ${a.can}`);
+      if (road === "blood" && !why.length) why.push(`no form offered (${l.world}/${l.race}, forms ${l.abilities.filter((a) => a.id.startsWith("f-")).map((a) => a.id).join(",") || "none"})`);
+      life.deadEnd = { step: r.steps[s]?.label, at: l.age, why: why.slice(0, 4) };
+    }
+    if (!life.prime && l.age >= 40) life.prime = structuredClone(l);
+    if (process.env.TRACE && l.age % 5 === 0) console.error(`${l.world}/${l.race} age ${l.age}: body ${l.stats.body} spirit ${l.stats.spirit} control ${l.stats.control} mind ${l.stats.mind} charm ${l.stats.charm} health ${l.stats.health} wins ${l.wins} tier ${l.best?.tier} uni ${Math.round(uni(l))} forms ${l.abilities.filter((a) => /^f3?-/.test(a.id)).map((a) => a.id).join(",")} ap ${l.ap} trains ${actions(l).filter((a) => /^train-/.test(a.id)).map((a) => `${a.id}=${a.can === true ? "ok" : a.can}`).join(" ")}`);
+    l = ageUp(l).life;
+  }
+  life.died = !l.alive;
+  life.age = l.age;
+  life.cause = l.alive ? (isUndying(l) ? "still standing (deathless)" : "still standing") : l.cause ?? "?";
+  life.undying = ROAD_IDS.filter((r) => onRoad(l, r));
+  life.echoes = ALL_CHAMPIONS().filter((c) => l.flags[`echo:${c.id}`]).map((c) => c.id);
+  life.ascent = BEINGS.filter((b) => l.flags[`beat:${b.id}`]).length;
+  life.gods = Object.keys(l.flags).filter((k) => /^(slain|yielded):/.test(k)).length;
+  life.best = Math.round(l.best?.universal ?? 0);
+  life.tier = l.best?.tier ?? 0;
+  life.lifeLost = -Math.min(0, l.flags.lifespan ?? 0);
+  life.span = lifespan(l, world(l.world));
+  life.costly = l.abilities.filter((a) => /time-reader|star-furnace|stilled-moment/.test(a.id)).map((a) => a.id);
+  return { life, l };
+}
+
+/** A life that lingers as a spirit plays on, for the Spirit road. */
+function afterDeath(l, road, rep, r) {
+  if (road === "spirit") {
+    const g = linger(l);
+    if (g) {
+      const { life } = playLife(g.life, road, rep);
+      life.ghost = true;
+      rep.lives.push(life);
+    } else rep.notes.push(`${l.world}: could not linger (${l.cause})`);
+  }
+  let j = judge(l, 0);
+  if (j.after?.trial) j = afterTrial(j, "endure");
+  if (j.after?.boons?.length) j = afterBoon(j, j.after.boons[0]);
+  return j;
+}
+
+function mirror(l, n = 200) {
+  // An exact copy: the same power on this world's scale, the same skills and the same people.
+  let won = 0;
+  let died = 0;
+  const firsts = { you: 0, them: 0 };
+  for (let i = 0; i < n; i++) {
+    const res = run(structuredClone(l), (c) => {
+      c.l.seed = (c.l.seed ?? 1) + i * 7919;
+      const foe = { name: "your mirror", rating: c.rating(), kind: "human", world: c.l.world, abilities: c.l.abilities.map((a) => a.id), tags: [] };
+      c.fight(foe, { lethal: 0, title: "Mirror" });
+    });
+    const f = res.fights[0];
+    if (f?.won) won++;
+    if (!res.life.alive) died++;
+    if (f?.rounds?.some((x) => /strikes first|two blows/.test(x))) firsts.them++;
+    else firsts.you++;
+  }
+  return { won, n, died, firsts };
+}
+
+const rep = { lives: [], bugs: [], notes: [], mirrors: [] };
+const r = dice(SEED);
+for (let s = 0; s < SOULS; s++) {
+  const road = ONLY ?? ROAD_IDS[s % ROAD_IDS.length];
+  const order = WORLD_IDS.map((_, i) => WORLD_IDS[(i + s) % WORLD_IDS.length]); // each soul starts in a different world
+  let l = newLife({ world: order[0], seed: Math.floor(r() * 1e9), year: Math.floor(r() * 900), gender: r() < 0.5 ? "f" : "m", name: `Soul${s + 1}` }).life;
+  for (let w = 0; w < WORLD_IDS.length; w++) {
+    let out;
+    try {
+      out = playLife(l, road, rep);
+    } catch (e) {
+      rep.bugs.push(`crash: soul ${s + 1} in ${l.world} at ${l.age}: ${e.stack?.split("\n").slice(0, 3).join(" | ")}`);
+      break;
+    }
+    out.life.soul = s + 1;
+    rep.lives.push(out.life);
+    const prime = out.life.prime ?? (out.l.alive ? out.l : null);
+    delete out.life.prime;
+    if (prime && rep.mirrors.length < 6) rep.mirrors.push({ soul: s + 1, world: prime.world, age: prime.age, ...mirror(prime) });
+    const dead = out.l.alive ? run(out.l, (c) => c.die("the playtest's end")).life : out.l;
+    const judged = afterDeath(dead, road, rep, r);
+    if (w + 1 < WORLD_IDS.length) l = reincarnate(judged, order[w + 1], Math.floor(r() * 1e9)).life;
+  }
+}
+
+// ------------------------------------------------------------------ the report
+const OLD = /peacefully|old age|heart stopped/i;
+const by = (xs, f) => xs.reduce((m, x) => ((m[f(x)] ??= []).push(x), m), {});
+const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "-");
+console.log(`# Kakusei Life playthrough: ${SOULS} souls, ${rep.lives.length} lives, seed ${SEED}\n`);
+console.log("## Roads to the Undying (each soul aims for one)");
+for (const road of ROAD_IDS) {
+  const ls = rep.lives.filter((x) => x.road === road && !x.ghost);
+  const done = ls.filter((x) => x.undying.includes(road));
+  const ages = done.map((x) => x.roadDoneAt).filter((x) => x !== null);
+  console.log(`- ${road}: ${done.length}/${ls.length} lives (${pct(done.length, ls.length)})${ages.length ? `, at ages ${Math.min(...ages)}–${Math.max(...ages)}` : ""}`);
+}
+console.log("\n## How lives ended");
+const causes = by(rep.lives.filter((x) => x.died), (x) => x.cause.replace(/\d+/g, "N"));
+for (const [c, xs] of Object.entries(causes).sort((a, b) => b[1].length - a[1].length).slice(0, 25)) {
+  const ages = xs.map((x) => x.age);
+  console.log(`- ${xs.length}× ${c} (ages ${Math.min(...ages)}–${Math.max(...ages)}, avg ${Math.round(ages.reduce((a, b) => a + b, 0) / ages.length)})`);
+}
+console.log(`- still standing at the cap: ${rep.lives.filter((x) => !x.died).length}`);
+console.log("\n## Age at death by people (natural deaths and all deaths)");
+for (const [race, xs] of Object.entries(by(rep.lives.filter((x) => x.died && !x.ghost), (x) => `${x.world}/${x.race}`)).sort()) {
+  const old = xs.filter((x) => OLD.test(x.cause));
+  const avg = (ys) => (ys.length ? Math.round(ys.reduce((a, b) => a + b.age, 0) / ys.length) : "-");
+  console.log(`- ${race}: ${xs.length} lives, avg ${avg(xs)}; of old age ${old.length}, avg ${avg(old)}`);
+}
+console.log("\n## King of every world (all three champions' echoes beaten)");
+for (const w of WORLD_IDS) {
+  const ls = rep.lives.filter((x) => x.world === w && !x.ghost);
+  const king = ls.filter((x) => ALL_CHAMPIONS().filter((c) => c.id.startsWith(`${w}-`)).every((c) => x.echoes.includes(c.id)));
+  const best = Math.max(0, ...ls.map((x) => x.best));
+  const tier = Math.max(0, ...ls.map((x) => x.tier));
+  console.log(`- ${w}: ${king.length}/${ls.length} lives; best universal ${best.toLocaleString()}, best tier ${tier}; echoes beaten (any world) up to ${Math.max(0, ...ls.map((x) => x.echoes.length))}`);
+}
+const allEcho = rep.lives.filter((x) => x.echoes.length === ALL_CHAMPIONS().length);
+console.log(`- every echo in one life: ${allEcho.length} lives`);
+console.log(`- the ascent: most beings beaten in a life ${Math.max(0, ...rep.lives.map((x) => x.ascent))} of ${BEINGS.length}; gods slain or yielded, most in a life ${Math.max(0, ...rep.lives.map((x) => x.gods))}`);
+console.log("\n## Fights");
+const f = rep.lives.reduce((a, x) => [a[0] + x.fights, a[1] + x.won], [0, 0]);
+console.log(`- ${f[0]} fights, ${f[1]} won (${pct(f[1], f[0])})`);
+console.log("\n## Mirror fights (an exact copy of you, same power and skills)");
+for (const m of rep.mirrors) console.log(`- soul ${m.soul} in ${m.world} at ${m.age}: won ${m.won}/${m.n} (${pct(m.won, m.n)}); you moved first in ${m.firsts.you}, they did in ${m.firsts.them}; died ${m.died}`);
+console.log("\n## Dead ends (a road step that didn't move for 60 years)");
+const ends = by(rep.lives.filter((x) => x.deadEnd), (x) => `${x.road}: ${x.deadEnd.step}`);
+for (const [k, xs] of Object.entries(ends)) console.log(`- ${xs.length}× ${k}\n    ${[...new Set(xs.flatMap((x) => x.deadEnd.why))].slice(0, 5).join("\n    ") || "(no road action offered at all)"}`);
+if (!Object.keys(ends).length) console.log("- none");
+console.log("\n## Every life");
+for (const x of rep.lives) console.log(`- soul ${x.soul ?? "?"}${x.ghost ? " (spirit)" : ""} ${x.world}/${x.race}: ${x.died ? `died at ${x.age}` : `standing at ${x.age}`}, ${x.cause}; tier ${x.tier}, best ${x.best.toLocaleString()}; roads ${x.undying.join(",") || "-"}${x.roadDoneAt !== null ? ` (at ${x.roadDoneAt})` : ""}; echoes ${x.echoes.length}, ascent ${x.ascent}, gods ${x.gods}; lifespan ${x.span}${x.lifeLost ? `, ${x.lifeLost.toFixed(1)} years lost${x.costly.length ? ` (${x.costly.join(", ")})` : ""}` : ""}; fights ${x.won}/${x.fights}`);
+console.log("\n## Crashes and notes");
+for (const b of [...new Set(rep.bugs)]) console.log(`- ${b}`);
+for (const n of [...new Set(rep.notes)].slice(0, 20)) console.log(`- ${n}`);
+if (!rep.bugs.length && !rep.notes.length) console.log("- none");
