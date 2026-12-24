@@ -257,7 +257,14 @@ pub fn for_claude() -> serde_json::Value {
         let followers = l.get("people").and_then(|p| p.as_array()).map_or(0, |p| p.iter().filter(|x| x["alive"] == true && x["role"] == "follower").count());
         let flags = l.get("flags").and_then(|f| f.as_object());
         let unmade: Vec<String> = flags.map_or(Vec::new(), |f| f.keys().filter_map(|k| k.strip_prefix("unmade:").map(str::to_string)).collect());
-        serde_json::json!({
+        let ambitions_done: Vec<String> = flags.map_or(Vec::new(), |f| f.keys().filter_map(|k| k.strip_prefix("amb:").map(str::to_string)).collect());
+        // Element affinities as numbers, strongest first; and which are open.
+        let elements = l.get("elem").and_then(|e| e.as_object()).map(|e| {
+            let mut v: Vec<(&String, f64)> = e.iter().filter_map(|(k, x)| x.as_f64().map(|x| (k, x))).collect();
+            v.sort_by(|a, b| b.1.total_cmp(&a.1));
+            v.into_iter().take(12).map(|(k, x)| serde_json::json!({ "element": k, "score": x })).collect::<Vec<_>>()
+        });
+        let mut v = serde_json::json!({
             "world": n("world"),
             "name": n("name"),
             "familyName": n("family"),
@@ -302,7 +309,22 @@ pub fn for_claude() -> serde_json::Value {
             }),
             "judgment": l.pointer("/after/verdict").cloned().unwrap_or_default(),
             "loopMoments": l.get("anchors").and_then(|a| a.as_array()).map(|a| a.iter().map(|x| x["age"].clone()).collect::<Vec<_>>()),
-        })
+        });
+        // Since 0.23 (a second object: one json! this big hits the macro's limit).
+        let more = serde_json::json!({
+            "elements": elements,
+            "elementsOpenedByTrying": n("elemOpen"),
+            "spunStart": flags.and_then(|f| f.get("spun")).is_some(),
+            "godModeStart": flags.and_then(|f| f.get("god")).is_some(),
+            "ambition": l.pointer("/ambition/id").cloned().unwrap_or_default(),
+            "ambitionSince": l.pointer("/ambition/since").cloned().unwrap_or_default(),
+            "ambitionsFulfilled": ambitions_done,
+            "noticesKept": l.get("notices").and_then(|x| x.as_array()).map_or(0, |x| x.len()),
+        });
+        if let (Some(o), serde_json::Value::Object(m)) = (v.as_object_mut(), more) {
+            o.extend(m);
+        }
+        v
     });
     let legacy = load_legacy().map(|g| {
         serde_json::json!({
@@ -314,6 +336,8 @@ pub fn for_claude() -> serde_json::Value {
             "perks": g["bought"],
             "unmadeWorldsLivesToRegrow": g.get("unmade").cloned().unwrap_or_default(),
             "worldsEverUnmade": g.get("ash").cloned().unwrap_or_default(),
+            "feats": g.get("feats").and_then(|f| f.as_object()).map(|f| f.keys().cloned().collect::<Vec<_>>()),
+            "collectionCount": g.get("found").and_then(|f| f.as_array()).map_or(0, |f| f.len()),
             "recentJudgments": g.get("verdicts").and_then(|v| v.as_array()).map(|v| v.iter().rev().take(5).map(|x| serde_json::json!({ "world": x["world"], "verdict": x["verdict"], "points": x["points"] })).collect::<Vec<_>>()),
         })
     });
@@ -586,6 +610,36 @@ mod tests {
             assert_eq!(v["legacy"]["worldsEverUnmade"], 1);
             let text = v.to_string();
             assert!(!text.contains("Secret Follower"), "followers' names stay out: {text}");
+        });
+    }
+
+    #[test]
+    fn ask_sees_elements_ambitions_feats_and_the_collection_but_not_notice_text() {
+        with_temp_data_dir(|| {
+            let mut l = life("grimoire", "Mira");
+            l["elem"] = serde_json::json!({ "fire": 40, "star": 250, "water": 75 });
+            l["elemOpen"] = serde_json::json!(["fire"]);
+            l["ambition"] = serde_json::json!({ "id": "fortune", "since": 14 });
+            l["flags"] = serde_json::json!({ "spun": 1, "amb:summit": 1 });
+            l["notices"] = serde_json::json!([{ "age": 12, "year": 962, "title": "You chose: A private-looking notice", "parts": [["Mood", 3]], "levels": [] }]);
+            save(&l).unwrap();
+            let mut g = legacy();
+            g["feats"] = serde_json::json!({ "first-win": 1, "rising": 2 });
+            g["found"] = serde_json::json!(["soft-step", "flame-touch", "iron-heart"]);
+            save_legacy(&g).unwrap();
+            let v = for_claude();
+            assert_eq!(v["playing"]["elements"][0]["element"], "star");
+            assert_eq!(v["playing"]["elements"][0]["score"], 250.0);
+            assert_eq!(v["playing"]["elementsOpenedByTrying"][0], "fire");
+            assert_eq!(v["playing"]["spunStart"], true);
+            assert_eq!(v["playing"]["godModeStart"], false);
+            assert_eq!(v["playing"]["ambition"], "fortune");
+            assert_eq!(v["playing"]["ambitionsFulfilled"][0], "summit");
+            assert_eq!(v["playing"]["noticesKept"], 1);
+            assert_eq!(v["legacy"]["feats"].as_array().unwrap().len(), 2);
+            assert_eq!(v["legacy"]["collectionCount"], 3);
+            let text = v.to_string();
+            assert!(!text.contains("private-looking notice"), "notice text stays out: {text}");
         });
     }
 }

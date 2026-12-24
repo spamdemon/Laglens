@@ -246,10 +246,23 @@ function build(): CodexEntry[] {
 /** What's new in Kakusei Life, newest first. */
 const NEWS: CodexEntry[] = [
   {
+    id: "new:0.23",
+    cat: "What's new",
+    title: "0.23: the spin, elements and ambitions",
+    sub: "Newest",
+    body: [
+      "Every life spins for its start: when you're born, your family, your people, your family name, a birth gift and your elements. Three re-spins are free with every birth, and the Turning Thread at the stall adds one more (bought with legacy points earned in play; spins are never sold). In admin mode, god mode picks every slot by hand.",
+      "Twelve elements, each with a score from 0 to 600 and a grade from Dormant to Sovereign. Below 60 an element is locked: try to open it once a year from age 10. An open element trains, speeds the skills of its kind, and your leading one adds weight to every blow.",
+      "Notices: every action, choice and year shows what it changed in exact numbers, and the Story tab keeps a timeline of the last 60.",
+      "Ambitions: from age 12, set your heart on one big goal. Fulfilling it pays legacy points, a title and a good mood. You can change it every five years.",
+      "Feats kept by your soul from life to life (2 legacy points each, once), and the collection: every skill, trait and gift your soul has ever held.",
+    ],
+    related: ["faq:spin", "faq:god", "faq:elements", "faq:notices", "faq:ambition", "faq:feats"],
+  },
+  {
     id: "new:0.22",
     cat: "What's new",
     title: "0.22: teachers, Breaches and your team",
-    sub: "Newest",
     body: [
       "Rare skills only grow so far alone (rare to level 7, epic to 5, legendary to 4, mythical to 3). Teachers, town trainers and masters you go looking for take them further, and teachers can teach skills you don't have yet.",
       "Breaches: seven powers that each break one of the game's laws. Study the seams of the world once its rules have bent for you, open one Breach a life, and grow it only by rehearsing it, at a price.",
@@ -327,6 +340,12 @@ const FAQ: CodexEntry[] = (
     ["breach", "What is a Breach?", "A Breach is a power that breaks one of the laws every life here follows: the top of your world's ladder, who strikes first, death, the length of a year, energy, needing a teacher, or how much your soul can carry. Nobody is born with one. Once you've seen the world's rules bend (nearly dying, breaking out of a world, a time loop, a crack in your story, or tier 7), you can study the seams of the world on the Skills tab. At 100% you open one Breach, one a life, and it grows only by rehearsing it, at the price it names.", ["faq:teacher"]],
     ["team", "How do I get followers?", "Beat someone you clearly outclass, fairly, and they may kneel and ask to follow you. With renown 15 or more, admirers ask too, once a year. You can lead 2, more with charm and presence. Followers fight beside you in real fights (not spars), can be drilled stronger or sent on jobs for money, and leave if you ignore them for years. One who leaves angry may take money with them.", ["faq:strength"]],
     ["unmake", "Can I unmake a world?", "Only once you've grown to twice its ceiling. The Crossroads tab offers it, and you're asked before anything happens. It costs most of your karma and everyone you had in that world, and the world stays closed to your soul for 3 lives before it grows back. You keep its ash (a soul-bound trait every later life is born with), its best champion's art and a heavier soul, and you step out into a neighbouring world.", ["faq:worlds"]],
+    ["spin", "How does the spin work?", "Every new life spins six slots: the year you're born, your family, your people, your family name, a birth gift and your twelve elements. Each slot can be spun again on its own, three times a birth for free, one more for each Turning Thread bought at the stall (up to three). The Era Compass and the Lineage Thread let you choose the year and the family instead. Spins can't be bought with money, and nothing here ever asks for any.", ["faq:god", "faq:elements"]],
+    ["god", "What is god mode?", "With admin mode unlocked (the owner's admin password), the start screen offers god mode: pick the year, family, people, family name, birth gift, every element and up to twelve abilities by hand, with no points. Everyone else spins. Admin mode is checked in the app, like the rest of admin mode; a save file edited by hand could always change a life.", ["faq:spin"]],
+    ["elements", "What are elements for?", "Fire, Water, Thunder, Wind, Earth, Frost, Wood, Metal, Light, Shadow, Void and Star. Each has a score up to 600 and a grade: Dormant, Faint (25), Awake (60), Keen (120), Radiant (220), Peerless (360) and Sovereign (600). At 60 or more an element is open: train it on the Train tab, and skills of its kind level up to 50% faster at the top. Below 60 it's locked: from age 10 you can try to open one a year (spirit helps). Your leading open element adds up to 20% weight to every blow.", ["faq:spin"]],
+    ["notices", "Where do I see exactly what changed?", "After each action, choice or year, a notice shows each number that moved (health, stats, trainings, elements, money, karma, renown) and any new skill, level, technique or tier. The Story tab's Timeline keeps the last 60.", []],
+    ["ambition", "What is an ambition?", "One big goal for this life, chosen on the Story tab from age 12: reach tier 8, hold 5,000 money, lead six followers, top a path, bring a skill to level 10, live to 90, raise three children, finish eight books, raise an element to Peerless, karma +60, renown 80, or break into another world. Fulfil it for legacy points, a title and a good mood, then choose another. You can change your ambition every five years.", ["faq:feats"]],
+    ["feats", "What are feats and the collection?", "Feats are deeds your soul keeps from life to life: first win, tier 10, Sovereign element, three ambitions in one life and more. Each pays 2 legacy points once, when the life that earned it is judged. The collection counts every skill, trait, gift and blessing your soul has ever held; both are on the Soul tab.", ["faq:ambition"]],
     ["pace", "How do I get more points or train faster?", "Pace skills: Early Riser and Long Day add action points, Open Door and Hearthkeeper add social points, Many Hands adds both, Drill Book and Drillmaster give free training sessions, and Quick Study makes skills level faster. Each has a catch. Look for them in libraries, with town trainers and teachers. The Pace line on a skill card gives the numbers.", ["faq:teacher"]],
     ["free", "Do I have to pay for anything?", "No. Kakusei Life is free: there is no shop for real money, no passes and no codes. Legacy points are earned by living.", []],
     ["private", "Does my story leave my PC?", "No. Your lives are saved in Kakusei's life folder on this PC. Ask Kakusei can read your power and rank, never your story log.", []],

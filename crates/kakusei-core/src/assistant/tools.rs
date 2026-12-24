@@ -262,11 +262,13 @@ const DEFS: &[Def] = &[
                       many past lives the soul has, karma, how it started, its what-if twists, worlds it broke out of, the \
                       gods it's closest to, its judgment once dead, which ages a time loop could go back to, how many \
                       followers are on its team (a count, no names), how far it has studied the seams of the world toward \
-                      a Breach, and worlds it unmade), the soul's legacy (open worlds, legacy points, soul karma, perks \
+                      a Breach, worlds it unmade, its twelve element scores strongest first and which it opened by \
+                      trying, whether it was spun or a god-mode start, its ambition and those fulfilled, and how many \
+                      notices are kept), the soul's legacy (open worlds, legacy points, soul karma, perks \
                       bought, time-loop charges, recent judgments, unmade worlds and lives until each grows back, worlds \
-                      ever unmade) and \
+                      ever unmade, feats earned and the size of its skill collection) and \
                       the graveyard (how many lives ended and the five best, with their universal rank and best skills). \
-                      Never the life's story log. Use for questions about their game, what \
+                      Never the life's story log or the text of its notices. Use for questions about their game, what \
                       to train, fuse or read next, or how a world's power works.",
         schema: no_input,
     },
