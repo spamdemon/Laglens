@@ -37,6 +37,7 @@ import { COMMON_EVENTS } from "./common.ts";
 import { MORAL_EVENTS } from "./karma.ts";
 import { favourFor, favourYear } from "./divine.ts";
 import { counselYear, DEVOUR_EVENT, omen, storyYear } from "./story.ts";
+import { SUBMIT_EVENT, teamYear } from "./team.ts";
 import { houseFor, NAME_RARITY_NAME, nameGift, nameRarity } from "./names.ts";
 import { branchText, rollBranch } from "./whatif.ts";
 import { applyCustom, applyIsekai, type Isekai } from "./starts.ts";
@@ -196,7 +197,7 @@ const pointsFor = (l: Life, a: { group: string }) => (isSocial(a) ? (l.sp ?? 0) 
 
 // ------------------------------------------------------------------ context
 
-const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, ...w.events];
+const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, ...w.events];
 
 function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx {
   const w = world(l.world);
@@ -907,6 +908,7 @@ function year(c: Ctx) {
   favourYear(c);
   storyYear(c);
   counselYear(c);
+  teamYear(c);
   l.stats.health = clamp(l.stats.health + 30 + l.skills.breath * 0.1 + healBonus(l), 0, healthCap(l));
   // People.
   for (const p of l.people) {
@@ -979,6 +981,7 @@ export function roleName(p: Person): string {
     partner: g ? "girlfriend" : "boyfriend",
     spouse: g ? "wife" : "husband",
     child: g ? "daughter" : "son",
+    follower: "follower",
   };
   return names[p.role];
 }

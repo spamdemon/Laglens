@@ -55,6 +55,7 @@ import { FORM_AGE, nextForms } from "./forms.ts";
 import { askDevour } from "./story.ts";
 import { teachActions, TRAINER_TO } from "./teach.ts";
 import { breachActions } from "./breach.ts";
+import { maybeSubmit, teamActions, teamHelp } from "./team.ts";
 import {
   bodyRuneSlots,
   booksAt,
@@ -392,6 +393,12 @@ export function kitFor(l: Life, foe: Foe, opts: Pick<FightOpts, "ambush" | "spar
     k.stamina -= 4 * strain;
     k.dealt -= 0.02 * strain;
   }
+  // Your followers fight beside you, but not in a spar.
+  if (!opts.spar) {
+    const help = teamHelp(l);
+    k.dealt += help;
+    k.taken += help * 0.6;
+  }
   if (weapon) k.dealt += (weapon.power / 100) * (1 + weaponBoost);
   else if (l.abilities.some((a) => a.id === "weapon-bond")) k.dealt -= 0.05;
   if (armor) k.taken += armor.power / 90;
@@ -514,6 +521,8 @@ export function closeFight(c: Ctx, foe: Foe, opts: FightOpts, st: FightState, ki
       report.notes.push(`Copied ${abilityDef(take)?.name}.`);
     }
   }
+  // Someone you clearly outclass may ask to follow you (not at the Crossroads, where everyone goes home).
+  if (report.won && !spar && !opts.universal && l.alive) maybeSubmit(c, foe);
 }
 
 /** Once in a life, a skill or rune can hold off a killing blow. */
@@ -1135,7 +1144,7 @@ export function extraActions(c: Ctx): ActionDef[] {
       c.log(`You met ${p.name}, ${race.id === "human" ? "" : `${race.name.toLowerCase()}, `}from ${from.name}.${role === "partner" ? " Something clicked." : ""}`, "good");
     },
   });
-  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...breachActions(c));
+  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...breachActions(c), ...teamActions(c));
   return list;
 }
 

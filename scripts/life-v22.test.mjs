@@ -159,3 +159,67 @@ test("Unceilinged lets power climb past the top of a world's ladder; Before the 
   assert.ok(rating(l, w) > 1300, "past the ceiling with the Breach");
   assert.equal(abilityDef("before-the-bell").fx.first, true);
 });
+
+test("your team: beaten foes you outclass may ask to follow you; followers fight beside you and keep only their loyalty", async () => {
+  const { maybeSubmit, submitOdds, teamHelp, teamMax, teamOf, teamYear } = await import("../src/life/team.ts");
+  const { choose } = await import("../src/life/engine.ts");
+  const l = adult();
+  assert.equal(submitOdds(l, 5, 5), 0, "an equal never kneels");
+  assert.ok(submitOdds(l, 8, 3) > submitOdds(l, 5, 3));
+  // Ask until someone kneels (the odds are a roll), then take them on.
+  let asked;
+  for (let i = 0; i < 200 && !asked; i++) {
+    const r = run({ ...l, rng: 1000 + i }, (c) => {
+      c.l.stats.body = 400;
+      maybeSubmit(c, { name: "a mountain bandit", rating: 30, kind: "human", abilities: ["iron-heart"] });
+    });
+    if (r.life.pending?.event === "submit") asked = r.life;
+  }
+  assert.ok(asked, "someone kneels sooner or later");
+  assert.match(asked.pending.text, /Let me follow you/);
+  const joined = choose(asked, "take").life;
+  const f = teamOf(joined)[0];
+  assert.ok(f, "they joined");
+  assert.equal(f.role, "follower");
+  assert.match(f.note, /once a mountain bandit/);
+  assert.deepEqual(f.abilities, ["iron-heart"]);
+  // They make your real fights easier, not spars.
+  assert.ok(teamHelp(joined) > 0);
+  assert.ok(teamHelp(joined) <= 0.25);
+  // Drilling, jobs and letting go show on their card and cost social points.
+  const acts = actions({ ...joined, sp: 3, ap: 6 });
+  for (const kind of ["drill", "job", "release"]) {
+    const a = acts.find((x) => x.id === `person:${f.id}:${kind}`);
+    assert.ok(a, kind);
+    assert.equal(a.group, "people");
+    assert.equal(a.cost, 1);
+  }
+  const paid = act({ ...joined, sp: 3, ap: 6, money: 0 }, `person:${f.id}:job`).life;
+  assert.equal(paid.sp, 2);
+  // Ignored for years, loyalty fades and they leave.
+  let left = run(joined, (c) => {
+    const q = c.l.people.find((p) => p.id === f.id);
+    q.bond = 10;
+    q.seen = 0;
+    c.l.money = 0;
+    teamYear(c);
+  }).life;
+  assert.equal(teamOf(left).length, 0);
+  assert.equal(left.people.find((p) => p.id === f.id).role, "friend");
+  // The team has a size limit, growing with charm and presence.
+  assert.equal(teamMax({ ...l, stats: { ...l.stats, charm: 0 }, presence: 0 }), 2);
+  assert.ok(teamMax({ ...l, stats: { ...l.stats, charm: 70 }, presence: 80 }) >= 6);
+});
+
+test("with renown, admirers ask to follow you, once a year", () => {
+  const l = adult();
+  l.renown = 20;
+  const recruit = actions(l).find((a) => a.id === "team:recruit");
+  assert.equal(recruit.can, true);
+  const r = act(l, "team:recruit");
+  assert.equal(r.life.people.filter((p) => p.role === "follower").length, 1);
+  assert.equal(actions(r.life).find((a) => a.id === "team:recruit").can, "Already this year");
+  const unknown = adult();
+  unknown.renown = 0;
+  assert.match(actions(unknown).find((a) => a.id === "team:recruit").can, /Nobody's heard of you/);
+});

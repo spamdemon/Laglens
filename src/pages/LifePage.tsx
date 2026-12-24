@@ -645,7 +645,7 @@ function People(props: { life: Life; onAct: (id: string) => void }) {
   const all = actions(life).filter((a) => a.group === "people");
   const forPerson = (id: string) => all.filter((a) => a.id.startsWith(`person:${id}:`));
   const general = all.filter((a) => !a.id.startsWith("person:"));
-  const order = ["mother", "father", "spouse", "partner", "child", "sibling", "mentor", "friend", "rival"];
+  const order = ["mother", "father", "spouse", "partner", "child", "sibling", "mentor", "follower", "friend", "rival"];
   const people = [...life.people].sort((a, b) => Number(b.alive) - Number(a.alive) || order.indexOf(a.role) - order.indexOf(b.role));
   return (
     <div className="life-people">
