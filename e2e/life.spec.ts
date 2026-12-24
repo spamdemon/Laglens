@@ -2,6 +2,8 @@
 // sample life, training, the tabs, a choice, starting a new life in a chosen
 // world and year, living to the end, and the graveyard. v0.19: skills, the
 // body, towns and libraries, the Crossroads and its one ladder, the Codex.
+// v0.20: worlds that open one by one, the Soul and Gods tabs, judgment, the
+// stall, the time loop, the Plain World and custom starts.
 import { expect, test, type Page } from "@playwright/test";
 
 let consoleErrors: string[] = [];
@@ -15,6 +17,26 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(() => {
   expect(consoleErrors, "no errors in the console").toEqual([]);
 });
+
+/** Answers the judge: a boon if you rose, three trials if you fell. */
+async function judgedThrough(page: Page) {
+  const death = page.locator(".life-death");
+  for (let i = 0; i < 4; i++) {
+    if (await death.locator(".life-trial .btn").first().isVisible()) await death.locator(".life-trial .btn").first().click();
+    else if (await death.locator(".life-boons .life-action").first().isVisible()) await death.locator(".life-boons .life-action").first().click();
+  }
+  await expect(death).toContainText(/This life is worth \d+ legacy points/);
+}
+
+/** Ages the sample life until it ends. */
+async function liveToTheEnd(page: Page) {
+  for (let i = 0; i < 80 && !(await page.locator(".life-death").isVisible()); i++) {
+    await clearModals(page);
+    if (await page.locator(".life-death").isVisible()) break;
+    await page.getByRole("button", { name: "+5 years" }).click();
+  }
+  await clearModals(page);
+}
 
 async function open(page: Page, query = "") {
   await page.goto(`/${query}`);
@@ -64,7 +86,7 @@ test("powers, people, path and graveyard tabs show this world's rules", async ({
   await open(page);
   await page.getByRole("tab", { name: "Powers", exact: true }).click();
   await expect(page.locator(".life-powers")).toContainText("Raw life energy");
-  await expect(page.locator(".life-tech")).toHaveCount(3);
+  await expect(page.locator(".life-tech")).toHaveCount(2);
   await expect(page.locator(".life-powers")).toContainText("Sense (asleep)");
   await expect(page.locator(".life-powers")).toContainText("Keen nose");
   await expect(page.locator(".life-locked summary")).toContainText(/Not yet \(\d+\)/);
@@ -103,10 +125,12 @@ test("skills have a rarity, a fighting use, an everyday use and a catch, and pra
   // Fusions it's halfway to, and the gift of its people.
   await expect(page.locator(".life-leads")).toContainText("Field Medic + Second Wind → Mender's Hands");
   await expect(page.locator(".life-skill", { hasText: "Human Spark" })).toContainText("Race gift");
-  await expect(page.locator(".life-gear")).toContainText("Rune of Sight, Rune of Plenty");
+  await expect(page.locator(".life-gear")).toContainText("Rune of Swiftness");
+  // A god's blessing, earned with favour.
+  await expect(page.locator(".life-skill", { hasText: "Favour of the Lady" })).toContainText("Blessing");
 
   // The sample is close to the next level: one practice gets there and starts the bar again.
-  await expect(card.getByRole("meter")).toHaveAttribute("aria-valuenow", "79");
+  await expect(card.getByRole("meter")).toHaveAttribute("aria-valuenow", "91");
   await page.locator(".life-action", { hasText: "Practise Green Thumb (lv 1)" }).click();
   await expect(page.locator(".life-latest")).toContainText("Green Thumb");
   await expect(card).toContainText("level 2/10");
@@ -125,17 +149,19 @@ test("towns have libraries to read in, shops and engravers, and travel changes w
   await expect(page.locator(".life-map-place.here")).toContainText("Jade Gate City");
   await expect(page.locator(".life-map-place.unknown")).toContainText("Somewhere hidden");
   // A book already started is on top; reading it moves it on.
-  const book = page.locator(".life-action", { hasText: "Living Library" });
-  await expect(book).toContainText("(22%)");
+  const book = page.locator(".life-action", { hasText: "Hunter's Eye" });
+  await expect(book).toContainText("(71%)");
   await book.click();
-  await expect(page.locator(".life-latest")).toContainText("Living Library");
-  await expect(page.locator(".life-action", { hasText: "Living Library" })).not.toContainText("(22%)");
+  await expect(page.locator(".life-latest")).toContainText("Hunter's Eye");
+  await expect(page.locator(".life-action", { hasText: "Hunter's Eye (71%)" })).toHaveCount(0);
   // Shelves fold away until opened.
   const shelf = page.locator(".life-shelf", { hasText: "Skill books" });
   await expect(shelf.locator(".life-action").first()).toBeHidden();
   await shelf.locator("summary").click();
   await expect(shelf.locator(".life-action").first()).toBeVisible();
-  await expect(page.locator(".life-action", { hasText: "Buy Plain jade bead (25 gold)" })).toBeEnabled();
+  // The sample has 16 gold: the shop says what's missing.
+  await expect(page.locator(".life-action", { hasText: "Buy Plain jade bead (25 gold)" })).toBeDisabled();
+  await expect(page.locator(".life-action", { hasText: "Buy Plain jade bead (25 gold)" })).toHaveAttribute("title", "Needs 25 gold");
 
   await page.locator(".life-action", { hasText: "Go to Farm Village" }).click();
   await expect(page.locator(".life-latest")).toContainText("Farm Village");
@@ -174,6 +200,10 @@ test("a new life in a chosen world, year and family; a rare family says what onl
 
   await expect(page.getByRole("radio", { name: /The Hidden Valleys/ })).toHaveAttribute("aria-checked", "true");
   await expect(page.locator(".life-worlds .life-world")).toHaveCount(10);
+  // Only the worlds the soul has opened can be chosen.
+  await expect(page.getByText("4 of 10 worlds are open to your soul")).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Hero City/ })).toBeDisabled();
+  await expect(page.locator(".life-world.locked")).toHaveCount(6);
   await page.getByRole("radio", { name: /The Tome Kingdom/ }).click();
   await expect(page.locator(".life-world-about")).toContainText("Mana");
   await page.locator("#life-origin").selectOption("null");
@@ -208,19 +238,28 @@ test("living to the end buries the life, and you can be born again elsewhere", a
   await expect(death).toContainText("Aoi Ishida, 962–");
   await expect(death).toContainText(/Died at \d+/);
   // Only what can still be looked at.
-  await expect(page.getByRole("tab")).toHaveText(["Story", "Skills", "Powers", "People", "Codex", "Graveyard"]);
+  await expect(page.getByRole("tab")).toHaveText(["Story", "Skills", "Powers", "Soul", "People", "Codex", "Graveyard"]);
   await page.getByRole("tab", { name: "Graveyard", exact: true }).click();
   await expect(page.locator(".life-grave")).toHaveCount(4);
   await expect(page.locator(".life-grave").first()).toContainText("Aoi Ishida");
   await expect(page.locator(".life-grave").first()).toContainText("Buried just now");
   await expect(page.locator(".life-grave").first().locator(".life-rank")).toHaveCount(1);
+  // Judged first: the next birth and the stall wait on the other side.
+  await expect(death.getByRole("button", { name: /Be born again/ })).toHaveCount(0);
+  await death.getByRole("button", { name: "Face the judge" }).click();
+  await judgedThrough(page);
   await expect(death).toContainText(/Your soul carries: .+\(lv \d+\)/);
   await expect(death).toContainText(/Soul weight after this life: ×1\.\d\d/);
-
-  await death.getByLabel("World to be born in").selectOption("heroes");
-  await death.getByRole("button", { name: "Be born again in Hero City" }).click();
+  await expect(page.locator(".toast, [role=status]").filter({ hasText: /Aoi's life earned \d+ legacy points/ }).first()).toBeVisible();
+  await expect(death.locator(".life-shop")).toContainText(/You have \d+ legacy points/);
+  // Only open worlds; the Era Compass and the Lineage Thread let you choose the year and family.
+  await expect(death.getByLabel("World to be born in").locator("option", { hasText: "Hero City" })).toHaveCount(0);
+  await death.getByLabel("World to be born in").selectOption("grimoire");
+  await death.getByLabel("Year to be born in").fill("640");
+  await death.getByRole("button", { name: "Be born again in The Tome Kingdom" }).click();
   await expect(sheet(page)).toContainText("age 0");
-  await expect(page.locator(".page-head .sub")).toContainText("Hero City");
+  await expect(page.locator(".page-head .sub")).toContainText("The Tome Kingdom");
+  await expect(sheet(page)).toContainText("640,");
   await expect(page.locator(".life-latest")).toContainText("You remember fragments of another life: Aoi of Tenka, Under-Heaven");
   await expect(sheet(page).locator(".life-status")).toContainText(/soul ×1\.\d\d \(1 past life\)/);
 });
@@ -251,12 +290,100 @@ test("a question must be answered before anything else, and clearing the graveya
   await expect(page.getByText("No lives have ended yet.")).toBeVisible();
 });
 
-test("an empty start shows the start screen with no graveyard", async ({ page }) => {
+test("a brand-new soul chooses its first world, any of the ten, and is born in a random year", async ({ page }) => {
   await open(page, "?life=new");
-  await expect(page.getByRole("heading", { name: "Choose a world" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Choose your soul's first world" })).toBeVisible();
   await expect(page.getByText("Lives that ended")).toHaveCount(0);
-  await page.getByLabel("Any year, by chance").check();
-  await expect(page.locator("#life-year")).toBeDisabled();
-  await page.getByRole("button", { name: "Be born" }).click();
+  await expect(page.locator(".life-world.locked")).toHaveCount(0);
+  await expect(page.locator("#life-year")).toHaveCount(0);
+  await expect(page.getByText("Born in a random year")).toBeVisible();
+  await expect(page.locator("#life-origin")).toHaveCount(0);
+  await page.getByRole("radio", { name: /Hero City/ }).click();
+  await page.getByRole("button", { name: "Be born", exact: true }).click();
   await expect(sheet(page)).toContainText("age 0");
+  await expect(page.locator(".page-head .sub")).toContainText("Hero City");
+  // Its world is now open to the soul.
+  await page.getByRole("tab", { name: "Soul", exact: true }).click();
+  await expect(page.getByText("1 of 10 worlds open to your soul")).toBeVisible();
+});
+
+test("the Soul tab: karma, this timeline, the world map and the legacy", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Soul", exact: true }).click();
+  await expect(page.locator(".life-karma")).toContainText("This life: +11 (Balanced). Your soul: +12");
+  await expect(page.getByText("4 of 10 worlds open to your soul")).toBeVisible();
+  await expect(page.locator(".life-map-node.kind-world.open")).toHaveCount(4);
+  await expect(page.locator(".life-map-info")).toContainText("To Hero City: Beat a champion's echo at the Crossroads");
+  await page.locator(".life-map-node", { hasText: "Grey City" }).hover();
+  await expect(page.locator(".life-map-info")).toContainText("Grey City");
+  await expect(page.locator(".life-legacy-sum")).toContainText("39 legacy points");
+  await expect(page.locator(".life-legacy-sum")).toContainText("4 lives judged");
+  await expect(page.locator(".life-legacy-sum")).toContainText("1 time-loop charge");
+  // The road of ages on the Story tab.
+  await page.getByRole("tab", { name: "Story", exact: true }).click();
+  await expect(page.locator(".life-road .stop-now")).toContainText("17");
+  await expect(page.locator(".life-road .stop-next")).toContainText("in 1 year");
+});
+
+test("the Gods tab: three pantheons from the old myths, favour, and what each god likes", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Gods", exact: true }).click();
+  await expect(page.locator(".life-pantheon")).toHaveCount(3);
+  await expect(page.locator(".life-god")).toHaveCount(18);
+  for (const name of ["Zeus", "Hades", "Thor", "Odin", "Anubis", "Thoth"]) await expect(page.locator(".life-god", { hasText: name }).first()).toBeVisible();
+  await expect(page.getByRole("meter", { name: "Favour with Freyja" })).toHaveAttribute("aria-valuenow", "44");
+  // A 17-year-old can't take a god to the death.
+  await expect(page.getByRole("button", { name: "Challenge Zeus to the death" })).toBeDisabled();
+  await expect(page.locator(".life-god", { hasText: "Zeus" }).first()).toContainText("Grimoire: The Thunder Codex");
+});
+
+test("the Plain World start: who you were, how it ended, the gate's gift and the Voice's question", async ({ page }) => {
+  await open(page, "?life=new");
+  await page.getByRole("tab", { name: "From the Plain World" }).click();
+  await page.getByLabel("Who you were").selectOption("boxer");
+  await page.getByLabel("How it ended").selectOption("saved");
+  await expect(page.getByText("Starting karma: 25.")).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "The gate's gift" }).getByRole("radio")).toHaveCount(3);
+  const gift = (await page.getByRole("radiogroup", { name: "The gate's gift" }).getByRole("radio").nth(1).locator("strong").textContent())!;
+  await page.getByRole("radiogroup", { name: "The gate's gift" }).getByRole("radio").nth(1).click();
+  await page.getByLabel("The Voice asks: which power system do you want to start with?").selectOption("lantern");
+  await page.getByRole("button", { name: "Step through the gate" }).click();
+  await expect(sheet(page)).toContainText("age 0");
+  await expect(page.locator(".page-head .sub")).toContainText("The Lantern Era");
+  await page.getByRole("tab", { name: "Skills", exact: true }).click();
+  await expect(page.locator(".life-main")).toContainText("Otherworld Memory");
+  await expect(page.locator(".life-main")).toContainText(gift);
+});
+
+test("a custom start: a hybrid people, a family and abilities within the points", async ({ page }) => {
+  await open(page, "?life=new");
+  await page.getByRole("tab", { name: "Custom start" }).click();
+  await page.getByRole("radio", { name: /The Tome Kingdom/ }).click();
+  await expect(page.getByText("Abilities: 6 of 6 points left")).toBeVisible();
+  await page.locator("#life-race2").selectOption({ index: 1 });
+  await page.locator("#life-origin").selectOption("null");
+  await expect(page.locator(".life-unique")).toContainText("Null conditioning");
+  const picks = page.locator(".life-custom-pick:not(:disabled)");
+  await picks.first().click();
+  await expect(page.getByText(/Abilities: [0-5] of 6 points left/)).toBeVisible();
+  const chosen = (await page.locator(".life-custom-pick.on strong").first().textContent())!;
+  await page.getByRole("button", { name: "Be born", exact: true }).click();
+  await expect(sheet(page)).toContainText("age 0");
+  await expect(sheet(page)).toContainText("Null-born");
+  await expect(page.locator(".life-year-block").first()).toContainText(`You chose this life: ${chosen}`);
+});
+
+test("the time loop: spend a charge to wake at an earlier age of the life that just ended", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page);
+  await liveToTheEnd(page);
+  const death = page.locator(".life-death");
+  const back = death.locator(".life-loop .btn").first();
+  const label = (await back.textContent())!;
+  const age = Number(label.replace(/\D+/g, ""));
+  await back.click();
+  await expect(sheet(page)).toContainText(`age ${age}`);
+  await expect(page.locator(".life-death")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Soul", exact: true }).click();
+  await expect(page.locator(".life-legacy-sum")).toContainText("0 time-loop charges");
 });

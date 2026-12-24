@@ -2,6 +2,7 @@
 // the legacy points it has earned, what it bought at the Coiled Serpent's
 // stall, its karma, and the afterlife each world judges it into.
 import type { Afterlife, Item, Life, Verdict, WorldId } from "./core.ts";
+import type { BirthPerks } from "./engine.ts";
 import { clamp } from "./core.ts";
 import { rankIndex, SCALE, soulMult } from "./universe.ts";
 
@@ -178,6 +179,29 @@ export function buy(g: Legacy, id: string, life?: Life | null): Legacy | string 
   } else next.bought[id] = owns(g, id) + 1;
   return next;
 }
+
+/** What the legacy gives the next birth. */
+export function perksOf(g: Legacy): BirthPerks {
+  return {
+    gifted: owns(g, "gifted"),
+    purse: owns(g, "purse") > 0,
+    keen: owns(g, "keen") > 0,
+    vessel: owns(g, "vessel"),
+    kin: owns(g, "kin"),
+    ...(g.heirloom ? { heirloom: g.heirloom } : {}),
+    ...(g.boon ? { boon: g.boon } : {}),
+  };
+}
+
+/** A birth uses up the heirloom and the boon. */
+export function afterBirth(g: Legacy): Legacy {
+  const { heirloom: _h, boon: _b, ...rest } = g;
+  return rest;
+}
+
+/** Can this soul choose its birth year, or its origin? */
+export const canChooseYear = (g: Legacy) => owns(g, "compass") > 0 || g.boon === "choose";
+export const canChooseOrigin = (g: Legacy) => owns(g, "lineage") > 0 || g.boon === "choose";
 
 // ------------------------------------------------------------------ judgment
 

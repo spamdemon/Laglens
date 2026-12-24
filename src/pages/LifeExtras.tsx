@@ -3,7 +3,8 @@
 import { useMemo, useState, type ReactElement } from "react";
 import { RARITY_NAME, type Life, type Part, type World } from "../life/core";
 import { actions, bestUniversal, universal, WORLDS, type ActionView } from "../life/engine";
-import { abilityDef, activeRunes, fuseLevel, KIND_NAME, RECIPES, runeDef, scaleOf, soulSlots } from "../life/skills";
+import { abilityDef, activeRunes, fuseLevel, KIND_NAME, RECIPES, runeDef, scaleOf, soulSlots, stageOf } from "../life/skills";
+import { karmaWord } from "../life/karma";
 import { CONDITIONS, healthCap, PART_NAME, woundName } from "../life/body";
 import { ALL_CHAMPIONS, rankOf, RANKS, SCALE, soulMult } from "../life/universe";
 import { bodyRuneSlots, canVisit, placeOf, PLACES, SERVICE_NAME } from "../life/places";
@@ -40,7 +41,11 @@ export function StatusStrip(props: { life: Life; w: World }) {
         </div>
       </div>
       {title && <div className="life-title">«{title.name}»</div>}
-      <div className="faint">At {place.name}</div>
+      <div className="faint">
+        At {place.name} · {stageOf(life).name} · karma {(life.karma ?? 0) > 0 ? "+" : ""}
+        {Math.round(life.karma ?? 0)} ({karmaWord(life.karma ?? 0)})
+        {(life.branch ?? []).length ? ` · a what-if timeline` : ""}
+      </div>
     </div>
   );
 }
@@ -157,7 +162,7 @@ export function SkillCard(props: { id: string; lv: number; xp?: number; dormant?
 }
 
 /** Actions you can take now first; past `fold`, the ones you can't yet go in a fold. */
-function Actions(props: { list: ActionView[]; onAct: (id: string) => void; fold?: number; foldLabel?: string }) {
+export function Actions(props: { list: ActionView[]; onAct: (id: string) => void; fold?: number; foldLabel?: string }) {
   const { list, fold = Infinity } = props;
   if (list.length > fold) {
     const now = list.filter((a) => a.can === true);
@@ -379,7 +384,8 @@ export function CrossroadsTab(props: { life: Life; onAct: (id: string) => void }
     ...ALL_CHAMPIONS().map((c) => ({ id: c.id, name: c.name, sub: `${c.title} · ${WORLDS.find((x) => x.id === c.id.split("-")[0])!.name}`, power: c.power, you: false })),
     { id: "you", name: `${life.name} ${life.family}`, sub: "You", power: me, you: true },
   ].sort((a, b) => b.power - a.power);
-  const others = all.filter((a) => !a.id.startsWith("cross:echo:"));
+  const others = all.filter((a) => !a.id.startsWith("cross:echo:") && !a.id.startsWith("wall:"));
+  const walls = all.filter((a) => a.id.startsWith("wall:"));
   return (
     <div className="life-cross">
       <p className="sub">
@@ -395,6 +401,13 @@ export function CrossroadsTab(props: { life: Life; onAct: (id: string) => void }
         ))}
       </div>
       {others.length > 0 && <Actions list={others} onAct={props.onAct} fold={open === true ? Infinity : 0} foldLabel="What waits there" />}
+      {walls.length > 0 && (
+        <>
+          <h3>The world walls</h3>
+          <p className="faint">From rank SSS you can tear through the wall into another world and live on there, your power counted on its ladder.</p>
+          <Actions list={walls} onAct={props.onAct} fold={walls.some((a) => a.can === true) ? Infinity : 0} foldLabel="Worlds beyond the wall" />
+        </>
+      )}
       <h3>The ladder</h3>
       <ol className="life-ladder">
         {board.map((b) => {

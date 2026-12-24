@@ -2,7 +2,7 @@
 // training and 1000 years of history. The game runs here (src/life/); the life
 // being played and the graveyard are kept by the Rust core (life.rs).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { lifeAbandon, lifeBury, lifeClearGraveyard, lifeGraveyard, lifeLoad, lifeSave } from "../api";
+import { lifeAbandon, lifeBury, lifeClearGraveyard, lifeGraveyard, lifeLegacyLoad, lifeLegacySave, lifeLoad, lifeSave } from "../api";
 import { Modal } from "../components/Modal";
 import { SENSES, SKILLS, WILLS, type FightReport, type Life, type LogLine, type World, type WorldId } from "../life/core";
 import {
@@ -14,7 +14,6 @@ import {
   continueAs,
   eraOf,
   grave,
-  newLife,
   originOf,
   originsFor,
   raceOf,
@@ -37,8 +36,22 @@ import { BodyPanel, CodexTab, CrossroadsTab, RankBadge, SkillsTab, StatusStrip, 
 import { abilityDef } from "../life/skills";
 import { soulCarry, upgrade } from "../life/systems";
 import type { LifeGrave } from "../types";
+import {
+  afterBirth,
+  canChooseOrigin,
+  canChooseYear,
+  emptyLegacy,
+  fixLegacy,
+  opened,
+  perksOf,
+  pointsFor,
+  settleLife,
+  type Legacy,
+} from "../life/legacy";
+import { StartScreen } from "./LifeStart";
+import { Afterlife, GodsTab, LifeRoad, PassDown, Shop, SoulTab } from "./LifeSoul";
 
-type Tab = "story" | "train" | "skills" | "powers" | "fight" | "world" | "crossroads" | "people" | "path" | "codex" | "graveyard";
+type Tab = "story" | "train" | "skills" | "powers" | "fight" | "world" | "crossroads" | "gods" | "soul" | "people" | "path" | "codex" | "graveyard";
 const TABS: { id: Tab; label: string }[] = [
   { id: "story", label: "Story" },
   { id: "train", label: "Train" },
@@ -47,6 +60,8 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "fight", label: "Fight" },
   { id: "world", label: "World" },
   { id: "crossroads", label: "Crossroads" },
+  { id: "gods", label: "Gods" },
+  { id: "soul", label: "Soul" },
   { id: "people", label: "People" },
   { id: "path", label: "Path" },
   { id: "codex", label: "Codex" },
@@ -70,6 +85,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   /** undefined while loading; null on the start screen. */
   const [life, setLife] = useState<Life | null | undefined>(undefined);
   const [graves, setGraves] = useState<LifeGrave[]>([]);
+  const [legacy, setLegacy] = useState<Legacy>(emptyLegacy);
   const [tab, setTabState] = useState<Tab>(() => (localStorage.getItem(TAB_KEY) as Tab) || "story");
   const [latest, setLatest] = useState<LogLine[]>([]);
   const [fights, setFights] = useState<FightReport[]>([]);
@@ -87,8 +103,13 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
 
   useEffect(() => {
     if (!active || life !== undefined) return;
-    Promise.all([lifeLoad(), lifeGraveyard()])
-      .then(([l, g]) => {
+    Promise.all([lifeLoad(), lifeGraveyard(), lifeLegacyLoad()])
+      .then(([l, g, saved]) => {
+        const known = WORLDS.map((x) => x.id);
+        let soul = fixLegacy(saved, known);
+        // A soul from before 0.20: the worlds it has already lived in are open.
+        if (!saved && (g.length || l)) soul = { ...soul, open: [...new Set([...g.map((x) => x.world as WorldId), ...(l ? [l.world] : [])])].filter((x) => known.includes(x)) };
+        setLegacy(soul);
         setLife(l ? upgrade(l) : l);
         setGraves(g);
       })
@@ -98,9 +119,29 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
       });
   }, [active, life, notify]);
 
-  /** Shows a result, buries a life that just ended, and saves. */
+  /** Keeps the soul's legacy, here and on disk. */
+  function keepLegacy(g: Legacy, msg?: string) {
+    setLegacy(g);
+    lifeLegacySave(g)
+      .then(() => msg && notify(msg))
+      .catch((e) => notify(`Couldn't save your legacy: ${errMsg(e)}`));
+  }
+
+  // A judged life is counted once: its points, its karma and the worlds it opened.
+  useEffect(() => {
+    if (!life || life.alive || !life.after?.done || legacy.settled.includes(life.id)) return;
+    keepLegacy(settleLife(legacy, life), `${life.name}'s life earned ${pointsFor(life)} legacy points.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [life, legacy]);
+
+  /** Shows a result, buries a life that just ended, opens roads, and saves. */
   function apply(r: Result, opts: { showFights?: boolean } = {}) {
     let next = r.life;
+    const roads = opened(next, legacy.open);
+    if (roads.length) {
+      const was = legacy.open.length;
+      keepLegacy({ ...legacy, open: [...legacy.open, ...roads] }, was ? `A road opened: ${roads.map((x) => world(x).name).join(", ")} ${roads.length === 1 ? "is" : "are"} open to your soul.` : undefined);
+    }
     if (!next.alive && !next.flags.buried) {
       next = { ...next, flags: { ...next.flags, buried: 1 } };
       lifeBury(grave(next))
@@ -152,9 +193,11 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
     return (
       <div className="page life-page">
         <StartScreen
-          graves={graves}
+          graveyard={graves.length > 0 ? <Graveyard graves={graves.slice(0, 5)} /> : null}
+          legacy={legacy}
           onBorn={(r) => {
             setTab("story");
+            if (legacy.heirloom || legacy.boon) keepLegacy(afterBirth(legacy));
             apply(r);
           }}
         />
@@ -163,7 +206,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
 
   const w = world(life.world);
   // After death there's nothing left to do: only what can still be looked at.
-  const tabs = life.alive ? TABS : TABS.filter((t) => ["story", "skills", "powers", "people", "codex", "graveyard"].includes(t.id));
+  const tabs = life.alive ? TABS : TABS.filter((t) => ["story", "skills", "powers", "soul", "people", "codex", "graveyard"].includes(t.id));
   const shownTab = tabs.some((t) => t.id === tab) ? tab : "story";
   return (
     <div className="page life-page">
@@ -192,7 +235,22 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
         />
         <div className="life-main">
           {!life.alive ? (
-            <Death life={life} w={w} onResult={(r) => apply(r)} onNew={startOver} />
+            <Death
+              life={life}
+              w={w}
+              legacy={legacy}
+              onResult={(r, used) => {
+                if (used && (legacy.heirloom || legacy.boon)) keepLegacy(afterBirth(legacy));
+                apply(r);
+              }}
+              onLife={(l) => apply({ life: l, lines: [], fights: [] })}
+              onLoop={(r) => {
+                keepLegacy({ ...legacy, loops: Math.max(0, legacy.loops - 1) }, `Back to age ${r.life.age}.`);
+                apply(r);
+              }}
+              onLegacy={keepLegacy}
+              onNew={startOver}
+            />
           ) : (
             latest.length > 0 && (
               <section className="card life-latest" aria-live="polite">
@@ -214,7 +272,14 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
               ))}
             </div>
             <div className="life-tab-body">
-              {shownTab === "story" && <Story life={life} />}
+              {shownTab === "story" && (
+                <>
+                  <LifeRoad life={life} w={w} />
+                  <Story life={life} />
+                </>
+              )}
+              {shownTab === "gods" && <GodsTab life={life} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "soul" && <SoulTab life={life} legacy={legacy} />}
               {shownTab === "train" && <ActionList life={life} group="train" onAct={(id) => apply(act(life, id))} />}
               {shownTab === "skills" && <SkillsTab life={life} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "world" && <WorldTab life={life} w={w} onAct={(id) => apply(act(life, id))} />}
@@ -295,142 +360,6 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
 }
 
 // ------------------------------------------------------------------ start
-
-function StartScreen(props: { graves: LifeGrave[]; onBorn: (r: Result) => void }) {
-  const [worldId, setWorldId] = useState<WorldId>("valleys");
-  const w = world(worldId);
-  const [year, setYear] = useState(975);
-  const [anyYear, setAnyYear] = useState(false);
-  const [origin, setOrigin] = useState("");
-  const [gender, setGender] = useState<"f" | "m">("f");
-  const [name, setName] = useState("");
-  const origins = originsFor(w, year);
-  const era = eraOf(w, year);
-  const picked = origins.find((o) => o.id === origin);
-
-  useEffect(() => {
-    if (origin && !origins.some((o) => o.id === origin)) setOrigin("");
-  }, [origin, origins]);
-
-  function born() {
-    const s = seed();
-    const y = anyYear ? s % 1001 : year;
-    props.onBorn(newLife({ world: worldId, seed: s, year: y, origin: origin || undefined, gender, name: name.trim().slice(0, 40) || undefined }));
-  }
-
-  return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>Life</h1>
-          <p className="sub">
-            Be born in one of ten worlds, in any year of its thousand-year history, and live a whole life: train its power your own way, fight, love, rise and die.
-            Then carry on as your child, or be born again somewhere else. Kept on this PC; nothing here changes your PC.
-          </p>
-        </div>
-      </div>
-
-      <section className="card life-start">
-        <h2>Choose a world</h2>
-        <div className="life-worlds" role="radiogroup" aria-label="World">
-          {WORLDS.map((x) => (
-            <button
-              key={x.id}
-              role="radio"
-              aria-checked={x.id === worldId}
-              className={`life-world ${x.id === worldId ? "on" : ""}`}
-              onClick={() => setWorldId(x.id)}
-            >
-              <span className="life-world-jp" lang="ja" aria-hidden>
-                {x.jp}
-              </span>
-              <strong>{x.name}</strong>
-              <span className="faint">{x.genre}</span>
-              <span className="life-world-energy">{x.energy.name}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="life-world-about">
-          <p>{w.blurb}</p>
-          <p className="sub">
-            <strong>{w.energy.name}:</strong> {w.energy.blurb}
-          </p>
-          <p className="faint">
-            {w.energy.ease >= 1.3 ? "Quick to learn." : w.energy.ease >= 1 ? "Steady to learn." : "Slow to learn: every step must be solid."} Health and damage: {w.body.rule}
-          </p>
-        </div>
-
-        <div className="life-start-row">
-          <div className="life-field life-year">
-            <label htmlFor="life-year">
-              Born in year {anyYear ? "?" : year} of 1000{anyYear ? " (any)" : `: ${era.name}`}
-            </label>
-            <input id="life-year" type="range" min={0} max={1000} step={1} value={year} disabled={anyYear} onChange={(e) => setYear(Number(e.target.value))} />
-            <div className="life-eras">
-              {w.eras.map((e, i) => {
-                const to = w.eras[i + 1]?.from ?? 1001;
-                const on = !anyYear && year >= e.from && year < to;
-                return (
-                  <button key={e.from} className={`life-era ${on ? "on" : ""}`} style={{ flexGrow: to - e.from }} onClick={() => setYear(Math.min(1000, e.from + Math.round((to - e.from) / 2)))} title={e.blurb}>
-                    {e.name.replace(/^the /, "")}
-                  </button>
-                );
-              })}
-            </div>
-            {!anyYear && <p className="faint">{era.blurb}</p>}
-            <label className="check">
-              <input type="checkbox" checked={anyYear} onChange={(e) => setAnyYear(e.target.checked)} /> Any year, by chance
-            </label>
-          </div>
-
-          <div className="life-field">
-            <label htmlFor="life-origin">Born into</label>
-            <select id="life-origin" value={origin} onChange={(e) => setOrigin(e.target.value)} disabled={anyYear}>
-              <option value="">Leave it to chance</option>
-              {origins.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                  {o.unique ? " (rare)" : ""}
-                </option>
-              ))}
-            </select>
-            <p className="faint">{picked ? picked.blurb : "Rare families are rare: most people are born ordinary."}</p>
-            {picked?.unique && (
-              <p className="life-unique">
-                <strong>Only they can train:</strong> {picked.unique}
-              </p>
-            )}
-
-            <label htmlFor="life-name">Name</label>
-            <input id="life-name" maxLength={40} placeholder="Leave blank for a name from this world" value={name} onChange={(e) => setName(e.target.value)} />
-            <div className="life-gender" role="radiogroup" aria-label="Born a">
-              {(["f", "m"] as const).map((g) => (
-                <label key={g} className="check">
-                  <input type="radio" name="life-gender" checked={gender === g} onChange={() => setGender(g)} /> {g === "f" ? "Girl" : "Boy"}
-                </label>
-              ))}
-            </div>
-            <button className="btn primary life-born" onClick={born}>
-              Be born
-            </button>
-          </div>
-        </div>
-        <p className="faint life-own">
-          These worlds, their people and their powers are Kakusei's own, inspired by kinds of stories (shinobi, soul guardians, desert magic and more), not taken from
-          any series.
-        </p>
-      </section>
-
-      {props.graves.length > 0 && (
-        <section className="card life-start-graves">
-          <h2>Lives that ended</h2>
-          <Graveyard graves={props.graves.slice(0, 5)} />
-        </section>
-      )}
-    </>
-  );
-}
 
 // ------------------------------------------------------------------ the sheet
 
@@ -837,12 +766,29 @@ function FightView(props: { w: World; report: FightReport; more: number; onNext:
   );
 }
 
-function Death(props: { life: Life; w: World; onResult: (r: Result) => void; onNew: () => void }) {
-  const { life, w } = props;
+function Death(props: {
+  life: Life;
+  w: World;
+  legacy: Legacy;
+  onResult: (r: Result, usedPerks?: boolean) => void;
+  onLife: (l: Life) => void;
+  onLoop: (r: Result) => void;
+  onLegacy: (g: Legacy, msg?: string) => void;
+  onNew: () => void;
+}) {
+  const { life, w, legacy } = props;
   const kids = life.people.filter((p) => p.role === "child" && p.alive);
-  const [to, setTo] = useState<WorldId>(WORLDS.find((x) => x.id !== life.world)!.id);
+  // The "choose your door" boon opens every world for the next birth.
+  const open = legacy.boon === "choose" ? WORLDS : WORLDS.filter((x) => legacy.open.includes(x.id));
+  const [to, setTo] = useState<WorldId>((open.find((x) => x.id !== life.world) ?? open[0] ?? WORLDS[0]).id);
+  const [year, setYear] = useState(500);
+  const [origin, setOrigin] = useState("");
   const g = grave(life);
-  const carry = soulCarry(life);
+  const carry = soulCarry({ ...life, flags: { ...life.flags, vessel: Math.max(life.flags.vessel ?? 0, perksOf(legacy).vessel ?? 0) } });
+  const judged = !!life.after?.done;
+  const pickYear = canChooseYear(legacy);
+  const pickOrigin = canChooseOrigin(legacy);
+  const origins = originsFor(world(to), year);
   return (
     <section className="card life-death">
       <h2>
@@ -854,52 +800,86 @@ function Death(props: { life: Life; w: World; onResult: (r: Result) => void; onN
         {g.rank ? `, ${g.rank}` : ""}. Renown {round(life.renown)}. {life.wins} fights won, {life.losses} lost.
         {g.founded.length ? ` Invented ${g.founded.join(", ")}.` : ""}
       </p>
-      <div className="life-death-options">
-        <div>
-          <h3>Carry on as your child</h3>
-          {kids.length ? (
-            kids.map((k) => (
+      <Afterlife life={life} legacy={legacy} onLife={props.onLife} onLoop={props.onLoop} />
+      <PassDown life={life} onLife={props.onLife} />
+      {judged ? (
+        <>
+          <div className="life-death-options">
+            <div>
+              <h3>Carry on as your child</h3>
+              {kids.length ? (
+                kids.map((k) => (
+                  <button
+                    key={k.id}
+                    className="btn primary"
+                    onClick={() => {
+                      const r = continueAs(life, k.id, perksOf(legacy));
+                      if (r) props.onResult(r);
+                    }}
+                  >
+                    {k.name}, {k.age}
+                  </button>
+                ))
+              ) : (
+                <p className="faint">No children to carry on.</p>
+              )}
+            </div>
+            <div>
+              <h3>Be born again</h3>
+              <p className="faint">Your Will, some skill and your senses come with you, scaled to the new world. Your old power doesn't.</p>
+              {carry.keep.length > 0 && (
+                <p className="faint">
+                  Your soul carries: {carry.keep.map((k) => `${abilityDef(k.id)?.name} (lv ${k.lv})`).join(", ")}. Soul weight after this life: ×{(1 + carry.soul.power / 200).toFixed(2)}.
+                </p>
+              )}
+              <select aria-label="World to be born in" value={to} onChange={(e) => setTo(e.target.value as WorldId)}>
+                {open.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+              {pickYear ? (
+                <label className="life-inline">
+                  Year <input type="number" min={0} max={1000} value={year} aria-label="Year to be born in" onChange={(e) => setYear(Math.max(0, Math.min(1000, Number(e.target.value) || 0)))} />
+                </label>
+              ) : (
+                <p className="faint">Born in a random year: the Era Compass at the stall lets you choose.</p>
+              )}
+              {pickOrigin && (
+                <select aria-label="Born into" value={origin} onChange={(e) => setOrigin(e.target.value)}>
+                  <option value="">Leave it to chance</option>
+                  {origins.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
-                key={k.id}
-                className="btn primary"
-                onClick={() => {
-                  const r = continueAs(life, k.id);
-                  if (r) props.onResult(r);
-                }}
+                className="btn"
+                onClick={() =>
+                  props.onResult(
+                    reincarnate(life, to, seed(), { perks: perksOf(legacy), year: pickYear ? year : undefined, origin: pickOrigin && origin ? origin : undefined }),
+                    true,
+                  )
+                }
               >
-                {k.name}, {k.age}
+                Be born again in {world(to).name}
               </button>
-            ))
-          ) : (
-            <p className="faint">No children to carry on.</p>
-          )}
-        </div>
-        <div>
-          <h3>Be born again</h3>
-          <p className="faint">Your Will, some skill and your senses come with you, scaled to the new world. Your old power doesn't.</p>
-          {carry.keep.length > 0 && (
-            <p className="faint">
-              Your soul carries: {carry.keep.map((k) => `${abilityDef(k.id)?.name} (lv ${k.lv})`).join(", ")}. Soul weight after this life: ×{(1 + carry.soul.power / 200).toFixed(2)}.
-            </p>
-          )}
-          <select aria-label="World to be born in" value={to} onChange={(e) => setTo(e.target.value as WorldId)}>
-            {WORLDS.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
-          <button className="btn" onClick={() => props.onResult(reincarnate(life, to, seed()))}>
-            Be born again in {world(to).name}
-          </button>
-        </div>
-        <div>
-          <h3>Start fresh</h3>
-          <button className="btn" onClick={props.onNew}>
-            New life
-          </button>
-        </div>
-      </div>
+            </div>
+            <div>
+              <h3>Start fresh</h3>
+              <button className="btn" onClick={props.onNew}>
+                New life
+              </button>
+            </div>
+          </div>
+          <Shop legacy={legacy} life={life} onLegacy={props.onLegacy} />
+        </>
+      ) : (
+        <p className="faint">Face the judge to carry on: your child, another birth and the stall wait on the other side.</p>
+      )}
       <p className="faint">{w.name} remembers: this life is in the graveyard.</p>
     </section>
   );

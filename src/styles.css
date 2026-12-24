@@ -2410,3 +2410,88 @@ html[data-font="mincho"] { font-size: 14.5px; }
 }
 .life-field input:not([type="radio"]):not([type="checkbox"]):not([type="range"]):focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
 .life-era { min-width: 58px; }
+
+/* 0.20: the world map, karma, the road of ages, the gods, the afterlife, the stall and the start modes */
+.life-world.locked { opacity: 0.45; cursor: not-allowed; }
+.life-world.locked:hover { border-color: var(--border); }
+.life-modes { margin-bottom: 4px; }
+.life-label { font-weight: 600; font-size: 13px; }
+.life-map { display: grid; grid-template-columns: minmax(0, 2fr) minmax(200px, 1fr); gap: 12px; align-items: start; margin: 6px 0 12px; }
+@media (max-width: 760px) { .life-map { grid-template-columns: 1fr; } }
+.life-map svg { width: 100%; height: auto; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--accent) 7%, var(--panel-2)), var(--panel-2)); border: 1px solid var(--border); border-radius: 12px; }
+.life-map-spoke { stroke: color-mix(in srgb, var(--text) 10%, transparent); stroke-width: 0.25; stroke-dasharray: 0.8 0.8; }
+.life-map-spoke.plain { stroke: color-mix(in srgb, var(--text) 18%, transparent); }
+.life-map-road { stroke: color-mix(in srgb, var(--text) 22%, transparent); stroke-width: 0.5; }
+.life-map-road.lit { stroke: color-mix(in srgb, var(--accent) 70%, var(--text)); stroke-width: 0.7; }
+.life-map-road.near { stroke-width: 1.1; }
+.life-map-node circle { fill: var(--surface-2); stroke: color-mix(in srgb, var(--text) 35%, transparent); stroke-width: 0.4; }
+.life-map-node.open circle { fill: color-mix(in srgb, var(--accent) 45%, var(--surface-2)); stroke: var(--accent); }
+.life-map-node.kind-hub circle { fill: color-mix(in srgb, #ffc65a 40%, var(--surface-2)); stroke: #ffc65a; }
+.life-map-node.kind-realm circle { fill: color-mix(in srgb, #9db7ff 35%, var(--surface-2)); stroke: #9db7ff; }
+.life-map-node.kind-plain circle { fill: color-mix(in srgb, var(--text) 25%, var(--surface-2)); }
+.life-map-node.locked text { opacity: 0.5; }
+.life-map-node.picked circle { stroke-width: 1; fill: var(--accent); }
+.life-map-node[role="button"] { cursor: pointer; }
+.life-map-node[role="button"]:focus-visible circle { stroke: var(--accent-2); stroke-width: 1; }
+.life-map-ring { fill: none !important; stroke: var(--accent-2) !important; stroke-width: 0.5 !important; stroke-dasharray: 1 0.8; }
+.life-map-node text { font-size: 2.6px; fill: var(--text); paint-order: stroke; stroke: var(--panel-2); stroke-width: 0.6px; }
+.life-map-info { font-size: 13px; padding: 10px 12px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; }
+.life-map-roads { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; }
+.life-map-roads li.done { color: color-mix(in srgb, var(--good, #4cc38a) 70%, var(--text)); }
+.life-map-fold { margin: 8px 0; }
+.life-map-fold summary { cursor: pointer; font-weight: 600; }
+
+.life-soul-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.life-karma-bar { position: relative; height: 10px; border-radius: 6px; background: linear-gradient(90deg, #8b1e2d, #6a5d62 45%, #6a6a5d 55%, #c9a64a); border: 1px solid var(--border); margin: 6px 0; }
+.life-karma-mark { position: absolute; top: -4px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--panel); }
+.life-twists { margin: 4px 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13.5px; }
+.life-legacy-sum { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); }
+
+.life-road { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0; padding: 12px 10px 8px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2); }
+.life-road-stop { position: relative; flex: 1 1 0; min-width: 76px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; }
+.life-road-line { position: absolute; top: 17px; right: 50%; width: 100%; height: 2px; background: color-mix(in srgb, var(--text) 25%, transparent); z-index: 0; }
+.life-road-dot {
+  position: relative; z-index: 1; display: grid; place-items: center; min-width: 36px; height: 36px; padding: 0 4px; border-radius: 999px;
+  background: var(--surface-2); border: 2px solid color-mix(in srgb, var(--text) 40%, transparent); font-family: var(--font-head); font-weight: 700; font-size: 13px;
+}
+.stop-past .life-road-dot, .stop-born .life-road-dot { background: color-mix(in srgb, var(--text) 85%, var(--panel)); color: var(--panel); border-color: transparent; }
+.stop-now .life-road-dot { background: var(--accent); border-color: var(--accent); color: #fff; }
+.stop-next .life-road-dot { border-color: color-mix(in srgb, #ffc65a 70%, var(--border)); }
+.life-road-label { font-weight: 600; font-size: 12.5px; }
+.life-road-sub { font-size: 11.5px; }
+.life-road-note { flex-basis: 100%; margin: 8px 4px 0; font-size: 12.5px; }
+
+.life-pantheon { margin-top: 12px; }
+.life-god-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.life-god { padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
+.life-god.slain { opacity: 0.6; border-style: dashed; }
+.life-god-head { display: flex; flex-direction: column; }
+.life-god-myth { font-size: 12.5px; margin: 0; }
+.life-god p { margin: 0; font-size: 12.5px; }
+.life-favour { position: relative; height: 8px; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--border); overflow: visible; }
+.life-favour span { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #c9a64a, #ffd97a); }
+.life-favour i { position: absolute; top: -3px; width: 2px; height: 12px; background: color-mix(in srgb, var(--text) 55%, transparent); }
+
+.life-after { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 10px 12px; margin: 8px 0; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); }
+.life-after h3, .life-pass h3, .life-shop h3, .life-loop h3 { margin: 2px 0; }
+.life-trial, .life-boons, .life-loop { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.life-pass { margin: 8px 0; }
+.life-pass-kid { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.life-shop { margin-top: 12px; }
+.life-inline { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.life-inline input { width: 86px; font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; }
+
+.life-plain { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 8px 0 12px; }
+.life-plain select, .life-custom-race select, .life-death select { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px; max-width: 100%; }
+.life-gifts { display: grid; gap: 6px; }
+.life-gift { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid color-mix(in srgb, var(--rar, var(--border)) 45%, var(--border)); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+.life-gift.on { border-color: var(--rar, var(--accent)); box-shadow: 0 0 0 1px var(--rar, var(--accent)) inset; background: color-mix(in srgb, var(--rar, var(--accent)) 12%, var(--panel-2)); }
+.life-custom-race { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.life-custom { margin-top: 12px; }
+.life-custom-filter { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px; width: min(320px, 100%); margin-bottom: 8px; }
+.life-custom-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 280px; overflow: auto; padding: 2px; }
+.life-custom-pick { font: inherit; font-size: 12.5px; color: var(--text); background: var(--panel-2); border: 1px solid color-mix(in srgb, var(--rar, var(--border)) 45%, var(--border)); border-radius: 8px; padding: 5px 9px; cursor: pointer; }
+.life-custom-pick.on { background: color-mix(in srgb, var(--rar, var(--accent)) 18%, var(--panel-2)); border-color: var(--rar, var(--accent)); }
+.life-custom-pick:disabled { opacity: 0.45; cursor: not-allowed; }
+.life-god-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 4px; }
+.life-god-acts .btn { flex: 1 1 auto; }

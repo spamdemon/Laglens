@@ -1328,7 +1328,7 @@ function actionDefs(c: Ctx): ActionDef[] {
         label: `Propose to ${p.name}`,
         blurb: "They might say yes.",
         cost: 0,
-        can: () => (l.age < 18 ? "From age 18" : true),
+        can: () => (l.age < 18 ? "From age 18" : p.age < 18 ? `${p.name} isn't 18 yet` : true),
         run: (c) => {
           const q = l.people.find((x) => x.id === p.id)!;
           if (c.chance(q.bond / 110)) {
@@ -1372,7 +1372,10 @@ function actionDefs(c: Ctx): ActionDef[] {
       run: (c) => {
         c.setFlag("dated", c.year);
         if (c.chance(0.25 + l.stats.charm / 160)) {
-          const p = c.addPerson("partner", { age: l.age + c.int(-3, 3), bond: c.int(45, 70), gender: l.gender === "f" ? (c.chance(0.85) ? "m" : "f") : c.chance(0.85) ? "f" : "m" });
+          // Teenagers meet other 16- and 17-year-olds; adults meet adults.
+          const gap = c.int(-3, 3);
+          const age = l.age < 18 ? Math.min(17, Math.max(16, l.age + gap)) : Math.max(18, l.age + gap);
+          const p = c.addPerson("partner", { age, bond: c.int(45, 70), gender: l.gender === "f" ? (c.chance(0.85) ? "m" : "f") : c.chance(0.85) ? "f" : "m" });
           c.log(`You started seeing ${p.name}.`, "good");
         } else c.log("No luck this year.");
       },
