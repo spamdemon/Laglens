@@ -256,7 +256,10 @@ pub fn for_claude() -> serde_json::Value {
         serde_json::json!({
             "world": n("world"),
             "name": n("name"),
+            "familyName": n("family"),
             "age": n("age"),
+            "actionPointsLeft": n("ap"),
+            "socialPointsLeft": n("sp"),
             "bornInYear": n("birthYear"),
             "alive": n("alive"),
             "causeOfDeath": n("cause"),
@@ -327,7 +330,7 @@ mod tests {
 
     fn life(world: &str, name: &str) -> serde_json::Value {
         serde_json::json!({
-            "v": 1, "id": "abc", "world": world, "name": name, "family": "Marrow", "age": 12, "birthYear": 950,
+            "v": 1, "id": "abc", "world": world, "name": name, "family": "Marrow", "age": 12, "birthYear": 950, "ap": 2, "sp": 1,
             "alive": true, "rng": 12345, "best": { "tier": 3, "rating": 70 }, "path": { "id": "village", "rank": 1, "since": 960 },
             "stats": { "body": 30, "spirit": 20 }, "techs": [{ "id": "flicker", "mastery": 40 }],
             "people": [{ "alive": true }, { "alive": false }], "will": { "awake": ["sense"] },
@@ -458,6 +461,9 @@ mod tests {
             bury(grave("Best One", 9)).unwrap();
             let v = for_claude();
             assert_eq!(v["playing"]["name"], "Hana");
+            assert_eq!(v["playing"]["familyName"], "Marrow");
+            assert_eq!(v["playing"]["actionPointsLeft"], 2);
+            assert_eq!(v["playing"]["socialPointsLeft"], 1);
             assert_eq!(v["playing"]["bestTier"], 3);
             assert_eq!(v["playing"]["path"], "village");
             assert_eq!(v["playing"]["peopleAlive"], 1);

@@ -72,6 +72,8 @@ export interface Isekai {
   was: string;
   end: string;
   gift: string;
+  /** The seed the gate's three gifts were drawn from, if not the life's own. */
+  gate?: number;
 }
 
 /** Brings a Plain World soul into its new life. */
@@ -84,7 +86,8 @@ export function applyIsekai(c: Ctx, o: Isekai, seed: number) {
   was.apply(c);
   karma(c, end.karma);
   gainAb(c, "otherworld-memory", undefined, 1, true);
-  const gift = gateGifts(seed).includes(o.gift) ? o.gift : gateGifts(seed)[0];
+  const offered = gateGifts(o.gate ?? seed);
+  const gift = offered.includes(o.gift) ? o.gift : offered[0];
   if (gift) {
     gainAb(c, gift, undefined, 2, true);
     c.log(`You came through the gate with ${abilityDef(gift)!.name}, and every memory of who you were.`, "power");

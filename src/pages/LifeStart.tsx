@@ -70,7 +70,7 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
     const base = { seed: s, year: usedYear, gender, name: name.trim().slice(0, 40) || undefined, perks: perksOf(g) };
     if (mode === "isekai") {
       const wid = system && openIds.includes(system) ? system : openIds[s % openIds.length];
-      props.onBorn(newLife({ ...base, world: wid, start: "isekai", isekai: { was, end, gift } }));
+      props.onBorn(newLife({ ...base, world: wid, start: "isekai", isekai: { was, end, gift, gate: gateSeed } }));
     } else if (mode === "custom") {
       props.onBorn(newLife({ ...base, world: worldId, origin: origin || undefined, start: "custom", race: raceOk && raceId ? raceId : undefined, picks: chosen }));
     } else props.onBorn(newLife({ ...base, world: worldId, origin: pickOrigin && origin ? origin : undefined }));

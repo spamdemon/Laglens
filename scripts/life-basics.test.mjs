@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ALL_NAME_GIFTS, HOUSES, nameGift, nameRarity } from "../src/life/names.ts";
 import { PERKS } from "../src/life/legacy.ts";
+import { gateGifts } from "../src/life/starts.ts";
 import { populationTier } from "../src/life/systems.ts";
 import { tierOf } from "../src/life/core.ts";
 import { act, actions, apFor, choose, newLife, run, spFor, WORLDS } from "../src/life/engine.ts";
@@ -278,4 +279,14 @@ test("speed and killing blows: a faster foe who hits for more than your whole bo
   // Sparring never kills.
   const r = run(adult, (c) => c.fight(fast, { lethal: 0, spar: true, title: "spar" }));
   assert.ok(r.life.alive);
+});
+
+test("the gate gives the gift you chose, even though the life has its own seed", () => {
+  const gate = 424242;
+  const offered = gateGifts(gate);
+  for (const gift of offered) {
+    const l = newLife({ world: "lantern", seed: 777, start: "isekai", isekai: { was: "boxer", end: "saved", gift, gate } }).life;
+    assert.ok(l.abilities.some((a) => a.id === gift), gift);
+    for (const other of offered.filter((x) => x !== gift)) assert.ok(!l.abilities.some((a) => a.id === other), `${other} wasn't chosen`);
+  }
 });

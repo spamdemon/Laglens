@@ -1351,7 +1351,7 @@ function actionDefs(c: Ctx): ActionDef[] {
       group: "people",
       label: `Time with ${p.name}`,
       blurb: `Your ${roleName(p)}.`,
-      cost: 0,
+      cost: 1,
       can: () => (p.seen === c.year ? "Already this year" : true),
       run: (c) => {
         const q = l.people.find((x) => x.id === p.id)!;
@@ -1389,7 +1389,7 @@ function actionDefs(c: Ctx): ActionDef[] {
         group: "people",
         label: `Ask ${p.name} for money`,
         blurb: "Worth a try.",
-        cost: 0,
+        cost: 1,
         can: () => (c.flag(`asked:${p.id}`) === c.year ? "Already this year" : old(6)),
         run: (c) => {
           c.setFlag(`asked:${p.id}`, c.year);
@@ -1406,7 +1406,7 @@ function actionDefs(c: Ctx): ActionDef[] {
         group: "people",
         label: `Propose to ${p.name}`,
         blurb: "They might say yes.",
-        cost: 0,
+        cost: 1,
         can: () => (l.age < 18 ? "From age 18" : p.age < 18 ? `${p.name} isn't 18 yet` : true),
         run: (c) => {
           const q = l.people.find((x) => x.id === p.id)!;
@@ -1426,7 +1426,7 @@ function actionDefs(c: Ctx): ActionDef[] {
         group: "people",
         label: "Try for a child",
         blurb: `With ${p.name}.`,
-        cost: 0,
+        cost: 1,
         can: () => (c.flag("tried") === c.year ? "Already this year" : l.age > 55 || p.age > 55 ? "Too old now" : true),
         run: (c) => {
           c.setFlag("tried", c.year);
@@ -1446,7 +1446,7 @@ function actionDefs(c: Ctx): ActionDef[] {
       group: "people",
       label: "Look for love",
       blurb: "Charm helps.",
-      cost: 0,
+      cost: 1,
       can: () => (c.flag("dated") === c.year ? "Already this year" : old(16)),
       run: (c) => {
         c.setFlag("dated", c.year);
@@ -1464,7 +1464,7 @@ function actionDefs(c: Ctx): ActionDef[] {
     group: "people",
     label: "Meet people",
     blurb: "Go out. Make a friend.",
-    cost: 0,
+    cost: 1,
     can: () => (c.flag("met") === c.year ? "Already this year" : old(5)),
     run: (c) => {
       c.setFlag("met", c.year);

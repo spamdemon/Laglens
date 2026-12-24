@@ -8,7 +8,7 @@ import { act, actions, ageUp, choose, newLife, world, type GraveEntry, type Resu
 import { bookById, placeOf, PLACES } from "./places.ts";
 
 /** Plays `years` years the way a keen player would: train, learn, rise, rest when hurt. */
-export function autoplay(start: Result, years: number): Result {
+export function autoplay(start: Result, years: number, variety = 0): Result {
   let r = start;
   let life = r.life;
   const lines = [...r.lines];
@@ -26,9 +26,10 @@ export function autoplay(start: Result, years: number): Result {
       }
       // Time with family, a partner and a teacher; not with every friend every year.
       const close = new Set(life.people.filter((p) => p.alive && ["mother", "father", "partner", "spouse", "mentor"].includes(p.role)).map((p) => `person:${p.id}:time`));
-      const can = actions(life).filter((a) => a.can === true && (a.cost === 0 ? close.has(a.id) || a.id === "friends" || a.id === "date" : true));
+      // Social points go to family, a partner and a teacher first; action points to everything else.
+      const can = actions(life).filter((a) => a.can === true && (a.group === "people" ? close.has(a.id) || a.id === "friends" || a.id === "date" : a.cost > 0));
       // A little variety from year to year, the same every run.
-      const wobble = (id: string) => ((life.age * 31 + id.length * 17 + g * 7) % 13) - 6;
+      const wobble = (id: string) => ((life.age * 31 + id.length * 17 + g * 7 + variety) % 13) - 6;
       // Off to a town with books once old enough to read them; then read, kit out and practise.
       const library = (place: string) => PLACES[life.world].find((p) => p.id === place)?.services.includes("library");
       const travel = (id: string) => (life.age >= 11 && !placeOf(life).services.includes("library") && library(id.slice(7)) ? 80 : -100);
@@ -64,7 +65,7 @@ export function autoplay(start: Result, years: number): Result {
 }
 
 function sampleLife(): Life {
-  const r = autoplay(newLife({ world: "tenka", seed: 20261222, year: 962, gender: "f", name: "Aoi" }), 17);
+  const r = autoplay(newLife({ world: "tenka", seed: 20261222, year: 962, gender: "f", name: "Aoi" }), 17, 4);
   return r.life.pending ? choose(r.life, r.life.pending.options[0].id).life : r.life;
 }
 

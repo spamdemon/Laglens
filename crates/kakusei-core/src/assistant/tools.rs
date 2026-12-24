@@ -255,8 +255,8 @@ const DEFS: &[Def] = &[
     Def {
         name: "life_game",
         label: "Looking at your Kakusei Life game",
-        description: "Kakusei Life, the life game on the Life page: the life being played (world, name, age, birth year, alive \
-                      or how they died, best power tier 1-10 or 11 for divine, best universal power, people (race), the town \
+        description: "Kakusei Life, the life game on the Life page: the life being played (world, name and family name, age, \
+                      birth year, action and social points left this year, alive or how they died, best power tier 1-10 or 11 for divine, best universal power, people (race), the town \
                       they're in, title, path and rank, stats, training skills, skills and traits with levels, wounds and \
                       conditions, gear, Will awakenings, techniques and mastery, renown, wins and losses, generation, how \
                       many past lives the soul has, karma, how it started, its what-if twists, worlds it broke out of, the \

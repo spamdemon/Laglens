@@ -126,11 +126,11 @@ test("skills have a rarity, a fighting use, an everyday use and a catch, and pra
   await expect(page.locator(".life-leads")).toContainText("Field Medic + Second Wind → Mender's Hands");
   await expect(page.locator(".life-skill", { hasText: "Human Spark" })).toContainText("Race gift");
   await expect(page.locator(".life-gear")).toContainText("Rune of Swiftness");
-  // A god's blessing, earned with favour.
-  await expect(page.locator(".life-skill", { hasText: "Favour of the Lady" })).toContainText("Blessing");
+  // The family name's gift, there from birth.
+  await expect(page.locator(".life-skill", { hasText: "Strong Backs" })).toContainText("Common");
 
   // The sample is close to the next level: one practice gets there and starts the bar again.
-  await expect(card.getByRole("meter")).toHaveAttribute("aria-valuenow", "91");
+  await expect(card.getByRole("meter")).toHaveAttribute("aria-valuenow", "33");
   await page.locator(".life-action", { hasText: "Practise Green Thumb (lv 1)" }).click();
   await expect(page.locator(".life-latest")).toContainText("Green Thumb");
   await expect(card).toContainText("level 2/10");
@@ -149,17 +149,17 @@ test("towns have libraries to read in, shops and engravers, and travel changes w
   await expect(page.locator(".life-map-place.here")).toContainText("Jade Gate City");
   await expect(page.locator(".life-map-place.unknown")).toContainText("Somewhere hidden");
   // A book already started is on top; reading it moves it on.
-  const book = page.locator(".life-action", { hasText: "Hunter's Eye" });
-  await expect(book).toContainText("(71%)");
+  const book = page.locator(".life-action", { hasText: "Beast Speaker" });
+  await expect(book).toContainText("(65%)");
   await book.click();
-  await expect(page.locator(".life-latest")).toContainText("Hunter's Eye");
-  await expect(page.locator(".life-action", { hasText: "Hunter's Eye (71%)" })).toHaveCount(0);
+  await expect(page.locator(".life-latest")).toContainText("Beast Speaker");
+  await expect(page.locator(".life-action", { hasText: "Beast Speaker (65%)" })).toHaveCount(0);
   // Shelves fold away until opened.
   const shelf = page.locator(".life-shelf", { hasText: "Skill books" });
   await expect(shelf.locator(".life-action").first()).toBeHidden();
   await shelf.locator("summary").click();
   await expect(shelf.locator(".life-action").first()).toBeVisible();
-  // The sample has 16 gold: the shop says what's missing.
+  // The sample has 24 gold: the shop says what's missing.
   await expect(page.locator(".life-action", { hasText: "Buy Plain jade bead (25 gold)" })).toBeDisabled();
   await expect(page.locator(".life-action", { hasText: "Buy Plain jade bead (25 gold)" })).toHaveAttribute("title", "Needs 25 gold");
 
@@ -310,7 +310,7 @@ test("a brand-new soul chooses its first world, any of the ten, and is born in a
 test("the Soul tab: karma, this timeline, the world map and the legacy", async ({ page }) => {
   await open(page);
   await page.getByRole("tab", { name: "Soul", exact: true }).click();
-  await expect(page.locator(".life-karma")).toContainText("This life: +11 (Balanced). Your soul: +12");
+  await expect(page.locator(".life-karma")).toContainText("This life: +4 (Balanced). Your soul: +12");
   await expect(page.getByText("4 of 10 worlds open to your soul")).toBeVisible();
   await expect(page.locator(".life-map-node.kind-world.open")).toHaveCount(4);
   await expect(page.locator(".life-map-info")).toContainText("To Hero City: Beat a champion's echo at the Crossroads");
@@ -331,7 +331,7 @@ test("the Gods tab: three pantheons from the old myths, favour, and what each go
   await expect(page.locator(".life-pantheon")).toHaveCount(3);
   await expect(page.locator(".life-god")).toHaveCount(18);
   for (const name of ["Zeus", "Hades", "Thor", "Odin", "Anubis", "Thoth"]) await expect(page.locator(".life-god", { hasText: name }).first()).toBeVisible();
-  await expect(page.getByRole("meter", { name: "Favour with Freyja" })).toHaveAttribute("aria-valuenow", "44");
+  await expect(page.getByRole("meter", { name: "Favour with Freyja" })).toHaveAttribute("aria-valuenow", "26");
   // A 17-year-old can't take a god to the death.
   await expect(page.getByRole("button", { name: "Challenge Zeus to the death" })).toBeDisabled();
   await expect(page.locator(".life-god", { hasText: "Zeus" }).first()).toContainText("Grimoire: The Thunder Codex");
@@ -386,4 +386,40 @@ test("the time loop: spend a charge to wake at an earlier age of the life that j
   await expect(page.locator(".life-death")).toHaveCount(0);
   await page.getByRole("tab", { name: "Soul", exact: true }).click();
   await expect(page.locator(".life-legacy-sum")).toContainText("0 time-loop charges");
+});
+
+test("v0.21: points by age with numbers, social points apart, the family name's rarity, and the Codex's folders and history", async ({ page }) => {
+  await open(page);
+  // At 17: four action points and three social points, each shown as a number.
+  await expect(sheet(page).getByLabel("Action points: 4 of 4 left this year")).toBeVisible();
+  await expect(sheet(page).getByLabel("Social points: 3 of 3 left this year")).toContainText("3 / 3");
+  await expect(sheet(page).locator(".life-name-rarity")).toHaveText("Common name");
+  // Time with someone costs a social point, not an action point.
+  await page.getByRole("tab", { name: "People", exact: true }).click();
+  await page.locator(".life-person", { hasText: "Yuzu" }).getByRole("button", { name: "Time", exact: true }).click();
+  await expect(page.locator(".life-latest")).toContainText("Yuzu");
+  await expect(sheet(page).getByLabel("Social points: 2 of 3 left this year")).toBeVisible();
+  await expect(sheet(page).getByLabel("Action points: 4 of 4 left this year")).toBeVisible();
+
+  // The Codex opens on its folders; back and forward step through where you've been.
+  await page.getByRole("tab", { name: "Codex", exact: true }).click();
+  const folders = page.getByRole("navigation", { name: "Codex folders" });
+  await expect(folders.getByRole("button", { name: /^Names/ })).toBeVisible();
+  await folders.getByRole("button", { name: /^Questions/ }).click();
+  await expect(page.locator(".life-codex-entry", { hasText: "How do you judge whether someone is strong?" })).toBeVisible();
+  await page.locator(".life-codex-entry", { hasText: "Why did they hit first?" }).locator("summary").click();
+  await page.locator(".life-codex-entry", { hasText: "Why did they hit first?" }).getByRole("button", { name: "Open article" }).click();
+  await expect(page.getByRole("article", { name: "Why did they hit first?" })).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(folders).toBeVisible();
+  await page.getByRole("button", { name: "Forward", exact: true }).click();
+  await page.getByRole("button", { name: "Forward", exact: true }).click();
+  await expect(page.getByRole("article", { name: "Why did they hit first?" })).toBeVisible();
+  // Saved articles have their own folder.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Codex section").selectOption("Saved");
+  await expect(page.locator(".life-codex-entry", { hasText: "Why did they hit first?" })).toBeVisible();
 });
