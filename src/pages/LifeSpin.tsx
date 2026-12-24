@@ -22,7 +22,7 @@ function slotText(worldId: WorldId, s: Spun, slot: Slot): { value: string; note?
   }
   if (slot === "origin") {
     const o = w.origins.find((x) => x.id === s.origin);
-    return { value: o?.name ?? s.origin, note: o?.blurb, rar: o?.unique ? "legendary" : undefined };
+    return { value: o?.name ?? s.origin, note: o?.blurb, rar: o?.unique ? "legendary" : o?.rarity };
   }
   if (slot === "race") {
     const r = resolveRace(w, s.race);
@@ -48,8 +48,10 @@ function slotText(worldId: WorldId, s: Spun, slot: Slot): { value: string; note?
  * The spin panel. `held` slots were chosen with a legacy perk (the Era
  * Compass, the Lineage Thread) and don't spin.
  */
-export function SpinPanel(props: { worldId: WorldId; spun: Spun; left: number; total: number; held: Slot[]; seed: number; onSpin: (s: Spun) => void }) {
-  const { worldId, spun, left } = props;
+export function SpinPanel(props: { worldId: WorldId; spun: Spun; left: number; total: number; held: Slot[]; seed: number; onSpin: (s: Spun) => void; unlimited?: boolean }) {
+  const { worldId, spun, unlimited } = props;
+  // Admin mode: the re-spins never run out.
+  const left = unlimited ? Infinity : props.left;
   const [flash, setFlash] = useState<Slot | null>(null);
   const [count, setCount] = useState(0);
 
@@ -70,11 +72,13 @@ export function SpinPanel(props: { worldId: WorldId; spun: Spun; left: number; t
         <div>
           <h2>Your spin</h2>
           <p className="faint">
-            Every life spins for its start. Spin any slot again: {left} of {props.total} re-spins left for this birth.
+            {unlimited
+              ? "Every life spins for its start. Admin mode is unlocked: spin any slot as often as you like."
+              : `Every life spins for its start. Spin any slot again: ${left} of ${props.total} re-spins left for this birth.`}
           </p>
         </div>
-        <span className={`life-spin-left ${left ? "" : "out"}`} aria-label={`${left} re-spins left`}>
-          {left}
+        <span className={`life-spin-left ${left ? "" : "out"} ${unlimited ? "endless" : ""}`} aria-label={unlimited ? "Unlimited re-spins (admin)" : `${left} re-spins left`}>
+          {unlimited ? "∞" : left}
         </span>
       </div>
       <ol className="life-slots">

@@ -7,6 +7,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  // The sample data waits like the real app does (a scan, a VPN connecting), so
+  // the longest flows take about 20 seconds; shared CI runners can be twice as slow.
+  timeout: process.env.CI ? 60_000 : 30_000,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: "http://localhost:4173",

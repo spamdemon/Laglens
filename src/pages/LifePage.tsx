@@ -61,6 +61,8 @@ import { Afterlife, LifeRoad, PassDown, Shop, SoulTab } from "./LifeSoul";
 import { AmbitionCard, ElementsPanel, FeatsPanel, NoticeCard, Timeline } from "./LifeV23";
 import { AgeDock, GodsTab, IntruderBanner, JobsPanel } from "./LifeV24";
 import { LingerChoice, UndyingTab } from "./LifeV25";
+import { GodHand } from "./LifeAdmin";
+import { useAdmin } from "../admin";
 import { ghost, SPIRIT_NAME } from "../life/undying";
 import { jobTitle } from "../life/jobs";
 import { WILLS as WORLD_WILLS } from "../life/intrude";
@@ -100,6 +102,8 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   const [life, setLife] = useState<Life | null | undefined>(undefined);
   const [graves, setGraves] = useState<LifeGrave[]>([]);
   const [legacy, setLegacy] = useState<Legacy>(emptyLegacy);
+  // God's hand shows only while admin mode is unlocked.
+  const isAdmin = !!useAdmin().password;
   const [tab, setTabState] = useState<Tab>(() => (localStorage.getItem(TAB_KEY) as Tab) || "story");
   const [latest, setLatest] = useState<LogLine[]>([]);
   /** The notice of the last thing done, when it changed something. */
@@ -314,6 +318,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
             )
           )}
           {life.alive && <IntruderBanner life={life} />}
+          {life.alive && isAdmin && <GodHand life={life} onResult={(r) => apply(r, { showFights: false })} />}
           <section className="card life-tabs">
             <div className="tabs" role="tablist" aria-label="Life">
               {tabs.map((t) => (

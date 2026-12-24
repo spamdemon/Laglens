@@ -226,6 +226,7 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
             spun={spun}
             left={Math.max(0, total - used)}
             total={total}
+            unlimited={god}
             held={held}
             seed={spinSeed + used * 7919}
             onSpin={(next) => {

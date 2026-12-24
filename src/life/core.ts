@@ -550,6 +550,10 @@ export interface Origin {
   /** Children are born with it too. */
   inherit?: boolean;
   prodigy?: number;
+  /** How rare the family is, shown on the spin (clans and great clans). */
+  rarity?: Rarity;
+  /** A clan's art, which its children are born with. */
+  clanArt?: string;
   apply?: (c: Ctx) => void;
 }
 

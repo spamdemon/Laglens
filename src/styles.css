@@ -2887,3 +2887,12 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-wardens-row i.on:nth-child(4) { animation-delay: 0.9s; }
 @keyframes life-warden-step { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .life-wardens-row i.on { animation: none; } }
+
+/* ---------------------------------------------------------------- Life 0.25.1: God's hand (admin), unlimited re-spins */
+.life-spin-left.endless { font-size: 18px; line-height: 1; padding: 4px 12px; color: var(--accent); border-color: var(--accent); }
+.life-godhand { position: relative; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; padding: 10px 14px; overflow: hidden; border: 1px dashed color-mix(in srgb, var(--accent) 60%, var(--border)); background-image: linear-gradient(100deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 55%); }
+.life-godhand-seal { grid-row: span 2; writing-mode: vertical-rl; font-size: 20px; font-weight: 700; letter-spacing: 2px; color: var(--accent); opacity: 0.9; }
+.life-godhand-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.life-godhand-ops { display: flex; flex-wrap: wrap; gap: 6px; }
+.life-godhand-ops .btn { display: inline-flex; gap: 6px; align-items: center; }
+.life-godhand-jp { font-weight: 700; color: var(--accent); }

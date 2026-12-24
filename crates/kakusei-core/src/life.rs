@@ -383,6 +383,10 @@ pub fn for_claude() -> serde_json::Value {
         if let (Some(o), serde_json::Value::Object(m)) = (v.as_object_mut(), undying) {
             o.extend(m);
         }
+        // Since 0.25.1: the family (or clan) the life was born into, and how often an admin's
+        // God's hand has touched it.
+        v["bornInto"] = n("origin");
+        v["godsHandUsed"] = serde_json::json!(flags.and_then(|f| f.get("godhand")).and_then(|n| n.as_f64()).unwrap_or(0.0));
         v
     });
     let legacy = load_legacy().map(|g| {
@@ -679,7 +683,8 @@ mod tests {
             l["elem"] = serde_json::json!({ "fire": 40, "star": 250, "water": 75 });
             l["elemOpen"] = serde_json::json!(["fire"]);
             l["ambition"] = serde_json::json!({ "id": "fortune", "since": 14 });
-            l["flags"] = serde_json::json!({ "spun": 1, "amb:summit": 1 });
+            l["flags"] = serde_json::json!({ "spun": 1, "amb:summit": 1, "godhand": 3 });
+            l["origin"] = serde_json::json!("clan-clock");
             l["notices"] = serde_json::json!([{ "age": 12, "year": 962, "title": "You chose: A private-looking notice", "parts": [["Mood", 3]], "levels": [] }]);
             save(&l).unwrap();
             let mut g = legacy();
@@ -692,6 +697,8 @@ mod tests {
             assert_eq!(v["playing"]["elementsOpenedByTrying"][0], "fire");
             assert_eq!(v["playing"]["spunStart"], true);
             assert_eq!(v["playing"]["godModeStart"], false);
+            assert_eq!(v["playing"]["godsHandUsed"], 3.0);
+            assert_eq!(v["playing"]["bornInto"], "clan-clock");
             assert_eq!(v["playing"]["ambition"], "fortune");
             assert_eq!(v["playing"]["ambitionsFulfilled"][0], "summit");
             assert_eq!(v["playing"]["noticesKept"], 1);

@@ -154,6 +154,8 @@ jobs:
         run: cargo test -p kakusei-core -- --ignored --exact owner::tests::the_code_set_at_build_time_is_built_in
         env:
           KAKUSEI_OWNER_HASH: ${{ secrets.KAKUSEI_OWNER_HASH }}
+      - if: steps.owner.outputs.set == 'true'
+        run: echo "::notice::Admin mode is on in this release - the owner code is built in and reads back as one."
 
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -164,7 +166,7 @@ jobs:
           KAKUSEI_OWNER_HASH: ${{ secrets.KAKUSEI_OWNER_HASH }}
         with:
           tagName: ${{ needs.check.outputs.tag }}
-          commitish: ${{ needs.check.outputs.sha }}
+          releaseCommitish: ${{ needs.check.outputs.sha }}
           releaseName: Kakusei ${{ needs.check.outputs.tag }}
           releaseBody: |
             Download **Kakusei_*_x64-setup.exe** below and run it. If you already have Kakusei (or LagLens, its old name), it will offer this update automatically.

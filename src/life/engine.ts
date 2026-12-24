@@ -912,7 +912,19 @@ export function newLife(o: NewLife): Result {
     if (!o.gender) l.gender = c.chance(0.5) ? "f" : "m";
     const allowed = originsFor(w, l.birthYear);
     const want = sp?.origin ?? o.origin;
-    const origin = (want && allowed.find((x) => x.id === want)) || weighted(c, allowed);
+    let origin = (want && allowed.find((x) => x.id === want)) || weighted(c, allowed.filter((x) => !x.clanArt));
+    // The clans: a fixed omen of the life, not the story's dice, so a life that isn't born
+    // into one is the same life it always was.
+    const clans = allowed.filter((x) => x.clanArt);
+    if (!want && clans.length) {
+      const all = allowed.reduce((n, x) => n + x.weight, 0);
+      const share = clans.reduce((n, x) => n + x.weight, 0) / all;
+      const roll = omen(l, "clan");
+      if (roll < share) {
+        let at = roll * all; // somewhere in the clans' share of the weights
+        origin = clans.find((x) => (at -= x.weight) < 0) ?? clans[clans.length - 1];
+      }
+    }
     l.origin = origin.id;
     l.race = origin.race ?? weighted(c, w.races).id;
     if (!origin.race && sp?.race && raceExists(w.id, sp.race)) l.race = sp.race;

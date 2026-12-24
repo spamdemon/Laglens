@@ -36,13 +36,14 @@ export type CodexCat =
   | "Body"
   | "Titles"
   | "Names"
+  | "Clans"
   | "Ascent"
   | "Spells"
   | "Jobs"
   | "Undying"
   | "What's new"
   | "Questions";
-export const CODEX_CATS: CodexCat[] = ["Worlds", "Peoples", "Evolutions", "Skills", "Fusions", "Runes", "Places", "Books", "Champions", "Ranks", "Body", "Titles", "Names", "Ascent", "Spells", "Jobs", "Undying", "What's new", "Questions"];
+export const CODEX_CATS: CodexCat[] = ["Worlds", "Peoples", "Evolutions", "Skills", "Fusions", "Runes", "Places", "Books", "Champions", "Ranks", "Body", "Titles", "Names", "Clans", "Ascent", "Spells", "Jobs", "Undying", "What's new", "Questions"];
 
 export interface CodexEntry {
   id: string;
@@ -77,7 +78,27 @@ function build(): CodexEntry[] {
         `On the one ladder: this world's scale is ×${SCALE[w.id]}. Its strongest reach ${rankOf(c.top).name}; its gods, ${rankOf(c.divine).name}.`,
         `How it hurts and heals: ${w.body.rule}`,
       ],
-      related: [...w.races.map((r) => `race:${w.id}/${r.id}`), ...PLACES[w.id].filter((p) => !p.hidden).slice(0, 3).map((p) => `place:${w.id}:${p.id}`)],
+      related: [`clans:${w.id}`, ...w.races.map((r) => `race:${w.id}/${r.id}`), ...PLACES[w.id].filter((p) => !p.hidden).slice(0, 3).map((p) => `place:${w.id}:${p.id}`)],
+    });
+    const total = w.origins.reduce((n, o) => n + o.weight, 0);
+    const pctOf = (o: { weight: number }) => {
+      const p = (o.weight / total) * 100;
+      return `${p >= 10 ? Math.round(p) : Math.round(p * 10) / 10}%`;
+    };
+    out.push({
+      id: `clans:${w.id}`,
+      cat: "Clans",
+      title: `Families of ${w.name}`,
+      sub: `${w.origins.length} families to be born into · ${w.origins.filter((o) => o.clanArt).length} clans`,
+      body: [
+        "Who you're born to is spun at birth. Clans and old families pass to your children; the great clans are rarer, with stronger arts. No family is ever sold: there are no codes and no rolls.",
+        ...w.origins.map((o) => {
+          const art = o.clanArt ? abilityDef(o.clanArt) : undefined;
+          const when = o.years ? ` From year ${o.years[0]} to ${o.years[1]}.` : "";
+          return `${o.name} (${pctOf(o)}${o.rarity === "epic" ? ", a great clan" : o.clanArt ? ", a clan" : ""})${o.inherit ? ", passed down" : ""}: ${o.blurb.replace(/ Born with .*$/, "")}${art ? ` Art: ${art.name}. ${art.combat !== "Nothing in a fight." ? `${art.combat} ` : ""}${art.life !== "Nothing outside a fight." ? art.life : ""}` : ""}${when}`;
+        }),
+      ],
+      related: [`world:${w.id}`, ...w.origins.filter((o) => o.clanArt).map((o) => `skill:${o.clanArt}`)],
     });
     for (const r of w.races) {
       const blood = bloodOf(w.id, r.id);
@@ -452,6 +473,19 @@ function undyingEntries(): CodexEntry[] {
 /** What's new in Kakusei Life, newest first. */
 const NEWS: CodexEntry[] = [
   {
+    id: "new:0.25.1",
+    cat: "What's new",
+    title: "0.25.1: more clans, admin tools, and a steadier game",
+    sub: "Newest",
+    body: [
+      `Thirty new clans to be born into, three in every world: two clans and a rarer great clan, each with an art its children are born with. They come from the spin like any family, and pass down. Each world's Codex page under Clans lists every family and its odds.`,
+      "Admin mode (the owner's admin password) now spins without limit, and adds God's hand to a life: refill points, heal, +1,000 money, +10 to every stat, clear taboo, show hidden places. Each use is written in the life.",
+      "Steadier: a sweep that plays hundreds of random lives in every world found nothing broken, and now runs with every check, along with old saves and damaged legacy files.",
+      "The Codex no longer calls 0.24 the newest.",
+    ],
+    related: ["clans:tenka", "clans:valleys", "faq:undying"],
+  },
+  {
     id: "new:0.25",
     cat: "What's new",
     title: "0.25: the roads to the Undying",
@@ -471,7 +505,6 @@ const NEWS: CodexEntry[] = [
     id: "new:0.24",
     cat: "What's new",
     title: "0.24: the ascent, the peoples of the old stories, and work",
-    sub: "Newest",
     body: [
       "The gods are the last fights there are. Before them come the higher beings: four floors of demons and angels, then the old giant each pantheon fought, then each god's own people. Every one you beat teaches you its spell. A god fights with three spells and a second phase; beat it to the death, or until it yields.",
       "Spells: a grimoire that speaks for you brings its god's three spells into every fight, cast in place of a blow for breath, with a wait between casts. Gods and higher beings cast theirs at you.",

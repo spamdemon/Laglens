@@ -7,6 +7,7 @@ import { GODS, GOD_SKILLS, RACE_SKILLS, SOUL_TRAITS } from "./skills-divine.ts";
 import { FORMS } from "./forms.ts";
 import { FOLK_ABILITIES } from "./folk.ts";
 import { ADVISOR, ANOMALIES, LIGHTS, SHADOWS, STORY_SETS } from "./skills-story.ts";
+import { CLAN_ARTS } from "./clans.ts";
 import { ALL_NAME_GIFTS } from "./names.ts";
 import { BREACHES } from "./skills-breach.ts";
 import { WORLD_ASH } from "./skills-ash.ts";
@@ -1792,7 +1793,7 @@ const DEFS: AbilityDef[] = [
   },
 ];
 
-DEFS.push(...FOLK_ABILITIES, ...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH, ...PACE);
+DEFS.push(...FOLK_ABILITIES, ...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH, ...PACE, ...CLAN_ARTS);
 // Race evolutions are race abilities: kept for the life, not carried or passed down.
 DEFS.push(
   ...FORMS.map(

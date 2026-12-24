@@ -186,7 +186,7 @@ test("the Crossroads puts every world on one ladder, and the Codex explains it a
   await expect(page.locator(".life-ladder li").first().getByRole("button", { name: "Challenge" })).toBeDisabled();
 
   await page.getByRole("tab", { name: "Codex", exact: true }).click();
-  await expect(page.getByLabel("Search the Codex")).toHaveAttribute("placeholder", /Search \d{3} articles/);
+  await expect(page.getByLabel("Search the Codex")).toHaveAttribute("placeholder", /Search [\d,]+ articles/);
   await page.getByLabel("Codex section").selectOption("Champions");
   await expect(page.locator(".life-codex > .faint").first()).toContainText(/^30 of \d+ articles\.$/);
   await page.getByLabel("Codex section").selectOption("All");
@@ -432,6 +432,58 @@ test("god mode, for an admin: pick every slot and abilities with no points", asy
   await page.getByRole("button", { name: "New life" }).first().click();
   await page.getByRole("button", { name: "End this life" }).click();
   await expect(page.getByRole("tab", { name: "God mode (admin)" })).toBeVisible();
+});
+
+test("v0.25.1: an admin re-spins without limit, and God's hand reaches into a life", async ({ page }) => {
+  await open(page, "?life=new");
+  // Not an admin: three re-spins, and no God's hand.
+  await expect(page.getByLabel("3 re-spins left")).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Admin", exact: true }).click();
+  await page.getByRole("tab", { name: "Admin mode" }).click();
+  await page.getByPlaceholder("Admin password").fill("owner-demo-1");
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Life", exact: true }).click();
+  // Unlimited re-spins: spin the family five times, and it's still ∞.
+  const spin = page.getByLabel("Your spin");
+  await expect(spin.getByLabel("Unlimited re-spins (admin)")).toHaveText("∞");
+  await expect(spin).toContainText("spin any slot as often as you like");
+  for (let i = 0; i < 5; i++) await spin.getByRole("button", { name: "Spin family again" }).click();
+  await expect(spin.getByRole("button", { name: "Spin family again" })).toBeEnabled();
+  await expect(spin.getByLabel("Unlimited re-spins (admin)")).toHaveText("∞");
+  await page.getByRole("button", { name: /^Be born/ }).click();
+  await expect(sheet(page)).toContainText("age 0");
+
+  // God's hand, in the life.
+  const hand = page.getByLabel("God's hand");
+  await expect(hand).toContainText("Admin mode");
+  const money = async () => Number(((await sheet(page).locator("dt", { hasText: "Money" }).locator("xpath=following-sibling::dd[1]").textContent()) ?? "0").replace(/[^\d]/g, ""));
+  await hand.getByRole("button", { name: "+1,000 money" }).click();
+  await expect(page.locator(".life-latest")).toContainText("God's hand: a thousand more money");
+  await expect(hand).toContainText("used 1 time on this life");
+  await hand.getByRole("button", { name: "Heal" }).click();
+  await expect(meter(page, "Health")).toHaveAttribute("aria-valuenow", "100");
+  await hand.getByRole("button", { name: "Show hidden places" }).click();
+  await expect(hand).toContainText("used 3 times on this life");
+  expect(await money()).toBeGreaterThanOrEqual(1000);
+
+  // Locked again: the hand is gone.
+  await page.getByRole("navigation").getByRole("button", { name: "Admin", exact: true }).click();
+  await page.getByRole("tab", { name: "Admin mode" }).click();
+  await page.getByRole("main").getByRole("button", { name: "Lock", exact: true }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Life", exact: true }).click();
+  await expect(page.getByLabel("God's hand")).toHaveCount(0);
+});
+
+test("v0.25.1: the Codex lists every family of a world, with the clans and their arts", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Codex", exact: true }).click();
+  await page.getByLabel("Codex section").selectOption("Clans");
+  await expect(page.locator(".life-codex > .faint").first()).toContainText(/^10 of \d+ articles\.$/);
+  await page.getByLabel("Search the Codex").fill("thunder drum");
+  const tenka = page.locator(".life-codex-entry", { hasText: "Families of Tenka" }).first();
+  await expect(tenka).toContainText("Thunder Drum clan");
+  await expect(tenka).toContainText("a great clan");
+  await expect(tenka).toContainText("Art: The Inner Drum");
 });
 
 test("the time loop: spend a charge to wake at an earlier age of the life that just ended", async ({ page }) => {
