@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { act, actions, ageUp, choose, newLife, run } from "../src/life/engine.ts";
 import { WORLDS } from "../src/life/worlds/index.ts";
-import { BREAK_SCENES, CAST_GAP, fireThread, PACES, threadOpen, threadsSeen, threadYear } from "../src/life/threads.ts";
+import { BREAK_SCENES, CAST_GAP, callOf, fireThread, PACES, threadOpen, threadsSeen, threadYear } from "../src/life/threads.ts";
 import { THREAD_EVENTS, THREADS } from "../src/life/threads-all.ts";
 import { CAST } from "../src/life/threads-cast.ts";
 import { emptyLegacy, fixLegacy } from "../src/life/legacy.ts";
@@ -200,6 +200,23 @@ test("the cast: met first, then again in order, at least the gap apart, about th
   assert.ok(!w.people.some((x) => x.cast === "suzume"));
 });
 
+test("scenes call the cast by the right name: family name first in Tenka, no titles alone", () => {
+  for (const m of CAST) {
+    assert.ok(m.name.includes(callOf(m)), `${m.id}: "${callOf(m)}" is part of "${m.name}"`);
+    assert.ok(!/^(Inspector|Archivist|Master|Lady|Lord|Captain)$/.test(callOf(m)), `${m.id} is called by a title alone`);
+  }
+  assert.equal(callOf(CAST.find((m) => m.id === "lanshui")), "Lan Shui");
+  const [one, two] = [1, 2].map((n) => THREADS.find((t) => t.id === `tenka:cast-lanshui-${n}`));
+  let l = newLife({ world: "tenka", seed: 31, name: "Test" }).life;
+  l.age = 14;
+  l.pending = null;
+  l = run(l, (c) => fireThread(c, one)).life;
+  l = choose(l, "0").life;
+  l.flags["castYear:lanshui"] -= CAST_GAP;
+  l = run(l, (c) => fireThread(c, two)).life;
+  assert.match(l.pending.text, /^Lan Shui has been invited/);
+});
+
 test("a bond scene is about someone you know, by name, and answers move that bond", () => {
   const t = THREADS.find((x) => x.id === "sibling-trip");
   let l = newLife({ world: "lantern", seed: 21, name: "Test" }).life;
@@ -220,9 +237,9 @@ test("the soul keeps every scene it met; old legacies and bad entries are mended
   const l = play("sands", 3131, 3, 50);
   const seen = threadsSeen(l.flags);
   assert.ok(seen.length > 0);
-  const g = settleSoulBook({ ...emptyLegacy(), threads: ["valleys:herb-gather"] }, l);
+  const g = settleSoulBook({ ...emptyLegacy(), threads: ["valleys:kite-river"] }, l);
   for (const id of seen) assert.ok(g.threads.includes(id), id);
-  assert.ok(g.threads.includes("valleys:herb-gather"));
+  assert.ok(g.threads.includes("valleys:kite-river"));
   assert.equal(new Set(g.threads).size, g.threads.length);
   const fixed = fixLegacy({ ...emptyLegacy(), threads: ["a", 7, "a", "x".repeat(80)] }, known);
   assert.deepEqual(fixed.threads, ["a"]);

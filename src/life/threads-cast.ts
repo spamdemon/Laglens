@@ -17,7 +17,7 @@ function arc(m: CastMember, lo: number, one: [string, ...Pick[]], two: [string, 
   });
   return [part(1, one, lo), part(2, two, lo + 2), part(3, three, lo + 4)];
 }
-const M = (id: string, world: WorldId, name: string, gender: "f" | "m", older: number, nature: string, note: string): CastMember => ({ id, world, name, gender, older, nature, note });
+const M = (id: string, world: WorldId, name: string, gender: "f" | "m", older: number, nature: string, note: string, call?: string): CastMember => ({ id, world, name, gender, older, nature, note, ...(call ? { call } : {}) });
 
 export const CAST: CastMember[] = [
   M("suzume", "valleys", "Suzume Hayate", "f", 2, "reckless", "A cedar-runner from Mistfall who never takes the safe branch"),
@@ -29,11 +29,11 @@ export const CAST: CastMember[] = [
   M("zahra", "sands", "Zahra Inkwell", "f", 3, "cunning", "A copyist at the Glass Library who forges formulas for fun"),
   M("barakat", "sands", "Barakat", "m", 45, "greedy", "A caravan master who has crossed the deep desert forty times and lies about all of them"),
   M("idris", "sands", "Idris Sunward", "m", 0, "zealous", "A tower apprentice who wants to bind a spirit nobody has bound"),
-  M("lanshui", "tenka", "Lan Shui", "f", 1, "honourable", "A farm girl who fights with a carrying pole and never loses her temper"),
-  M("baigu", "tenka", "Bai Gu", "m", 60, "calm", "A hermit on the Cloud Monastery's cliffs who teaches in riddles"),
-  M("hutie", "tenka", "Hu Tiezhang", "m", 2, "proud", "A rival school's heir with iron palms and a loud mouth"),
+  M("lanshui", "tenka", "Lan Shui", "f", 1, "honourable", "A farm girl who fights with a carrying pole and never loses her temper", "Lan Shui"),
+  M("baigu", "tenka", "Bai Gu", "m", 60, "calm", "A hermit on the Cloud Monastery's cliffs who teaches in riddles", "Bai Gu"),
+  M("hutie", "tenka", "Hu Tiezhang", "m", 2, "proud", "A rival school's heir with iron palms and a loud mouth", "Hu Tiezhang"),
   M("mina", "grey", "Mina Sagara", "f", 2, "kind", "A medic at the Lamplit Mission who treats the hungry and the hunted alike"),
-  M("tokiwa", "grey", "Inspector Tokiwa", "m", 25, "honourable", "A tired Bureau investigator who keeps a list of the people he wrongly accused"),
+  M("tokiwa", "grey", "Inspector Tokiwa", "m", 25, "honourable", "A tired Bureau investigator who keeps a list of the people he wrongly accused", "Tokiwa"),
   M("sora", "grey", "Sora Ikeuchi", "m", 1, "reckless", "A masked runner who can't decide which side he's on"),
   M("hotaru", "lantern", "Hotaru Kibitsu", "f", 1, "zealous", "A Lantern Order recruit whose family was taken by the dusk"),
   M("tetsuzo", "lantern", "Tetsuzō", "m", 40, "calm", "The Bellforge smith who has forged the Order's blades for forty years"),
@@ -45,7 +45,7 @@ export const CAST: CastMember[] = [
   M("maddock", "wilds", "Maddock", "m", 40, "greedy", "A retired hunter who sells maps of places he's never been, and one he has"),
   M("tamsin", "wilds", "Tamsin Reed", "f", 0, "calm", "A beast-tamer's apprentice who talks to cliff-eagles"),
   M("odile", "grimoire", "Odile Marchbank", "f", 1, "honourable", "A squire from an edge village whose tome has only two pages"),
-  M("pell", "grimoire", "Archivist Pell", "m", 50, "calm", "A gnome who keeps the Royal Library's forbidden shelves and never sleeps"),
+  M("pell", "grimoire", "Archivist Pell", "m", 50, "calm", "A gnome who keeps the Royal Library's forbidden shelves and never sleeps", "Pell"),
   M("corin", "grimoire", "Corin Ashgrove", "m", 2, "proud", "A noble's son who mocks commoners and secretly envies them"),
   M("dani", "heroes", "Dani Okafor", "f", 1, "kind", "A first-year at the Guardian School whose Gift makes people feel safe"),
   M("hal", "heroes", "Hal Brennan", "m", 30, "honourable", "A retired hero who runs a noodle bar and still answers every alarm"),

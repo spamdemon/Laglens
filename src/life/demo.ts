@@ -10,14 +10,21 @@ import { layCurse } from "./curses.ts";
 import { startEncounter } from "./encounters.ts";
 import { SCALE, soulMult } from "./universe.ts";
 import { bookById, placeOf, PLACES } from "./places.ts";
+import { fireThread } from "./threads.ts";
+import { THREADS } from "./threads-all.ts";
 
-/** Plays `years` years the way a keen player would: train, learn, rise, rest when hurt. */
 /** The 0.25 roads, seals and pacts: the sample story stays out of them. */
 const UNDYING_IDS = ["road:", "vessel:", "hidden:", "pact:", "seal:", "spirit:", "form:f3-"];
 
-export function autoplay(start: Result, years: number, variety = 0): Result {
-  let r = start;
-  let life = r.life;
+/**
+ * Plays `years` years the way a keen player would: train, learn, rise, rest when hurt.
+ * `pace` is how often 0.32's scenes come (threads.ts PACES): the sample stories were
+ * played before there were any and stay as they were (0, Off); `?life=threads` plays
+ * the same life with them (2, Usual). In the preview, ageing up uses the menu's setting.
+ */
+export function autoplay(start: Result, years: number, variety = 0, pace = 0): Result {
+  const r = start;
+  let life: Life = { ...r.life, flags: { ...r.life.flags, threadPace: pace } };
   const lines = [...r.lines];
   const fights = [...r.fights];
   const keep = (x: Result) => {
@@ -68,6 +75,7 @@ export function autoplay(start: Result, years: number, variety = 0): Result {
     }
     if (!life.pending && life.alive) keep(ageUp(life));
   }
+  delete life.flags.threadPace;
   return { life, lines, fights };
 }
 
@@ -209,6 +217,19 @@ function curseLife(): Life {
   }).life;
 }
 
+/** ?life=threads (since 0.32): the sample life two scenes in, Lan Shui met on the farm road years ago, her second scene waiting. */
+function threadsLife(): Life {
+  const at = (id: string) => THREADS.find((t) => t.id === id)!;
+  const r = autoplay(newLife({ world: "tenka", seed: 20261222, year: 962, gender: "f", name: "Aoi" }), 17, 5, 2);
+  let l = r.life.pending ? choose(r.life, r.life.pending.options[0].id).life : r.life;
+  for (const id of ["tenka:falling-star", "tenka:cast-lanshui-1"]) {
+    l = run(l, (c) => fireThread(c, at(id))).life;
+    l = choose(l, "0").life;
+  }
+  l.flags = { ...l.flags, "castYear:lanshui": l.birthYear + l.age - 4 };
+  return run(l, (c) => fireThread(c, at("tenka:cast-lanshui-2"))).life;
+}
+
 /** ?life=rival: the sample life with a strong rival close enough to read (lives are long; this skips the waiting). */
 function rivalLife(): Life {
   const l = sampleLife();
@@ -271,7 +292,7 @@ const wanted = () => (typeof location !== "undefined" ? new URLSearchParams(loca
 export async function lifeLoad(): Promise<Life | null> {
   if (saved === undefined) {
     const w = wanted();
-    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : sampleLife();
+    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "threads" ? threadsLife() : sampleLife();
   }
   return saved ? structuredClone(saved) : null;
 }
@@ -353,7 +374,7 @@ export async function lifeClearGraveyard(): Promise<void> {
   graves = [];
 }
 export async function lifeLegacyLoad(): Promise<Legacy | null> {
-  if (legacy === undefined) legacy = wanted() === "new" ? null : sampleLegacy();
+  if (legacy === undefined) legacy = wanted() === "new" ? null : wanted() === "threads" ? { ...sampleLegacy(), threads: ["valleys:kite-river", "capital:paper-crane", "tenka:jade-gate-thugs", "secret-den", "parent-story"] } : sampleLegacy();
   return legacy ? structuredClone(legacy) : null;
 }
 export async function lifeLegacySave(g: Legacy): Promise<void> {

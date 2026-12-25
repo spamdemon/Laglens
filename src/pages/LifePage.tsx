@@ -343,7 +343,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   const copyNotes = () =>
     life &&
     navigator.clipboard
-      .writeText(playtestNotes(life, graves, { shelf: shelf.length, embers: legacy.embers ?? 0, crest: legacy.crest, race: canChoosePeople(legacy), threadsEver: threadsMet(legacy, life).size }))
+      .writeText(playtestNotes(withPace(life), graves, { shelf: shelf.length, embers: legacy.embers ?? 0, crest: legacy.crest, race: canChoosePeople(legacy), threadsEver: threadsMet(legacy, life).size }))
       .then(() => notify("Playtest notes copied."))
       .catch((e) => notify(`Couldn't copy: ${errMsg(e)}`));
   /** The broadsheet's "where to find it": a tab, the menu, or a Codex article. */
@@ -501,7 +501,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
       <div className="life-grid">
         <Sheet life={life} w={w} crest={legacy.crest} />
         <div className="life-main">
-          {dev && <DevPanel life={life} w={w} legacy={legacy} shelf={shelf.length} onCopy={(json) => navigator.clipboard.writeText(json).then(() => notify("Save JSON copied.")).catch((e) => notify(`Couldn't copy: ${errMsg(e)}`))} />}
+          {dev && <DevPanel life={withPace(life)} w={w} legacy={legacy} shelf={shelf.length} onCopy={(json) => navigator.clipboard.writeText(json).then(() => notify("Save JSON copied.")).catch((e) => notify(`Couldn't copy: ${errMsg(e)}`))} />}
           {!life.alive ? (
             <Death
               life={life}

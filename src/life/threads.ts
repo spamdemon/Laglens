@@ -79,7 +79,11 @@ export interface CastMember {
   nature: string;
   /** Who they are, in a line (kept on them as a note). */
   note: string;
+  /** What scenes call them, when it isn't the first word of their name (a family name first, or a title). */
+  call?: string;
 }
+/** What a scene calls one of the cast. */
+export const callOf = (m: CastMember) => m.call ?? m.name.split(" ")[0];
 export interface Thread {
   id: string;
   kind: ThreadKind;
@@ -122,10 +126,10 @@ export function oddsOf(c: Ctx, ch: Check): number {
 const yearOf = (c: Ctx) => c.l.birthYear + c.l.age;
 const castOf = (c: Ctx, id: string) => c.l.people.find((p) => p.cast === id && p.alive);
 
-export function fill(c: Ctx, text: string, who?: Person): string {
+export function fill(c: Ctx, text: string, who?: Person, call?: string): string {
   return text
     .replace(/\{you\}/g, c.l.name)
-    .replace(/\{p\}/g, who?.name.split(" ")[0] ?? "they")
+    .replace(/\{p\}/g, call ?? who?.name.split(" ")[0] ?? "they")
     .replace(/\{P\}/g, who?.name ?? "They")
     .replace(/\{coin\}/g, c.w.currency)
     .replace(/\{energy\}/g, c.w.energy.name)
@@ -173,7 +177,7 @@ function apply(c: Ctx, fx: Fx, who: Person | undefined, t: Thread) {
     l.flags[`cast:${t.cast.member.id}`] = t.cast.part;
     l.flags[`castYear:${t.cast.member.id}`] = yearOf(c);
   }
-  c.log(fill(c, fx.say, who), fx.tone ?? "plain");
+  c.log(fill(c, fx.say, who, t.cast && who?.cast === t.cast.member.id ? callOf(t.cast.member) : undefined), fx.tone ?? "plain");
 }
 
 function runPick(c: Ctx, t: Thread, p: Pick) {
@@ -217,7 +221,7 @@ export function fireThread(c: Ctx, t: Thread) {
   const who = t.cast && t.cast.part > 1 ? castOf(c, t.cast.member.id) : t.who?.(c);
   c.l.flags[`e:th:${t.id}`] = 1;
   if (t.group) c.l.flags[`g:th:${t.group}`] = 1;
-  const text = fill(c, t.text, who);
+  const text = fill(c, t.text, who, t.cast && who ? callOf(t.cast.member) : undefined);
   c.ask(`th:${t.id}`, text, t.picks.map((p, i) => ({ id: String(i), label: labelOf(c, p) })), who ? { who: who.id } : undefined);
   c.log(text);
 }

@@ -2,7 +2,7 @@
 // met, of each kind, and the cast you know in this life) and their pace in the menu.
 import type { Life } from "../life/core";
 import type { Legacy } from "../life/legacy";
-import { PACES, PACE_DEFAULT, THREAD_KINDS, threadsSeen } from "../life/threads";
+import { callOf, PACES, PACE_DEFAULT, THREAD_KINDS, threadsSeen } from "../life/threads";
 import { CAST } from "../life/threads-cast";
 import { THREADS } from "../life/threads-all";
 
@@ -29,7 +29,7 @@ export function ThreadsPanel(props: { life: Life; legacy: Legacy }) {
         Questions of a life, each with two or three answers: of the worlds, of a life's stages, of each people, at a breakthrough, with the people you know,
         and the arcs of the cast. They never change who you chose to be. How often they come is in the menu's settings.
       </p>
-      <ul className="life-threads">
+      <ul className="life-threads" aria-label="Scenes met, by kind">
         {THREAD_KINDS.map((k) => {
           const all = THREADS.filter((t) => t.kind === k.id);
           const n = all.filter((t) => met.has(t.id)).length;
@@ -52,7 +52,7 @@ export function ThreadsPanel(props: { life: Life; legacy: Legacy }) {
       {cast.length > 0 && (
         <>
           <h4>The cast you know in this life</h4>
-          <ul className="life-cast">
+          <ul className="life-cast" aria-label="The cast you know in this life">
             {cast.map(({ m, part, p }) => (
               <li key={m.id}>
                 <strong>{m.name}</strong> <span className="faint">{p!.alive ? `· scene ${part} of 3` : "· gone"}</span>
@@ -99,7 +99,7 @@ export function ThreadTag(props: { event: string }) {
         {k.jp}
       </span>{" "}
       {t.kind === "break" ? "Breakthrough" : k.name}
-      {t.cast ? ` · ${t.cast.member.name.split(" ")[0]}, scene ${t.cast.part} of 3` : ""}
+      {t.cast ? ` · ${callOf(t.cast.member)}, scene ${t.cast.part} of 3` : ""}
     </p>
   );
 }

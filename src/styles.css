@@ -3348,7 +3348,8 @@ svg .life-atlas-spot circle.life-atlas-hit { fill: transparent; stroke: none; po
 .life-cast > li { padding: 6px 10px; border-left: 3px solid var(--shu); background: var(--panel-2); border-radius: 0 8px 8px 0; font-size: 13px; }
 .life-pace { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 10px 0 0; }
 .life-pace legend { font-size: 13px; padding: 0 4px; }
-.life-pace-options { display: flex; flex-wrap: wrap; gap: 6px; }
-.life-pace-option { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); cursor: pointer; font-size: 13px; }
+.life-pace-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.life-pace-option small { white-space: nowrap; }
+.life-pace-option { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; white-space: nowrap; border-radius: 999px; border: 1px solid var(--border); cursor: pointer; font-size: 13px; }
 .life-pace-option.on { border-color: var(--shu); background: color-mix(in srgb, var(--shu) 12%, var(--panel-2)); }
 .life-pace-option input { accent-color: var(--shu); }

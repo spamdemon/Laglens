@@ -1278,12 +1278,14 @@ test("v0.31: the broadsheet prints the newest update first and its links go wher
   const paper = page.getByRole("dialog", { name: "The Kakusei Broadsheet" });
   await expect(paper.locator(".life-paper-jp")).toHaveText("覚醒新報");
   await expect(paper.locator(".life-paper-line")).toContainText(/Special edition · Kakusei \d+\.\d+\.\d+ · \d+ updates in print/);
-  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.31 · Newest");
-  await expect(paper.locator(".life-paper-lead h3")).toHaveText("A shelf of lives, life files, the menu, the broadsheet and dev mode");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.30");
+  // Since 0.32 its scenes are the front page; 0.31's shelf comes next.
+  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.32 · Newest");
+  await expect(paper.locator(".life-paper-lead h3")).toHaveText("339 scenes of a life, a cast of 30 and how often they come");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.31");
+  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("A shelf of lives, life files, the menu, the broadsheet and dev mode");
   await expect(paper.locator(".life-paper-item .life-paper-kicker").last()).toHaveText("No. 0.18");
   // A tab link closes the paper and opens the tab.
-  await paper.locator(".life-paper-lead").getByRole("button", { name: "Soul tab (the stall)" }).click();
+  await paper.locator(".life-paper-lead").getByRole("button", { name: "Soul tab (Scenes met)" }).click();
   await expect(paper).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Soul", exact: true })).toHaveAttribute("aria-selected", "true");
   // A Codex link opens that article.
@@ -1295,7 +1297,7 @@ test("v0.31: the broadsheet prints the newest update first and its links go wher
   // The menu link opens the menu.
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Read the broadsheet" }).click();
-  await paper.locator(".life-paper-lead").getByRole("button", { name: "Menu", exact: true }).click();
+  await paper.locator(".life-paper-lead").getByRole("button", { name: "Menu (Settings)", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
 });
 
@@ -1369,4 +1371,76 @@ test("v0.31: Copy playtest notes says the shelf, the embers, the crest and wheth
   await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Copy playtest notes" }).click();
   const notes = await page.evaluate(() => navigator.clipboard.readText());
   expect(notes).toContain("Shelf: 2 of 5 set aside; embers held: 0, none carried; crest: plain; people chosen: can't");
+});
+
+test("v0.32: a scene says what kind it is and who it's about, and the answer is told in the story", async ({ page }) => {
+  await open(page, "?life=threads");
+  const scene = page.getByRole("dialog", { name: /^Age 17 · year \d+$/ });
+  await expect(scene.locator(".life-thread-tag")).toHaveText(/The cast · Lan Shui, scene 2 of 3/);
+  await expect(scene).toContainText("Lan Shui has been invited to the Heaven Cup's qualifiers");
+  await scene.getByRole("button", { name: "Train with her every day" }).click();
+  await clearModals(page);
+  await expect(page.getByText("She went. She made the second round.").first()).toBeVisible();
+});
+
+test("v0.32: the Soul tab counts the scenes met, by kind, and the cast you know", async ({ page }) => {
+  await open(page, "?life=threads");
+  await page.getByRole("dialog", { name: /^Age 17/ }).getByRole("button", { name: "Train with her every day" }).click();
+  await clearModals(page);
+  await page.getByRole("tab", { name: "Soul", exact: true }).click();
+  // The soul's 5 from past lives and this life's 8 (4 of a life's stages, 1 bond, 1 of Tenka, 2 of Lan Shui's).
+  await expect(page.getByRole("heading", { name: /Scenes met: 13 of 339/ })).toBeVisible();
+  const kinds = page.getByRole("list", { name: "Scenes met, by kind" });
+  await expect(kinds.getByRole("listitem").filter({ hasText: "Of the worlds" })).toContainText("4 of 120");
+  await expect(kinds.getByRole("listitem").filter({ hasText: "Of a life" })).toContainText("5 of 47");
+  await expect(kinds.getByRole("listitem").filter({ hasText: "The cast" })).toContainText("2 of 90");
+  await expect(kinds.getByRole("listitem").filter({ hasText: "Bonds" })).toContainText("2 of 32");
+  await expect(kinds.getByRole("listitem").filter({ hasText: "Breakthroughs" })).toContainText("0 of 30");
+  const cast = page.getByRole("list", { name: "The cast you know in this life" });
+  await expect(cast.getByRole("listitem")).toHaveCount(1);
+  await expect(cast).toContainText("Lan Shui · scene 2 of 3");
+});
+
+test("v0.32: how often scenes come is set in the menu, kept on this PC, and shown in dev mode", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  const menu = page.getByRole("dialog", { name: "Menu" });
+  const pace = menu.getByRole("radiogroup", { name: "How often scenes come" });
+  await expect(pace.getByRole("radio", { name: /^Usual/ })).toBeChecked();
+  await expect(menu.locator(".life-pace")).toContainText("About 50% of years bring one");
+  await pace.getByRole("radio", { name: "Off" }).check();
+  await expect(menu.locator(".life-pace")).toContainText("Off: no scenes come");
+  await menu.getByLabel("Dev mode: show the numbers behind the game").check();
+  await page.getByRole("button", { name: "Back to the game" }).click();
+  await expect(page.getByRole("region", { name: "Dev mode" })).toContainText(/Scenes\s*\d+ met this life, pace Off/);
+  // Kept on this PC.
+  await page.reload();
+  await page.addStyleTag({ content: ".preview-banner { display: none }" });
+  await page.getByRole("navigation").getByRole("button", { name: "Life", exact: true }).click();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Menu" }).getByRole("radio", { name: "Off" })).toBeChecked();
+  // Off means no scenes: five years pass without one.
+  await page.getByRole("dialog", { name: "Menu" }).getByLabel("Dev mode: show the numbers behind the game").uncheck();
+  await page.getByRole("button", { name: "Back to the game" }).click();
+  const before = await page.locator(".life-thread-tag").count();
+  await page.getByRole("button", { name: "+5 years" }).click();
+  for (let i = 0; i < 12; i++) {
+    await expect(page.locator(".life-thread-tag")).toHaveCount(before);
+    if (!(await page.locator(".modal, .life-battle").first().isVisible())) break;
+    await clearModals(page);
+  }
+});
+
+test("v0.32: Copy playtest notes says the scenes met, by kind, the cast known and the pace", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, "?life=threads");
+  await page.getByRole("dialog", { name: /^Age 17/ }).getByRole("button", { name: "Train with her every day" }).click();
+  await clearModals(page);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Copy playtest notes" }).click();
+  const notes = await page.evaluate(() => navigator.clipboard.readText());
+  expect(notes).toContain("Scenes: 8 this life (world 1, stage 4, people 0, break 0, cast 2, bond 1); cast known 1; pace Usual; soul has met 13 of 339");
+  // Ids and counts only: no scene's words, no cast name.
+  expect(notes).not.toContain("Heaven Cup");
+  expect(notes).not.toContain("Lan Shui");
 });
