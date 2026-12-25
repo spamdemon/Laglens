@@ -738,10 +738,10 @@ function v32Entries(): CodexEntry[] {
       title: "Scenes of a life",
       sub: `縁 · ${THREADS.length} scenes · since 0.32`,
       body: [
-        "Some years bring a scene: a moment with a question and two or three answers. A purse in the road, a fever in the night, a rival training in the rain, a cast member come back after years. They come from their own pool, after the year's usual events, and only when nothing else is waiting on you, so missions, exams and fights aren't crowded out.",
+        "Some years bring a scene: a moment with a question and two or three answers. A fever in the night, a house on fire next door, a stranger who says you're training wrong, a cast member come back after years. They come from their own pool, after the year's usual events, and only when nothing else is waiting on you, so missions, exams and fights aren't crowded out.",
         ...THREAD_KINDS.map((k) => `${k.name} (${k.jp}): ${count(k.id)}. ${k.blurb}`),
         "An answer that shows a percent and a stat is a chance, better the higher that stat (at 40 it's the odds as written). One marked \"a fight\" is a real fight, turn by turn if you play them that way. Every other answer does just what it says.",
-        `A breakthrough's scene comes the year after your ${BREAK_SCENES.join(", ")} breakthrough (one each a life, in whichever world you're in). Each of the cast has three scenes, at least ${CAST_GAP} years apart; how you meet them decides who they are to you (a friend, a rival or a teacher), and walking away ends their story for that life.`,
+        `A breakthrough's scene comes at the end of the year you reach your breakthrough number ${BREAK_SCENES.join(", ")} (later only if something else is waiting on you), one each a life, of whichever world you're in. Each of the cast has three scenes, at least ${CAST_GAP} years apart; how you meet them decides who they are to you (a friend, a rival or a teacher), and walking away ends their story for that life.`,
         "Scenes never change what you chose for a life: your people, family, name, look, world, start, clan or bloodline. An answer only moves small numbers (a stat, mood, health, money, karma, renown, a skill, a bond) or brings someone new into your life.",
         `How often: Menu, Settings, Scenes of a life: ${[...PACES].reverse().map((p) => `${p.name}${p.chance ? ` (about ${Math.round(p.chance * 100)}% of years)` : ""}`).join(", ")}. ${PACES[PACE_DEFAULT].name} is the default. The Soul tab counts the scenes your soul has met, in every life.`,
       ],
@@ -970,7 +970,7 @@ export const NEWS: CodexEntry[] = [
     sub: "Newest",
     body: [
       `Scenes of a life: ${THREADS.length} questions of Kakusei's own, each with two or three answers, some a chance by a stat and some a real fight.`,
-      `Of the worlds (12 in each), of a life's stages (childhood to the elder years) and of each people (${THREADS.filter((t) => t.kind === "people").length}): the purse in the road, the night fever, the tide's call, the forge spirit's temper.`,
+      `Of the worlds (12 in each), of a life's stages (childhood to the elder years) and of each people (${THREADS.filter((t) => t.kind === "people").length}): the night fever, the den under the roots, the merfolk's tide that calls them home, the rock face that makes a dwarf's ears ring.`,
       `Breakthroughs get a scene of their own, your first, third and sixth, and the people you know get ${THREADS.filter((t) => t.kind === "bond").length} scenes of their own: parents, siblings, friends, teachers, rivals, loves, children and followers.`,
       `The cast: ${CAST.length} people, 3 in every world, each met and met again in 3 scenes over the years. How you meet them decides who they are to you.`,
       "They never change what you chose: people, family, name, world, start, clan. Menu, Settings sets how often they come (Many, Usual, Few or Off), and the Soul tab counts the ones your soul has met.",
