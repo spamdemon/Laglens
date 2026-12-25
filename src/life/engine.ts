@@ -44,6 +44,7 @@ import { MORAL_EVENTS } from "./karma.ts";
 import { favourFor, favourYear } from "./divine.ts";
 import { INTRUDER_MULT, intrudeYear } from "./intrude.ts";
 import { jobActions, jobYear } from "./jobs.ts";
+import { curseActions, curseAfterFight, cursedBarren, curseYear } from "./curses.ts";
 import { ageless, canLinger, deathDenied, ghost, keepsYouth, livedOutDays, noChildren, oldAgeJump, PRISON_EVENT, riseAsSpirit, sealFoe, soulOwed, SPIRIT_KEEP, undyingActions, undyingMult, undyingYear } from "./undying.ts";
 import { counselYear, DEVOUR_EVENT, omen, storyYear } from "./story.ts";
 import { SUBMIT_EVENT, teamYear } from "./team.ts";
@@ -71,7 +72,7 @@ import { raceGifts, resolveRace } from "./races.ts";
 import { auto as autoOf, finalState, makeBattle, takeable as takeableMoves, turn as turnOf, type Battle, type Resume } from "./battle.ts";
 import { mapActions } from "./maps.ts";
 import { farActions } from "./legends.ts";
-import { MISSION_EVENT, missionActions } from "./missions.ts";
+import { MISSION_EVENT, missionActions, officeYear } from "./missions.ts";
 import {
   birth,
   blow,
@@ -385,13 +386,18 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
     fight: (foe, opts) => {
       // A turn-based fight already fought: finish it as this fight.
       const done = c.done?.shift();
-      if (done) return finishBattle(c, foe, opts, done);
+      let r: FightReport;
+      if (done) r = finishBattle(c, foe, opts, done);
       // Finding out what an action leads to: stop at the fight, and fight it turn by turn.
-      if (c.probe && l.alive && !l.battle) {
+      else if (c.probe && l.alive && !l.battle) {
         const o = openFightState(c, foe, opts);
         throw new Suspend(foe, opts, o);
-      }
-      return fight(c, foe, opts);
+      } else r = fight(c, foe, opts);
+      // A curse-caster who beats you may curse you (curses.ts, since 0.29).
+      curseAfterFight(c, foe, opts, r);
+      // Who beat you, for the playtest notes (since 0.29): the last five, sparring aside.
+      if (!r.won && !opts.spar) l.lostTo = [...(l.lostTo ?? []), { foe: foe.name, age: l.age }].slice(-5);
+      return r;
     },
     ask(event, text, options, data) {
       l.pending = { event, text, options, ...(data ? { data } : {}) };
@@ -1376,6 +1382,12 @@ function year(c: Ctx) {
   // Pacts, hidden deaths, stolen bodies, the vows, and a spirit's year.
   undyingYear(c);
   if (!l.alive) return;
+  // Curses: what each does this year, and the years count down (curses.ts, since 0.29).
+  if (!spirit) {
+    curseYear(c);
+    officeYear(c);
+  }
+  if (!l.alive) return;
   if (!spirit) {
     favourYear(c);
     intrudeYear(c);
@@ -1917,7 +1929,7 @@ function actionDefs(c: Ctx): ActionDef[] {
         label: "Try for a child",
         blurb: `With ${p.name}.`,
         cost: 1,
-        can: () => (noChildren(l) ? "Your blood no longer quickens" : c.flag("tried") === c.year ? "Already this year" : l.age > 55 || p.age > 55 ? "Too old now" : true),
+        can: () => (noChildren(l) ? "Your blood no longer quickens" : cursedBarren(l) ? "No day of the year is yours (Ra's curse)" : c.flag("tried") === c.year ? "Already this year" : l.age > 55 || p.age > 55 ? "Too old now" : true),
         run: (c) => {
           c.setFlag("tried", c.year);
           if (c.chance(0.55)) {
@@ -1972,6 +1984,8 @@ function actionDefs(c: Ctx): ActionDef[] {
   list.push(...undyingActions(c));
   // The map's wild places and the mission office (since 0.27).
   list.push(...mapActions(c), ...missionActions(c), ...farActions(c));
+  // Breaking the curses on you (since 0.29).
+  list.push(...curseActions(c));
   return ghost(l) ? list.filter((a) => a.group === "undying" || SPIRIT_KEEP.has(a.id)) : list;
 }
 

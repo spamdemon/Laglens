@@ -3132,3 +3132,57 @@ svg .life-atlas-spot circle.life-atlas-hit { fill: transparent; stroke: none; po
 .life-chron-list li.power { color: var(--muted); }
 .life-chron-list li.deed { font-weight: 600; }
 .life-chron-list li.deed::marker, .life-chron-list li.death::marker { color: var(--shu); }
+
+/* Life 0.29: curses (the Gods tab's Curses), an incense stick for the years left */
+.life-curses .sub { margin-top: 0; }
+.life-curse-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.life-curse { display: grid; grid-template-columns: 44px 1fr 92px; gap: 10px; padding: 10px 12px; border-radius: 8px; background: var(--panel-2); border: 1px solid color-mix(in srgb, var(--shu) 40%, var(--border)); font-size: 13px; }
+.life-curse.mortal { border-color: var(--border); }
+.life-curse p { margin: 3px 0 0; }
+.life-curse-seal { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 6px; font-size: 22px; font-weight: 700; color: var(--paper, #f5efe3); background: color-mix(in srgb, var(--shu) 82%, #000); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--shu) 55%, #fff), 0 1px 0 rgba(0, 0, 0, 0.25); transform: rotate(-4deg); }
+.life-curse.mortal .life-curse-seal { background: color-mix(in srgb, var(--muted) 70%, #000); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--muted) 50%, #fff); }
+.life-curse-side { display: grid; justify-items: center; align-content: start; gap: 4px; }
+.life-incense { position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 10px; height: 84px; border-radius: 2px; background: color-mix(in srgb, var(--border) 40%, transparent); }
+.life-incense::before { content: ""; position: absolute; left: 50%; top: -10px; width: 2px; height: 10px; transform: translateX(-50%); background: linear-gradient(to top, color-mix(in srgb, var(--muted) 60%, transparent), transparent); animation: life-smoke 2.4s ease-in-out infinite; }
+.life-incense-stick { display: block; width: 100%; border-radius: 2px 2px 0 0; background: linear-gradient(to bottom, #ffb36b 0 2px, #ff5a1f 2px 5px, #8a5a32 5px); box-shadow: 0 -2px 6px rgba(255, 110, 40, 0.55); order: 1; }
+.life-incense-ash { display: block; width: 100%; background: transparent; order: 0; }
+.life-curse-left { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+@keyframes life-smoke { 0%, 100% { opacity: 0.25; transform: translateX(-50%) translateY(0); } 50% { opacity: 0.7; transform: translateX(-30%) translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .life-incense::before { animation: none; } }
+.life-curse-ended ul, .life-curse-group ul { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 3px; font-size: 13px; }
+.life-curse-register h4 span { color: color-mix(in srgb, var(--shu) 70%, var(--text)); }
+.life-curse-group h5 { margin: 8px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.life-curse-group li { display: grid; grid-template-columns: 24px 1fr; gap: 6px; align-items: start; padding: 3px 6px; border-radius: 6px; }
+.life-curse-group li.on { background: color-mix(in srgb, var(--shu) 12%, transparent); }
+.life-curse-mini { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--shu) 50%, var(--border)); color: color-mix(in srgb, var(--shu) 75%, var(--text)); font-size: 12px; }
+/* Life 0.29: a move the foe has read (used again and again in a row) */
+.life-bt-move.read { border-style: dashed; opacity: 0.86; }
+.life-bt-move.read .life-bt-move-meta { color: color-mix(in srgb, var(--shu) 70%, var(--muted)); }
+/* Life 0.29: the moves panel's slots, the swap prompt and the three movesets */
+.life-moves-slots { list-style: none; margin: 8px 0 4px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.life-moves-slot { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; padding: 4px 8px; border-radius: 3px 10px 3px 10px; border: 1px solid color-mix(in srgb, var(--shu) 55%, var(--border)); background: color-mix(in srgb, var(--shu) 10%, var(--panel)); color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.life-moves-slot span[lang] { color: color-mix(in srgb, var(--shu) 80%, var(--text)); font-weight: 700; }
+.life-moves-slot.vacant { border-style: dashed; border-color: var(--border); background: transparent; color: var(--muted); cursor: default; }
+.life-moves-slot.swap { animation: life-swap 1.2s ease-in-out infinite; }
+@keyframes life-swap { 50% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--shu) 45%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .life-moves-slot.swap { animation: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--shu) 45%, transparent); } }
+.life-moves-swap { margin: 4px 0 6px; padding: 6px 10px; border-radius: 6px; background: color-mix(in srgb, var(--shu) 10%, transparent); font-size: 12.5px; }
+.life-moves-list li.swapping { border-color: var(--shu); box-shadow: 0 0 0 1px var(--shu); }
+.life-moves-sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; margin: 8px 0; }
+.life-moves-set { display: grid; grid-template-columns: 26px 1fr; gap: 4px 8px; padding: 6px 8px; border-radius: 4px; background: var(--panel); border: 1px solid var(--border); font-size: 12.5px; }
+.life-moves-set.on { border-color: color-mix(in srgb, var(--shu) 60%, var(--border)); }
+.life-moves-set > div:nth-child(2) { display: grid; min-width: 0; }
+.life-moves-set .faint { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.life-moves-set-jp { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--shu) 55%, var(--border)); color: color-mix(in srgb, var(--shu) 80%, var(--text)); font-weight: 700; }
+.life-moves-set-btns { grid-column: 2; display: flex; gap: 6px; }
+.life-bt-sets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; font-size: 12.5px; }
+/* Life 0.29: rank perks and the lead you follow */
+.life-office-perks { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 4px 10px; font-size: 12px; color: var(--muted); }
+.life-office-perks li { padding: 3px 6px; border-left: 2px solid var(--border); }
+.life-office-perks li b { display: inline-block; min-width: 16px; color: var(--muted); }
+.life-office-perks li.have { color: var(--text); border-left-color: var(--shu); }
+.life-office-perks li.have b { color: color-mix(in srgb, var(--shu) 80%, var(--text)); }
+.life-office-perks li.next { border-left-style: dashed; border-left-color: color-mix(in srgb, var(--shu) 50%, var(--border)); }
+.life-office-lead { margin: 6px 0; padding: 6px 10px; border-radius: 4px 12px 4px 12px; background: color-mix(in srgb, var(--shu) 9%, transparent); border: 1px dashed color-mix(in srgb, var(--shu) 45%, var(--border)); font-size: 12.5px; }
+.life-office-lead span[lang] { color: var(--shu); font-weight: 700; }
+.life-office-tag.lead { background: var(--shu); color: #fff8f0; }

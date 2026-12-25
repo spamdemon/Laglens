@@ -512,10 +512,45 @@ export function learnMove(l: Life, id: string): boolean {
 export function equipMoves(l: Life, w: World, ids: string[]): Life {
   const known = new Set(knownMoves(l, w).map((m) => m.id));
   const eq = [...new Set(ids)].filter((id) => known.has(id)).slice(0, slotsOf(l));
-  return { ...l, moves: { eq, learned: l.moves?.learned ?? [], xp: l.moves?.xp ?? {}, picked: true } };
+  return { ...l, moves: { eq, learned: l.moves?.learned ?? [], xp: l.moves?.xp ?? {}, picked: true, ...(l.moves?.sets ? { sets: l.moves.sets } : {}) } };
+}
+
+/** How many movesets you can keep (since 0.29). */
+export const SETS = 3;
+
+/** Swaps one carried move for another you know: the new one takes the old one's slot (since 0.29). */
+export function swapMove(l: Life, w: World, out: string, inn: string): Life {
+  const ids = loadout(l, w).map((m) => m.id);
+  const at = ids.indexOf(out);
+  if (at < 0 || ids.includes(inn)) return l;
+  ids[at] = inn;
+  return equipMoves(l, w, ids);
+}
+
+/** Keeps what you carry now as moveset `i` (0 to 2), with a name. */
+export function saveSet(l: Life, w: World, i: number, name?: string): Life {
+  if (i < 0 || i >= SETS) return l;
+  const sets = [...(l.moves?.sets ?? [])];
+  while (sets.length < SETS) sets.push({ name: "", ids: [] });
+  sets[i] = { name: (name ?? sets[i].name ?? "").slice(0, 24) || `Set ${i + 1}`, ids: loadout(l, w).map((m) => m.id) };
+  return { ...l, moves: { eq: l.moves?.eq ?? [], learned: l.moves?.learned ?? [], xp: l.moves?.xp ?? {}, picked: l.moves?.picked, sets } };
+}
+
+/** Carries moveset `i`. Before a fight's first turn it also changes the moves you fight with. */
+export function carrySet(l: Life, w: World, i: number): Life {
+  const set = l.moves?.sets?.[i];
+  if (!set?.ids.length) return l;
+  const next = equipMoves(l, w, set.ids);
+  const b = next.battle;
+  if (b && b.turn === 0 && !b.over) {
+    const ids = loadout(next, w).map((m) => m.id);
+    const f = b.f.map((x, k) => (k === 0 ? { ...x, moves: ids } : x));
+    return { ...next, battle: { ...b, f, log: [...b.log, { t: 0, text: `You switch to ${set.name}: ${ids.map((id) => moveDef(id)?.name ?? id).join(", ")}.` }] } };
+  }
+  return next;
 }
 
 /** Back to letting the game fill your slots with your best moves. */
 export function autoMoves(l: Life): Life {
-  return { ...l, moves: { eq: [], learned: l.moves?.learned ?? [], xp: l.moves?.xp ?? {}, picked: false } };
+  return { ...l, moves: { eq: [], learned: l.moves?.learned ?? [], xp: l.moves?.xp ?? {}, picked: false, ...(l.moves?.sets ? { sets: l.moves.sets } : {}) } };
 }

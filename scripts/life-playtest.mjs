@@ -76,6 +76,8 @@ function score(a, l, road, memo) {
   }
   if (id.startsWith("legend:learn:")) return 200;
   if (id === "mission:trial") return hp >= 80 ? 215 : -1;
+  // A curse (0.29): try to break it once a year, when healthy enough for a trial.
+  if (id.startsWith("curse:break:")) return hp >= 70 ? 205 : -1;
   if (id.startsWith("mission:")) return hp >= 70 ? 192 : -1;
   if (id.startsWith("spot:hunt:")) return hp >= 75 ? 100 : -1;
   if (id.startsWith("spot:explore:")) return hp >= 65 ? 95 : -1;
@@ -159,6 +161,11 @@ function spoilsPick(l, sp, road, rep) {
 /** The answer the bot gives to a question, for a soul aiming at `road`. */
 function answer(l, road) {
   const opts = l.pending.options;
+  // A mission's way in (0.29): the best odds.
+  if (l.pending.event === "mission-lead") {
+    const odds = (o) => Number(/about (\d+)%/.exec(o.label ?? "")?.[1] ?? 0);
+    return [...opts].sort((a, b) => odds(b) - odds(a))[0].id;
+  }
   const want = (o) => {
     const t = `${o.id} ${o.label ?? ""}`.toLowerCase();
     if (road === "pact" && /pact|accept|take/.test(t)) return 5;
@@ -291,6 +298,12 @@ function playLife(start, road, rep) {
   life.realms = l.far?.realms.length ?? 0;
   life.feast = l.flags.feast ?? 1;
   life.forged = l.flags.forged ?? 0;
+  life.wins = l.wins ?? 0;
+  life.losses = l.losses ?? 0;
+  life.curses = (l.curses ?? []).map((x) => x.id);
+  life.cursesEnded = (l.cursesEnded ?? []).map((x) => `${x.id}:${x.how}`);
+  life.chains = Object.values(l.office ?? {}).reduce((n, r) => n + (r.chains ?? 0), 0);
+  life.lostTo = (l.lostTo ?? []).map((x) => `${x.foe} at ${x.age}`);
   return { life, l };
 }
 
@@ -405,6 +418,14 @@ console.log(`- ${f[0]} fights, ${f[1]} won (${pct(f[1], f[0])}); ${rep.lives.red
 console.log("\n## Moves, missions and the Far Reaches (since 0.27)");
 console.log(`- moves learned, most in a life ${Math.max(0, ...rep.lives.map((x) => x.moves ?? 0))}; awakened moves, most ${Math.max(0, ...rep.lives.map((x) => x.awake ?? 0))}`);
 console.log(`- mission office rank, best ${["F", "E", "D", "C", "B", "A", "S"][Math.max(0, ...rep.lives.map((x) => x.office ?? 0))]}; lives that reached rank C or better ${rep.lives.filter((x) => (x.office ?? 0) >= 3).length}`);
+console.log("\n## Curses, losses and leads (since 0.29)");
+const allLives = rep.lives;
+const won = allLives.reduce((n, x) => n + (x.wins ?? 0), 0);
+const lost = allLives.reduce((n, x) => n + (x.losses ?? 0), 0);
+console.log(`- fights won ${won}, lost ${lost} (${won + lost ? Math.round((lost / (won + lost)) * 1000) / 10 : 0}% lost)`);
+console.log(`- curses carried at the end: ${allLives.flatMap((x) => x.curses ?? []).join(", ") || "none"}; ended: ${allLives.flatMap((x) => x.cursesEnded ?? []).join(", ") || "none"}`);
+console.log(`- mission leads seen to the end: ${allLives.reduce((n, x) => n + (x.chains ?? 0), 0)}`);
+console.log(`- last beaten by: ${allLives.flatMap((x) => (x.lostTo ?? []).slice(-1)).join("; ") || "nobody"}`);
 console.log(`- far realms reached, most ${Math.max(0, ...rep.lives.map((x) => x.realms ?? 0))} of 6; Legends beaten, most ${Math.max(0, ...rep.lives.map((x) => x.legends ?? 0))}`);
 console.log(`- battle growth: forged up to ${Math.max(0, ...rep.lives.map((x) => x.forged ?? 0))}, feast up to ×${Math.max(1, ...rep.lives.map((x) => x.feast ?? 1)).toFixed(2)}`);
 console.log("\n## Mirror fights (an exact copy of you, same power and skills)");

@@ -6,6 +6,7 @@ import { fixLegacy, type Legacy } from "./legacy.ts";
 import { WORLDS } from "./worlds/index.ts";
 import { act, actions, ageUp, choose, linger, newLife, rating, run, startBattle, world, type GraveEntry, type Result } from "./engine.ts";
 import { makeRival } from "./rivals.ts";
+import { layCurse } from "./curses.ts";
 import { startEncounter } from "./encounters.ts";
 import { SCALE, soulMult } from "./universe.ts";
 import { bookById, placeOf, PLACES } from "./places.ts";
@@ -150,6 +151,41 @@ function godLife(): Life {
   return startBattle(l, foe, { lethal: 0, universal: true, rounds: 10, title: "Thor, to the death" }).life;
 }
 
+/**
+ * ?life=curse: the climb life after losing to two gods: Zeus's eagle (eleven of twelve years left) and Set's
+ * scattering (five of fourteen pieces found), with Andvari's ring lived through earlier, so the Curses view has
+ * something to show.
+ */
+/** A life that knows more moves than it has slots, for the 0.29 loadout editor. */
+function movesLife(): Life {
+  const l = climbLife();
+  const learned = ["foreseen-hour", "weightless-touch", "folded-step", "heavy-hand"];
+  const m = { eq: [], learned, xp: {}, ...(l.moves ?? {}) };
+  return { ...l, moves: { ...m, learned: [...new Set([...(l.moves?.learned ?? []), ...learned])] } };
+}
+
+function curseLife(): Life {
+  const l = climbLife();
+  return run(l, (c) => {
+    layCurse(c, "eagle", "zeus", "You lost to Zeus, and lived.");
+    layCurse(c, "scattered", "set", "You lost to Set, and lived.");
+    const s = c.l.curses?.find((x) => x.id === "scattered");
+    if (s) {
+      s.n = 5;
+      s.tries = 2;
+      s.since = c.l.age - 3;
+      s.left -= 3;
+    }
+    const e = c.l.curses?.find((x) => x.id === "eagle");
+    if (e) {
+      e.since = c.l.age - 1;
+      e.left -= 1;
+    }
+    c.l.cursesEnded = [{ id: "ring", by: "loki", how: "lived", age: c.l.age - 4 }];
+    c.l.abilities.push({ id: "cs-dwarf-nose", lv: 3, xp: 0 });
+  }).life;
+}
+
 /** ?life=rival: the sample life with a strong rival close enough to read (lives are long; this skips the waiting). */
 function rivalLife(): Life {
   const l = sampleLife();
@@ -212,7 +248,7 @@ const wanted = () => (typeof location !== "undefined" ? new URLSearchParams(loca
 export async function lifeLoad(): Promise<Life | null> {
   if (saved === undefined) {
     const w = wanted();
-    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : sampleLife();
+    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : sampleLife();
   }
   return saved ? structuredClone(saved) : null;
 }

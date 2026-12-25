@@ -3,6 +3,7 @@
 // hurts people its own way, and each heals them its own way.
 import { clamp, type CondId, type Life, type Part, type Wound, type WoundKind, type WorldId } from "./core.ts";
 import { lifeFx } from "./skills.ts";
+import { curseCap } from "./curse-defs.ts";
 
 export const PART_NAME: Record<Part, string> = { head: "head", eyes: "eyes", torso: "chest", arms: "arm", legs: "leg" };
 export const KIND_NAME: Record<WoundKind, string> = {
@@ -109,6 +110,8 @@ export function healthCap(l: Life): number {
   if (hasCond(l, "sick")) cap -= 10;
   // A demon's pact takes a tenth of you while it holds.
   if (l.pact?.kind === "pact") cap -= 10;
+  // Curses that take part of you while they hold (curses.ts).
+  cap -= curseCap(l);
   return Math.max(40, cap);
 }
 

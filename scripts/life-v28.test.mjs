@@ -335,9 +335,9 @@ test("the Chronicle keeps how an encounter went, and what you did with the beate
   assert.fail("no encounter was fought");
 });
 
-test("the Codex explains natures, feelings, encounters, the chapters and grandparents, and 0.28 is the newest", () => {
+test("the Codex explains natures, feelings, encounters, the chapters and grandparents, and what 0.28 brought", () => {
   const c = codex();
-  assert.equal(c.find((e) => e.sub === "Newest").id, "new:0.28");
+  assert.ok(c.some((e) => e.id === "new:0.28"));
   const ids = new Set(c.map((e) => e.id));
   for (const e of c) for (const r of e.related ?? []) assert.ok(ids.has(r), `${e.id} links to ${r}`);
   const by = (id) => c.find((e) => e.id === id);

@@ -81,6 +81,7 @@ import { WORLDS } from "./worlds/index.ts";
 import { meets, rawRating } from "./engine.ts";
 import { artActions } from "./arts.ts";
 import { rivalActions } from "./rivals.ts";
+import { curseFx } from "./curse-defs.ts";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -418,6 +419,9 @@ export function kitFor(l: Life, foe: Foe, opts: Pick<FightOpts, "ambush" | "spar
   // Beings bound into talismans by the seal arts (undying.ts).
   const tal = talismanFx(l);
   if (tal) add(tal, 1, "talismans", "rune");
+  // Curses on you (curses.ts, since 0.29).
+  const cu = curseFx(l);
+  if (cu) add(cu, 1, "curses", "rune");
   // Skills far above your rank strain you: less breath and softer blows.
   const strain = strainOf(l);
   if (strain > 0) {

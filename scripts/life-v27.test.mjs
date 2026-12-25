@@ -242,6 +242,8 @@ test("a mission office in every world: a board of four around your rank, the sam
   for (let i = 0; i < 6 && (life.battle || life.pending || life.spoils); i++) {
     if (life.battle) life = battleAuto(life).life;
     else if (life.spoils) life = takeSpoils(life, "leave").life;
+    // Since 0.29 every mission asks how you go about it first.
+    else if (life.pending?.event === "mission-lead") life = choose(life, life.pending.options[0].id).life;
     else life = run(life, () => {}).life, (life = { ...life, pending: null });
   }
   const off = life.office?.grey;

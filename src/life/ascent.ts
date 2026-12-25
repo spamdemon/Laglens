@@ -23,6 +23,7 @@ import { rating } from "./engine.ts";
 import { karma } from "./karma.ts";
 import { spellDef, spellsOfGod } from "./spells.ts";
 import { signatureOf } from "./moves.ts";
+import { godCurse } from "./curses.ts";
 
 export type Pantheon = GodDef["pantheon"];
 export type RealmId = "hells" | "heavens" | "jotunheim" | "tartarus" | "chaos" | Pantheon;
@@ -200,6 +201,8 @@ export const beaten = (l: Life, id: string) => !!l.flags[`beat:${id}`];
 
 /** A god's own fight: the last one. */
 export const GOD_POWER = 16000;
+/** Since 0.29 the gods take challengers from this age (the Crossroads' 16 before). */
+export const GOD_AGE = 21;
 
 const uniNow = (l: Life, c: Ctx) => rating(l, c.w) * SCALE[c.w.id] * soulMult(l);
 
@@ -321,6 +324,7 @@ export function ascentActions(c: Ctx): ActionDef[] {
       if (l.flags[`slain:${g.id}`]) return "Already slain";
       if (l.flags[`yielded:${g.id}`]) return `${g.name} has yielded to you`;
       if (c.flag("godTried") === c.year) return "One god a year";
+      if (l.age < GOD_AGE) return `From age ${GOD_AGE}: the gods don't answer the young`;
       const open = godOpens(l, g.id);
       if (open !== true) return open;
       return within(c, GOD_POWER);
@@ -356,6 +360,8 @@ export function ascentActions(c: Ctx): ActionDef[] {
       run: (c) => {
         c.setFlag("godTried", c.year);
         const r = c.fight(godFoe(), { lethal: 0.4, universal: true, rounds: 10, title: `${g.name}, to the death`, burden: burden(false) });
+        // Lose to a god and live, and they curse you from their own myth (curses.ts, since 0.29).
+        if (!r.won && l.alive) godCurse(c, g.id);
         if (!r.won || !l.alive) return;
         l.flags[`slain:${g.id}`] = 1;
         gainAb(c, "god-slayer", `${g.name} fell.`);
@@ -380,6 +386,7 @@ export function ascentActions(c: Ctx): ActionDef[] {
       run: (c) => {
         c.setFlag("godTried", c.year);
         const r = c.fight(godFoe(), { lethal: 0.15, universal: true, rounds: 10, title: `${g.name}, until they yield`, burden: burden(true) });
+        if (!r.won && l.alive) godCurse(c, g.id);
         if (!r.won || !l.alive) return;
         l.flags[`yielded:${g.id}`] = 1;
         l.favour = { ...(l.favour ?? {}), [g.id]: 100 };

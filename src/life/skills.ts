@@ -13,6 +13,8 @@ import { ALL_NAME_GIFTS } from "./names.ts";
 import { BREACHES } from "./skills-breach.ts";
 import { WORLD_ASH } from "./skills-ash.ts";
 import { PACE } from "./skills-pace.ts";
+import { CURSE_SKILLS } from "./skills-curse.ts";
+import { curseGain, curseLife } from "./curse-defs.ts";
 import { branchFx, branchGain } from "./whatif.ts";
 
 export type AbilityKind = "skill" | "trait" | "blessing" | "seal" | "race" | "grimoire" | "breach";
@@ -41,7 +43,8 @@ export type Source =
   | "breach"
   | "unmaking"
   | "inborn"
-  | "art";
+  | "art"
+  | "curse";
 
 export const KIND_NAME: Record<AbilityKind, string> = { skill: "Skill", trait: "Trait", blessing: "Blessing", seal: "Seal", race: "Race gift", grimoire: "Grimoire", breach: "Breach" };
 export const SOURCE_NAME: Record<Source, string> = {
@@ -70,6 +73,7 @@ export const SOURCE_NAME: Record<Source, string> = {
   unmaking: "unmaking a world you outgrew",
   inborn: "born with the world's own art (the Inborn art spin)",
   art: "a master of the world's arts, sought out from 12",
+  curse: "a curse you broke or lived through",
 };
 
 export interface AbilityDef {
@@ -1800,7 +1804,7 @@ const DEFS: AbilityDef[] = [
   },
 ];
 
-DEFS.push(...FOLK_ABILITIES, ...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH, ...PACE, ...CLAN_ARTS, ...WORLD_ARTS);
+DEFS.push(...FOLK_ABILITIES, ...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH, ...PACE, ...CLAN_ARTS, ...WORLD_ARTS, ...CURSE_SKILLS);
 // Race evolutions are race abilities: kept for the life, not carried or passed down.
 DEFS.push(
   ...FORMS.map(
@@ -2066,7 +2070,7 @@ export function lifeFx(l: Life, key: Exclude<keyof LifeFx, "gain">): number {
   if (key === "learn") n += STAGE_LEARN[STAGES.indexOf(stage)];
   if (key === "heal") n -= 0.05 * strainOf(l);
   if (key === "tech" && stage.id === "elder") n += 0.1;
-  return n + branchFx(l, key);
+  return n + branchFx(l, key) + curseLife(l, key);
 }
 
 /** What a skill does for your time and training at a level, in plain words: points, free sessions, faster learning. */
@@ -2112,7 +2116,7 @@ export function gainFx(l: Life, stat: "body" | "spirit" | "control" | "mind" | "
     if (v !== undefined && !dormant(l, o.id)) n += v * scaleOf(o.lv) * stageOf(l).life;
   }
   for (const r of activeRunes(l)) n += r.def.lx?.gain?.[stat] ?? 0;
-  return n + branchGain(l, stat) + (STAGE_GAIN[stat]?.[STAGES.indexOf(stageOf(l))] ?? 0);
+  return n + branchGain(l, stat) + curseGain(l) + (STAGE_GAIN[stat]?.[STAGES.indexOf(stageOf(l))] ?? 0);
 }
 
 /** Mood limits from skills: the highest floor and the lowest cap. */

@@ -13,7 +13,7 @@ import { TITLES } from "./systems.ts";
 import { WORLDS } from "./worlds/index.ts";
 import { FORM_AGE, FORMS, formFits } from "./forms.ts";
 import { HOUSE_ODDS, HOUSES, NAME_GIFTS, NAME_RARITIES, NAME_RARITY_NAME, nameRarity } from "./names.ts";
-import { BEINGS, GOD_POWER, REALMS } from "./ascent.ts";
+import { BEINGS, GOD_AGE, GOD_POWER, REALMS } from "./ascent.ts";
 import { SPELLS, spellText } from "./spells.ts";
 import { JOB_RANKS, JOBS } from "./jobs.ts";
 import { folkByKey } from "./folk.ts";
@@ -26,8 +26,10 @@ import { TALENTS } from "./spin.ts";
 import { ART_AGE, ART_TRIES, artsOf, FEE, INBORN_ODDS } from "./arts.ts";
 import { RIVAL_TRAITS } from "./rivals.ts";
 import { SCENARIOS, TIME_FLOW, WORLD_JOBS } from "./worldways.ts";
-import { MISSION_RANKS, OFFICES, RANK_NEED } from "./missions.ts";
-import { FAR_REALMS, LEGENDS } from "./legends.ts";
+import { CHAIN_STEPS, LEAD_ODDS, MISSION_RANKS, OFFICES, RANK_NEED, RANK_PERKS, STIPEND } from "./missions.ts";
+import { CURSES, isGodCurse } from "./curse-defs.ts";
+import { READ_CAP, READ_ODDS, READ_SOFT } from "./battle.ts";
+import { FAR_REALMS, LEGEND_AGE, LEGENDS, REACH_AGE } from "./legends.ts";
 import { NATURES } from "./natures.ts";
 import { encounterList } from "./encounters.ts";
 import { QUIRKS, STAGES } from "./chronicle.ts";
@@ -561,7 +563,9 @@ function battleEntries(): CodexEntry[] {
       sub: "技 · your moveset",
       body: [
         "Everyone has the basics: Strike, Heavy blow, Guard, Gather yourself (catch your breath), Read them, Subdue and Break away. Every skill, technique, spell, art and form you have gives moves of its own, in its world's power: ki blasts, spells from your grimoire, cursed arts, seals, beast forms and more.",
-        "Slots: you carry 4 moves, one more at fight sense 30, 60 and 90, and one more once two moves have awakened (8 at most). The basics don't take a slot. Equip them on the Fight tab, or let the game fill them with your best.",
+        "Slots: you carry 4 moves, one more at fight sense 30, 60 and 90, and one more once two moves have awakened (8 at most). The basics don't take a slot. Equip them on the Fight tab, or let the game fill them with your best. With every slot full, pick a move and then the slot it should take (since 0.29).",
+        "Three movesets (since 0.29): keep what you carry as set one, two or three (Keep here), and carry a set with one click. Before the first move of a fight you can switch to another set from the fight itself.",
+        `Read moves (since 0.29): use the same move again and again in a row and the foe learns it. From the second use in a row each one lands ${Math.round(READ_ODDS * 100)}% less often (up to ${Math.round(READ_CAP * 100)}%) and ${Math.round(READ_SOFT * 100)}% softer; the move's button says how much. Using anything else lets it fade. It works on them too: a foe who keeps using one move gets easier to read.`,
         "Moves level up as you use them (more against stronger foes): 10 levels, each a little stronger; at level 10 a move awakens and hits much harder.",
         "The far schools: time (slow, stop, rewind), space (step anywhere, fold a blow back), gravity (crush, float), erasure (wipe out a buff or a move), seams (cut along where things come apart), endings (the last page), unmaking (undo what was done), the margin (rewrite a turn), star-forging and the divine. They're taught by the Legends in the Far Reaches, and some come with a world's rarest skills.",
       ],
@@ -588,10 +592,26 @@ function battleEntries(): CodexEntry[] {
       sub: "任務 · ranks F to S",
       body: [
         "Every world has an office that hands out missions: " + Object.values(OFFICES).map((o) => o.name).join(", ") + ".",
-        "Its board has four missions a year around your rank: hunts, escorts (keep someone alive), purges (waves), captures (take them alive with Subdue), duels, investigations and retrievals (find the lead first, by charm, senses or mind; miss it and you walk into an ambush). Each pays money and office points; a failed one costs 2 points.",
-        `Ranks: ${MISSION_RANKS.map((r, i) => `${r} (${RANK_NEED[i]} points)`).join(", ")}. With the points, take the rank trial: a fight with one of the office's own, who gets up once. One try a year. You can take missions up to one rank above yours. Find them on the Map tab.`,
+        "Its board has four missions a year around your rank: hunts, escorts (keep someone alive), purges (waves), captures (take them alive with Subdue), duels, investigations and retrievals. Each pays money and office points; a failed one costs 2 points.",
+        "Every mission asks how you go about it (since 0.29): three ways, each leaning on a stat (charm, senses, mind, body or Will) with its odds shown. Get it right and they start hurt, fewer come, or you strike first; get it wrong and they're waiting for you. You can talk a wanted man into giving up. Sometimes a bounty-taker from another office wants the same job.",
+        `Leads: a finished mission has a ${Math.round(LEAD_ODDS * 100)}% chance to leave a name. It goes on the board as a chain of ${CHAIN_STEPS} steps (find where they meet, break up their people, face the one behind it, who fights near your strength and gets up once). Fail before the last step and the trail goes cold.`,
+        `Ranks: ${MISSION_RANKS.map((r, i) => `${r} (${RANK_NEED[i]} points)`).join(", ")}. With the points, take the rank trial: a written part (mind, and the missions you've done) and a fight with an examiner who fights near your strength and gets up once. One try a year. When your deeds outgrow your rank (your tier two past the examiner's), the trial needs only half the points. You can take missions up to one rank above yours. Find them on the Map tab.`,
+        `What each rank brings: ${RANK_PERKS.slice(1).map((p, i) => `${MISSION_RANKS[i + 1]}, ${p.charAt(0).toLowerCase()}${p.slice(1).replace(/\.$/, "")}`).join("; ")}. The stipend is ${STIPEND[4]} a year at B, ${STIPEND[5]} at A and ${STIPEND[6]} at S.`,
       ],
-      related: ["fight:map"],
+      related: ["fight:map", "fight:moves"],
+    },
+    {
+      id: "gods:curses",
+      cat: "Fights",
+      title: "Curses",
+      sub: "祟 · from the myths · since 0.29",
+      body: [
+        "Lose to a god and live, and it may curse you with one of its own from the old stories: Zeus's eagle, Sisyphus's boulder, Arachne's loom, Loki's venom, Gleipnir, Set scattering you in fourteen pieces. A curse-caster in a world can lay a smaller one, and a killing done in cold blood can leave a dying word.",
+        "Every curse has a severity from one to five, a bite (less health, slower training, points lost, something that happens every year) and a number of years. Live through it and it ends; or break it on the Gods tab, once a year, by its own way: a trial fight, a price, people who care for you, giving back what was taken, gathering what was scattered.",
+        "Either way it leaves a skill of its own: at its severity if you live it through, at twice that if you break it. A god's curse leaves a stronger skill and is harder to break; a mortal one is easier. Breaking any curse teaches Curse-Breaker, which makes the next one easier.",
+        ...CURSES.map((d) => `${d.name} (${d.jp}): ${isGodCurse(d) ? `from ${d.by.join(" or ")}` : "a curse-caster's"}, severity ${d.sev}, ${d.years} years. ${d.myth}`),
+      ],
+      related: ["fight:turns"],
     },
     {
       id: "fight:map",
@@ -774,10 +794,23 @@ function undyingEntries(): CodexEntry[] {
 /** What's new in Kakusei Life, newest first. */
 const NEWS: CodexEntry[] = [
   {
+    id: "new:0.29",
+    cat: "What's new",
+    title: "0.29: curses from the myths, fights you can lose, your own movesets, missions that matter",
+    sub: "Newest",
+    body: [
+      "Lose to a god and live, and you may carry its curse from the old stories: 19 from the Greek, Norse and Egyptian myths and 4 from curse-casters, each with its own bite, years and way to break it. Live it through or break it, and it leaves a skill sized by how bad it was. See them on the Gods tab, under Curses.",
+      `Fights aren't sure wins any more: a foe learns a move you keep using in a row (it lands less often and softer until you change it up), Legends rise to near your strength, and the office's examiners fight near it too.`,
+      `Growth at the pace of a life: the gods answer from age ${GOD_AGE}, Legends from ${LEGEND_AGE}, and the far realms open one at a time from age ${REACH_AGE[0]} to ${REACH_AGE[REACH_AGE.length - 1]}.`,
+      "A moveset you can really change: click a move to swap it into a slot, keep three movesets, and switch sets before a fight's first move.",
+      "Missions ask how you go about them, leave leads that build to whoever is behind it, and each rank brings something: better pay, a medic, a move from the archive, a stipend, a fifth posting. The trial opens early when your deeds outgrow your rank. Copy playtest notes now says much more.",
+    ],
+    related: ["gods:curses", "fight:moves", "fight:office"],
+  },
+  {
     id: "new:0.28",
     cat: "What's new",
     title: "0.28: people with a nature, encounters with a way in, and the Chronicle",
-    sub: "Newest",
     body: [
       "Everyone has one of ten natures that decides how they fight, talk and take what you do, and four feelings about you (trust, respect, fear, grudge) that what you do together moves. They remember the last eight things you did to them.",
       "Twelve encounters, from a challenge in the street to an assassin at the inn and a beast taking the livestock. Each shows who, how strong, the stakes and the ground, and you choose the way in: fight, a formal duel, talk, sneak, pay, the ground, or walk away.",

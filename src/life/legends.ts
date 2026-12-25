@@ -91,6 +91,14 @@ export function powerTable(): { id: string; name: string; power: number; rank: s
   return [...far, ...worlds].sort((a, b) => b.power - a.power);
 }
 
+/** Since 0.29 the Far Reaches open with your prime, one realm at a time: the age each realm lets you in. */
+export const REACH_AGE = [21, 24, 27, 30, 35, 40];
+/** Legends take challengers from this age (16 before 0.29). */
+export const LEGEND_AGE = 20;
+
+/** The least a Legend stands at against you, as a share of your universal power (plus up to 0.25 more). Since 0.29. */
+export const LEGEND_RISE = 0.85;
+
 function legendFoe(g: Legend): Foe {
   const big = g.power >= 100000;
   return {
@@ -121,11 +129,12 @@ export function farActions(c: Ctx): ActionDef[] {
       id: `reach:enter:${r.id}`,
       group: "crossroads",
       label: `Go to ${r.name} (${r.jp})`,
-      blurb: `${r.blurb} A far realm of ${r.school.toLowerCase()}, rank ${rankOf(r.floor).name}. You need half its power to get there and stay standing.`,
+      blurb: `${r.blurb} A far realm of ${r.school.toLowerCase()}, rank ${rankOf(r.floor).name}. You need half its power to get there and stay standing, and it opens from age ${REACH_AGE[i]}.`,
       cost: 1,
       can: () => {
         if (open !== true) return open;
         if (prev && !far.realms.includes(prev.id)) return `Reach ${prev.name} first`;
+        if (l.age < REACH_AGE[i]) return `From age ${REACH_AGE[i]}: it doesn't open to the young`;
         const need = r.floor * 0.5;
         return uni(l, c) >= need ? true : `Needs ${Math.round(need).toLocaleString("en-GB")} universal power (you have ${Math.round(uni(l, c)).toLocaleString("en-GB")})`;
       },
@@ -144,10 +153,10 @@ export function farActions(c: Ctx): ActionDef[] {
       id: `legend:face:${g.id}`,
       group: "crossroads",
       label: `Face ${g.name}, ${g.title}`,
-      blurb: `${g.blurb} Rank ${rankOf(g.power).name} (${g.power.toLocaleString("en-GB")}). Fights with ${g.moves.map((m) => moveDef(m)?.name ?? m).join(", ")}.${sig ? ` Win and you take ${moveDef(sig)?.name ?? sig}.` : ""}`,
+      blurb: `${g.blurb} Rank ${rankOf(g.power).name} (${g.power.toLocaleString("en-GB")}), and never much less than your match: a Legend rises to whoever comes. Fights with ${g.moves.map((m) => moveDef(m)?.name ?? m).join(", ")}.${sig ? ` Win and you take ${moveDef(sig)?.name ?? sig}.` : ""}`,
       cost: 2,
       can: () => {
-        if (l.age < 16) return "From age 16";
+        if (l.age < LEGEND_AGE) return `From age ${LEGEND_AGE}`;
         if (c.flag(`legendTry:${g.id}`) === c.year) return "Once a year";
         return true;
       },
@@ -155,7 +164,10 @@ export function farActions(c: Ctx): ActionDef[] {
         cc.setFlag(`legendTry:${g.id}`, cc.year);
         const f = (cc.l.far ??= { realms: [], met: [] });
         if (!f.met.includes(g.id)) f.met.push(g.id);
-        const rep = cc.fight(legendFoe(g), { lethal: 0.3, universal: true, rounds: 10, terrain: "far", scenario: { kind: "boss" }, title: `Legend: ${g.name}, ${g.title}` });
+        // Since 0.29 a Legend rises to whoever comes: never less than 0.85× to 1.1× your universal power.
+        const lf = legendFoe(g);
+        lf.rating = Math.max(lf.rating, uni(cc.l, cc) * (LEGEND_RISE + cc.rand() * 0.25));
+        const rep = cc.fight(lf, { lethal: 0.3, universal: true, rounds: 10, terrain: "far", scenario: { kind: "boss" }, title: `Legend: ${g.name}, ${g.title}` });
         if (!rep.won) return;
         cc.l.flags[`legend:${g.id}`] = 1;
         cc.l.renown = Math.min(100, cc.l.renown + 5);

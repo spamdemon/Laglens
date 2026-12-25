@@ -1013,3 +1013,85 @@ test("v0.28: a god fight says the rules a god fights by: a boss at your power, p
   const report = page.getByRole("dialog").filter({ hasText: /your rank/ });
   await expect(report).toBeVisible();
 });
+
+test("v0.29: the Gods tab's Curses: each curse with its seal, severity, bite, how to break it and the skill it leaves, an incense stick for the years, and the register", async ({ page }) => {
+  await open(page, "?life=curse");
+  await page.getByRole("tab", { name: "Gods", exact: true }).click();
+  await page.getByRole("tablist", { name: "Gods" }).getByRole("tab", { name: /Curses/ }).click();
+  const eagle = page.locator(".life-curse", { hasText: "Zeus's Eagle" }).first();
+  await expect(eagle).toBeVisible();
+  await expect(eagle.getByLabel("5 of 5")).toBeVisible();
+  await expect(eagle).toContainText("To break it: ");
+  await expect(eagle).toContainText(/Leaves you .+: level 10 if you break it, level 5 if you live it through\./);
+  await expect(eagle.getByRole("img", { name: /years left to live it through/ })).toBeVisible();
+  await expect(eagle.getByRole("button", { name: /Break/ })).toContainText("3 AP");
+  // Found in a screenshot: "To break it:" went on with a capital letter.
+  await expect(eagle).not.toContainText(/To break it: [A-Z]/);
+  const scattered = page.locator(".life-curse", { hasText: "Scattered" }).first();
+  await expect(scattered).toContainText("5 of 14");
+  await expect(page.getByText("Curses you ended")).toBeVisible();
+  await expect(page.locator("body")).toContainText("Andvari");
+});
+
+test("v0.29: the Fight tab: with every slot full, pick a move and then the slot it takes; keep it as a set and carry a set again", async ({ page }) => {
+  await open(page, "?life=moves");
+  await page.getByRole("tab", { name: "Fight", exact: true }).click();
+  const moves = page.getByRole("region", { name: "Moves" });
+  await expect(moves).toContainText("4/4 carried");
+  const slots = moves.getByRole("list", { name: "Your slots" });
+  await expect(slots.locator("li")).toHaveCount(4);
+  // Found in a screenshot: an empty slot picked up the page's empty-state padding and fell out of line.
+  const off = moves.locator(".life-moves-list li:not(.on)").first();
+  const name = (await off.locator("b").textContent()) ?? "";
+  await off.locator(".life-moves-toggle").click();
+  await expect(moves.getByRole("status")).toContainText(`Every slot is full: click the move ${name} should take the place of.`);
+  const first = slots.locator("button").first();
+  await expect(first).toHaveAttribute("aria-label", new RegExp(`^Swap .+ for ${name}$`));
+  await first.click();
+  await expect(slots.locator("li").first()).toContainText(name);
+  await expect(moves).toContainText("4/4 carried");
+  await expect(moves.getByRole("status")).toHaveCount(0);
+  // Keep it as set 2; carry set 1 is empty until kept.
+  const sets = moves.getByRole("group", { name: "Movesets" });
+  await expect(sets.getByRole("button", { name: "Carry set 1" })).toBeDisabled();
+  await sets.getByRole("button", { name: "Keep what you carry as set 2" }).click();
+  await expect(sets.locator(".life-moves-set").nth(1)).toContainText(name);
+  await expect(sets.locator(".life-moves-set").nth(1)).toHaveClass(/\bon\b/);
+  // Take a slot out, then carry set 2 back.
+  await slots.locator("button").first().click();
+  await expect(moves).toContainText("3/4 carried");
+  await sets.getByRole("button", { name: "Carry Set 2" }).click();
+  await expect(moves).toContainText("4/4 carried");
+  await expect(slots.locator("li").first()).toContainText(name);
+});
+
+test("v0.29: in a fight a move used again and again in a row gets read, and its button says so", async ({ page }) => {
+  await open(page, "?life=battle");
+  const battle = page.getByRole("dialog", { name: /Something is taking the livestock/ });
+  await expect(battle).toBeVisible();
+  const strike = battle.locator(".life-bt-moves .life-bt-move").filter({ hasText: "Strike" });
+  await strike.click();
+  await expect(battle).toContainText("turn 1 of 12");
+  if (!(await battle.isVisible())) return;
+  await expect(strike).toContainText("read −8%");
+  await expect(strike).toHaveClass(/\bread\b/);
+});
+
+test("v0.29: the mission office shows what each rank brings, and a mission asks how you go about it, with the odds", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Map", exact: true }).click();
+  const office = page.getByRole("region", { name: "Mission office" });
+  const perks = office.getByRole("list", { name: "What each rank brings" });
+  await expect(perks.locator("li")).toHaveCount(6);
+  await expect(perks.locator("li").first()).toContainText("E Badge: missions pay 10% more.");
+  await expect(perks.locator("li").first()).toHaveClass(/\bnext\b/);
+  await expect(perks.locator("li").nth(3)).toContainText("(100 gold a year)");
+  await office.locator("li", { hasText: "Hunt down a desert bandit" }).getByRole("button", { name: "Take" }).click();
+  const ask = page.locator(".modal", { hasText: "How do you go about it?" });
+  await expect(ask).toBeVisible();
+  await expect(ask.locator(".life-choices .btn")).toHaveCount(3);
+  await expect(ask.locator(".life-choices .btn").first()).toHaveText(/^Track them down \(senses\), about \d+%$/);
+  await ask.locator(".life-choices .btn").first().click();
+  await clearModals(page);
+  await expect(office).toContainText(/(1 done, 0 failed|0 done, 1 failed)/);
+});

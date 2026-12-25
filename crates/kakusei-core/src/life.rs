@@ -514,6 +514,24 @@ pub fn for_claude() -> serde_json::Value {
         v["echoes"] = serde_json::json!(flag("echoes").max(0.0));
         v["tastesDevoured"] = serde_json::json!(flags.map_or(0, |f| f.keys().filter(|k| k.starts_with("taste:")).count()));
         v["encounterWaiting"] = serde_json::json!(l.pointer("/pending/event").and_then(|e| e.as_str()) == Some("encounter"));
+        // Since 0.29: curses by id and count (never their story text), the movesets kept, and the
+        // mission office's leads: whether one is under way and how many were seen through. Who is
+        // behind a lead, and who beat you, stay out.
+        let curses = l.get("curses").and_then(|c| c.as_array()).cloned().unwrap_or_default();
+        let ended = l.get("cursesEnded").and_then(|c| c.as_array()).cloned().unwrap_or_default();
+        v["curses"] = serde_json::json!({
+            "on": curses.iter().filter_map(|c| c["id"].as_str()).collect::<Vec<_>>(),
+            "fromGods": curses.iter().filter(|c| c["by"].is_string() && c["by"] != "mortal").count(),
+            "broken": ended.iter().filter(|c| c["how"] == "broke").count(),
+            "livedThrough": ended.iter().filter(|c| c["how"] == "lived").count(),
+        });
+        v["movesetsKept"] = serde_json::json!(l
+            .pointer("/moves/sets")
+            .and_then(|s| s.as_array())
+            .map_or(0, |s| s.iter().filter(|x| x["ids"].as_array().is_some_and(|i| !i.is_empty())).count()));
+        let offices = l.get("office").and_then(|o| o.as_object());
+        v["missionLeadUnderWay"] = serde_json::json!(offices.is_some_and(|o| o.values().any(|r| r.get("chain").is_some_and(|c| c.is_object()))));
+        v["missionLeadsSeenThrough"] = serde_json::json!(offices.map_or(0, |o| o.values().map(|r| r["chains"].as_u64().unwrap_or(0)).sum::<u64>()));
         v
     });
     let legacy = load_legacy().map(|g| {
@@ -913,6 +931,32 @@ mod tests {
             assert_eq!(p["encounterWaiting"], true);
             let text = v.to_string();
             for secret in ["Hidden Mother Name", "Hidden Rival Name", "A private memory", "A secret chronicle line", "You killed someone"] {
+                assert!(!text.contains(secret), "{secret} stays out of Ask: {text}");
+            }
+        });
+    }
+
+    #[test]
+    fn ask_sees_curses_movesets_and_leads_as_ids_and_counts_only() {
+        with_temp_data_dir(|| {
+            let mut l = life("tenka", "Aoi");
+            l["curses"] = serde_json::json!([
+                { "id": "eagle", "by": "zeus", "since": 20, "left": 11, "tries": 1 },
+                { "id": "evil-eye", "by": "mortal", "since": 21, "left": 2, "tries": 0 }
+            ]);
+            l["cursesEnded"] = serde_json::json!([{ "id": "ring", "by": "loki", "how": "lived", "age": 19 }, { "id": "knot", "by": "mortal", "how": "broke", "age": 18 }]);
+            l["moves"] = serde_json::json!({ "eq": ["a"], "learned": [], "xp": {}, "sets": [{ "name": "My Secret Set Name", "ids": ["a", "b"] }, { "name": "", "ids": [] }] });
+            l["office"] = serde_json::json!({ "tenka": { "rank": 3, "points": 140, "done": 20, "failed": 2, "chains": 2, "chain": { "step": 2, "boss": "Hidden Boss Name", "rank": 4, "from": "A secret mission title" } } });
+            l["lostTo"] = serde_json::json!([{ "foe": "Hidden Foe Name", "age": 20 }]);
+            save(&l).unwrap();
+            let v = for_claude();
+            let p = &v["playing"];
+            assert_eq!(p["curses"], serde_json::json!({ "on": ["eagle", "evil-eye"], "fromGods": 1, "broken": 1, "livedThrough": 1 }));
+            assert_eq!(p["movesetsKept"], 1);
+            assert_eq!(p["missionLeadUnderWay"], true);
+            assert_eq!(p["missionLeadsSeenThrough"], 2);
+            let text = v.to_string();
+            for secret in ["My Secret Set Name", "Hidden Boss Name", "A secret mission title", "Hidden Foe Name"] {
                 assert!(!text.contains(secret), "{secret} stays out of Ask: {text}");
             }
         });

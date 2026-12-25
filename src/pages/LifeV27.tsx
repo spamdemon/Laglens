@@ -4,13 +4,14 @@
 import { useMemo, useState } from "react";
 import type { Life, World } from "../life/core";
 import type { ActionView, Result } from "../life/engine";
-import { actions, battleAct, battleAuto, takeSpoils, world, yearOf } from "../life/engine";
-import { moveOf, speedOf, statusText, TERRAIN, usable, type Battle, type BFighter } from "../life/battle";
-import { autoMoves, BASICS, equipMoves, knownMoves, loadout, moveDef, moveLine, moveLv, moveXp, MOVE_LEVELS, SCHOOL_NAME, slotsOf, STATUS, type Move } from "../life/moves";
+import { actions, battleAct, battleAuto, takeSpoils, tier, world, yearOf } from "../life/engine";
+import { moveOf, READ_FLOOR, READ_SOFT, speedOf, statusText, TERRAIN, usable, type Battle, type BFighter } from "../life/battle";
+import { autoMoves, BASICS, equipMoves, knownMoves, loadout, moveDef, moveLine, moveLv, moveXp, MOVE_LEVELS, saveSet, SCHOOL_NAME, SETS, slotsOf, STATUS, swapMove, carrySet, type Move } from "../life/moves";
 import { mapOf, roadsOf, type Spot } from "../life/maps";
-import { boardOf, MISSION_RANKS, OFFICES, RANK_NEED } from "../life/missions";
+import { boardOf, CHAIN_STEPS, MISSION_RANKS, OFFICES, RANK_NEED, RANK_PERKS, STIPEND, trialNeedAt } from "../life/missions";
 import { FAR_REALMS, LEGENDS, powerTable } from "../life/legends";
 import { abilityDef } from "../life/skills";
+import { GODS } from "../life/skills-divine";
 import { NATURES, type NatureId } from "../life/natures";
 import { absorbLevel, absorbOdds, canBind, digesting, TASTES } from "../life/spoils";
 import type { Ctx } from "../life/core";
@@ -100,8 +101,11 @@ export function BattleView(props: { life: Life; w: World; onResult: (r: Result) 
   const moveBtn = (m: Move) => {
     const ok = usable(c, b, me, m);
     const lv = BASICS.includes(m) ? 0 : moveLv(life, m.id);
+    // Since 0.29: used again and again in a row, a move gets read (softer and less sure next time).
+    const h = m.power ? (me.habit?.[m.id] ?? 0) : 0;
+    const soft = h ? Math.round((1 - Math.max(READ_FLOOR, 1 - READ_SOFT * h)) * 100) : 0;
     return (
-      <button key={m.id} className={`life-bt-move school-${m.school} ${m.charge ? "charge" : ""}`} disabled={ok !== true || stuck} title={`${m.blurb} ${moveLine(m)}${ok !== true ? ` (${ok})` : ""}`} onClick={() => props.onResult(battleAct(life, m.id, tgt))}>
+      <button key={m.id} className={`life-bt-move school-${m.school} ${m.charge ? "charge" : ""} ${soft ? "read" : ""}`} disabled={ok !== true || stuck} title={`${m.blurb} ${moveLine(m)}${ok !== true ? ` (${ok})` : ""}`} onClick={() => props.onResult(battleAct(life, m.id, tgt))}>
         <span className="life-bt-move-jp" lang="ja" aria-hidden>
           {m.jp}
         </span>
@@ -110,6 +114,7 @@ export function BattleView(props: { life: Life; w: World; onResult: (r: Result) 
           {m.cost ? `${m.cost} sta` : "free"}
           {lv ? ` · ${lv >= 10 ? "覚醒" : `Lv ${lv}`}` : ""}
           {(me.cd[m.id] ?? 0) > 0 ? ` · ${me.cd[m.id]}t` : ""}
+          {soft ? ` · read −${soft}%` : ""}
         </span>
       </button>
     );
@@ -158,6 +163,21 @@ export function BattleView(props: { life: Life; w: World; onResult: (r: Result) 
         </ol>
         {!b.read && <p className="faint life-bt-hint">You can't read what they mean to do yet: use Read, or grow your fight sense (45), your senses (60) or your Will.</p>}
         {stuck && <p className="life-line tone-bad">You can't act this turn.</p>}
+        {b.turn === 0 && (life.moves?.sets ?? []).some((x) => x.ids.length) && (
+          <div className="life-bt-sets" role="group" aria-label="Switch moveset">
+            <span className="faint">Before the first move, switch sets:</span>
+            {(life.moves?.sets ?? []).map((x, i) =>
+              x.ids.length ? (
+                <button key={i} className="btn small" onClick={() => props.onResult({ life: carrySet(life, w, i), lines: [], fights: [] })} aria-label={`Fight with ${x.name}`}>
+                  <span lang="ja" aria-hidden>
+                    {"一二三"[i]}
+                  </span>{" "}
+                  {x.name}
+                </button>
+              ) : null,
+            )}
+          </div>
+        )}
         <div className="life-bt-moves" aria-label="Your moves">
           {carried.length === 0 && <p className="faint">You carry no moves yet: master a technique to 10, learn a spell, or take one from a foe. The basics always work.</p>}
           {carried.map(moveBtn)}
@@ -283,18 +303,27 @@ const movesName = (id: string) =>
     .map((x) => x.charAt(0).toUpperCase() + x.slice(1))
     .join(" ");
 
-/** The Fight tab's loadout: what you carry into a fight, and whether you fight big fights yourself. */
+/** The Fight tab's loadout: what you carry into a fight, three movesets to keep, and whether you fight big fights yourself. */
 export function MovesPanel(props: { life: Life; w: World; onLife: (l: Life) => void }) {
   const { life, w } = props;
   const known = useMemo(() => knownMoves(life, w), [life, w]);
   const carried = loadout(life, w);
   const slots = slotsOf(life);
   const manual = life.flags.manual === 1;
+  const full = carried.length >= slots;
+  // Since 0.29: with every slot full, pick a move and then the one it takes the place of.
+  const [swapIn, setSwapIn] = useState<string | null>(null);
+  const incoming = swapIn ? known.find((m) => m.id === swapIn) : undefined;
   const toggle = (id: string) => {
     const ids = carried.map((m) => m.id);
-    const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
-    props.onLife(equipMoves(life, w, next));
+    if (!ids.includes(id) && full) {
+      setSwapIn(swapIn === id ? null : id);
+      return;
+    }
+    setSwapIn(null);
+    props.onLife(equipMoves(life, w, ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
   };
+  const sets = life.moves?.sets ?? [];
   return (
     <section className="life-moves" aria-label="Moves">
       <div className="life-moves-head">
@@ -311,8 +340,77 @@ export function MovesPanel(props: { life: Life; w: World; onLife: (l: Life) => v
           <input type="checkbox" checked={manual} onChange={(e) => props.onLife({ ...life, flags: { ...life.flags, manual: e.target.checked ? 1 : 0 } })} /> Fight turn by turn
         </label>
       </div>
+      <ol className="life-moves-slots" aria-label="Your slots">
+        {Array.from({ length: slots }, (_, i) => {
+          const m = carried[i];
+          return (
+            <li key={i}>
+              {m ? (
+                <button
+                  className={`life-moves-slot ${incoming ? "swap" : ""}`}
+                  onClick={() => {
+                    if (incoming) {
+                      props.onLife(swapMove(life, w, m.id, incoming.id));
+                      setSwapIn(null);
+                    } else toggle(m.id);
+                  }}
+                  title={incoming ? `Put ${incoming.name} here instead of ${m.name}` : `Stop carrying ${m.name}`}
+                  aria-label={incoming ? `Swap ${m.name} for ${incoming.name}` : `Slot ${i + 1}: ${m.name}`}
+                >
+                  <span lang="ja" aria-hidden>
+                    {m.jp}
+                  </span>
+                  {m.name}
+                </button>
+              ) : (
+                <span className="life-moves-slot vacant" aria-label={`Slot ${i + 1}: empty`}>
+                  <span lang="ja" aria-hidden>
+                    空
+                  </span>
+                  empty
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {incoming && (
+        <p className="life-moves-swap" role="status">
+          Every slot is full: click the move {incoming.name} should take the place of.{" "}
+          <button className="btn small" onClick={() => setSwapIn(null)}>
+            Cancel
+          </button>
+        </p>
+      )}
+      <div className="life-moves-sets" role="group" aria-label="Movesets">
+        {Array.from({ length: SETS }, (_, i) => {
+          const set = sets[i];
+          const has = !!set?.ids.length;
+          const on = has && set.ids.length === carried.length && set.ids.every((id, k) => carried[k]?.id === id);
+          return (
+            <div key={i} className={`life-moves-set ${on ? "on" : ""}`}>
+              <span className="life-moves-set-jp" lang="ja" aria-hidden>
+                {"一二三"[i]}
+              </span>
+              <div>
+                <b>{has ? set.name : `Set ${i + 1}`}</b>
+                <span className="faint">{has ? set.ids.map((id) => known.find((m) => m.id === id)?.name ?? id).join(", ") : "nothing kept here yet"}</span>
+              </div>
+              <div className="life-moves-set-btns">
+                <button className="btn small" disabled={!has || on} onClick={() => props.onLife(carrySet(life, w, i))} aria-label={`Carry ${has ? set.name : `set ${i + 1}`}`}>
+                  Carry
+                </button>
+                <button className="btn small" onClick={() => props.onLife(saveSet(life, w, i))} aria-label={`Keep what you carry as set ${i + 1}`} title="Keep the moves you carry now in this set">
+                  Keep here
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
       <p className="faint">
-        Slots: 4, one more at fight sense 30, 60 and 90, and one for two awakened moves. Each use grows a move's mastery; at 10 it awakens (×1.87, and ×1.04 to your power).{" "}
+        Slots: 4, one more at fight sense 30, 60 and 90, and one for two awakened moves. Each use grows a move's mastery; at 10 it awakens (×1.87, and ×1.04 to your power). Foes read a move
+        you use again and again in a row: it lands less often and softer until you use something else. Keep a set for each kind of fight, and switch before the first turn.{" "}
         {life.moves?.picked ? (
           <button className="btn small" onClick={() => props.onLife(autoMoves(life))}>
             Fill my slots for me
@@ -331,8 +429,13 @@ export function MovesPanel(props: { life: Life; w: World; onLife: (l: Life) => v
             const xp = moveXp(life, m.id);
             const next = MOVE_LEVELS[Math.min(9, lv)];
             return (
-              <li key={m.id} className={on ? "on" : ""}>
-                <button className="life-moves-toggle" aria-pressed={on} disabled={!on && carried.length >= slots} onClick={() => toggle(m.id)} title={on ? "Stop carrying it" : carried.length >= slots ? "No free slot" : "Carry it"}>
+              <li key={m.id} className={`${on ? "on" : ""} ${swapIn === m.id ? "swapping" : ""}`}>
+                <button
+                  className="life-moves-toggle"
+                  aria-pressed={on}
+                  onClick={() => toggle(m.id)}
+                  title={on ? "Stop carrying it" : full ? "Every slot is full: pick it, then the move it replaces" : "Carry it"}
+                >
                   <span lang="ja" aria-hidden>
                     {m.jp}
                   </span>
@@ -414,8 +517,10 @@ function Office(props: { life: Life; w: World; views: ActionView[]; onAct: (id: 
   const { life, w, views } = props;
   const o = OFFICES[w.id];
   const r = life.office?.[w.id] ?? { rank: 0, points: 0, done: 0, failed: 0 };
-  const board = boardOf(viewCtx(life, w));
+  const vc = viewCtx(life, w);
+  const board = boardOf(vc);
   const next = r.rank + 1 < MISSION_RANKS.length ? r.rank + 1 : -1;
+  const need = next > 0 ? trialNeedAt(tier(life, w), next) : 0;
   const trial = views.find((v) => v.id === "mission:trial");
   return (
     <section className="life-office" aria-label="Mission office">
@@ -429,28 +534,49 @@ function Office(props: { life: Life; w: World; views: ActionView[]; onAct: (id: 
           </h3>
           <p className="faint">
             Rank {MISSION_RANKS[r.rank]} {o.member} · {r.points} points · {r.done} done, {r.failed} failed
-            {next > 0 ? ` · rank ${MISSION_RANKS[next]} trial at ${RANK_NEED[next]}` : " · the top rank"}
+            {next > 0 ? ` · rank ${MISSION_RANKS[next]} trial at ${need}` : " · the top rank"}
+            {next > 0 && need < RANK_NEED[next] ? " (half: your deeds outgrew your rank)" : ""}
+            {r.chains ? ` · ${r.chains} ${r.chains === 1 ? "lead" : "leads"} seen to the end` : ""}
           </p>
         </div>
       </header>
       {next > 0 && (
-        <div className="life-bar-track" role="meter" aria-label="Points to the next rank trial" aria-valuemin={0} aria-valuemax={RANK_NEED[next]} aria-valuenow={r.points}>
-          <div className="life-bar-fill power" style={{ width: `${Math.min(100, (r.points / RANK_NEED[next]) * 100)}%` }} />
+        <div className="life-bar-track" role="meter" aria-label="Points to the next rank trial" aria-valuemin={0} aria-valuemax={need} aria-valuenow={r.points}>
+          <div className="life-bar-fill power" style={{ width: `${Math.min(100, (r.points / need) * 100)}%` }} />
         </div>
+      )}
+      {/* Since 0.29: what each rank brings, the ones you have marked. */}
+      <ol className="life-office-perks" aria-label="What each rank brings">
+        {RANK_PERKS.map((p, i) =>
+          i === 0 ? null : (
+            <li key={i} className={i <= r.rank ? "have" : i === next ? "next" : ""}>
+              <b>{MISSION_RANKS[i]}</b> {p}
+              {i === 4 || i === 6 ? ` (${STIPEND[i]} ${w.currency} a year)` : ""}
+            </li>
+          ),
+        )}
+      </ol>
+      {r.chain && (
+        <p className="life-office-lead" role="note">
+          <span lang="ja" aria-hidden>
+            糸
+          </span>{" "}
+          A lead: step {r.chain.step} of {CHAIN_STEPS} to {r.chain.boss}. It started with "{r.chain.from}". Fail a step before the last and the trail goes cold.
+        </p>
       )}
       <ul className="life-office-board">
         {board.map((m) => {
           const v = views.find((x) => x.id === `mission:${m.id}`);
           return (
             <li key={m.id}>
-              <span className={`life-office-tag r${m.rank}`}>{MISSION_RANKS[m.rank]}</span>
+              <span className={`life-office-tag r${m.rank} ${m.chain ? "lead" : ""}`}>{m.chain ? "糸" : MISSION_RANKS[m.rank]}</span>
               <div>
                 <b>{m.title}</b>
                 <p className="faint">
                   {m.blurb} {m.pay} {w.currency}, {m.points} points.
                 </p>
               </div>
-              <button className="btn small" disabled={v?.can !== true} title={v?.can === true ? "Take it (1 AP)" : (v?.can ?? "")} onClick={() => props.onAct(`mission:${m.id}`)}>
+              <button className="btn small" disabled={v?.can !== true} title={v?.can === true ? `Take it (${v.cost} AP)` : (v?.can ?? "")} onClick={() => props.onAct(`mission:${m.id}`)}>
                 {v?.can === "Done this year" ? "Done" : "Take"}
               </button>
             </li>
@@ -568,17 +694,27 @@ export function playtestNotes(life: Life, graves: { age: number; cause: string; 
   const office = Object.entries(l.office ?? {})
     .map(([id, r]) => `${id} rank ${MISSION_RANKS[r!.rank]} (${r!.points} pts, ${r!.done} done, ${r!.failed} failed)`)
     .join("; ");
-  const used = Object.entries(l.moves?.xp ?? {})
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8)
-    .map(([id, n]) => `${id} ×${n}`)
-    .join(", ");
+  const xp = Object.entries(l.moves?.xp ?? {}).sort((a, b) => b[1] - a[1]);
+  // Since 0.29: every move by uses (spells included), not just the top eight.
+  const used = xp.map(([id, n]) => `${id} ×${n}`).join(", ");
+  const known = knownMoves(l, w);
+  const carried = loadout(l, w).map((m) => m.id);
+  const gods = (k: string) => GODS.filter((g) => l.flags[`${k}:${g.id}`]).map((g) => g.id);
+  const admin = ["god", "godhand", "spun"].filter((k) => l.flags[k]).map((k) => `${k} ${l.flags[k]}`);
+  const office0 = Object.values(l.office ?? {}).reduce((n, r) => n + (r?.chains ?? 0), 0);
   return [
     `Kakusei Life playtest notes`,
-    `Life: age ${l.age}, ${l.alive ? "alive" : "dead"}, world ${w.id}, generation ${l.generation}, manual fights ${l.flags.manual === 1 ? "on" : "off"}`,
+    `App: Kakusei ${typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "?"}`,
+    `Life: age ${l.age} (${l.age} years lived), ${l.alive ? "alive" : "dead"}, world ${w.id}, generation ${l.generation}, manual fights ${l.flags.manual === 1 ? "on" : "off"}`,
+    `Admin: ${admin.length ? admin.join(", ") : "not used"}`,
+    `Undying roads: ${l.undying?.roads.join(", ") || "none walked to the end"}`,
+    `Gods slain: ${gods("slain").join(", ") || "none"}; gods yielded: ${gods("yielded").join(", ") || "none"}; grimoires: ${l.abilities.filter((a) => GODS.some((g) => g.grimoire === a.id)).map((a) => `${a.id} lv ${a.lv}`).join(", ") || "none"}`,
+    `Curses on you: ${(l.curses ?? []).map((x) => `${x.id} (${x.left} y left, ${x.tries} tries)`).join(", ") || "none"}; ended: ${(l.cursesEnded ?? []).map((x) => `${x.id} ${x.how}`).join(", ") || "none"}`,
     `Fights: ${l.wins} won, ${l.losses} lost; forged ${l.flags.forged ?? 0}; feast ×${(l.flags.feast ?? 1).toFixed(2)}; hunts ${l.flags.hunts ?? 0}`,
-    `Moves known: ${l.moves?.learned.length ?? 0} learned; most used: ${used || "none"}`,
-    `Missions: ${office || "none"}`,
+    `Beaten by: ${(l.lostTo ?? []).map((x) => `${x.foe} at ${x.age}`).join("; ") || "nobody yet"}`,
+    `Moves: ${known.length} known (${l.moves?.learned.length ?? 0} learned), ${carried.length}/${slotsOf(l)} carried (${carried.join(", ") || "none"}); sets kept: ${(l.moves?.sets ?? []).filter((x) => x.ids.length).length}`,
+    `Move uses: ${used || "none"}`,
+    `Missions: ${office || "none"}; leads seen to the end: ${office0}`,
     `Far Reaches: ${(l.far?.realms ?? []).join(", ") || "none"}; legends beaten: ${LEGENDS.filter((g) => l.flags[`legend:${g.id}`]).length}`,
     `Breakthroughs ${l.flags.breaks ?? 0}, surges ${l.flags.surges ?? 0}, best tier ${l.best.tier}`,
     `Recent deaths: ${graves

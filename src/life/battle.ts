@@ -65,6 +65,8 @@ export interface BFighter {
   /** What they're like (natures.ts), and whether a zealot's last stand has come. Since 0.28. */
   nature?: NatureId;
   rallied?: boolean;
+  /** Since 0.29: how many times in a row each move was used: the other side reads a habit (see READ_ODDS). */
+  habit?: Record<string, number>;
 }
 
 export type Scenario = "duel" | "ambush" | "defend" | "waves" | "boss" | "spar" | "chase" | "firstblood" | "hold";
@@ -473,7 +475,8 @@ export function pick(c: Ctx, b: Battle, f: BFighter): { move: string; target: st
     let s = 0;
     const dmg = (m.power ?? 0) * (m.hits ?? 1) * (m.target === "foes" ? Math.max(1, foes.length * 0.8) : 1);
     if (dmg) {
-      s = dmg * (m.sure ? 1.15 : 1) * (m.pierce && (target.ward > 0 || has(target, "guard")) ? 1.3 : 1);
+      // A move they've read is worth less: the picker rotates (since 0.29).
+      s = dmg * (m.sure ? 1.15 : 1) * (m.pierce && (target.ward > 0 || has(target, "guard")) ? 1.3 : 1) * Math.max(READ_FLOOR, 1 - READ_SOFT * 1.5 * (f.habit?.[id] ?? 0));
       const est = 24 * Math.pow(f.power / Math.max(1, target.power), 0.9) * dmg;
       if (est >= target.hp) s += 3;
       if (m.charge) s *= charging || foes.some((x) => has(x, "foresight")) ? 0.6 : 0.85;
@@ -666,6 +669,17 @@ function act(c: Ctx, b: Battle, f: BFighter, q: { move: string; target: string }
     const now = moveLv(c.l, m.id);
     if (now > was && !BASICS.includes(m)) say(b, now >= 10 ? `${m.name} awakened: mastery 10. It will never be the same move again.` : `${m.name}: mastery ${now}.`, "power");
   }
+  // Habits (since 0.29): a move used again and again gets read; using another lets the rest recover.
+  if (m.power) {
+    const h = (f.habit ??= {});
+    for (const k of Object.keys(h)) if (k !== m.id) h[k] = Math.max(0, h[k] - 1);
+    h[m.id] = (h[m.id] ?? 0) + 1;
+    if (h[m.id] === 3) {
+      const other = enemiesOf(b, f)[0];
+      if (f.side === "me" && other) say(b, `${cap(other.name)} has your ${m.name} figured out: it lands less often, and softer, each time you use it in a row. Change it up.`, "bad");
+      else if (f.side === "foe") say(b, `You've read ${f.name}'s ${m.name}: it's coming less often, and softer.`, "good");
+    }
+  }
   if (has(f, "silenced") && FAR_SCHOOLS.includes(m.school)) {
     say(b, `${who} reached for ${m.name}, and nothing came: unmade.`);
     return;
@@ -833,6 +847,14 @@ export const GOD_MEND = 0.5;
 
 /** However well you dodge, a god's blows land at least this often (since 0.28). */
 export const GOD_SURE = 0.4;
+/** Since 0.29, a move used again and again in a row gets read: each repeat lands this much less often (at most READ_CAP)... */
+export const READ_ODDS = 0.07;
+export const READ_CAP = 0.3;
+/** ...and this much softer (never below READ_FLOOR of its strength). Using another move lets it recover. */
+export const READ_SOFT = 0.08;
+export const READ_FLOOR = 0.55;
+/** Repeats of a move before this one: 0 the first time, 1 the second time in a row, and so on. */
+export const readOf = (f: Pick<BFighter, "habit">, id: string) => Math.max(0, (f.habit?.[id] ?? 1) - 1);
 
 /** Blows from one fighter at another. Returns whether any landed. */
 function hit(c: Ctx, b: Battle, a: BFighter, d: BFighter, m: Move, hits: number, name = m.name): boolean {
@@ -845,12 +867,14 @@ function hit(c: Ctx, b: Battle, a: BFighter, d: BFighter, m: Move, hits: number,
   for (let i = 0; i < hits && !d.out; i++) {
     const keen = has(a, "keen") || has(d, "marked") || m.sure || has(d, "stopped");
     const dodge = has(d, "stopped") || has(d, "weightless") ? 0 : d.dodge + val(d, "veil") + (has(d, "hasted") ? 0.05 : 0) + (has(d, "foresight") ? 0.15 : 0) - (has(d, "crushed") ? 0.15 : 0) + (terrain?.dodge ?? 0);
-    const odds = Math.max(a.godly ? GOD_SURE : 0.08, Math.min(0.95, 0.55 + (0.6 * (a.power - d.power)) / (a.power + d.power) + (m.acc ?? 0) + (a.side === "me" ? c.l.skills.fightiq * 0.001 : 0) - dodge - (a.sta <= 0 ? 0.08 : 0)));
+    const read = d === a ? 0 : readOf(a, m.id);
+    const odds = Math.max(a.godly ? GOD_SURE : 0.08, Math.min(0.95, 0.55 + (0.6 * (a.power - d.power)) / (a.power + d.power) + (m.acc ?? 0) + (a.side === "me" ? c.l.skills.fightiq * 0.001 : 0) - dodge - (a.sta <= 0 ? 0.08 : 0) - Math.min(READ_CAP, READ_ODDS * read)));
     if (!keen && !c.chance(odds)) continue;
     any = true;
     let x = (a.side === "foe" ? c.w.body.dmg * 22 : 24) * Math.pow(a.power / Math.max(1, d.power), 0.9) * (0.8 + c.rand() * 0.4) * (m.power ?? 1);
     x *= a.dealt * (1 + val(a, "roused")) * Math.max(0.3, 1 - val(a, "hexed")) * (has(a, "weightless") ? 0.6 : 1) * (a.sta <= 0 ? 0.75 : 1);
     x *= d.taken * (1 + val(d, "sundered"));
+    if (read) x *= Math.max(READ_FLOOR, 1 - READ_SOFT * read);
     if ((a.side === "me" || a.mirror) && !BASICS.includes(m)) x *= levelMult(moveLv(c.l, m.id));
     if (terrain?.school?.includes(m.school)) x *= terrain.mult ?? 1;
     if (m.special === "seam" && has(d, "seamed")) x *= 2;

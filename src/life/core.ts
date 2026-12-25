@@ -362,7 +362,7 @@ export interface Life {
   /** The seal arts: mastery (0 to 100), beings bound into talismans, old prisons opened. */
   seals?: { art: number; talismans: string[]; opened: string[] };
   /** Moves (moves.ts): the ones you carry into a fight, the ones learned for good, uses of each (mastery), and whether you chose them yourself. Since 0.27. */
-  moves?: { eq: string[]; learned: string[]; xp: Record<string, number>; picked?: boolean };
+  moves?: { eq: string[]; learned: string[]; xp: Record<string, number>; picked?: boolean; sets?: { name: string; ids: string[] }[] };
   /** A turn-based fight under way (battle.ts). */
   battle?: Battle | null;
   /** What's left of a fight you won: a move to take, a foe to devour or spare. */
@@ -371,6 +371,12 @@ export interface Life {
   office?: Office;
   /** The Far Reaches (legends.ts): realms reached and legends met. */
   far?: { realms: string[]; met: string[] };
+  /** Curses on you (curses.ts, since 0.29): which, by whom, since what age, years left to live it through, tries to break it. */
+  curses?: { id: string; by: string; since: number; left: number; tries: number; n?: number; home?: number; tried?: number }[];
+  /** Curses you broke or lived through. */
+  /** The last five who beat you in a real fight (since 0.29). */
+  lostTo?: { foe: string; age: number }[];
+  cursesEnded?: { id: string; by: string; how: "broke" | "lived"; age: number }[];
 }
 
 /** After a turn-based win (since 0.27): what you could take from the one you beat. */
