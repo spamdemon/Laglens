@@ -717,6 +717,9 @@ test("v0.26: the Growth card multiplies, the World tab shows the world's time, s
   await expect(growth).toContainText(/×\d+\.\d\d/);
   // People, breakthroughs, brink, form, arts and (since 0.27) battle.
   await expect(growth.locator(".life-growth-stack li")).toHaveCount(6);
+  // Found in a screenshot: six parts in one row cut the labels off ("Surges (").
+  const clipped = await growth.locator(".life-growth-stack li").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  expect(clipped).toEqual([]);
   await expect(growth.getByRole("meter", { name: "Next breakthrough" })).toBeVisible();
   await expect(growth).toContainText(/You sense [\d,]+ m around you/);
   // The 30-point cap is said where the points are.
@@ -861,6 +864,8 @@ test("v0.27: the Map tab: the world's places and roads, a mission office with ra
   await expect(map.getByRole("button", { name: "Jade Gate City (you're here)" })).toBeVisible();
   await map.getByRole("button", { name: "Bamboo Rise" }).click();
   await expect(page.locator(".life-atlas-side")).toContainText("Bamboo Rise");
+  // Found in a screenshot: a clicked spot got the browser's white focus box.
+  await expect(map.getByRole("button", { name: "Bamboo Rise" })).toHaveCSS("outline-style", "none");
 
   const office = page.getByRole("region", { name: "Mission office" });
   await expect(office).toContainText("The Martial Union Board");

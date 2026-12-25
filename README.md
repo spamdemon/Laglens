@@ -417,7 +417,9 @@ Ask Kakusei can see your current life's facts (world, name and family name, age,
 
 ![Kakusei Life's Growth card, and the World tab with the world's time, story, arts and rivals (sample data)](docs/life-v26.png)
 
-![A fight turn by turn in Kakusei Life, and the Map tab with a mission office (sample data)](docs/life-v27.png)
+![A fight turn by turn in Kakusei Life: moves, stamina, a bleed and a wind-up you can see coming (sample data)](docs/life-v27.png)
+
+![Kakusei Life's Map tab: the world's places and roads, and the Martial Union Board's missions (sample data)](docs/life-map.png)
 
 ![A life born into a clan, with God's hand open in admin mode (sample data)](docs/life-godhand.png)
 

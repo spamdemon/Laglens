@@ -2904,7 +2904,8 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-growth-head .life-label { display: block; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .life-growth-total { font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
 .life-growth-talent { font-size: 11.5px; text-align: right; line-height: 1.3; }
-.life-growth-stack { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+/* Six parts since 0.27: three to a row, so every label fits. */
+.life-growth-stack { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
 .life-growth-stack li { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 1px 4px; border-radius: 3px; font-size: 10px; white-space: nowrap; overflow: hidden; color: var(--muted); border-top: 3px solid var(--border); background: var(--panel); text-align: center; }
 .life-growth-stack li b { font-size: 11.5px; color: var(--text); font-variant-numeric: tabular-nums; }
 .life-growth-stack li.on { border-top-color: var(--shu); color: color-mix(in srgb, var(--shu) 45%, var(--text)); }
@@ -3019,7 +3020,7 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-atlas-road { stroke: var(--ink-line); stroke-width: 0.45; stroke-dasharray: 1.4 1; }
 .life-atlas-spot { cursor: pointer; }
 svg .life-atlas-spot circle.life-atlas-hit { fill: transparent; stroke: none; pointer-events: all; }
-.life-atlas-spot:focus-visible { outline: none; }
+.life-atlas-spot:focus, .life-atlas-spot:focus-visible { outline: none; }
 .life-atlas-spot:focus-visible circle, .life-atlas-spot:focus-visible rect { stroke: var(--accent); stroke-width: 0.8; }
 .life-atlas-spot circle { fill: color-mix(in srgb, var(--text) 12%, transparent); stroke: color-mix(in srgb, var(--text) 45%, transparent); stroke-width: 0.35; }
 .life-atlas-spot.d4 circle, .life-atlas-spot.d5 circle { fill: color-mix(in srgb, var(--critical) 22%, transparent); }
