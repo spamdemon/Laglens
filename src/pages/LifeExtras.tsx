@@ -198,7 +198,7 @@ export function Actions(props: { list: ActionView[]; onAct: (id: string) => void
       {list.map((a) => {
         const ok = a.can === true;
         return (
-          <button key={a.id} className="life-action" disabled={!ok} onClick={() => props.onAct(a.id)} title={ok ? a.blurb : String(a.can)}>
+          <button key={a.id} className="life-action" data-action={a.id} disabled={!ok} onClick={() => props.onAct(a.id)} title={ok ? a.blurb : String(a.can)}>
             <span className="life-action-label">{a.label}</span>
             <span className="life-action-blurb">{ok ? a.blurb : a.can}</span>
             <span className="life-action-cost">{a.cost === 0 ? "free" : `${a.cost} time`}</span>
@@ -579,8 +579,9 @@ function loadSaved(): string[] {
   }
 }
 
-export function CodexTab(props: { life: Life | null }) {
-  const [hist, setHist] = useState<CodexView[]>([{ cat: "All", q: "" }]);
+export function CodexTab(props: { life: Life | null; open?: string }) {
+  // Since 0.31 the broadsheet can open an article straight away.
+  const [hist, setHist] = useState<CodexView[]>([{ cat: "All", q: "", ...(props.open ? { read: props.open } : {}) }]);
   const [at, setAt] = useState(0);
   const [shown, setShown] = useState(PAGE);
   const [saved, setSaved] = useState<string[]>(loadSaved);

@@ -104,6 +104,8 @@ import {
 } from "./systems.ts";
 
 export const LOG_KEPT = 1500;
+/** How old age ends a life; a Last Ember doesn't flare against it. */
+const OLD_AGE = ["you died peacefully in your sleep.", "old age, at last.", "your heart stopped one quiet morning."];
 /** Ages the Coiled Serpent remembers, for looping back; the last few are kept. */
 export const ANCHOR_AGES = [6, 12, 18, 25, 35, 50, 65, 80, 100, 150, 200, 300];
 export const ANCHORS_KEPT = 5;
@@ -415,6 +417,13 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       if (!l.alive) return;
       // A death hidden outside the body turns the blow aside (undying.ts).
       if (deathDenied(c, cause)) return;
+      // A Last Ember carried in flares once (since 0.31), but not against old age.
+      if (l.flags.ember && !l.flags.emberBurnt && !OLD_AGE.includes(cause)) {
+        l.flags.emberBurnt = 1;
+        l.stats.health = 1;
+        c.log(`That should have killed you (${cause.replace(/\.$/, "")}). The Last Ember you carried flared and burnt out: you're alive, at 1 health.`, "power");
+        return;
+      }
       l.alive = false;
       l.cause = cause;
       l.stats.health = 0;
@@ -1128,6 +1137,9 @@ export interface BirthPerks {
   boon?: string;
   /** Worlds this soul has unmade: their ash comes with it. */
   ash?: number;
+  /** Since 0.31: Wanderer's Bundle (starter gear) and a Last Ember carried in. */
+  bundle?: boolean;
+  ember?: boolean;
 }
 
 function blank(o: NewLife, year: number): Life {
@@ -1223,7 +1235,8 @@ export function newLife(o: NewLife): Result {
     l.origin = origin.id;
     l.race = origin.race ?? weighted(c, w.races).id;
     if (!origin.race && sp?.race && raceExists(w.id, sp.race)) l.race = sp.race;
-    if (o.start === "custom" && o.race && raceExists(w.id, o.race)) l.race = o.race;
+    // A custom start's people; since 0.31 also People's Thread in a normal birth, unless the family is always one people.
+    if (o.race && raceExists(w.id, o.race) && (o.start === "custom" || (o.start !== "isekai" && !origin.race))) l.race = o.race;
     l.family = c.pick(w.names.family);
     // Now and then a child is born into one of the world's old houses (a fixed omen, not the story's dice).
     l.family = houseFor(w.id, omen(l, "house")) ?? l.family;
@@ -1310,6 +1323,16 @@ function birthPerks(c: Ctx, p: BirthPerks | undefined) {
     l.gear.push(structuredClone(p.heirloom));
     c.log(`You were born holding on to something from before: ${p.heirloom.name}.`, "power");
   }
+  if (p.bundle) {
+    // Wanderer's Bundle (since 0.31): plain gear, only where the slot is empty.
+    const kit: Item[] = [
+      { id: "bundle-staff", name: "Traveller's staff", slot: "weapon", rarity: "common", power: 4, runes: [], slots: 1 },
+      { id: "bundle-coat", name: "Road coat", slot: "armor", rarity: "common", power: 3, runes: [], slots: 1 },
+      { id: "bundle-knot", name: "Knotted charm", slot: "charm", rarity: "common", power: 2, runes: [], slots: 1 },
+    ];
+    for (const k of kit) if (!l.gear.some((g) => g.slot === k.slot)) l.gear.push(k);
+  }
+  if (p.ember) l.flags.ember = 1;
   if (p.boon === "light") gainAb(c, "heaven-touched", "A little light came with you from above.");
   if (p.ash && p.ash > 0) {
     gainAb(c, "world-ash", "You were born with ash in your soul, from a world you once unmade.");
@@ -1485,7 +1508,7 @@ function year(c: Ctx) {
     const x = (l.age - span * 0.85) / (span * 0.3);
     if (c.chance(Math.min(0.9, x * x + 0.02)) && !oldAgeJump(c)) {
       livedOutDays(c);
-      c.die(c.pick(["you died peacefully in your sleep.", "old age, at last.", "your heart stopped one quiet morning."]));
+      c.die(c.pick(OLD_AGE));
     }
   }
   // Strong rivals grow, someone in town wakes a power, and you feel what's in reach; and the world's own

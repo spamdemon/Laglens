@@ -3446,7 +3446,7 @@ export const {
 
 // The Dojo (v0.15): sample progress and texts, in its own file.
 export { dojoStatus, dojoRecord, dojoReset, dojoTexts, dojoSaveText, dojoDeleteText } from "./dojo/demo";
-export { lifeLoad, lifeSave, lifeAbandon, lifeGraveyard, lifeBury, lifeClearGraveyard, lifeLegacyLoad, lifeLegacySave, lifeLegacyClear } from "./life/demo";
+export { lifeLoad, lifeSave, lifeAbandon, lifeGraveyard, lifeBury, lifeClearGraveyard, lifeLegacyLoad, lifeLegacySave, lifeLegacyClear, lifeShelf, lifeSetAside, lifeTakeUp, lifeShelfRemove, lifeExport, lifeImport } from "./life/demo";
 
 // Books and co-writing (v0.16): sample books and a pretend co-writer, in their own files.
 export {

@@ -1718,6 +1718,20 @@ export interface OwnText {
 
 // ---------------------------------------------------------------- Kakusei Life (v0.18)
 
+/** A life set aside on the shelf (`life.rs`, since 0.31): who and where, never the story. */
+export interface ShelfEntry {
+  /** Its place on the shelf, 1 to 5. */
+  n: number;
+  name: string;
+  family: string;
+  world: string;
+  age: number;
+  alive: boolean;
+  generation: number;
+  /** When it was set aside, in seconds since 1970. */
+  kept: number;
+}
+
 /** A life that ended, in the graveyard (`life.rs`). */
 export interface LifeGrave {
   name: string;

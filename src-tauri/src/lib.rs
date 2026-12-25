@@ -1381,6 +1381,57 @@ async fn looks_import(app: tauri::AppHandle) -> Result<Option<ImportedLook>, Str
 
 use kakusei_core::life::{self, GraveEntry};
 
+/// The lives set aside on the shelf (since 0.31).
+#[tauri::command]
+async fn life_shelf() -> Result<Vec<life::ShelfEntry>, String> {
+    blocking(|| Ok(life::shelf())).await
+}
+
+#[tauri::command]
+async fn life_set_aside() -> Result<Vec<life::ShelfEntry>, String> {
+    blocking(life::set_aside).await
+}
+
+#[tauri::command]
+async fn life_take_up(n: u32) -> Result<serde_json::Value, String> {
+    blocking(move || life::take_up(n)).await
+}
+
+#[tauri::command]
+async fn life_shelf_remove(n: u32) -> Result<Vec<life::ShelfEntry>, String> {
+    blocking(move || life::remove_from_shelf(n)).await
+}
+
+/// Copies the life being played to a file the person picks. Returns the file's name, or None if they cancelled.
+#[tauri::command]
+async fn life_export(app: tauri::AppHandle, name: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let file_name = format!("{}.{}", name.trim().replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-"), life::LIFE_FILE_EXT);
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Copy this life to a file").set_file_name(&file_name).add_filter("Kakusei lives", &[life::LIFE_FILE_EXT]).blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    let shown = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    blocking(move || life::export_life(&path)).await.map(|_| Some(shown))
+}
+
+/// Brings a life in from a file the person picks and sets it on the shelf. None if they cancelled.
+#[tauri::command]
+async fn life_import(app: tauri::AppHandle) -> Result<Option<Vec<life::ShelfEntry>>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Bring a life in from a file").add_filter("Kakusei lives", &[life::LIFE_FILE_EXT]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    blocking(move || life::import_life(&path)).await.map(Some)
+}
+
 #[tauri::command]
 async fn life_load() -> Result<Option<serde_json::Value>, String> {
     blocking(|| Ok(life::load())).await
@@ -2130,6 +2181,12 @@ pub fn run() {
             your_data_quit,
             life_load,
             life_save,
+            life_shelf,
+            life_set_aside,
+            life_take_up,
+            life_shelf_remove,
+            life_export,
+            life_import,
             life_abandon,
             life_graveyard,
             life_bury,

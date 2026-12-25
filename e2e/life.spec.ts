@@ -1199,3 +1199,174 @@ test("v0.30: Copy playtest notes says the order, the bloodline, the tome's pages
   expect(notes).toContain("Order: crane-school rank 3 of 5 (22 merit); bloodline: star-eyes stage 1 of 3 (1 hard win); tome pages: 0; knight exams sat: 0; town doings: ");
   expect(notes).toMatch(/^App: Kakusei \d+\.\d+\.\d+$/m);
 });
+
+test("v0.31: the menu opens with Menu or Esc; set aside, swap and remove on the shelf, never in two places", async ({ page }) => {
+  await open(page, "?life=shelf");
+  await expect(page.locator(".page-head .sub")).toContainText("Aoi Ishida");
+  // Esc opens the menu, and Esc closes it again.
+  await page.keyboard.press("Escape");
+  const menu = page.getByRole("dialog", { name: "Menu" });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(menu.getByRole("heading", { name: /The shelf \(2 of 5\)/ })).toBeVisible();
+  // The preview's shelf holds two other lives, not the one being played.
+  const rows = menu.locator(".life-shelf-row");
+  await expect(rows.locator("strong")).toHaveText(["Hana Kurogane", "Ren Higure"]);
+  await expect(rows.first()).toContainText("The Hidden Valleys · age 14 · set aside 3 d ago");
+  // In the menu's narrow column the buttons sit under the name, not squeezing it.
+  const who = await rows.first().locator(".life-shelf-who").boundingBox();
+  const buttons = await rows.first().locator(".life-shelf-do").boundingBox();
+  expect(buttons!.y).toBeGreaterThan(who!.y + who!.height - 1);
+  // Swap Ren in: Aoi goes on the shelf in his place.
+  await rows.filter({ hasText: "Ren Higure" }).getByRole("button", { name: "Swap in" }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator(".page-head .sub")).toContainText("Ren Higure · Grey City");
+  await expect(page.locator(".toast").filter({ hasText: "Back to Ren Higure. Aoi Ishida is on the shelf." })).toBeVisible();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(rows.locator("strong")).toHaveText(["Hana Kurogane", "Aoi Ishida"]);
+  // Removing asks first, and Keep it keeps it.
+  await rows.filter({ hasText: "Hana" }).getByRole("button", { name: "Remove" }).click();
+  await expect(menu.getByRole("group", { name: "Remove Hana Kurogane" })).toContainText("Remove Hana for good? This can't be undone");
+  await menu.getByRole("button", { name: "Keep it" }).click();
+  await expect(rows).toHaveCount(2);
+  await rows.filter({ hasText: "Hana" }).getByRole("button", { name: "Remove" }).click();
+  await menu.getByRole("button", { name: "Remove for good" }).click();
+  await expect(rows.locator("strong")).toHaveText(["Aoi Ishida"]);
+  await expect(page.locator(".toast").filter({ hasText: "Hana Kurogane was removed from the shelf." })).toBeVisible();
+  // Set Ren aside: a new birth, with both lives on the shelf there.
+  await menu.getByRole("button", { name: "Set aside on the shelf" }).click();
+  await expect(page.locator(".toast").filter({ hasText: "Ren Higure is on the shelf." })).toBeVisible();
+  const card = page.getByRole("region", { name: "Lives on the shelf" });
+  await expect(card.getByRole("heading", { name: /The shelf \(2 of 5\)/ })).toBeVisible();
+  await expect(card.locator(".life-shelf-row strong")).toHaveText(["Ren Higure", "Aoi Ishida"]);
+  await expect(page.getByRole("button", { name: "Be born", exact: true })).toBeVisible();
+  // Taking one up from a birth leaves its place empty.
+  await card.locator(".life-shelf-row").filter({ hasText: "Aoi" }).getByRole("button", { name: "Take up" }).click();
+  await expect(page.locator(".page-head .sub")).toContainText("Aoi Ishida");
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(rows.locator("strong")).toHaveText(["Ren Higure"]);
+});
+
+test("v0.31: bring in a life file from the start screen, then take it up", async ({ page }) => {
+  await open(page, "?life=new");
+  const card = page.getByRole("region", { name: "Lives on the shelf" });
+  await expect(card).toContainText("Lives you set aside wait here to be taken up again, up to 5.");
+  await card.getByRole("button", { name: "Bring in a life file" }).click();
+  await expect(page.locator(".toast").filter({ hasText: /is on the shelf now: take it up to play\./ })).toBeVisible();
+  const row = card.locator(".life-shelf-row");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("The Tome Kingdom · age 12 · set aside just now");
+  const name = await row.locator("strong").innerText();
+  await row.getByRole("button", { name: "Take up" }).click();
+  await expect(page.locator(".page-head .sub")).toContainText(`${name} · The Tome Kingdom`);
+  await expect(sheet(page)).toContainText("age 12");
+  // It comes back exactly as it was saved, a question still waiting included.
+  await expect(page.getByRole("dialog", { name: /^Age 12 · year / })).toBeVisible();
+  await clearModals(page);
+  // The preview can't write files, and says what the app does instead.
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Copy to a file" }).click();
+  await expect(page.locator(".toast").filter({ hasText: "In the app this copies the life to a .kakusei-life file" })).toBeVisible();
+});
+
+test("v0.31: the broadsheet prints the newest update first and its links go where it says", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("button", { name: "Read the broadsheet" }).click();
+  const paper = page.getByRole("dialog", { name: "The Kakusei Broadsheet" });
+  await expect(paper.locator(".life-paper-jp")).toHaveText("覚醒新報");
+  await expect(paper.locator(".life-paper-line")).toContainText(/Special edition · Kakusei \d+\.\d+\.\d+ · \d+ updates in print/);
+  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.31 · Newest");
+  await expect(paper.locator(".life-paper-lead h3")).toHaveText("A shelf of lives, life files, the menu, the broadsheet and dev mode");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.30");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").last()).toHaveText("No. 0.18");
+  // A tab link closes the paper and opens the tab.
+  await paper.locator(".life-paper-lead").getByRole("button", { name: "Soul tab (the stall)" }).click();
+  await expect(paper).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Soul", exact: true })).toHaveAttribute("aria-selected", "true");
+  // A Codex link opens that article.
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("button", { name: "Read the broadsheet" }).click();
+  await paper.locator(".life-paper-item").filter({ hasText: "No. 0.29" }).getByRole("button", { name: /More in the Codex \(5 items\)/ }).click();
+  await expect(page.getByRole("tab", { name: "Codex", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".life-codex")).toContainText("0.29: curses from the myths, fights you can lose, your own movesets, missions that matter");
+  // The menu link opens the menu.
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Read the broadsheet" }).click();
+  await paper.locator(".life-paper-lead").getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
+});
+
+test("v0.31: dev mode shows the numbers and each action's id, reads only, and is kept on this PC", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page);
+  await expect(page.getByRole("region", { name: "Dev mode" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByLabel("Dev mode: show the numbers behind the game").check();
+  await page.getByRole("button", { name: "Back to the game" }).click();
+  const dev = page.getByRole("region", { name: "Dev mode" });
+  await expect(dev).toContainText(/App\s*Kakusei \d+\.\d+\.\d+/);
+  await expect(dev).toContainText(/Life id\s*life-/);
+  await expect(dev).toContainText(/Actions\s*\d+ of \d+ open/);
+  await expect(dev).toContainText(/Shelf\s*0 of 5/);
+  // Each action shows its id.
+  await page.getByRole("tab", { name: "Train", exact: true }).click();
+  const first = page.locator(".life-action[data-action]").first();
+  const id = await first.getAttribute("data-action");
+  expect(id).toBeTruthy();
+  expect(await first.evaluate((el) => getComputedStyle(el, "::after").content)).toBe(`"${id}"`);
+  // Copy save JSON is this life's save.
+  await dev.getByRole("button", { name: "Copy save JSON" }).click();
+  const save = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
+  expect(save.name).toBe("Aoi");
+  expect(save.v).toBe(1);
+  // Kept on this PC.
+  await page.reload();
+  await page.addStyleTag({ content: ".preview-banner { display: none }" });
+  await page.getByRole("navigation").getByRole("button", { name: "Life", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Dev mode" })).toBeVisible();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByLabel("Dev mode: show the numbers behind the game").uncheck();
+  await page.getByRole("button", { name: "Back to the game" }).click();
+  await expect(page.getByRole("region", { name: "Dev mode" })).toHaveCount(0);
+  expect(await first.evaluate((el) => getComputedStyle(el, "::after").content)).toBe("none");
+});
+
+test("v0.31: the stall's new unlocks: a crest frame on the sheet and a people chosen for the next birth", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page);
+  await liveToTheEnd(page);
+  const death = page.locator(".life-death");
+  await death.getByRole("button", { name: "Face the judge" }).click();
+  await judgedThrough(page);
+  const shop = death.locator(".life-shop");
+  for (const name of ["People's Thread", "Wanderer's Bundle", "Last Ember", "Lacquer Crests"]) await expect(shop.locator(".life-action", { hasText: name })).toBeVisible();
+  await expect(shop.locator(".life-action", { hasText: "Last Ember" })).toContainText("(0/3)");
+  // Two crests open two frames; the sheet's crest wears the one chosen.
+  await shop.locator(".life-action", { hasText: "Lacquer Crests" }).click();
+  await shop.locator(".life-action", { hasText: "Lacquer Crests" }).click();
+  await expect(shop.locator(".life-action", { hasText: "Lacquer Crests" })).toContainText("(2/4)");
+  const frames = shop.getByRole("radiogroup", { name: "Crest frame" });
+  await expect(frames.getByRole("radio")).toHaveCount(3);
+  await frames.getByRole("radio", { name: "Gold leaf" }).check({ force: true });
+  await expect(sheet(page).locator(".life-sigil")).toHaveClass(/crest-gold/);
+  await expect(page.locator(".toast").filter({ hasText: "Your crest now wears gold leaf." })).toBeVisible();
+  // People's Thread: born again as the people chosen.
+  await shop.locator(".life-action", { hasText: "People's Thread" }).click();
+  await death.getByLabel("World to be born in").selectOption("grimoire");
+  await death.getByLabel("Your people").selectOption({ label: "Dwarves" });
+  await death.getByRole("button", { name: "Be born again in The Tome Kingdom" }).click();
+  await expect(sheet(page)).toContainText("age 0 · Dwarves");
+  await expect(sheet(page).locator(".life-sigil")).toHaveClass(/crest-gold/);
+});
+
+test("v0.31: Copy playtest notes says the shelf, the embers, the crest and whether the people can be chosen", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, "?life=shelf");
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Copy playtest notes" }).click();
+  const notes = await page.evaluate(() => navigator.clipboard.readText());
+  expect(notes).toContain("Shelf: 2 of 5 set aside; embers held: 0, none carried; crest: plain; people chosen: can't");
+});

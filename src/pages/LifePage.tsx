@@ -2,7 +2,22 @@
 // training and 1000 years of history. The game runs here (src/life/); the life
 // being played and the graveyard are kept by the Rust core (life.rs).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { lifeAbandon, lifeBury, lifeClearGraveyard, lifeGraveyard, lifeLegacyLoad, lifeLegacySave, lifeLoad, lifeSave } from "../api";
+import {
+  lifeAbandon,
+  lifeBury,
+  lifeClearGraveyard,
+  lifeExport,
+  lifeGraveyard,
+  lifeImport,
+  lifeLegacyLoad,
+  lifeLegacySave,
+  lifeLoad,
+  lifeSave,
+  lifeSetAside,
+  lifeShelf,
+  lifeShelfRemove,
+  lifeTakeUp,
+} from "../api";
 import { Modal } from "../components/Modal";
 import { SENSES, SKILLS, WILLS, type FightReport, type Life, type LogLine, type Notice, type World, type WorldId } from "../life/core";
 import {
@@ -38,11 +53,12 @@ import { BodyPanel, CodexTab, CrossroadsTab, RankBadge, SkillsTab, StatusStrip, 
 import { abilityDef, strainers, strainOf } from "../life/skills";
 import { teachNote } from "../life/teach";
 import { soulCarry, upgrade } from "../life/systems";
-import type { LifeGrave } from "../types";
+import type { LifeGrave, ShelfEntry } from "../types";
 import {
   afterBirth,
   bornInto,
   canChooseOrigin,
+  canChoosePeople,
   canChooseYear,
   emptyLegacy,
   fixLegacy,
@@ -66,6 +82,7 @@ import { GrowthCard } from "./LifeV26";
 import { BattleView, FarReaches, MapTab, MovesPanel, playtestNotes, SpoilsView } from "./LifeV27";
 import { Chronicle, EncounterView, PersonHeart } from "./LifeV28";
 import { BloodlineCard, OrderHall, WorldTree } from "./LifeV30";
+import { Broadsheet, DevPanel, GameMenu, ShelfList, SHELF_MAX } from "./LifeV31";
 import { useAdmin } from "../admin";
 import { ghost, SPIRIT_NAME } from "../life/undying";
 import { jobTitle } from "../life/jobs";
@@ -96,6 +113,15 @@ const TAB_KEY = "kakusei.life.tab";
 const withTurns = (l: Life): Life => (l.flags.turns ? l : { ...l, flags: { ...l.flags, manual: 1, turns: 1 } });
 /** Show every action's description under its name (off: names only, the description on hover). */
 const DETAILS_KEY = "kakusei.life.details";
+/** Dev mode (since 0.31): the numbers behind the game, read-only, kept on this PC. */
+const DEV_KEY = "kakusei.life.dev";
+const keep = (key: string, on: boolean) => {
+  try {
+    localStorage.setItem(key, on ? "1" : "0");
+  } catch {
+    // Storage can be off.
+  }
+};
 /** Lines of what just happened shown before "Show all": the first (what happened) and the newest. */
 const LATEST_SHOWN = 5;
 /** How many years of the story show before "Show earlier years". */
@@ -122,18 +148,26 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   const [details, setDetailsState] = useState(() => localStorage.getItem(DETAILS_KEY) === "1");
   const [allLatest, setAllLatest] = useState(false);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
+  // Since 0.31: the shelf, the menu, the broadsheet and dev mode.
+  const [shelf, setShelf] = useState<ShelfEntry[]>([]);
+  const [menu, setMenu] = useState(false);
+  const [paper, setPaper] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [dev, setDevState] = useState(() => localStorage.getItem(DEV_KEY) === "1");
+  const [codexOpen, setCodexOpen] = useState<string | undefined>(undefined);
 
   const setDetails = (on: boolean) => {
     setDetailsState(on);
-    try {
-      localStorage.setItem(DETAILS_KEY, on ? "1" : "0");
-    } catch {
-      // Storage can be off.
-    }
+    keep(DETAILS_KEY, on);
+  };
+  const setDev = (on: boolean) => {
+    setDevState(on);
+    keep(DEV_KEY, on);
   };
 
   const setTab = (t: Tab) => {
     setTabState(t);
+    if (t !== "codex") setCodexOpen(undefined);
     try {
       localStorage.setItem(TAB_KEY, t);
     } catch {
@@ -141,10 +175,24 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
     }
   };
 
+  // Esc opens the menu, unless a window is already open or you're typing.
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      setMenu(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active]);
+
   useEffect(() => {
     if (!active || life !== undefined) return;
-    Promise.all([lifeLoad(), lifeGraveyard(), lifeLegacyLoad()])
-      .then(([l, g, saved]) => {
+    Promise.all([lifeLoad(), lifeGraveyard(), lifeLegacyLoad(), lifeShelf().catch(() => [] as ShelfEntry[])])
+      .then(([l, g, saved, sh]) => {
+        setShelf(sh);
         const known = WORLDS.map((x) => x.id);
         let soul = fixLegacy(saved, known);
         // A soul from before 0.20: the worlds it has already lived in are open.
@@ -218,6 +266,107 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
     }
   }
 
+  /** Runs one shelf or file step, after any save still on its way. */
+  async function shelfStep(what: string, step: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await saving.current;
+      await step();
+    } catch (e) {
+      notify(`Couldn't ${what}: ${errMsg(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const setAside = () =>
+    shelfStep("set this life aside", async () => {
+      if (!life) return;
+      const who = `${life.name} ${life.family}`.trim();
+      setShelf(await lifeSetAside());
+      setLife(null);
+      setLatest([]);
+      setMenu(false);
+      notify(`${who} is on the shelf. Take the life up again from the menu or here.`);
+    });
+  const takeUp = (n: number) =>
+    shelfStep("take that life up", async () => {
+      const was = life?.alive ? `${life.name} ${life.family}`.trim() : "";
+      const picked = await lifeTakeUp(n);
+      setShelf(await lifeShelf());
+      setLife(withTurns(upgrade(picked)));
+      setLatest([]);
+      setNote(null);
+      setFights([]);
+      setMenu(false);
+      notify(`Back to ${picked.name} ${picked.family}`.trim() + (was ? `. ${was} is on the shelf.` : "."));
+    });
+  const removeShelved = (n: number) =>
+    shelfStep("remove that life", async () => {
+      const who = shelf.find((x) => x.n === n);
+      setShelf(await lifeShelfRemove(n));
+      notify(`${who ? `${who.name} ${who.family}`.trim() : "That life"} was removed from the shelf.`);
+    });
+  const exportLife = () =>
+    shelfStep("copy this life to a file", async () => {
+      if (!life) return;
+      const path = await lifeExport(`${life.name} ${life.family}`.trim());
+      if (path) notify(`Copied ${life.name} to ${path.split(/[\\/]/).pop()}.`);
+    });
+  const importLife = () =>
+    shelfStep("bring in that life", async () => {
+      const before = new Set(shelf.map((x) => x.n));
+      const next = await lifeImport();
+      if (!next) return;
+      setShelf(next);
+      const got = next.find((x) => !before.has(x.n));
+      notify(`${got ? `${got.name} ${got.family}`.trim() : "The life"} is on the shelf now: take it up to play.`);
+    });
+  const copyNotes = () =>
+    life &&
+    navigator.clipboard
+      .writeText(playtestNotes(life, graves, { shelf: shelf.length, embers: legacy.embers ?? 0, crest: legacy.crest, race: canChoosePeople(legacy) }))
+      .then(() => notify("Playtest notes copied."))
+      .catch((e) => notify(`Couldn't copy: ${errMsg(e)}`));
+  /** The broadsheet's "where to find it": a tab, the menu, or a Codex article. */
+  const goTo = (where: string, read?: string) => {
+    setPaper(false);
+    if (where === "menu") return setMenu(true);
+    if (!life) return notify("Be born or take up a life first, then the broadsheet can take you there.");
+    setMenu(false);
+    if (read) {
+      setCodexOpen(read);
+      setTabState("codex");
+    } else setTab(where as Tab);
+  };
+  const menuView = menu && (
+    <GameMenu
+      life={life ?? null}
+      shelf={shelf}
+      busy={busy}
+      details={details}
+      dev={dev}
+      onDetails={setDetails}
+      onDev={setDev}
+      onClose={() => setMenu(false)}
+      onSetAside={setAside}
+      onTakeUp={takeUp}
+      onRemove={removeShelved}
+      onExport={exportLife}
+      onImport={importLife}
+      onNotes={copyNotes}
+      onNew={() => {
+        setMenu(false);
+        if (life?.alive) setConfirm("new");
+        else startOver();
+      }}
+      onBroadsheet={() => {
+        setMenu(false);
+        setPaper(true);
+      }}
+    />
+  );
+  const paperView = paper && <Broadsheet onClose={() => setPaper(false)} onGo={(t) => goTo(t)} onRead={(id) => goTo("codex", id)} />;
+
   async function clearGraves() {
     try {
       await lifeClearGraveyard();
@@ -244,7 +393,37 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   if (life === null)
     return (
       <div className="page life-page">
+        {menuView}
+        {paperView}
         <StartScreen
+          shelf={
+            <section className="card life-shelf-card" aria-label="Lives on the shelf">
+              <div className="life-shelf-head">
+                <h2>
+                  <span lang="ja" aria-hidden>
+                    棚
+                  </span>{" "}
+                  The shelf ({shelf.length} of {SHELF_MAX})
+                </h2>
+                <div className="row-actions">
+                  <button className="btn" disabled={busy || shelf.length >= SHELF_MAX} onClick={importLife}>
+                    Bring in a life file
+                  </button>
+                  <button className="btn" onClick={() => setPaper(true)}>
+                    Read the broadsheet
+                  </button>
+                  <button className="btn" onClick={() => setMenu(true)} title="Or press Esc">
+                    Menu
+                  </button>
+                </div>
+              </div>
+              {shelf.length > 0 ? (
+                <ShelfList shelf={shelf} playing={null} busy={busy} onTakeUp={takeUp} onRemove={removeShelved} />
+              ) : (
+                <p className="faint">Lives you set aside wait here to be taken up again, up to {SHELF_MAX}. Set one aside from the menu while you play.</p>
+              )}
+            </section>
+          }
           graveyard={graves.length > 0 ? <Graveyard graves={graves.slice(0, 5)} /> : null}
           legacy={legacy}
           onBorn={(r) => {
@@ -266,7 +445,9 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
       : TABS;
   const shownTab = tabs.some((t) => t.id === tab) ? tab : ghost(life) ? "undying" : "story";
   return (
-    <div className={`page life-page ${details ? "" : "life-compact"} ${ghost(life) ? "life-ghost" : ""}`}>
+    <div className={`page life-page ${details ? "" : "life-compact"} ${ghost(life) ? "life-ghost" : ""} ${dev ? "life-dev" : ""}`}>
+      {menuView}
+      {paperView}
       <div className="page-head">
         <div>
           <h1>Life</h1>
@@ -276,20 +457,14 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
           </p>
         </div>
         <div className="row-actions">
-          <button
-            className="btn"
-            title="Copies this life's numbers (fights, moves, missions, deaths), no story text, to paste into a playtest report"
-            onClick={() =>
-              navigator.clipboard
-                .writeText(playtestNotes(life, graves))
-                .then(() => notify("Playtest notes copied."))
-                .catch((e) => notify(`Couldn't copy: ${errMsg(e)}`))
-            }
-          >
+          <button className="btn" title="Copies this life's numbers (fights, moves, missions, deaths), no story text, to paste into a playtest report" onClick={copyNotes}>
             Copy playtest notes
           </button>
           <button className="btn" onClick={() => (life.alive ? setConfirm("new") : startOver())}>
             New life
+          </button>
+          <button className="btn primary" onClick={() => setMenu(true)} title="The shelf, files, the broadsheet and settings. Or press Esc.">
+            Menu
           </button>
         </div>
       </div>
@@ -303,8 +478,9 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
         onFocus={(f) => apply({ life: setFocus(life, f), lines: [], fights: [] })}
       />
       <div className="life-grid">
-        <Sheet life={life} w={w} />
+        <Sheet life={life} w={w} crest={legacy.crest} />
         <div className="life-main">
+          {dev && <DevPanel life={life} w={w} legacy={legacy} shelf={shelf.length} onCopy={(json) => navigator.clipboard.writeText(json).then(() => notify("Save JSON copied.")).catch((e) => notify(`Couldn't copy: ${errMsg(e)}`))} />}
           {!life.alive ? (
             <Death
               life={life}
@@ -395,7 +571,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
                 </>
               )}
               {shownTab === "map" && <MapTab life={life} w={w} onAct={(id) => apply(act(life, id))} />}
-              {shownTab === "codex" && <CodexTab life={life} />}
+              {shownTab === "codex" && <CodexTab key={codexOpen ?? "codex"} life={life} open={codexOpen} />}
               {shownTab === "powers" && <Powers life={life} w={w} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "fight" && (
                 <>
@@ -495,7 +671,7 @@ function Bar(props: { label: string; value: number; tone?: string; title?: strin
   );
 }
 
-function Sheet(props: { life: Life; w: World }) {
+function Sheet(props: { life: Life; w: World; crest?: string }) {
   const { life, w } = props;
   const y = yearOf(life);
   const era = eraOf(w, y);
@@ -510,7 +686,7 @@ function Sheet(props: { life: Life; w: World }) {
         {w.jp}
       </span>
       <div className="life-who">
-        <div className="life-sigil" aria-hidden lang="ja">
+        <div className={`life-sigil ${props.crest ? `crest-${props.crest}` : ""}`} aria-hidden lang="ja">
           {w.jp[0]}
         </div>
         <div>
@@ -660,7 +836,7 @@ function ActionButton(props: { a: ActionView; onAct: (id: string) => void }) {
   const { a } = props;
   const ok = a.can === true;
   return (
-    <button className="life-action" disabled={!ok} onClick={() => props.onAct(a.id)} title={ok ? a.blurb : a.can === true ? "" : a.can}>
+    <button className="life-action" data-action={a.id} disabled={!ok} onClick={() => props.onAct(a.id)} title={ok ? a.blurb : a.can === true ? "" : a.can}>
       <span className="life-action-label">{a.label}</span>
       <span className="life-action-blurb">{ok ? a.blurb : a.can}</span>
       <span className="life-action-cost">{a.cost === 0 ? "free" : `${a.cost} ${isSocial(a) ? "social" : a.cost === 1 ? "action" : "actions"}`}</span>
@@ -935,6 +1111,9 @@ function Death(props: {
   const judged = !!life.after?.done;
   const pickYear = canChooseYear(legacy);
   const pickOrigin = canChooseOrigin(legacy);
+  // People's Thread (since 0.31).
+  const pickPeople = canChoosePeople(legacy);
+  const [people, setPeople] = useState("");
   const origins = originsFor(world(to), year);
   return (
     <section className="card life-death">
@@ -994,6 +1173,16 @@ function Death(props: {
               ) : (
                 <p className="faint">Born in a random year: the Era Compass at the stall lets you choose.</p>
               )}
+              {pickPeople && (
+                <select aria-label="Your people" value={world(to).races.some((r) => r.id === people) ? people : ""} onChange={(e) => setPeople(e.target.value)}>
+                  <option value="">Any people (chance)</option>
+                  {world(to).races.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               {pickOrigin && (
                 <select aria-label="Born into" value={origin} onChange={(e) => setOrigin(e.target.value)}>
                   <option value="">Leave it to chance</option>
@@ -1008,7 +1197,12 @@ function Death(props: {
                 className="btn"
                 onClick={() =>
                   props.onResult(
-                    reincarnate(life, to, seed(), { perks: perksOf(legacy), year: pickYear ? year : undefined, origin: pickOrigin && origin ? origin : undefined }),
+                    reincarnate(life, to, seed(), {
+                      perks: perksOf(legacy),
+                      year: pickYear ? year : undefined,
+                      origin: pickOrigin && origin ? origin : undefined,
+                      race: pickPeople && world(to).races.some((r) => r.id === people) ? people : undefined,
+                    }),
                     true,
                   )
                 }

@@ -15,6 +15,8 @@ import {
   MAP_W,
   owns,
   PERKS,
+  EMBERS_MAX,
+  crestsOpen,
   pointsFor,
   priceOf,
   ROADS,
@@ -440,7 +442,7 @@ export function Shop(props: { legacy: Legacy; life: Life | null; onLegacy: (g: L
             >
               <span className="life-action-label">
                 {p.name}
-                {p.max > 1 && p.max < 99 ? ` (${n}/${p.max})` : p.id === "loop" ? ` (${legacy.loops}/3)` : ""}
+                {p.max > 1 && p.max < 99 ? ` (${n}/${p.max})` : p.id === "loop" ? ` (${legacy.loops}/3)` : p.id === "ember" ? ` (${legacy.embers ?? 0}/${EMBERS_MAX})` : ""}
               </span>
               <span className="life-action-blurb">{p.blurb}</span>
               <span className="life-action-cost">{typeof price === "number" ? `${price} pts` : price}</span>
@@ -448,6 +450,28 @@ export function Shop(props: { legacy: Legacy; life: Life | null; onLegacy: (g: L
           );
         })}
       </div>
+      {crestsOpen(legacy).length > 0 && (
+        <div className="life-crests" role="radiogroup" aria-label="Crest frame">
+          <span className="life-label">Your crest's frame</span>
+          {[{ id: "", name: "Plain", jp: "無" }, ...crestsOpen(legacy)].map((c) => (
+            <label key={c.id || "plain"} className={`life-crest-pick ${c.id ? `crest-${c.id}` : ""}`}>
+              <input
+                type="radio"
+                name="life-crest"
+                checked={(legacy.crest ?? "") === c.id}
+                onChange={() => {
+                  const { crest: _c, ...rest } = legacy;
+                  props.onLegacy(c.id ? { ...rest, crest: c.id } : rest, c.id ? `Your crest now wears ${c.name.toLowerCase()}.` : "Your crest is plain again.");
+                }}
+              />
+              <span className="life-sigil" lang="ja" aria-hidden>
+                {c.jp}
+              </span>
+              {c.name}
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

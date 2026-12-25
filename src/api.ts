@@ -6,6 +6,7 @@ import type { Legacy } from "./life/legacy";
 import type {
   DataDeleted,
   LifeGrave,
+  ShelfEntry,
   YourData,
   CalendarEventInput,
   CalendarEventView,
@@ -735,6 +736,13 @@ export const lifeClearGraveyard = (): Promise<void> => (isDesktop ? call("life_c
 export const lifeLegacyLoad = (): Promise<unknown | null> => (isDesktop ? call("life_legacy_load") : demo().then((d) => d.lifeLegacyLoad()));
 export const lifeLegacySave = (legacy: Legacy): Promise<void> => (isDesktop ? call("life_legacy_save", { legacy }) : demo().then((d) => d.lifeLegacySave(legacy)));
 export const lifeLegacyClear = (): Promise<void> => (isDesktop ? call("life_legacy_clear") : demo().then((d) => d.lifeLegacyClear()));
+// Since 0.31: lives set aside on the shelf, and a life to a file and back.
+export const lifeShelf = (): Promise<ShelfEntry[]> => (isDesktop ? call("life_shelf") : demo().then((d) => d.lifeShelf()));
+export const lifeSetAside = (): Promise<ShelfEntry[]> => (isDesktop ? call("life_set_aside") : demo().then((d) => d.lifeSetAside()));
+export const lifeTakeUp = (n: number): Promise<Life> => (isDesktop ? call("life_take_up", { n }) : demo().then((d) => d.lifeTakeUp(n)));
+export const lifeShelfRemove = (n: number): Promise<ShelfEntry[]> => (isDesktop ? call("life_shelf_remove", { n }) : demo().then((d) => d.lifeShelfRemove(n)));
+export const lifeExport = (name: string): Promise<string | null> => (isDesktop ? call("life_export", { name }) : demo().then((d) => d.lifeExport(name)));
+export const lifeImport = (): Promise<ShelfEntry[] | null> => (isDesktop ? call("life_import") : demo().then((d) => d.lifeImport()));
 
 // ---------------------------------------------------------------- Books
 

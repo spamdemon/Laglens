@@ -39,6 +39,10 @@ export interface Legacy {
   feats?: Record<string, number>;
   /** Every ability id the soul has ever held: its collection. */
   found?: string[];
+  /** Last Embers held, up to 3 (since 0.31): each life carries one, and a life that burns it uses it up. */
+  embers?: number;
+  /** The crest frame shown on the sheet (since 0.31): one of the Lacquer Crests bought, or none. */
+  crest?: string;
 }
 
 export const SETTLED_KEPT = 50;
@@ -73,6 +77,8 @@ export function fixLegacy(x: unknown, known: WorldId[]): Legacy {
       ? { feats: Object.fromEntries(Object.entries(l.feats).filter(([k, v]) => typeof k === "string" && k.length < 40 && typeof v === "number").map(([k, v]) => [k, Math.floor(num(v, 1, 1e6))])) }
       : {}),
     ...(Array.isArray(l.found) ? { found: [...new Set(l.found.filter((x): x is string => typeof x === "string" && x.length < 60))].slice(0, 5000) } : {}),
+    ...(num(l.embers, 0, EMBERS_MAX) > 0 ? { embers: Math.floor(num(l.embers, 0, EMBERS_MAX)) } : {}),
+    ...(typeof l.crest === "string" && CRESTS.some((c) => c.id === l.crest) ? { crest: l.crest } : {}),
   };
 }
 
@@ -170,7 +176,24 @@ export const PERKS: Perk[] = [
   { id: "keen", name: "Keen Birth", blurb: "Every life is born with one keen sense.", cost: [10], max: 1 },
   { id: "clean", name: "Clean Slate", blurb: "Your soul's karma goes back to zero.", cost: [15], max: 99 },
   { id: "turning", name: "Turning Thread", blurb: "One more free re-spin at every birth (up to three more).", cost: [10, 20, 35], max: 3 },
+  // Since 0.31: what a store would sell, here for legacy points earned by living. No money, no daily rewards, no draws.
+  { id: "people", name: "People's Thread", blurb: "Choose your people in a normal birth: any people the world is home to, its folk races included.", cost: [25], max: 1 },
+  { id: "bundle", name: "Wanderer's Bundle", blurb: "Every life starts with a traveller's staff, a road coat and a knotted charm (common gear).", cost: [8], max: 1 },
+  { id: "ember", name: "Last Ember", blurb: "Each life carries one ember: the first time you'd die (not of old age), it flares and leaves you at 1 health. A life that burns it uses it up. Hold up to 3.", cost: [20], max: 99 },
+  { id: "crest", name: "Lacquer Crests", blurb: "A frame for your sheet's crest: each buy opens the next one. Looks only.", cost: [5, 5, 5, 5], max: 4 },
 ];
+
+/** Since 0.31: the most Last Embers a soul can hold. */
+export const EMBERS_MAX = 3;
+/** Since 0.31: the crest frames, opened one by one by Lacquer Crests. */
+export const CRESTS = [
+  { id: "vermilion", name: "Vermilion lacquer", jp: "朱" },
+  { id: "gold", name: "Gold leaf", jp: "金" },
+  { id: "black", name: "Black lacquer", jp: "漆" },
+  { id: "pearl", name: "Mother-of-pearl", jp: "螺" },
+] as const;
+/** The crest frames this soul has opened. */
+export const crestsOpen = (g: Legacy) => CRESTS.slice(0, owns(g, "crest"));
 export const perk = (id: string) => PERKS.find((p) => p.id === id);
 export const owns = (g: Legacy, id: string) => g.bought[id] ?? 0;
 
@@ -182,6 +205,7 @@ export function priceOf(g: Legacy, id: string): number | string {
   if (id === "loop") return g.loops >= 3 ? "You hold 3 charges" : p.cost[0];
   if (id === "clean") return g.karma === 0 ? "Your karma is already 0" : p.cost[0];
   if (id === "heirloom") return g.heirloom ? "You're already keeping one" : p.cost[0];
+  if (id === "ember") return (g.embers ?? 0) >= EMBERS_MAX ? `You hold ${EMBERS_MAX} embers` : p.cost[0];
   if (n >= p.max) return "Bought";
   return p.cost[Math.min(n, p.cost.length - 1)];
 }
@@ -193,6 +217,7 @@ export function buy(g: Legacy, id: string, life?: Life | null): Legacy | string 
   if (g.points < price) return `Needs ${price} legacy points`;
   const next: Legacy = { ...g, points: g.points - price, bought: { ...g.bought } };
   if (id === "loop") next.loops = g.loops + 1;
+  else if (id === "ember") next.embers = (g.embers ?? 0) + 1;
   else if (id === "clean") next.karma = 0;
   else if (id === "heirloom") {
     const best = [...(life?.gear ?? [])].sort((a, b) => b.power - a.power)[0];
@@ -210,6 +235,8 @@ export function perksOf(g: Legacy): BirthPerks {
     keen: owns(g, "keen") > 0,
     vessel: owns(g, "vessel"),
     kin: owns(g, "kin"),
+    ...(owns(g, "bundle") > 0 ? { bundle: true } : {}),
+    ...((g.embers ?? 0) > 0 ? { ember: true } : {}),
     ...(g.heirloom ? { heirloom: g.heirloom } : {}),
     ...(g.boon ? { boon: g.boon } : {}),
     ...(g.ash ? { ash: g.ash } : {}),
@@ -225,6 +252,8 @@ export function afterBirth(g: Legacy): Legacy {
 /** Can this soul choose its birth year, or its origin? */
 export const canChooseYear = (g: Legacy) => owns(g, "compass") > 0 || g.boon === "choose";
 export const canChooseOrigin = (g: Legacy) => owns(g, "lineage") > 0 || g.boon === "choose";
+/** Since 0.31: People's Thread, or the heavens' choice. */
+export const canChoosePeople = (g: Legacy) => owns(g, "people") > 0 || g.boon === "choose";
 
 // ------------------------------------------------------------------ judgment
 
@@ -383,6 +412,8 @@ export function settleLife(g: Legacy, l: Life): Legacy {
     ...(l.after.verdict === "rise" && l.after.boon && l.after.boon !== "double" ? { boon: l.after.boon } : {}),
     unmade: settleUnmade(g.unmade, l),
     ...(g.ash || unmadeIn(l) ? { ash: (g.ash ?? 0) + unmadeIn(l) } : {}),
+    // A life that burnt its Last Ember used one up (since 0.31).
+    ...(l.flags.emberBurnt && g.embers ? { embers: g.embers - 1 } : {}),
   };
 }
 

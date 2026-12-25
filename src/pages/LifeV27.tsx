@@ -688,7 +688,7 @@ export function FarReaches(props: { life: Life; onAct: (id: string) => void }) {
 }
 
 /** Numbers for a playtest report: what happened this life, with no story text. */
-export function playtestNotes(life: Life, graves: { age: number; cause: string; world: string }[]): string {
+export function playtestNotes(life: Life, graves: { age: number; cause: string; world: string }[], soul?: { shelf: number; embers: number; crest?: string; race?: boolean }): string {
   const w = world(life.world);
   const l = life;
   const office = Object.entries(l.office ?? {})
@@ -717,6 +717,8 @@ export function playtestNotes(life: Life, graves: { age: number; cause: string; 
     `Missions: ${office || "none"}; leads seen to the end: ${office0}`,
     // Since 0.30: the order, the bloodline, the tome's pages and the towns' own doings.
     `Order: ${l.order ? `${l.order.id} rank ${l.order.rank + 1} of 5 (${l.order.merit} merit)` : "none"}; bloodline: ${l.line ? `${l.line.id} stage ${l.line.stage} of 3 (${l.line.wins} hard win${l.line.wins === 1 ? "" : "s"})` : "none"}; tome pages: ${l.flags.tomePages ?? 0}; knight exams sat: ${l.flags.examsSat ?? 0}; town doings: ${Object.keys(l.flags).filter((k) => k.startsWith("town:")).length}`,
+    // Since 0.31: the shelf and the stall's new unlocks, as counts.
+    ...(soul ? [`Shelf: ${soul.shelf} of 5 set aside; embers held: ${soul.embers}${l.flags.ember ? `, this life's ${l.flags.emberBurnt ? "burnt" : "unburnt"}` : ", none carried"}; crest: ${soul.crest ?? "plain"}; people chosen: ${soul.race ? "can" : "can't"}`] : []),
     `Far Reaches: ${(l.far?.realms ?? []).join(", ") || "none"}; legends beaten: ${LEGENDS.filter((g) => l.flags[`legend:${g.id}`]).length}`,
     `Breakthroughs ${l.flags.breaks ?? 0}, surges ${l.flags.surges ?? 0}, best tier ${l.best.tier}`,
     `Recent deaths: ${graves

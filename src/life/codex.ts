@@ -40,6 +40,7 @@ import { BLOODLINES, LINE_WEIGHT, WAKE_BRINK, WAKE_GRIEF, WAKE_LEVEL, WAKE_MATCH
 import { PAGE_EDGE, PAGE_MAX } from "./tomeking.ts";
 import { PEOPLE_MOVES } from "./moves-v30.ts";
 import { PAGE_CHANCE } from "./v30.ts";
+import { CRESTS, EMBERS_MAX, PERKS } from "./legacy.ts";
 
 export type CodexCat =
   | "Worlds"
@@ -299,7 +300,7 @@ function build(): CodexEntry[] {
       related: [...NAME_GIFTS[r].map((g) => `skill:${g.id}`), "faq:names"],
     });
   }
-  out.push(...ascentEntries(), ...undyingEntries(), ...growthEntries(), ...waysEntries(), ...battleEntries(), ...peopleEntries(), ...v30Entries(), ...NEWS, ...FAQ);
+  out.push(...ascentEntries(), ...undyingEntries(), ...growthEntries(), ...waysEntries(), ...battleEntries(), ...peopleEntries(), ...v30Entries(), ...v31Entries(), ...NEWS, ...FAQ);
   return out;
 }
 
@@ -724,6 +725,40 @@ function peopleEntries(): CodexEntry[] {
 }
 
 /** Since 0.30: towns of their own, orders, bloodlines, the Tome Kingdom's exam and pages, a move for every people. */
+/** Since 0.31: the stall's whole list, the shelf and life files, and the menu. */
+function v31Entries(): CodexEntry[] {
+  const price = (c: number[]) => (c.length > 1 && c.some((x) => x !== c[0]) ? `${c.join(", ")} points` : `${c[0]} points${c.length > 1 ? " each" : ""}`);
+  return [
+    {
+      id: "growth:stall",
+      cat: "Growth",
+      title: "The Coiled Serpent's stall",
+      sub: "店 · legacy points only",
+      body: [
+        "Between lives, after the judge, a serpent eating its own tail keeps a stall. Everything on it costs legacy points, which only living earns: a judged life, its feats and its ambitions. Nothing here is sold for money, nothing comes from a draw, and nothing is given for coming back each day.",
+        ...PERKS.map((p) => `${p.name} (${price(p.cost)}${p.max > 1 && p.max < 99 ? `, up to ${p.max}` : ""}): ${p.blurb}`),
+        `Lacquer Crests open these frames in turn: ${CRESTS.map((c) => `${c.name} (${c.jp})`).join(", ")}. Choose one under the stall; the crest on your sheet wears it.`,
+        `A Last Ember flares once a life, the first time you'd die of anything but old age, and leaves you at 1 health. The soul holds up to ${EMBERS_MAX}; a life that burns its ember uses one up when it is judged.`,
+      ],
+      related: ["life:shelf", "faq:carry"],
+    },
+    {
+      id: "life:shelf",
+      cat: "Growth",
+      title: "The shelf, life files and the menu",
+      sub: "棚 · since 0.31",
+      body: [
+        "Menu (or Esc) gathers everything about the game: this life, the shelf, the broadsheet and settings.",
+        "Set aside on the shelf keeps the life you're playing exactly as it is and takes you to a new birth. The shelf holds 5 lives; take one up again any time, and a life you're playing swaps places with it, so no life is ever in two places. Removing a life from the shelf asks first and can't be undone; it doesn't go to the graveyard.",
+        "Copy to a file saves the life you're playing as a .kakusei-life file; Bring in a life file checks one and puts it on the shelf, so a life can move to another PC.",
+        "The broadsheet prints what each update added, newest first, with links to where to find it and to its Codex article.",
+        "Dev mode (in the menu's settings, kept on this PC) shows the numbers behind the game: the app version, the life's id and dice, its rating and rank, points, actions open, the fight, the save's size and each action's id. It only reads; Copy save JSON puts the save on your clipboard and sends nothing anywhere.",
+      ],
+      related: ["growth:stall", "new:0.31"],
+    },
+  ];
+}
+
 function v30Entries(): CodexEntry[] {
   const pc = (n: number) => `${Math.round(n * 100)}%`;
   const out: CodexEntry[] = WORLDS.map((w) => ({
@@ -891,12 +926,26 @@ function undyingEntries(): CodexEntry[] {
 }
 
 /** What's new in Kakusei Life, newest first. */
-const NEWS: CodexEntry[] = [
+/** What's new in each update, newest first (the Codex's "What's new", and the broadsheet since 0.31). */
+export const NEWS: CodexEntry[] = [
+  {
+    id: "new:0.31",
+    cat: "What's new",
+    title: "0.31: a shelf of lives, life files, the menu, the broadsheet and dev mode",
+    sub: "Newest",
+    body: [
+      "The shelf: set the life you're playing aside and start another, up to 5, and take any of them up again. A life you're playing swaps places with the one you take up.",
+      "A life to a file and back: copy the life you're playing to a .kakusei-life file, and bring one in (checked first) onto the shelf, on this PC or another.",
+      "The menu, on the Life page or with Esc: this life, the shelf, files, Copy playtest notes, New life, the broadsheet and settings in one place.",
+      "The broadsheet: every update's news as a special edition, with links to where to find it and to the Codex. Dev mode shows the numbers behind the game and each action's id, and changes nothing.",
+      `Four new things at the stall, for legacy points only: People's Thread (choose your people), Wanderer's Bundle (starter gear), the Last Ember (once a life, a death that leaves you at 1 health; hold up to ${EMBERS_MAX}) and Lacquer Crests (${CRESTS.length} frames for your sheet's crest). No money, no draws, no daily rewards.`,
+    ],
+    related: ["life:shelf", "growth:stall"],
+  },
   {
     id: "new:0.30",
     cat: "What's new",
     title: "0.30: worlds of their own: towns, orders, bloodlines and the Tome Kingdom's squads",
-    sub: "Newest",
     body: [
       `Every place has a doing only it has (${TOWN_WAYS.length} in all), once a year with odds by a stat or a sense: on the World tab, under the place.`,
       `Every world has orders to join from ${ORDER_AGE}, with five ranks by merit (missions you win, its service, its town doings), its own art at the third rank, and the top seat taken from its head in a duel above your match. On the Path tab.`,

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAdmin } from "../admin";
 import { RARITY_NAME, type WorldId } from "../life/core";
 import { eraOf, newLife, originsFor, world, WORLDS, type Result } from "../life/engine";
-import { bornInto, canChooseOrigin, canChooseYear, perksOf, type Legacy } from "../life/legacy";
+import { bornInto, canChooseOrigin, canChoosePeople, canChooseYear, perksOf, type Legacy } from "../life/legacy";
 import { customPool, gateGifts, GOD_PICKS, godPicks, PLAIN_ENDS, PLAIN_LIVES } from "../life/starts";
 import { abilityDef, rarityIndex } from "../life/skills";
 import { settle, spinAll, spinsFor, type Slot, type Spun } from "../life/spin";
@@ -22,7 +22,7 @@ const MODES: { id: Mode; label: string; blurb: string }[] = [
 
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
-export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBorn: (r: Result) => void }) {
+export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBorn: (r: Result) => void; shelf?: ReactNode }) {
   const g = props.legacy;
   const first = g.open.length === 0;
   const canBorn = bornInto(g);
@@ -36,6 +36,9 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
   const w = world(worldId);
   const pickYear = canChooseYear(g);
   const pickOrigin = canChooseOrigin(g) && mode === "born";
+  // People's Thread (since 0.31): choose your people in a normal birth.
+  const pickPeople = canChoosePeople(g) && mode === "born";
+  const [people, setPeople] = useState("");
   const [year, setYear] = useState(975);
   const [anyYear, setAnyYear] = useState(false);
   const [origin, setOrigin] = useState("");
@@ -65,8 +68,19 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
   const origins = originsFor(w, usedYear ?? baseSpin.year);
   const picked = origins.find((o) => o.id === origin);
   // A year or a family chosen with a perk overrides the spin; the rest follows.
-  const spun = settle(worldId, { ...baseSpin, ...(usedYear !== undefined ? { year: usedYear } : {}), ...(pickOrigin && origin ? { origin } : {}) });
-  const held: Slot[] = [...(usedYear !== undefined ? (["year"] as const) : []), ...(pickOrigin && origin ? (["origin"] as const) : [])];
+  const peoples = w.races;
+  const chosenPeople = pickPeople && peoples.some((r) => r.id === people) ? people : "";
+  const spun = settle(worldId, {
+    ...baseSpin,
+    ...(usedYear !== undefined ? { year: usedYear } : {}),
+    ...(pickOrigin && origin ? { origin } : {}),
+    ...(chosenPeople ? { race: chosenPeople } : {}),
+  });
+  const held: Slot[] = [
+    ...(usedYear !== undefined ? (["year"] as const) : []),
+    ...(pickOrigin && origin ? (["origin"] as const) : []),
+    ...(chosenPeople ? (["race"] as const) : []),
+  ];
   const godSpun = godSpins[worldId] ?? baseSpin;
   const pool = useMemo(() => customPool(w.id, godSpun.race).sort((a, b) => rarityIndex(b.rarity) - rarityIndex(a.rarity) || a.name.localeCompare(b.name)), [w.id, godSpun.race]);
   const chosen = godPicks(w.id, godSpun.race, picks);
@@ -102,6 +116,7 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
         </div>
       </div>
 
+      {props.shelf}
       <section className="card life-start">
         <div className="tabs life-modes" role="tablist" aria-label="How to begin">
           {MODES.filter((m) => m.id !== "god" || god).map((m) => (
@@ -329,6 +344,24 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
               </>
             ) : (
               mode === "born" && <p className="faint">Your family is spun. The Lineage Thread at the stall lets you choose it.</p>
+            )}
+            {pickPeople && (
+              <>
+                <label htmlFor="life-people">Your people</label>
+                <select id="life-people" value={chosenPeople} onChange={(e) => setPeople(e.target.value)}>
+                  <option value="">Leave it to the spin</option>
+                  {peoples.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="faint">
+                  {chosenPeople && spun.race !== chosenPeople
+                    ? `The family you chose is always born ${peoples.find((r) => r.id === spun.race)?.name ?? "as its own people"}, so it decides.`
+                    : (peoples.find((r) => r.id === chosenPeople)?.blurb ?? "People's Thread: any people this world is home to.")}
+                </p>
+              </>
             )}
 
             <label htmlFor="life-name">Name</label>

@@ -177,8 +177,9 @@ test("the 0.30 names are Kakusei's own", () => {
     assert.ok(!files.toLowerCase().includes(word.toLowerCase()), word);
 });
 
-test("the Codex has the 0.30 articles, and 0.30 is newest", () => {
+test("the Codex has the 0.30 articles", () => {
   const all = codex();
   for (const id of ["new:0.30", "ways:towns", "ways:orders", "ways:tome", "clans:bloodlines", "fight:people", "ways:towns:grimoire"]) assert.ok(all.some((e) => e.id === id), id);
-  assert.equal(all.find((e) => e.sub === "Newest").id, "new:0.30");
+  // 0.31 is newest now (life-v31.test.mjs); 0.30's entry stays, and says what it added.
+  assert.match(all.find((e) => e.id === "new:0.30").body.join(" "), /orders to join/);
 });

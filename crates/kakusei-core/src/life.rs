@@ -247,6 +247,143 @@ pub fn clear_graveyard() -> Result<(), String> {
     }
 }
 
+// ------------------------------------------------------------------ the shelf (since 0.31)
+//
+// Lives set aside to play another: each a whole save in `life/shelf/<n>.json`,
+// checked like the life being played. Taking one up moves it back to
+// `life.json` (the life being played is set aside in its place), so a life is
+// never in two places at once. A life can also go to a file and come back.
+
+/// How many lives can be set aside at once.
+pub const SHELF_MAX: u32 = 5;
+/// What a life file ends in.
+pub const LIFE_FILE_EXT: &str = "kakusei-life";
+
+/// A life set aside, as the shelf shows it: no story, just who and where.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShelfEntry {
+    /// Its place on the shelf, 1 to SHELF_MAX.
+    pub n: u32,
+    pub name: String,
+    pub family: String,
+    pub world: String,
+    pub age: u64,
+    pub alive: bool,
+    pub generation: u64,
+    /// When it was set aside (seconds since 1970).
+    pub kept: u64,
+}
+
+fn shelf_dir() -> PathBuf {
+    dir().join("shelf")
+}
+
+fn shelf_path(n: u32) -> PathBuf {
+    shelf_dir().join(format!("{n}.json"))
+}
+
+fn read_life(p: &std::path::Path) -> Result<serde_json::Value, String> {
+    let bytes = fs::read(p).map_err(|e| format!("Couldn't read that life: {e}"))?;
+    if bytes.len() > SAVE_MAX {
+        return Err("That life is too big to open.".into());
+    }
+    let v: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| "That file isn't a life.".to_string())?;
+    check(&v)?;
+    Ok(v)
+}
+
+fn entry(n: u32, v: &serde_json::Value, kept: u64) -> ShelfEntry {
+    ShelfEntry {
+        n,
+        name: v["name"].as_str().unwrap_or("").to_string(),
+        family: v["family"].as_str().unwrap_or("").to_string(),
+        world: v["world"].as_str().unwrap_or("").to_string(),
+        age: v["age"].as_u64().unwrap_or(0),
+        alive: v["alive"].as_bool().unwrap_or(false),
+        generation: v["generation"].as_u64().unwrap_or(1),
+        kept,
+    }
+}
+
+/// The lives set aside, by their place on the shelf. One that can't be read is left out.
+pub fn shelf() -> Vec<ShelfEntry> {
+    (1..=SHELF_MAX)
+        .filter_map(|n| {
+            let p = shelf_path(n);
+            let kept = fs::metadata(&p).ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+            read_life(&p).ok().map(|v| entry(n, &v, kept))
+        })
+        .collect()
+}
+
+fn free_place() -> Result<u32, String> {
+    (1..=SHELF_MAX)
+        .find(|n| !shelf_path(*n).exists())
+        .ok_or_else(|| format!("The shelf is full ({SHELF_MAX} lives): remove one first."))
+}
+
+fn put_on_shelf(n: u32, life: &serde_json::Value) -> Result<(), String> {
+    check(life)?;
+    let bytes = serde_json::to_vec(life).map_err(|e| e.to_string())?;
+    if bytes.len() > SAVE_MAX {
+        return Err("That life is too big to keep.".into());
+    }
+    fs::create_dir_all(shelf_dir()).map_err(|e| format!("Couldn't keep that life: {e}"))?;
+    let p = shelf_path(n);
+    let tmp = p.with_extension("json.tmp");
+    fs::write(&tmp, &bytes).and_then(|_| fs::rename(&tmp, &p)).map_err(|e| format!("Couldn't keep that life: {e}"))
+}
+
+/// Sets the life being played aside, on the first free place. Nothing is being played after.
+pub fn set_aside() -> Result<Vec<ShelfEntry>, String> {
+    let life = load().ok_or("There's no life being played to set aside.")?;
+    let n = free_place()?;
+    put_on_shelf(n, &life)?;
+    abandon()?;
+    Ok(shelf())
+}
+
+/// Takes a life off the shelf to play it. The life being played, if any, takes its place on the shelf.
+pub fn take_up(n: u32) -> Result<serde_json::Value, String> {
+    if !(1..=SHELF_MAX).contains(&n) {
+        return Err("There's no such place on the shelf.".into());
+    }
+    let picked = read_life(&shelf_path(n))?;
+    match load() {
+        Some(now) => put_on_shelf(n, &now)?,
+        None => fs::remove_file(shelf_path(n)).map_err(|e| format!("Couldn't take that life up: {e}"))?,
+    }
+    save(&picked)?;
+    Ok(picked)
+}
+
+/// Removes a life from the shelf for good (the UI asks first: it can't be undone).
+pub fn remove_from_shelf(n: u32) -> Result<Vec<ShelfEntry>, String> {
+    if !(1..=SHELF_MAX).contains(&n) {
+        return Err("There's no such place on the shelf.".into());
+    }
+    match fs::remove_file(shelf_path(n)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Couldn't remove that life: {e}")),
+        _ => Ok(shelf()),
+    }
+}
+
+/// Writes the life being played to a file the person chose (a copy: it goes on being played).
+pub fn export_life(path: &std::path::Path) -> Result<(), String> {
+    let life = load().ok_or("There's no life being played to copy.")?;
+    let bytes = serde_json::to_vec_pretty(&life).map_err(|e| e.to_string())?;
+    fs::write(path, bytes).map_err(|e| format!("Couldn't write that file: {e}"))
+}
+
+/// Brings a life in from a file, checked like any save, and sets it on the shelf.
+pub fn import_life(path: &std::path::Path) -> Result<Vec<ShelfEntry>, String> {
+    let life = read_life(path)?;
+    let n = free_place()?;
+    put_on_shelf(n, &life)?;
+    Ok(shelf())
+}
+
 /// Kakusei Life for Ask Kakusei: the life being played and the graveyard's
 /// best. Game facts only; the life's story log isn't sent.
 /// A Grudgebound's grade by its dread (0-100), as the game names them.
@@ -568,6 +705,8 @@ pub fn for_claude() -> serde_json::Value {
         "legacy": legacy,
         "worlds": WORLDS,
         "livesEnded": g.len(),
+        // Since 0.31: how many lives are set aside on the shelf (a count: not who they are).
+        "livesSetAside": shelf().len(),
         "bestLives": best.iter().take(5).map(|e| serde_json::json!({
             "name": e.name, "world": e.world_name, "age": e.age, "tier": e.tier_name, "rank": e.rank, "cause": e.cause,
             "universalPower": e.universal, "universalRank": e.rank_name, "title": e.title, "bestSkills": e.skills,
@@ -1085,6 +1224,81 @@ mod tests {
             assert_eq!(v["playing"]["undyingRoads"].as_array().unwrap().len(), 0);
             assert!(v["playing"]["pact"].is_null() && v["playing"]["hiddenDeath"].is_null() && v["playing"]["grudgebound"].is_null());
             assert_eq!(v["playing"]["godsYielded"].as_array().unwrap().len(), 0);
+        });
+    }
+
+    #[test]
+    fn a_life_set_aside_comes_back_and_is_never_in_two_places() {
+        with_temp_data_dir(|| {
+            assert!(set_aside().is_err(), "nothing is being played");
+            save(&life("tenka", "Aoi")).unwrap();
+            let s = set_aside().unwrap();
+            assert_eq!(s.len(), 1);
+            assert_eq!((s[0].n, s[0].name.as_str(), s[0].world.as_str(), s[0].age, s[0].alive), (1, "Aoi", "tenka", 12, true));
+            assert!(load().is_none(), "set aside, it isn't being played");
+            // Another life, then take the first back up: the second takes its place on the shelf.
+            save(&life("grey", "Ren")).unwrap();
+            let back = take_up(1).unwrap();
+            assert_eq!(back["name"], "Aoi");
+            assert_eq!(load().unwrap()["name"], "Aoi");
+            let s = shelf();
+            assert_eq!(s.len(), 1);
+            assert_eq!((s[0].n, s[0].name.as_str()), (1, "Ren"));
+            // Taken up with nothing being played, the place is left empty.
+            abandon().unwrap();
+            take_up(1).unwrap();
+            assert!(shelf().is_empty());
+            assert_eq!(load().unwrap()["name"], "Ren");
+            assert!(take_up(1).is_err());
+            assert!(take_up(0).is_err() && take_up(SHELF_MAX + 1).is_err());
+        });
+    }
+
+    #[test]
+    fn the_shelf_holds_five_and_removes_for_good() {
+        with_temp_data_dir(|| {
+            for i in 0..SHELF_MAX {
+                save(&life("valleys", &format!("Life {i}"))).unwrap();
+                set_aside().unwrap();
+            }
+            save(&life("valleys", "One too many")).unwrap();
+            assert!(set_aside().unwrap_err().contains("full"));
+            assert_eq!(load().unwrap()["name"], "One too many", "a full shelf leaves the life being played");
+            let s = remove_from_shelf(3).unwrap();
+            assert_eq!(s.iter().map(|e| e.n).collect::<Vec<_>>(), vec![1, 2, 4, 5]);
+            assert_eq!(set_aside().unwrap().iter().find(|e| e.n == 3).unwrap().name, "One too many");
+            // A broken file on the shelf is left out, not shown.
+            fs::write(shelf_dir().join("2.json"), b"{not a life").unwrap();
+            assert_eq!(shelf().len(), 4);
+            assert_eq!(for_claude()["livesSetAside"], 4);
+        });
+    }
+
+    #[test]
+    fn a_life_goes_to_a_file_and_comes_back_checked() {
+        with_temp_data_dir(|| {
+            let file = data_dir().join(format!("aoi.{LIFE_FILE_EXT}"));
+            assert!(export_life(&file).is_err(), "nothing to copy");
+            save(&life("sands", "Aoi")).unwrap();
+            export_life(&file).unwrap();
+            assert_eq!(load().unwrap()["name"], "Aoi", "a copy: still being played");
+            let s = import_life(&file).unwrap();
+            assert_eq!((s[0].name.as_str(), s[0].world.as_str()), ("Aoi", "sands"));
+            // Not a life, another version, or a world it doesn't know: refused, and nothing kept.
+            let bad = data_dir().join("bad.kakusei-life");
+            fs::write(&bad, b"hello").unwrap();
+            assert_eq!(import_life(&bad).unwrap_err(), "That file isn't a life.");
+            let mut old = life("sands", "Old");
+            old["v"] = serde_json::json!(0);
+            fs::write(&bad, serde_json::to_vec(&old).unwrap()).unwrap();
+            assert!(import_life(&bad).unwrap_err().contains("different version"));
+            let mut far = life("sands", "Far");
+            far["world"] = serde_json::json!("nowhere");
+            fs::write(&bad, serde_json::to_vec(&far).unwrap()).unwrap();
+            assert!(import_life(&bad).is_err());
+            fs::write(&bad, vec![b' '; SAVE_MAX + 1]).unwrap();
+            assert!(import_life(&bad).unwrap_err().contains("too big"));
+            assert_eq!(shelf().len(), 1);
         });
     }
 }

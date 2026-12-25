@@ -8,6 +8,8 @@ export function Modal(props: {
   onClose: () => void;
   busy?: boolean;
   wide?: boolean;
+  /** An extra class for the dialog, for a look of its own. */
+  className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // Latest props via refs, so the mount effect below runs exactly once.
@@ -29,7 +31,7 @@ export function Modal(props: {
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !props.busy && props.onClose()}>
-      <div className={`modal card ${props.wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={props.title} ref={ref}>
+      <div className={`modal card ${props.wide ? "wide" : ""} ${props.className ?? ""}`} role="dialog" aria-modal="true" aria-label={props.title} ref={ref}>
         <h2 className="modal-title">{props.title}</h2>
         <div className="modal-body">{props.children}</div>
         <div className="modal-footer">{props.footer}</div>

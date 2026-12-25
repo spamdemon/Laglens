@@ -1,6 +1,6 @@
 // Kakusei Life in the browser preview: a sample life part-way through, played
 // by the same engine, and a small graveyard, kept in memory.
-import type { LifeGrave } from "../types";
+import type { LifeGrave, ShelfEntry } from "../types";
 import type { Life } from "./core.ts";
 import { fixLegacy, type Legacy } from "./legacy.ts";
 import { WORLDS } from "./worlds/index.ts";
@@ -282,6 +282,64 @@ export async function lifeSave(life: Life): Promise<void> {
 export async function lifeAbandon(): Promise<void> {
   saved = null;
 }
+// Since 0.31, the shelf: `?life=shelf` starts with two lives set aside.
+let shelfed: Map<number, { life: Life; kept: number }> | undefined;
+const SHELF_MAX = 5;
+function theShelf() {
+  if (!shelfed) {
+    shelfed = new Map();
+    if (wanted() === "shelf") {
+      const day = Math.floor(Date.now() / 1000);
+      const valleys = autoplay(newLife({ world: "valleys", seed: 31017, year: 1210, gender: "f", name: "Hana" }), 14).life;
+      shelfed.set(1, { life: valleys, kept: day - 3 * 86400 });
+      const grey = autoplay(newLife({ world: "grey", seed: 31031, year: 980, gender: "m", name: "Ren" }), 9).life;
+      shelfed.set(2, { life: grey, kept: day - 3600 });
+    }
+  }
+  return shelfed;
+}
+function shelfList(): ShelfEntry[] {
+  return [...theShelf().entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([n, { life: l, kept }]) => ({ n, name: l.name, family: l.family, world: l.world, age: l.age, alive: l.alive, generation: l.generation, kept }));
+}
+function freePlace(): number {
+  for (let n = 1; n <= SHELF_MAX; n++) if (!theShelf().has(n)) return n;
+  throw new Error(`The shelf is full (${SHELF_MAX} lives): remove one first.`);
+}
+export async function lifeShelf(): Promise<ShelfEntry[]> {
+  return shelfList();
+}
+export async function lifeSetAside(): Promise<ShelfEntry[]> {
+  const now = await lifeLoad();
+  if (!now) throw new Error("There's no life being played to set aside.");
+  theShelf().set(freePlace(), { life: now, kept: Math.floor(Date.now() / 1000) });
+  saved = null;
+  return shelfList();
+}
+export async function lifeTakeUp(n: number): Promise<Life> {
+  const got = theShelf().get(n);
+  if (!got) throw new Error("There's no life there on the shelf.");
+  const now = await lifeLoad();
+  if (now) theShelf().set(n, { life: now, kept: Math.floor(Date.now() / 1000) });
+  else theShelf().delete(n);
+  saved = structuredClone(got.life);
+  return structuredClone(got.life);
+}
+export async function lifeShelfRemove(n: number): Promise<ShelfEntry[]> {
+  theShelf().delete(n);
+  return shelfList();
+}
+export async function lifeExport(_name: string): Promise<string | null> {
+  throw new Error("The preview can't save files. In the app this copies the life to a .kakusei-life file you can bring in on another PC.");
+}
+/** As if a life file had been picked: a Tome Kingdom life of twelve years, set on the shelf. */
+export async function lifeImport(): Promise<ShelfEntry[] | null> {
+  const l = autoplay(newLife({ world: "grimoire", seed: 30031, year: 940, gender: "f", name: "Lys" }), 12).life;
+  theShelf().set(freePlace(), { life: l, kept: Math.floor(Date.now() / 1000) });
+  return shelfList();
+}
+
 export async function lifeGraveyard(): Promise<LifeGrave[]> {
   if (!graves) graves = wanted() === "new" ? [] : sampleGraves();
   return graves.map((g) => ({ ...g }));

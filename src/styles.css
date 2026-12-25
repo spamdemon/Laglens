@@ -2184,6 +2184,19 @@ html[data-font="mincho"] { font-size: 14.5px; }
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 70%), var(--surface-2);
   border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
 }
+/* Lacquer Crests (since 0.31): frames for the sheet's crest, bought with legacy points. */
+.life-sigil.crest-vermilion { border: 3px double #c8402a; color: #e05a3c; box-shadow: inset 0 0 0 2px color-mix(in srgb, #c8402a 30%, transparent); }
+.life-sigil.crest-gold { border: 2px solid #c9a23a; color: #e2bd55; background: radial-gradient(circle at 35% 30%, rgba(233, 196, 92, 0.35), transparent 70%), var(--surface-2); box-shadow: 0 0 0 3px rgba(201, 162, 58, 0.18); }
+.life-sigil.crest-black { border: 3px solid #111; color: #e8e2d6; background: radial-gradient(circle at 35% 30%, #3a3632, #0c0b0a 75%); box-shadow: 0 0 0 1px #c8402a; }
+.life-sigil.crest-pearl { border: 2px solid #b8c9d6; color: #dfe9f0; background: conic-gradient(from 30deg, #3b4a5a, #6f8aa0, #a9b9c9, #5d6f8a, #8fa2b8, #3b4a5a); }
+.life-crests { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.life-crests > .life-label { flex-basis: 100%; }
+.life-crest-pick { position: relative; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--muted); }
+.life-crest-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.life-crest-pick .life-sigil { width: 36px; height: 36px; font-size: 18px; }
+.life-crest-pick:has(input:checked) { color: var(--text); }
+.life-crest-pick:has(input:checked) .life-sigil { outline: 2px solid var(--accent); outline-offset: 2px; }
+.life-crest-pick:has(input:focus-visible) .life-sigil { outline: 2px dashed var(--accent); outline-offset: 3px; }
 .life-facts { margin: 0; display: grid; gap: 5px; font-size: 13px; }
 .life-facts > div { display: grid; grid-template-columns: 88px 1fr; gap: 8px; }
 .life-facts dt { color: var(--faint); }
@@ -3243,3 +3256,83 @@ svg .life-atlas-spot circle.life-atlas-hit { fill: transparent; stroke: none; po
 .life-office-lead { margin: 6px 0; padding: 6px 10px; border-radius: 4px 12px 4px 12px; background: color-mix(in srgb, var(--shu) 9%, transparent); border: 1px dashed color-mix(in srgb, var(--shu) 45%, var(--border)); font-size: 12.5px; }
 .life-office-lead span[lang] { color: var(--shu); font-weight: 700; }
 .life-office-tag.lead { background: var(--shu); color: #fff8f0; }
+
+/* ---------------------------------------------------------------- Life 0.31: the menu, the shelf, the broadsheet, dev mode */
+.modal.life-menu { max-width: 860px; }
+.life-menu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .life-menu-grid { grid-template-columns: 1fr; } }
+.life-menu-part {
+  position: relative; padding: 12px 14px 12px 16px; border-radius: 4px 14px 4px 14px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--shu) 7%, var(--surface-2)), var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--shu) 28%, var(--border));
+  border-left: 3px solid color-mix(in srgb, var(--shu) 70%, var(--border));
+}
+.life-menu-part h3 { margin: 0 0 6px; font-size: 14px; font-family: var(--font-head); display: flex; align-items: baseline; gap: 6px; }
+.life-menu-part h3 span[lang] { color: var(--shu); font-size: 15px; letter-spacing: 0.08em; }
+.life-menu-part p { margin: 0 0 8px; }
+.life-menu-part .check { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; font-size: 13px; }
+.life-menu-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.faint.small { font-size: 12px; }
+
+.life-shelf { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.life-shelf-row {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 7px 9px; border-radius: 6px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent); border: 1px solid var(--border);
+}
+.life-shelf-row .life-sigil { width: 34px; height: 34px; font-size: 17px; }
+.life-shelf-who { display: flex; flex-direction: column; min-width: 0; }
+.life-shelf-who strong { font-size: 13.5px; }
+.life-shelf-who .faint { font-size: 12px; }
+.life-shelf-do { display: flex; gap: 6px; }
+/* In the menu's narrow column the buttons go under the name. */
+.life-menu .life-shelf-row { grid-template-columns: auto 1fr; }
+.life-menu .life-shelf-do { grid-column: 2; }
+.life-shelf-confirm { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; color: var(--text); }
+.life-shelf-confirm span { flex: 1 1 220px; }
+.life-shelf-card { margin-bottom: 14px; }
+.life-shelf-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; margin-bottom: 6px; }
+.life-shelf-head h2 { margin: 0; font-size: 15px; font-family: var(--font-head); }
+.life-shelf-head h2 span[lang] { color: var(--shu); }
+
+/* The broadsheet: washi paper and sumi ink, whatever the theme. */
+.modal.life-paper { max-width: 920px; background: #efe6d3; color: #241d18; border-color: #b9a888; }
+.modal.life-paper .modal-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.modal.life-paper .modal-body { padding-top: 16px; }
+.modal.life-paper .faint { color: #5d5146; }
+.life-paper-mast { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-bottom: 8px; border-bottom: 3px double #3b2f26; }
+.life-paper-jp { font-family: var(--font-head); font-size: 34px; font-weight: 800; letter-spacing: 0.3em; color: #1d1713; }
+.life-paper-line { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5d5146; }
+.life-paper-lead { position: relative; padding: 12px 0 10px; border-bottom: 1px solid #8f7f68; }
+.life-paper-lead h3 { margin: 2px 0 8px; font-family: var(--font-head); font-size: 24px; line-height: 1.15; color: #1d1713; }
+.life-paper-cols { columns: 2 260px; column-gap: 22px; column-rule: 1px solid #b9a888; font-size: 13.5px; line-height: 1.5; }
+.life-paper-cols p { margin: 0 0 8px; break-inside: avoid; }
+.life-paper-kicker {
+  display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #fff7ee;
+  background: #a8321f; padding: 2px 7px; border-radius: 2px;
+}
+.life-paper-rest { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0; margin-top: 4px; }
+.life-paper-item { padding: 10px 12px; border-right: 1px solid #b9a888; border-bottom: 1px solid #b9a888; }
+.life-paper-item h4 { margin: 4px 0 4px; font-family: var(--font-head); font-size: 15px; line-height: 1.2; color: #1d1713; }
+.life-paper-item p { margin: 0 0 6px; font-size: 12.5px; line-height: 1.45; }
+.life-paper-where { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; font-size: 12px; margin: 4px 0; }
+.life-paper-where > span { color: #5d5146; }
+.life-paper-link {
+  font: inherit; font-size: 12px; color: #8e2a19; background: none; border: 0; padding: 0; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.life-paper-link:hover { color: #5e1a0f; }
+.life-paper-link:focus-visible { outline: 2px solid #a8321f; outline-offset: 2px; }
+.life-paper-where .life-paper-link { border: 1px solid #b9a888; border-radius: 10px; padding: 1px 8px; text-decoration: none; background: #f7f0e2; }
+.modal.life-paper .modal-footer .btn.primary { background: #a8321f; border-color: #8e2a19; color: #fff7ee; }
+
+/* Dev mode: the numbers, and each action's id. */
+.life-dev-panel { font-size: 12.5px; border-style: dashed; }
+.life-dev-panel h3 { margin: 0 0 6px; font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
+.life-dev-panel dl { margin: 0 0 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 3px 14px; }
+.life-dev-panel dl > div { display: grid; grid-template-columns: 86px 1fr; gap: 6px; }
+.life-dev-panel dt { color: var(--faint); }
+.life-dev-panel dd { margin: 0; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; }
+.life-dev .life-action[data-action]::after {
+  content: attr(data-action); display: block; margin-top: 3px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 10.5px; color: var(--faint); overflow-wrap: anywhere;
+}
