@@ -127,27 +127,36 @@ test("a strong soul climbs: beating a demon teaches its spell, and the god yield
   for (const id of ["cinder-imp", "brand-fiend", "chain-marquis", "pit-sovereign", "chained-titan", "zeus-cyclopes", "zeus-eagle"]) {
     let tries = 0;
     let cur = l;
-    while (!cur.flags[`beat:${id}`] && tries < 6) {
+    // Since 0.29 a being rises to whoever climbs, so even a strong soul can lose, and on the high floors die: this
+    // hero (great power, hardly any skills, so little edge) takes the first floors in a try or three and the top
+    // ones in up to a dozen. A loss is tried again rested (wounds and conditions healed; a death as a new life
+    // would), and the climb must still be won in time. (Unrested, 25 fights of fractures and exhaustion lost every
+    // try at the Cyclopes.)
+    while (!cur.flags[`beat:${id}`] && tries < 30) {
+      if (!cur.alive) cur = { ...structuredClone(l), rng: cur.rng };
       cur.ap = 40;
       cur.stats.health = 100;
+      cur.wounds = [];
+      cur.conditions = [];
       delete cur.flags[`asc:${id}`];
       cur = act(cur, `ascent:${id}`).life;
       tries++;
-      assert.ok(cur.alive, `died to ${id}`);
     }
-    assert.ok(cur.flags[`beat:${id}`], `beat ${id}`);
+    assert.ok(cur.alive && cur.flags[`beat:${id}`], `beat ${id}`);
     Object.assign(l, cur);
   }
   assert.ok(l.spells.includes("sp-ember-spit") && l.spells.includes("sp-pit-hunger"), "demons' spells learned");
   assert.ok(!l.spells.some((s) => s.startsWith("sp-zeus")), "a god's people don't teach");
+  // This hero makes Zeus yield about one time in five (and dies about one in thirty): tried again, as a new life would.
   let cur = l;
-  for (let i = 0; i < 8 && !cur.flags["yielded:zeus"]; i++) {
+  for (let i = 0; i < 24 && !cur.flags["yielded:zeus"]; i++) {
+    if (!cur.alive) cur = { ...structuredClone(l), rng: cur.rng };
     cur.ap = 40;
     cur.stats.health = 100;
     delete cur.flags.godTried;
     cur = act(cur, "god:yield:zeus").life;
-    assert.ok(cur.alive);
   }
+  assert.ok(cur.alive);
   assert.ok(cur.flags["yielded:zeus"], "Zeus yielded");
   assert.equal(cur.favour.zeus, 100);
   assert.ok(cur.abilities.some((a) => a.id === "g-zeus"));

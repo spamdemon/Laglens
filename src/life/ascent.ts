@@ -14,7 +14,7 @@
 // The demons' and angels' ranks are Kakusei's own; no named religious figure
 // appears. The giants and each god's people are from the Greek, Norse and
 // Egyptian myths as they were written down long ago.
-import type { ActionDef, Ctx, FightOpts, Foe, Life } from "./core.ts";
+import { riseTo, type ActionDef, type Ctx, type FightOpts, type Foe, type Life } from "./core.ts";
 import { GODS, PANTHEONS, type GodDef } from "./skills-divine.ts";
 import { abilityDef } from "./skills.ts";
 import { rankOf, SCALE, soulMult } from "./universe.ts";
@@ -203,6 +203,10 @@ export const beaten = (l: Life, id: string) => !!l.flags[`beat:${id}`];
 export const GOD_POWER = 16000;
 /** Since 0.29 the gods take challengers from this age (the Crossroads' 16 before). */
 export const GOD_AGE = 21;
+/** Since 0.29: the least share of your power a being on the ascent meets you at, before BEING_STEP a floor. */
+export const BEING_RISE = 0.5;
+/** Since 0.29: how much closer to your match each floor of the ascent rises (tiers 1 to 5). */
+export const BEING_STEP = 0.08;
 
 const uniNow = (l: Life, c: Ctx) => rating(l, c.w) * SCALE[c.w.id] * soulMult(l);
 
@@ -250,9 +254,14 @@ const within = (c: Ctx, power: number): true | string => {
 
 function beingFight(c: Ctx, b: Being) {
   const { l } = c;
-  // Each being is as strong as it is, not as strong as you: outgrow it and it's an easy fight.
-  const foe: Foe = { name: called(b), rating: b.power * (0.9 + c.rand() * 0.2), tags: b.tags, spells: b.spells, speed: b.kind === "angel" ? 1.1 : 1 };
-  const r = c.fight(foe, { lethal: b.tier >= 5 ? 0.3 : 0.2, universal: true, rounds: 8, title: `${b.name} · ${realmOf(b.realm).name}`, burden: burdenFor(l, b.realm) });
+  // Until 0.29 a being was only as strong as it was, so you outgrew it. Now it rises to whoever climbs (never much
+  // weaker than 58% of you on the first floor, near your match at the top) and, having risen, brings your edge (Foe.rose).
+  // It rises to the you who stands there: uninvited, the realm's weight already costs you (found by the v0.24 climb
+  // test, where an uninvited hero met beings risen to their full power and then fought at 80% of it).
+  const burden = burdenFor(l, b.realm);
+  const rise = uniNow(l, c) * (burden?.mult ?? 1) * (BEING_RISE + b.tier * BEING_STEP + c.rand() * 0.15);
+  const foe: Foe = riseTo({ name: called(b), rating: b.power * (0.9 + c.rand() * 0.2), tags: b.tags, spells: b.spells, speed: b.kind === "angel" ? 1.1 : 1 }, rise);
+  const r = c.fight(foe, { lethal: b.tier >= 5 ? 0.3 : 0.2, universal: true, rounds: 8, title: `${b.name} · ${realmOf(b.realm).name}`, burden });
   if (!r.won || !l.alive) {
     if (l.alive) c.log(`${b.name} threw you back out of ${realmIn(b.realm)}.`, "bad");
     return;

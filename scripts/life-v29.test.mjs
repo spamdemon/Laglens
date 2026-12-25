@@ -4,7 +4,11 @@
 // ways in, leads, rank perks and an early trial.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { act, actions, apFor, battleAct, choose, newLife, rating, run, world } from "../src/life/engine.ts";
+import { act, actions, apFor, battleAct, battleThrough, choose, newLife, openFightState, openingOf, rating, riseInstant, run, world } from "../src/life/engine.ts";
+import { blowCap, BLOW_CAP, BLOW_FLOOR, DODGE_CAP, MEND_CAP, riseTo, WARD_CAP } from "../src/life/core.ts";
+import { makeBattle, RISE_EDGE } from "../src/life/battle.ts";
+import { MISSION_RISE } from "../src/life/missions.ts";
+import { BEING_RISE } from "../src/life/ascent.ts";
 import { CURSES, curseCap, curseDef, cursedBarren, cursesOf, godCurses, isGodCurse, skillLv } from "../src/life/curse-defs.ts";
 import { breakOdds, endCurse, godCurse, layCurse } from "../src/life/curses.ts";
 import { CURSE_SKILLS } from "../src/life/skills-curse.ts";
@@ -34,6 +38,78 @@ const withCtx = (l, fn) => {
   });
   return { life: r.life, out, lines: r.lines };
 };
+
+// ------------------------------------------------------------------ fights at your match
+
+test("no one blow at your match takes more than BLOW_CAP; dodge, mending and wards from skills stack only so far", () => {
+  assert.equal(blowCap(100, 100), BLOW_CAP);
+  assert.equal(blowCap(40, 100), BLOW_FLOOR, "a weaker striker still lands a real blow");
+  assert.ok(blowCap(200, 100) > 60 && blowCap(200, 100) < 100, "twice as strong hits far harder");
+  assert.equal(blowCap(500, 100), 100);
+  // A life with every edge piled on still starts each fight inside the limits.
+  const l = grown();
+  withCtx(l, (c) => {
+    const foe = { name: "a sparring post", rating: rating(c.l, c.w), kind: "human", tags: [], abilities: [] };
+    const o = openFightState(c, foe, {});
+    assert.ok(o.st.dodge <= DODGE_CAP + 1e-9);
+    assert.ok(o.st.regen <= MEND_CAP + 1e-9);
+    assert.ok(o.st.ward <= WARD_CAP + 1e-9);
+  });
+});
+
+test("someone who rises to meet you (missions by rank, beings, someone who came for you, examiners, Legends) brings your edge", () => {
+  const weak = { name: "x", rating: 10 };
+  assert.equal(riseTo(weak, 50).rating, 50);
+  assert.equal(weak.rose, true);
+  const strong = { name: "y", rating: 80 };
+  riseTo(strong, 50);
+  assert.equal(strong.rating, 80);
+  assert.equal(strong.rose, undefined, "already strong enough: they didn't have to rise");
+  assert.ok(MISSION_RISE.every((x, i) => i === 0 || x > MISSION_RISE[i - 1]), "higher ranks send stronger foes");
+  assert.ok(MISSION_RISE[6] >= 1 && BEING_RISE >= 0.5 && RISE_EDGE > 0);
+  // Turn by turn: the risen foe is as hard to hurt as you, hits with your edge, and shrugs off your opening.
+  const l = turns(grown());
+  l.flags.manual = 1;
+  withCtx(l, (c) => {
+    const foe = { name: "the challenger", rating: rating(c.l, c.w), kind: "human", tags: [], abilities: [], rose: true };
+    const o = openFightState(c, foe, {});
+    o.st.foeStun = 1;
+    const b = makeBattle(c, foe, {}, openingOf(o), { kind: "act", id: "", rng: c.l.rng });
+    const [me, them] = b.f;
+    assert.ok(them.taken <= Math.max(me.taken, 1 - (1 - me.taken) * RISE_EDGE) + 1e-9);
+    assert.ok(them.dealt >= 1 + Math.max(0, me.dealt - 1) * RISE_EDGE - 1e-9);
+    assert.ok(them.dodge >= me.dodge * RISE_EDGE - 1e-9);
+    assert.ok(!them.st.some((x) => x.id === "stunned"), "your opening doesn't catch them");
+    assert.match(b.log.map((x) => x.text).join(" "), /came ready for you/);
+  });
+  // At once (no turns): the same edge folded into your numbers.
+  const st = { dealt: 2, taken: 0.5, dodge: 0.2, regen: 3, ward: 10, foeRegen: 0, foeStun: 1, rounds: [] };
+  riseInstant(st, { name: "the challenger" });
+  assert.ok(st.dealt < 2 && st.taken > 0.5 && st.foeDodge > 0 && st.foeRegen > 0 && st.foeWard > 0 && st.foeStun === 0);
+});
+
+test("at your match a risen foe is a real fight: over many tries you lose some, and you come away hurt", () => {
+  let won = 0;
+  let hurt = 0;
+  const N = 24;
+  for (let i = 0; i < N; i++) {
+    const l = turns(grown("tenka", 2950 + i, 30));
+    l.flags.manual = 1;
+    let foe;
+    run(l, (c) => {
+      foe = { name: "the challenger", rating: rating(c.l, c.w), kind: "human", world: c.w.id, tags: [], abilities: [] };
+      riseTo(foe, rating(c.l, c.w) * 1.05);
+    });
+    const r = battleThrough(l, foe, { lethal: 0, title: "match" });
+    const f = r.fights.find((x) => x.title === "match");
+    if (!f) continue;
+    if (f.won) won++;
+    hurt += f.hpLost ?? 0;
+  }
+  assert.ok(won < N, `won ${won} of ${N}: not a sure thing`);
+  assert.ok(won > 0, `won ${won} of ${N}: still winnable`);
+  assert.ok(hurt / N >= 15, `lost ${Math.round(hurt / N)} health on average`);
+});
 
 // ------------------------------------------------------------------ curses
 
@@ -250,6 +326,8 @@ test("a lead goes on the board as a chain: each step done moves it on, the last 
     if (!r.life.pending) break;
     x = choose(r.life, r.life.pending.options[0].id).life;
     if (!x.alive) break;
+    // A win can leave another question waiting (a beaten foe asking to follow you): answer it before the next step.
+    for (let k = 0; k < 3 && x.pending && x.pending.event !== "mission-lead"; k++) x = choose(x, x.pending.options[0].id).life;
     x.office.tenka.taken = [];
   }
   const o = x.office.tenka;
@@ -292,7 +370,7 @@ test("who beat you is kept (the last five), and the Codex explains 0.29", () => 
   assert.ok(l.lostTo.length <= 5);
   assert.ok(l.lostTo.length >= 3);
   const all = codex();
-  for (const id of ["new:0.29", "gods:curses", "fight:moves", "fight:office"]) assert.ok(all.some((e) => e.id === id), id);
+  for (const id of ["new:0.29", "gods:curses", "fight:match", "fight:moves", "fight:office"]) assert.ok(all.some((e) => e.id === id), id);
   assert.equal(all.find((e) => e.sub === "Newest").id, "new:0.29");
   const news = all.find((e) => e.id === "new:0.29");
   assert.match(news.body.join(" "), /curse/i);

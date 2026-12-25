@@ -34,7 +34,7 @@ import {
   type World,
   type WorldId,
 } from "./core.ts";
-import { isAnimal } from "./core.ts";
+import { blowCap, isAnimal } from "./core.ts";
 import { afterFight, feel, NATURES, personFoe, remember, withNature, type NatureId } from "./natures.ts";
 import { ENCOUNTER_EVENT, startEncounter } from "./encounters.ts";
 import { spoilsExtras, spoilsYear, takeSpoilsIn } from "./spoils.ts";
@@ -69,7 +69,7 @@ import { INBORN_ODDS, pickInborn } from "./arts.ts";
 import { rivalYear } from "./rivals.ts";
 import { flowSpan, scenarioYear, SCENARIO_EVENTS } from "./worldways.ts";
 import { raceGifts, resolveRace } from "./races.ts";
-import { auto as autoOf, finalState, makeBattle, takeable as takeableMoves, turn as turnOf, type Battle, type Resume } from "./battle.ts";
+import { auto as autoOf, finalState, makeBattle, RISE_EDGE, takeable as takeableMoves, turn as turnOf, type Battle, type Resume } from "./battle.ts";
 import { mapActions } from "./maps.ts";
 import { farActions } from "./legends.ts";
 import { MISSION_EVENT, missionActions, officeYear } from "./missions.ts";
@@ -515,7 +515,7 @@ function probeRun(c: Ctx, out: { lines: LogLine[]; fights: FightReport[] }, resu
   }
 }
 
-const openingOf = (o: Opened) => ({ st: o.st, me: o.me, mySpeed: o.mySpeed, myT: o.myT, foeT: o.foeT, uni: o.uni, start: o.start, crit: o.kit.crit, first: o.kit.first || !o.foeFirst });
+export const openingOf = (o: Opened) => ({ st: o.st, me: o.me, mySpeed: o.mySpeed, myT: o.myT, foeT: o.foeT, uni: o.uni, start: o.start, crit: o.kit.crit, first: o.kit.first || !o.foeFirst });
 
 /**
  * A fight turn by turn with no action behind it (the preview's sample god fight, since 0.28): it waits for your
@@ -766,11 +766,30 @@ export function openFightState(c: Ctx, foe: Foe, opts: FightOpts): Opened {
   return { st, kit, me, uni, soul, myT, foeT, start, book, mySpeed, foeSpeed, foeFirst, foeTwice };
 }
 
+/**
+ * A foe who rose to meet you (since 0.29, Foe.rose), in a fight played out at once: the same as battle.ts gives them
+ * turn by turn (RISE_EDGE of your toughness, your edge, dodge, mending and wards, and your opening doesn't catch
+ * them), folded into your own numbers because the quick fight keeps no edge for the foe.
+ */
+export function riseInstant(st: FightState, foe: Foe) {
+  const { dealt, taken } = st;
+  st.dealt *= 1 - (1 - Math.min(1, taken)) * RISE_EDGE;
+  st.taken *= 1 + Math.max(0, dealt - 1) * RISE_EDGE;
+  st.foeDodge = Math.max(st.foeDodge ?? 0, st.dodge * RISE_EDGE);
+  st.foeRegen = Math.max(st.foeRegen, st.regen * RISE_EDGE);
+  st.foeWard = Math.max(st.foeWard ?? 0, st.ward * RISE_EDGE);
+  st.foeStun = 0;
+  st.rounds.push(`${cap(foe.name)} came ready for you: as hard to hurt as you, with your edge, and your opening doesn't catch them.`);
+}
+
 function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
   const { l, w } = c;
   const o = openFightState(c, foe, opts);
   const { st, kit, book, foeFirst, foeTwice } = o;
   const hits: number[] = [];
+  // A god keeps the quick fight's old rule (blows up to 100 either way): the limit at your match is for ordinary
+  // fights, and gods have their own rules turn by turn (battle.ts, BOSS_HIT).
+  const godly = (foe.tags ?? []).includes("divine") && !!opts.universal;
   /** Damage the foe's ward soaks first. */
   const soakFoe = (d: number) => {
     const ward = st.foeWard ?? 0;
@@ -816,7 +835,7 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
         return;
       }
       const b = blow(c, st, kit, 24 * Math.pow(st.me / st.foe, 0.9) * (0.7 + c.rand() * 0.6) * st.dealt * x.power * p, round);
-      const dmg = soakFoe(Math.min(100, b.dmg));
+      const dmg = soakFoe(Math.min(godly ? 100 : blowCap(st.me, st.foe), b.dmg));
       st.foeHp -= dmg;
       if (x.kind === "drain") st.hp = Math.min(100, st.hp + dmg * 0.5);
       const extra = b.extra.length ? ` ${b.extra.map(cap).join(". ")}.` : "";
@@ -846,6 +865,7 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
   };
   let winded = false;
   const { mySpeed, foeSpeed } = o;
+  if (!st.over && foe.rose) riseInstant(st, foe);
   if (!st.over && foeTwice) st.rounds.push(`${cap(foe.name)} is far faster than you: two blows to your one.`);
   else if (!st.over && foeFirst) st.rounds.push(`${cap(foe.name)} is faster than you and strikes first.`);
   else if (!st.over && mySpeed > foeSpeed * 1.5 && !opts.spar) st.rounds.push(`You're much faster than ${foe.name}.`);
@@ -877,7 +897,7 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
         st.over = "lost";
         return true;
       }
-      d = Math.min(100, d);
+      d = Math.min(godly ? 100 : blowCap(st.foe, st.me), d);
       st.hp -= d;
       hits.push(d);
       if (fs?.kind === "drain") st.foeHp = Math.min(100, st.foeHp + d * 0.5);
@@ -922,7 +942,7 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
         const crit = c.chance(l.skills.fightiq / 400 + (t?.effect === "crit" ? 0.15 : 0));
         if (crit) dmg *= 1.8;
         const b = blow(c, st, kit, dmg, round);
-        dmg = soakFoe(Math.min(100, b.dmg));
+        dmg = soakFoe(Math.min(godly ? 100 : blowCap(st.me, st.foe), b.dmg));
         st.foeHp -= dmg;
         const extra = b.extra.length ? ` ${b.extra.map(cap).join(". ")}.` : "";
         st.rounds.push(`${t ? cap(name) : `You threw ${name}`}${crit || b.crit ? ": a perfect hit" : sure ? ": it couldn't miss" : ""} (−${Math.round(dmg)}).${extra}`);

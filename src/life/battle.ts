@@ -11,7 +11,7 @@
 //
 // What happens after (death, a revive, wounds, wins, renown) is the same as
 // any fight's: the engine finishes it (engine.ts).
-import { isAnimal, type Ctx, type FightOpts, type FightState, type Foe, type Life, type Tone, type World } from "./core.ts";
+import { blowCap, isAnimal, type Ctx, type FightOpts, type FightState, type Foe, type Life, type Tone, type World } from "./core.ts";
 import { NATURES, greeting, type NatureId } from "./natures.ts";
 import { BASICS, canSee, levelMult, loadout, moveDef, moveLv, MOVE_LEVELS, STATUS, TAG_MOVES, techMove, type Fx, type Move, type School, type StatusId } from "./moves.ts";
 
@@ -310,6 +310,21 @@ export function makeBattle(c: Ctx, foe: Foe, opts: FightOpts, o: Opening, resume
     me.cap = BOSS_HIT;
     st.rounds.push(`${foe.name} is as hard to hurt as you are, hits with half your skills' edge, finds you however well you dodge, and won't be held or stopped.`);
     st.rounds.push(`No one blow takes more than ${BOSS_HIT} from either of you, and near a god your wounds close at half speed.`);
+  } else if (foe.rose) {
+    // Someone who rose to meet you (since 0.29) came ready: RISE_EDGE of your toughness and of your skills' edge.
+    // (Found by the playtest bot: at their own power, grown lives won every fight and lost no health.)
+    Object.assign(main, {
+      taken: Math.min(main.taken, 1 - (1 - me.taken) * RISE_EDGE),
+      dealt: Math.max(main.dealt, 1 + Math.max(0, me.dealt - 1) * RISE_EDGE),
+      crit: Math.max(main.crit, me.crit * RISE_EDGE),
+      dodge: Math.max(main.dodge, me.dodge * RISE_EDGE),
+      regen: Math.max(main.regen, me.regen * RISE_EDGE),
+      ward: Math.max(main.ward, me.ward * RISE_EDGE),
+      sta: Math.max(main.sta, me.sta),
+      staMax: Math.max(main.staMax, me.staMax),
+    });
+    if (main.st.some((x) => x.id === "stunned")) main.st = main.st.filter((x) => x.id !== "stunned");
+    st.rounds.push(`${cap(foe.name)} came ready for you: as hard to hurt as you, with your edge, and your opening doesn't catch them.`);
   } else if (foe.abilities?.length) {
     // Their skills work for them as yours do for you.
     const n = foe.abilities.length;
@@ -464,7 +479,9 @@ export function pick(c: Ctx, b: Battle, f: BFighter): { move: string; target: st
   const ward = foes.find((x) => x.id === "ward");
   let target = f.side === "foe" ? (ward && c.chance(0.35 * (nat?.bias.ward ?? 1)) ? ward : c.chance(0.72) ? (foes.find((x) => x.side === "me") ?? foes[0]) : foes[Math.floor(c.rand() * foes.length)]) : [...foes].sort((a, z) => a.hp - z.hp)[0];
   if (target.still && f.side !== "foe") target = foes.find((x) => !x.still) ?? target;
-  const charging = foes.some((x) => x.charge);
+  // A wind-up worth guarding against is one aimed at you by someone who can hurt you. (Found by the playtest bot,
+  // since 0.29: foes guarded every time a weak follower of yours wound up a heavy blow, and never struck back.)
+  const charging = foes.some((x) => x.charge && x.charge.target === f.id && x.power >= f.power * 0.5);
   const strongest = Math.max(...foes.map((x) => x.power));
   // Foes catch their breath too (focus), so a long fight doesn't starve only one side.
   const opts = [...new Set([...f.moves, "strike", "guard", "focus", ...(f.side === "me" ? ["read", "subdue"] : f.mirror ? ["read"] : ["heavy"])])];
@@ -841,12 +858,15 @@ function act(c: Ctx, b: Battle, f: BFighter, q: { move: string; target: string }
  * (With the rules below, the same god fight goes about 3 in 4 your way, over a dozen turns, and you end it at about a third of your health.)
  */
 export const BOSS_HIT = 40;
+// The limits on blows, dodge, mending and wards (since 0.29) live in core.ts: blowCap, DODGE_CAP, MEND_CAP, WARD_CAP.
 
 /** How fast your wounds close near a god (since 0.28). */
 export const GOD_MEND = 0.5;
 
 /** However well you dodge, a god's blows land at least this often (since 0.28). */
 export const GOD_SURE = 0.4;
+/** Since 0.29: the share of your toughness and skills' edge a foe who rose to meet you brings. */
+export const RISE_EDGE = 1;
 /** Since 0.29, a move used again and again in a row gets read: each repeat lands this much less often (at most READ_CAP)... */
 export const READ_ODDS = 0.07;
 export const READ_CAP = 0.3;
@@ -893,7 +913,7 @@ function hit(c: Ctx, b: Battle, a: BFighter, d: BFighter, m: Move, hits: number,
       d.ward -= soak;
       x -= soak;
     }
-    x = Math.min(d.cap ?? (d.boss ? BOSS_HIT : 100), x);
+    x = Math.min(d.cap ?? (d.boss ? BOSS_HIT : blowCap(a.power, d.power)), x);
     // Far more than a body can take, from someone faster: a killing blow.
     if (d.side === "me" && raw >= 100 && !d.cap && speedOf(a) > speedOf(d) * 1.1 && !b.opts.spar) b.killed = true;
     d.hp -= x;

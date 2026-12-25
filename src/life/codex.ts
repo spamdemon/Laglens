@@ -13,7 +13,7 @@ import { TITLES } from "./systems.ts";
 import { WORLDS } from "./worlds/index.ts";
 import { FORM_AGE, FORMS, formFits } from "./forms.ts";
 import { HOUSE_ODDS, HOUSES, NAME_GIFTS, NAME_RARITIES, NAME_RARITY_NAME, nameRarity } from "./names.ts";
-import { BEINGS, GOD_AGE, GOD_POWER, REALMS } from "./ascent.ts";
+import { BEING_RISE, BEING_STEP, BEINGS, GOD_AGE, GOD_POWER, REALMS } from "./ascent.ts";
 import { SPELLS, spellText } from "./spells.ts";
 import { JOB_RANKS, JOBS } from "./jobs.ts";
 import { folkByKey } from "./folk.ts";
@@ -26,9 +26,10 @@ import { TALENTS } from "./spin.ts";
 import { ART_AGE, ART_TRIES, artsOf, FEE, INBORN_ODDS } from "./arts.ts";
 import { RIVAL_TRAITS } from "./rivals.ts";
 import { SCENARIOS, TIME_FLOW, WORLD_JOBS } from "./worldways.ts";
-import { CHAIN_STEPS, LEAD_ODDS, MISSION_RANKS, OFFICES, RANK_NEED, RANK_PERKS, STIPEND } from "./missions.ts";
+import { CHAIN_STEPS, LEAD_ODDS, MISSION_RANKS, MISSION_RISE, OFFICES, RANK_NEED, RANK_PERKS, STIPEND } from "./missions.ts";
 import { CURSES, isGodCurse } from "./curse-defs.ts";
-import { READ_CAP, READ_ODDS, READ_SOFT } from "./battle.ts";
+import { READ_CAP, READ_ODDS, READ_SOFT, RISE_EDGE } from "./battle.ts";
+import { BLOW_CAP, BLOW_FLOOR, DODGE_CAP, MEND_CAP, WARD_CAP } from "./core.ts";
 import { FAR_REALMS, LEGEND_AGE, LEGENDS, REACH_AGE } from "./legends.ts";
 import { NATURES } from "./natures.ts";
 import { encounterList } from "./encounters.ts";
@@ -554,7 +555,21 @@ function battleEntries(): CodexEntry[] {
         "Subdue pins a foe under a third of their strength and takes them alive (captures want this). Break away tries to flee: a faster foe makes it harder.",
         "Turn it off on the Fight tab (Fight turn by turn) and fights play out at once, as before 0.27.",
       ],
-      related: ["fight:moves", "fight:spoils"],
+      related: ["fight:match", "fight:moves", "fight:spoils"],
+    },
+    {
+      id: "fight:match",
+      cat: "Fights",
+      title: "Fights at your match",
+      sub: "互角 · since 0.29",
+      body: [
+        `No one blow takes more than ${BLOW_CAP} from someone at the striker's strength. A stronger striker hits for more (all of it from about twice as strong), and even a weaker one lands at least ${BLOW_FLOOR}. Gods and bosses keep their own limit. Before 0.29 a grown life could stop the moment and end a fight at its own strength with one perfect hit, before the foe moved.`,
+        `Skills stack only so far: at the start of a fight, dodge from skills, senses, gear and Will counts up to ${Math.round(DODGE_CAP * 100)}%, mending up to ${MEND_CAP} a turn, and wards up to ${WARD_CAP}. Damage, toughness and perfect hits still grow with you.`,
+        `Some foes rise to meet you. A mission's foe is sized to you by its rank: from about ${Math.round(MISSION_RISE[0] * 100)}% of you at F to about ${Math.round(MISSION_RISE[6] * 100)}% at S. Beings on the ascent are never much weaker than ${Math.round((BEING_RISE + BEING_STEP) * 100)}% of you on the first floor, and from about ${Math.round((BEING_RISE + 5 * BEING_STEP) * 100)}% at the top: the climb gets steeper. Someone who came for you on purpose (a challenger, an assassin, a test, a grudge), an examiner, a lead's boss and a Legend rise the same way.`,
+        `Whoever rises to meet you came ready: ${RISE_EDGE >= 1 ? "all" : `${Math.round(RISE_EDGE * 100)}%`} of your toughness, the edge in your blows, your perfect hits, dodge, mending and wards, and your opening doesn't catch them. They're talked out of it a third as often.`,
+        "Ordinary people in your world don't rise: outgrow them and they're easy. The fights that test you are the ones that come for you, the missions you take and the climb.",
+      ],
+      related: ["fight:turns", "fight:moves", "fight:office", "ascent:gods"],
     },
     {
       id: "fight:moves",
@@ -569,7 +584,7 @@ function battleEntries(): CodexEntry[] {
         "Moves level up as you use them (more against stronger foes): 10 levels, each a little stronger; at level 10 a move awakens and hits much harder.",
         "The far schools: time (slow, stop, rewind), space (step anywhere, fold a blow back), gravity (crush, float), erasure (wipe out a buff or a move), seams (cut along where things come apart), endings (the last page), unmaking (undo what was done), the margin (rewrite a turn), star-forging and the divine. They're taught by the Legends in the Far Reaches, and some come with a world's rarest skills.",
       ],
-      related: ["fight:turns", "fight:far"],
+      related: ["fight:turns", "fight:match", "fight:far"],
     },
     {
       id: "fight:spoils",
@@ -595,7 +610,7 @@ function battleEntries(): CodexEntry[] {
         "Its board has four missions a year around your rank: hunts, escorts (keep someone alive), purges (waves), captures (take them alive with Subdue), duels, investigations and retrievals. Each pays money and office points; a failed one costs 2 points.",
         "Every mission asks how you go about it (since 0.29): three ways, each leaning on a stat (charm, senses, mind, body or Will) with its odds shown. Get it right and they start hurt, fewer come, or you strike first; get it wrong and they're waiting for you. You can talk a wanted man into giving up. Sometimes a bounty-taker from another office wants the same job.",
         `Leads: a finished mission has a ${Math.round(LEAD_ODDS * 100)}% chance to leave a name. It goes on the board as a chain of ${CHAIN_STEPS} steps (find where they meet, break up their people, face the one behind it, who fights near your strength and gets up once). Fail before the last step and the trail goes cold.`,
-        `Ranks: ${MISSION_RANKS.map((r, i) => `${r} (${RANK_NEED[i]} points)`).join(", ")}. With the points, take the rank trial: a written part (mind, and the missions you've done) and a fight with an examiner who fights near your strength and gets up once. One try a year. When your deeds outgrow your rank (your tier two past the examiner's), the trial needs only half the points. You can take missions up to one rank above yours. Find them on the Map tab.`,
+        `Ranks: ${MISSION_RANKS.map((r, i) => `${r} (${RANK_NEED[i]} points)`).join(", ")}. With the points, take the rank trial: a written part (mind, and the missions you've done) and a fight with an examiner who fights near your strength and gets up once. One try a year. Since 0.29 a mission's foes are sized to you by its rank, from about ${Math.round(MISSION_RISE[0] * 100)}% of you at F to about ${Math.round(MISSION_RISE[6] * 100)}% at S, and come ready for you (see Fights at your match). When your deeds outgrow your rank (your tier two past the examiner's), the trial needs only half the points. You can take missions up to one rank above yours. Find them on the Map tab.`,
         `What each rank brings: ${RANK_PERKS.slice(1).map((p, i) => `${MISSION_RANKS[i + 1]}, ${p.charAt(0).toLowerCase()}${p.slice(1).replace(/\.$/, "")}`).join("; ")}. The stipend is ${STIPEND[4]} a year at B, ${STIPEND[5]} at A and ${STIPEND[6]} at S.`,
       ],
       related: ["fight:map", "fight:moves"],
@@ -800,12 +815,12 @@ const NEWS: CodexEntry[] = [
     sub: "Newest",
     body: [
       "Lose to a god and live, and you may carry its curse from the old stories: 19 from the Greek, Norse and Egyptian myths and 4 from curse-casters, each with its own bite, years and way to break it. Live it through or break it, and it leaves a skill sized by how bad it was. See them on the Gods tab, under Curses.",
-      `Fights aren't sure wins any more: a foe learns a move you keep using in a row (it lands less often and softer until you change it up), Legends rise to near your strength, and the office's examiners fight near it too.`,
+      `Fights aren't sure wins any more: a foe learns a move you keep using in a row (it lands less often and softer until you change it up); no one blow at your match takes more than ${BLOW_CAP}, so nothing ends in the opening; skills stack only so far; and whoever rises to meet you (missions by rank, beings on the ascent, someone who came for you, examiners, Legends) brings your edge with them.`,
       `Growth at the pace of a life: the gods answer from age ${GOD_AGE}, Legends from ${LEGEND_AGE}, and the far realms open one at a time from age ${REACH_AGE[0]} to ${REACH_AGE[REACH_AGE.length - 1]}.`,
       "A moveset you can really change: click a move to swap it into a slot, keep three movesets, and switch sets before a fight's first move.",
       "Missions ask how you go about them, leave leads that build to whoever is behind it, and each rank brings something: better pay, a medic, a move from the archive, a stipend, a fifth posting. The trial opens early when your deeds outgrow your rank. Copy playtest notes now says much more.",
     ],
-    related: ["gods:curses", "fight:moves", "fight:office"],
+    related: ["gods:curses", "fight:match", "fight:moves", "fight:office"],
   },
   {
     id: "new:0.28",

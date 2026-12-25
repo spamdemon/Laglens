@@ -4,8 +4,11 @@
 // fighters meet on one ladder.
 import {
   clamp,
+  DODGE_CAP,
   isAnimal,
+  MEND_CAP,
   RARITY_NAME,
+  WARD_CAP,
   type ActionDef,
   type Combat,
   type CondId,
@@ -470,15 +473,17 @@ export function openFight(c: Ctx, foe: Foe, opts: FightOpts, st: FightState, kit
   const { l } = c;
   st.dealt *= Math.max(0.3, 1 + kit.dealt);
   st.taken *= 1 - clamp(kit.taken, -0.5, 0.6);
-  st.dodge += kit.dodge;
-  st.regen += kit.regen;
-  st.ward += kit.ward;
+  // Since 0.29 skills stack only so far: a fight at your match should cost you something (battle.ts, DODGE_CAP).
+  st.dodge = Math.min(DODGE_CAP, st.dodge + kit.dodge);
+  st.regen = Math.min(MEND_CAP, st.regen + kit.regen);
+  st.ward = Math.min(WARD_CAP, st.ward + kit.ward);
   st.stamina = 40 + l.stats.body * 0.4 + l.skills.breath * 0.3 + kit.stamina - kit.staminaCost;
   for (const n of kit.notes) st.rounds.push(n);
   if (st.over) return;
   // Words end ordinary fights, never the great ones: a god, a Legend or a higher being (the fights on the universal ladder), or your mirror.
   // (Found replaying a god fight: a silver tongue "talked Zeus out of it", and a foe that leaves counts as beaten, so Zeus was slain by a talk.)
-  if (!opts.spar && !opts.universal && foe.kind !== "mirror" && kit.talk > 0 && st.foe < st.me * 1.5 && c.chance(kit.talk)) {
+  // Someone who came for you on purpose (since 0.29, Foe.rose) listens a third as often.
+  if (!opts.spar && !opts.universal && foe.kind !== "mirror" && kit.talk > 0 && st.foe < st.me * 1.5 && c.chance(kit.talk * (foe.rose ? 0.33 : 1))) {
     st.rounds.push(`You talked ${foe.name} out of it.`);
     st.over = "fled";
     return;

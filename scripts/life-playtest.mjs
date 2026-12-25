@@ -10,6 +10,7 @@
 // mirror fights against an exact copy of yourself.
 //
 // It's a report, not a test: it changes nothing and fails on nothing but a crash.
+import { writeFileSync } from "node:fs";
 import { act, actions, afterBoon, afterTrial, ageUp, battleAuto, battleThrough, choose, judge, lifespan, linger, newLife, rating, reincarnate, run, takeSpoils, world } from "../src/life/engine.ts";
 import { LEGENDS } from "../src/life/legends.ts";
 import { spellsKnown } from "../src/life/spells.ts";
@@ -44,6 +45,17 @@ const being = new Map(BEINGS.map((b) => [b.id, b]));
 const statOf = (l, k) => l.stats[k === "energy" ? "spirit" : k];
 const statLow = (l) => ["body", "energy", "control", "mind"].sort((a, b) => statOf(l, a) - statOf(l, b))[0];
 const legend = new Map(LEGENDS.map((g) => [g.id, g]));
+
+/** Fights by the action that started them (0.29): how many, how many won, the health lost on average. */
+function tally(rep, memo, fights) {
+  const key = memo.lastAct ?? "other";
+  const t = (rep.byAct[key] ??= { n: 0, won: 0, hp: 0 });
+  for (const f of fights) {
+    t.n++;
+    if (f.won) t.won++;
+    t.hp += f.hpLost ?? 0;
+  }
+}
 
 /** How much the bot wants an action, for a soul aiming at `road`. Below 0: never. */
 function score(a, l, road, memo) {
@@ -200,6 +212,7 @@ function playLife(start, road, rep) {
       // A turn-based fight under way: the bot plays it with the same moves the Auto button picks.
       if (l.battle) {
         const r = battleAuto(l);
+        tally(rep, memo, r.fights);
         life.fights += r.fights.length;
         life.won += r.fights.filter((f) => f.won).length;
         life.turns = (life.turns ?? 0) + r.fights.reduce((n, f) => n + (f.turns ?? 0), 0);
@@ -218,6 +231,7 @@ function playLife(start, road, rep) {
       }
       if (l.pending) {
         const r = choose(l, l.pending.event === "encounter" ? encounterWay(l, rep) : answer(l, road));
+        tally(rep, memo, r.fights);
         life.fights += r.fights.length;
         life.won += r.fights.filter((f) => f.won).length;
         l = r.life;
@@ -238,6 +252,7 @@ function playLife(start, road, rep) {
       if (!best) break;
       if (best.id === "search") memo.searched = l.age;
       if (best.id === "trouble") memo.trouble = l.age;
+      memo.lastAct = best.id.split(":").slice(0, best.id.startsWith("spot:") || best.id.startsWith("cross:") ? 2 : 1).join(":");
       const godFight = /^god:(slay|yield):/.test(best.id);
       const godsBefore = godFight ? Object.keys(l.flags).filter((k) => /^(slain|yielded):/.test(k)).length : 0;
       let r = act(l, best.id);
@@ -251,6 +266,7 @@ function playLife(start, road, rep) {
         rep.gods.tried++;
         if (Object.keys(r.life.flags).filter((k) => /^(slain|yielded):/.test(k)).length > godsBefore) rep.gods.won++;
       }
+      tally(rep, memo, r.fights);
       life.fights += r.fights.length;
       life.won += r.fights.filter((f) => f.won).length;
       if (r.life === l) break;
@@ -304,6 +320,8 @@ function playLife(start, road, rep) {
   life.cursesEnded = (l.cursesEnded ?? []).map((x) => `${x.id}:${x.how}`);
   life.chains = Object.values(l.office ?? {}).reduce((n, r) => n + (r.chains ?? 0), 0);
   life.lostTo = (l.lostTo ?? []).map((x) => `${x.foe} at ${x.age}`);
+  // DUMP_DIR=<folder> keeps each life's last state as JSON, to probe fights and balance afterwards.
+  if (process.env.DUMP_DIR) writeFileSync(`${process.env.DUMP_DIR}/${l.world}-${l.age}.json`, JSON.stringify(l));
   return { life, l };
 }
 
@@ -346,7 +364,7 @@ function mirror(l, n = 200) {
   return { won, n, died, firsts };
 }
 
-const rep = { lives: [], bugs: [], notes: [], mirrors: [], ways: {}, encs: {}, spoilsPicks: {}, gods: { tried: 0, won: 0 } };
+const rep = { lives: [], bugs: [], notes: [], mirrors: [], ways: {}, encs: {}, spoilsPicks: {}, gods: { tried: 0, won: 0 }, byAct: {} };
 const r = dice(SEED);
 for (let s = 0; s < SOULS; s++) {
   const road = ONLY ?? ROAD_IDS[s % ROAD_IDS.length];
@@ -425,6 +443,7 @@ const lost = allLives.reduce((n, x) => n + (x.losses ?? 0), 0);
 console.log(`- fights won ${won}, lost ${lost} (${won + lost ? Math.round((lost / (won + lost)) * 1000) / 10 : 0}% lost)`);
 console.log(`- curses carried at the end: ${allLives.flatMap((x) => x.curses ?? []).join(", ") || "none"}; ended: ${allLives.flatMap((x) => x.cursesEnded ?? []).join(", ") || "none"}`);
 console.log(`- mission leads seen to the end: ${allLives.reduce((n, x) => n + (x.chains ?? 0), 0)}`);
+console.log(`- fights by what started them: ${Object.entries(rep.byAct).sort((a, b) => b[1].n - a[1].n).map(([k, t]) => `${k} ${t.won}/${t.n} (hp −${Math.round(t.hp / Math.max(1, t.n))})`).join(", ")}`);
 console.log(`- last beaten by: ${allLives.flatMap((x) => (x.lostTo ?? []).slice(-1)).join("; ") || "nobody"}`);
 console.log(`- far realms reached, most ${Math.max(0, ...rep.lives.map((x) => x.realms ?? 0))} of 6; Legends beaten, most ${Math.max(0, ...rep.lives.map((x) => x.legends ?? 0))}`);
 console.log(`- battle growth: forged up to ${Math.max(0, ...rep.lives.map((x) => x.forged ?? 0))}, feast up to ×${Math.max(1, ...rep.lives.map((x) => x.feast ?? 1)).toFixed(2)}`);

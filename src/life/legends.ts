@@ -10,7 +10,7 @@ import { rankOf, SCALE, soulMult } from "./universe.ts";
 import { crossroadsOpen } from "./systems.ts";
 import { rating } from "./engine.ts";
 import { learnMove, moveDef } from "./moves.ts";
-import { TIER_AT } from "./core.ts";
+import { riseTo, TIER_AT } from "./core.ts";
 
 export interface Realm {
   id: string;
@@ -166,7 +166,7 @@ export function farActions(c: Ctx): ActionDef[] {
         if (!f.met.includes(g.id)) f.met.push(g.id);
         // Since 0.29 a Legend rises to whoever comes: never less than 0.85× to 1.1× your universal power.
         const lf = legendFoe(g);
-        lf.rating = Math.max(lf.rating, uni(cc.l, cc) * (LEGEND_RISE + cc.rand() * 0.25));
+        riseTo(lf, uni(cc.l, cc) * (LEGEND_RISE + cc.rand() * 0.25));
         const rep = cc.fight(lf, { lethal: 0.3, universal: true, rounds: 10, terrain: "far", scenario: { kind: "boss" }, title: `Legend: ${g.name}, ${g.title}` });
         if (!rep.won) return;
         cc.l.flags[`legend:${g.id}`] = 1;

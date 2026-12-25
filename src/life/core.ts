@@ -446,6 +446,27 @@ export function step(state: number): [number, number] {
 
 export const clamp = (n: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, n));
 
+/**
+ * Since 0.29, so a fight at your match is a fight: no one blow takes more than BLOW_CAP from someone at the striker's
+ * power, more the stronger the striker is (all of it from twice as strong), and never less than BLOW_FLOOR.
+ * (Found by the playtest bot: grown lives stopped the moment and killed a foe at their own power with one perfect hit.)
+ */
+export const BLOW_CAP = 25;
+export const BLOW_FLOOR = 25;
+export const blowCap = (striker: number, struck: number) => Math.min(100, Math.max(BLOW_FLOOR, BLOW_CAP * Math.pow(striker / Math.max(1, struck), 1.5)));
+/** Since 0.29, at the start of every fight: dodge from skills, senses and Will counts this far, mending this much a turn, wards this much. */
+export const DODGE_CAP = 0.2;
+export const MEND_CAP = 3;
+export const WARD_CAP = 25;
+/** Raises a foe to at least `rating` and marks them as having risen to meet you (since 0.29). */
+export function riseTo(foe: Foe, rating: number): Foe {
+  if (rating > foe.rating) {
+    foe.rating = rating;
+    foe.rose = true;
+  }
+  return foe;
+}
+
 // ------------------------------------------------------------------ tiers
 
 /** The rating a tier starts at. Tier 1 is everyone; tier 10 is the top of a world; 11 only where gods walk. */
@@ -670,6 +691,11 @@ export interface Foe {
   name: string;
   rating: number;
   kind?: string;
+  /**
+   * Since 0.29: they rose to meet you (a mission sized to you, a being on the ascent, someone who came for you, an
+   * examiner, a Legend), so they bring some of your skills' edge (battle.ts, RISE_EDGE).
+   */
+  rose?: boolean;
   /** Can't be killed without this trait (demons and dawn steel). */
   needs?: string;
   /** What kind of power it uses, for counters: "magic", "ki", "regen"... */

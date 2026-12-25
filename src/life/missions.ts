@@ -13,7 +13,7 @@
 // behind it. Each rank brings something (better pay, a medic, the archive's
 // moves, a stipend, a fifth posting), the examiner always fights near your
 // strength, and when your deeds outgrow your rank the trial opens early.
-import type { ActionDef, Ctx, FightOpts, FightReport, Foe, LifeEvent, WorldId } from "./core.ts";
+import { riseTo, type ActionDef, type Ctx, type FightOpts, type FightReport, type Foe, type LifeEvent, type WorldId } from "./core.ts";
 import { mapOf } from "./maps.ts";
 import { FAR_MOVES, knownMoves, learnMove } from "./moves.ts";
 import { noteChron } from "./chronicle.ts";
@@ -186,9 +186,16 @@ export function wayValue(c: Ctx, way: Way): number {
 /** The odds a way in goes your way, for a mission of this rank. */
 export const wayOdds = (v: number, rank: number) => Math.max(0.15, Math.min(0.9, 0.3 + v / 160 - rank * 0.04));
 
+/**
+ * Since 0.29 the office sizes the job to whoever takes it: a mission's foe is never much weaker than this share of your
+ * power at its rank (plus up to 15%), the ones with them about 60% of that. A higher rank is a harder fight for better pay.
+ */
+export const MISSION_RISE = [0.45, 0.55, 0.65, 0.75, 0.85, 0.95, 1.05];
+
 function missionFoe(c: Ctx, m: Mission, lift = 0): Foe {
   const tier = Math.max(1, Math.min(10, Math.round(1 + m.rank * 1.35 + lift)));
-  return c.foe(tier, undefined, m.foe);
+  const foe = c.foe(tier, undefined, m.foe);
+  return riseTo(foe, c.rating() * (MISSION_RISE[m.rank] + c.rand() * 0.15) * (lift < 0 ? 0.6 : 1));
 }
 
 /** The office's actions: each mission on the board, and the rank trial. */
@@ -324,7 +331,7 @@ function trial(c: Ctx, next: number) {
   const passedPaper = c.chance(paper);
   c.log(passedPaper ? "You pass the written part." : "The written part goes badly: the examiner starts the fight with the edge.", passedPaper ? "good" : "bad");
   const foe = c.foe(examTier(next), undefined, `the office's rank ${MISSION_RANKS[next]} examiner`);
-  foe.rating = Math.max(foe.rating, c.rating() * (EXAM_RISE + next * 0.06 + c.rand() * 0.1));
+  riseTo(foe, c.rating() * (EXAM_RISE + next * 0.06 + c.rand() * 0.1));
   foe.phase2 = { note: "The examiner stops holding back.", heal: 20, boost: 1.12 };
   const rep = c.fight(foe, { lethal: 0.05, scenario: { kind: "boss" }, title: `Rank trial: rank ${MISSION_RANKS[next]}`, ...(passedPaper ? {} : { ambush: true }) });
   if (rep.won) {
@@ -409,7 +416,7 @@ function lead(c: Ctx, way: Way) {
       if (m.chain === CHAIN_STEPS) {
         // The one behind it all fights near your strength, and doesn't fall the first time.
         foe = missionFoe(c, m, 1);
-        foe.rating = Math.max(foe.rating, c.rating() * (0.9 + c.rand() * 0.15));
+        riseTo(foe, c.rating() * (0.9 + c.rand() * 0.15));
         foe.phase2 = { note: `${m.foe} drops the act and fights for their life.`, heal: 25, boost: 1.15 };
       } else foe = missionFoe(c, m, 0.5);
       say(

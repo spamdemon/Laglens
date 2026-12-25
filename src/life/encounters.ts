@@ -6,7 +6,7 @@
 // up for the first blow, make it a formal duel, draw them onto your ground,
 // pay them off, or walk away. What works depends on who they are
 // (natures.ts) and what they remember of you.
-import { ANIMAL_NAME, clamp, isAnimal, type Ctx, type FightOpts, type FightReport, type Foe, type LifeEvent, type Person } from "./core.ts";
+import { ANIMAL_NAME, clamp, isAnimal, riseTo, type Ctx, type FightOpts, type FightReport, type Foe, type LifeEvent, type Person } from "./core.ts";
 import { placeOf } from "./places.ts";
 import { feeling, natureOf, NATURES, personFoe, relOf, remember, withNature, type NatureId } from "./natures.ts";
 import { noteChron } from "./chronicle.ts";
@@ -26,6 +26,11 @@ export interface EncounterDef {
   lethal: number;
   /** Their strength against the strongest you could find (tiers). */
   lift?: number;
+  /**
+   * Since 0.29: someone who came for you on purpose thinks they can win. They're never much weaker than this share of
+   * your power (plus up to a fifth more), however far you've outgrown your world's people.
+   */
+  rise?: number;
   /** Others with them at once, or one after another. */
   crew?: number;
   waves?: number;
@@ -52,6 +57,7 @@ const ENCOUNTERS: EncounterDef[] = [
     kind: "duel",
     terrain: "city",
     lethal: 0.2,
+    rise: 0.7,
     approaches: ["formal", "fight", "talk", "leave"],
     text: (_c, foe, place) => `In the middle of ${place}, ${foe} blocks your way and says your name loud enough for everyone to hear. A crowd starts to form.`,
     after: (c, r) => {
@@ -135,6 +141,7 @@ const ENCOUNTERS: EncounterDef[] = [
     terrain: "mountain",
     lethal: 0.6,
     natures: ["honourable", "proud", "zealous", "calm"],
+    rise: 0.85,
     approaches: ["formal", "talk", "leave"],
     text: (_c, foe) => `A letter comes, written in a careful hand: ${foe} asks to meet you at dawn on the high ground, alone, to settle who is stronger.`,
     after: (c, r) => {
@@ -196,6 +203,7 @@ const ENCOUNTERS: EncounterDef[] = [
     lethal: 0.6,
     lift: 1,
     natures: ["cunning", "cruel", "calm"],
+    rise: 0.8,
     approaches: ["sneak", "bait", "fight"],
     text: (_c, foe) => `It's late, and something is wrong: the lamp outside has gone out. ${cap(foe)} was paid to make sure you don't see morning.`,
   },
@@ -227,6 +235,7 @@ const ENCOUNTERS: EncounterDef[] = [
     lethal: 0,
     lift: 1,
     natures: ["calm", "honourable", "kind"],
+    rise: 0.85,
     approaches: ["formal", "leave"],
     text: (_c, foe) => `${cap(foe)}, older and very still, has been watching you train. "Show me," they say. "First blood is enough."`,
     after: (c, r) => {
@@ -262,6 +271,7 @@ const ENCOUNTERS: EncounterDef[] = [
     weight: 0,
     kind: "duel",
     lethal: 0.45,
+    rise: 0.75,
     approaches: ["apologize", "talk", "formal", "fight"],
     text: (_c, foe) => `${cap(foe)} is waiting for you. They've had a long time to think about what you did.`,
   },
@@ -342,6 +352,7 @@ export function startEncounter(c: Ctx, only?: string) {
     const nature = def.natures ? c.pick(def.natures) : undefined;
     foe = isAnimal(base) ? base : withNature({ ...base, nature: undefined }, nature);
   }
+  if (def.rise) riseTo(foe, c.rating() * (def.rise + c.rand() * 0.2));
   const place = placeOf(c.l).name;
   const ward = wardName(c);
   const n = foe.nature ? NATURES[foe.nature as NatureId] : undefined;
