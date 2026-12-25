@@ -43,6 +43,8 @@ export interface Legacy {
   embers?: number;
   /** The crest frame shown on the sheet (since 0.31): one of the Lacquer Crests bought, or none. */
   crest?: string;
+  /** Every thread (a scene of 0.32) the soul has met, by id, in any life. */
+  threads?: string[];
 }
 
 export const SETTLED_KEPT = 50;
@@ -77,6 +79,7 @@ export function fixLegacy(x: unknown, known: WorldId[]): Legacy {
       ? { feats: Object.fromEntries(Object.entries(l.feats).filter(([k, v]) => typeof k === "string" && k.length < 40 && typeof v === "number").map(([k, v]) => [k, Math.floor(num(v, 1, 1e6))])) }
       : {}),
     ...(Array.isArray(l.found) ? { found: [...new Set(l.found.filter((x): x is string => typeof x === "string" && x.length < 60))].slice(0, 5000) } : {}),
+    ...(Array.isArray(l.threads) ? { threads: [...new Set(l.threads.filter((x): x is string => typeof x === "string" && x.length < 60))].slice(0, 5000) } : {}),
     ...(num(l.embers, 0, EMBERS_MAX) > 0 ? { embers: Math.floor(num(l.embers, 0, EMBERS_MAX)) } : {}),
     ...(typeof l.crest === "string" && CRESTS.some((c) => c.id === l.crest) ? { crest: l.crest } : {}),
   };

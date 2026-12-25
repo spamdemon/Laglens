@@ -8,6 +8,8 @@ import { NEWS } from "../life/codex";
 import { actions, rating, tier, tierName, world, WORLDS } from "../life/engine";
 import type { Legacy } from "../life/legacy";
 import { knownMoves, loadout } from "../life/moves";
+import { PACES, PACE_DEFAULT, threadsSeen } from "../life/threads";
+import { PaceSetting } from "./LifeV32";
 
 /** How many lives the shelf holds (as `life.rs` says). */
 export const SHELF_MAX = 5;
@@ -86,8 +88,11 @@ export interface MenuProps {
   busy: boolean;
   details: boolean;
   dev: boolean;
+  /** How often the 0.32 scenes come (threads.ts PACES). */
+  pace: number;
   onDetails: (on: boolean) => void;
   onDev: (on: boolean) => void;
+  onPace: (n: number) => void;
   onClose: () => void;
   onSetAside: () => void;
   onTakeUp: (n: number) => void;
@@ -197,6 +202,7 @@ export function GameMenu(props: MenuProps) {
             <input type="checkbox" checked={props.dev} onChange={(e) => props.onDev(e.target.checked)} /> Dev mode: show the numbers behind the game
           </label>
           <p className="faint small">Dev mode only reads: it shows numbers and action ids, and changes nothing in a life. It's kept on this PC.</p>
+          <PaceSetting pace={props.pace} onPace={props.onPace} />
         </section>
       </div>
     </Modal>
@@ -207,6 +213,10 @@ export function GameMenu(props: MenuProps) {
 
 /** Where each update's news can be found on the Life page (tab ids), newest first. */
 const WHERE: Record<string, { tab: string; label: string }[]> = {
+  "new:0.32": [
+    { tab: "menu", label: "Menu (Settings)" },
+    { tab: "soul", label: "Soul tab (Scenes met)" },
+  ],
   "new:0.31": [
     { tab: "menu", label: "Menu" },
     { tab: "soul", label: "Soul tab (the stall)" },
@@ -334,6 +344,7 @@ export function DevPanel(props: { life: Life; w: World; legacy: Legacy; shelf: n
     ["Save size", `${(new TextEncoder().encode(json).length / 1024).toFixed(1)} KiB`],
     ["Soul", `${props.legacy.points} points, ${props.legacy.lives} lives, ${props.legacy.embers ?? 0} embers`],
     ["Shelf", `${props.shelf} of ${SHELF_MAX}`],
+    ["Scenes", `${threadsSeen(l.flags).length} met this life, pace ${PACES.find((p) => p.id === (l.flags.threadPace ?? PACE_DEFAULT))?.name ?? "Usual"}`],
   ];
   return (
     <section className="card life-dev-panel" aria-label="Dev mode">

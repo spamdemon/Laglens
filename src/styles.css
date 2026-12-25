@@ -3336,3 +3336,19 @@ svg .life-atlas-spot circle.life-atlas-hit { fill: transparent; stroke: none; po
   content: attr(data-action); display: block; margin-top: 3px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 10.5px; color: var(--faint); overflow-wrap: anywhere;
 }
+
+/* Life 0.32: scenes of a life (threads). The tag above a scene, the Soul tab's count by kind, the cast, and the pace in the menu. */
+.life-thread-tag { margin: 0 0 6px; font-size: 12px; letter-spacing: 0.04em; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.life-thread-tag > [lang] { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--shu); color: #fff8f0; font-size: 12px; }
+.life-threads { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
+.life-threads > li { display: grid; grid-template-columns: 30px 1fr auto; gap: 0 8px; align-items: center; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); font-size: 12px; background: color-mix(in srgb, var(--shu) 4%, var(--panel-2)); }
+.life-threads > li > [lang] { grid-row: span 2; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 15px; border: 1.5px solid color-mix(in srgb, var(--shu) 50%, var(--border)); color: var(--shu); }
+.life-threads > li > .life-collection-bar { grid-column: 2 / span 2; margin: 4px 0 0; height: 5px; }
+.life-cast { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.life-cast > li { padding: 6px 10px; border-left: 3px solid var(--shu); background: var(--panel-2); border-radius: 0 8px 8px 0; font-size: 13px; }
+.life-pace { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 10px 0 0; }
+.life-pace legend { font-size: 13px; padding: 0 4px; }
+.life-pace-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.life-pace-option { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); cursor: pointer; font-size: 13px; }
+.life-pace-option.on { border-color: var(--shu); background: color-mix(in srgb, var(--shu) 12%, var(--panel-2)); }
+.life-pace-option input { accent-color: var(--shu); }

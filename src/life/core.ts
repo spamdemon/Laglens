@@ -222,6 +222,8 @@ export interface Person {
   nature?: string;
   rel?: { trust: number; fear: number; respect: number; grudge: number };
   mem?: { age: number; what: string }[];
+  /** One of the cast of 0.32 (threads-cast.ts), by id. */
+  cast?: string;
 }
 
 export interface Tech {

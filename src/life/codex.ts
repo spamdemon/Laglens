@@ -41,6 +41,9 @@ import { PAGE_EDGE, PAGE_MAX } from "./tomeking.ts";
 import { PEOPLE_MOVES } from "./moves-v30.ts";
 import { PAGE_CHANCE } from "./v30.ts";
 import { CRESTS, EMBERS_MAX, PERKS } from "./legacy.ts";
+import { BREAK_SCENES, CAST_GAP, PACES, PACE_DEFAULT, THREAD_KINDS } from "./threads.ts";
+import { THREADS } from "./threads-all.ts";
+import { CAST } from "./threads-cast.ts";
 
 export type CodexCat =
   | "Worlds"
@@ -300,7 +303,7 @@ function build(): CodexEntry[] {
       related: [...NAME_GIFTS[r].map((g) => `skill:${g.id}`), "faq:names"],
     });
   }
-  out.push(...ascentEntries(), ...undyingEntries(), ...growthEntries(), ...waysEntries(), ...battleEntries(), ...peopleEntries(), ...v30Entries(), ...v31Entries(), ...NEWS, ...FAQ);
+  out.push(...ascentEntries(), ...undyingEntries(), ...growthEntries(), ...waysEntries(), ...battleEntries(), ...peopleEntries(), ...v30Entries(), ...v31Entries(), ...v32Entries(), ...NEWS, ...FAQ);
   return out;
 }
 
@@ -726,6 +729,38 @@ function peopleEntries(): CodexEntry[] {
 
 /** Since 0.30: towns of their own, orders, bloodlines, the Tome Kingdom's exam and pages, a move for every people. */
 /** Since 0.31: the stall's whole list, the shelf and life files, and the menu. */
+function v32Entries(): CodexEntry[] {
+  const count = (k: string) => THREADS.filter((t) => t.kind === k).length;
+  return [
+    {
+      id: "life:threads",
+      cat: "Growth",
+      title: "Scenes of a life",
+      sub: `縁 · ${THREADS.length} scenes · since 0.32`,
+      body: [
+        "Some years bring a scene: a moment with a question and two or three answers. A purse in the road, a fever in the night, a rival training in the rain, a cast member come back after years. They come from their own pool, after the year's usual events, and only when nothing else is waiting on you, so missions, exams and fights aren't crowded out.",
+        ...THREAD_KINDS.map((k) => `${k.name} (${k.jp}): ${count(k.id)}. ${k.blurb}`),
+        "An answer that shows a percent and a stat is a chance, better the higher that stat (at 40 it's the odds as written). One marked \"a fight\" is a real fight, turn by turn if you play them that way. Every other answer does just what it says.",
+        `A breakthrough's scene comes the year after your ${BREAK_SCENES.join(", ")} breakthrough (one each a life, in whichever world you're in). Each of the cast has three scenes, at least ${CAST_GAP} years apart; how you meet them decides who they are to you (a friend, a rival or a teacher), and walking away ends their story for that life.`,
+        "Scenes never change what you chose for a life: your people, family, name, look, world, start, clan or bloodline. An answer only moves small numbers (a stat, mood, health, money, karma, renown, a skill, a bond) or brings someone new into your life.",
+        `How often: Menu, Settings, Scenes of a life: ${[...PACES].reverse().map((p) => `${p.name}${p.chance ? ` (about ${Math.round(p.chance * 100)}% of years)` : ""}`).join(", ")}. ${PACES[PACE_DEFAULT].name} is the default. The Soul tab counts the scenes your soul has met, in every life.`,
+      ],
+      related: ["life:cast", "faq:scenes", "new:0.32"],
+    },
+    {
+      id: "life:cast",
+      cat: "Growth",
+      title: "The cast",
+      sub: `縁 · ${CAST.length} people of Kakusei's own · since 0.32`,
+      body: [
+        "Three people in every world whom you may meet in a life, and meet again. Their scenes are in their world only.",
+        ...WORLDS.map((w) => `${w.name}: ${CAST.filter((m) => m.world === w.id).map((m) => `${m.name}, ${m.note.charAt(0).toLowerCase()}${m.note.slice(1)}`).join("; ")}.`),
+      ],
+      related: ["life:threads"],
+    },
+  ];
+}
+
 function v31Entries(): CodexEntry[] {
   const price = (c: number[]) => (c.length > 1 && c.some((x) => x !== c[0]) ? `${c.join(", ")} points` : `${c[0]} points${c.length > 1 ? " each" : ""}`);
   return [
@@ -929,10 +964,23 @@ function undyingEntries(): CodexEntry[] {
 /** What's new in each update, newest first (the Codex's "What's new", and the broadsheet since 0.31). */
 export const NEWS: CodexEntry[] = [
   {
+    id: "new:0.32",
+    cat: "What's new",
+    title: `0.32: ${THREADS.length} scenes of a life, a cast of ${CAST.length} and how often they come`,
+    sub: "Newest",
+    body: [
+      `Scenes of a life: ${THREADS.length} questions of Kakusei's own, each with two or three answers, some a chance by a stat and some a real fight.`,
+      `Of the worlds (12 in each), of a life's stages (childhood to the elder years) and of each people (${THREADS.filter((t) => t.kind === "people").length}): the purse in the road, the night fever, the tide's call, the forge spirit's temper.`,
+      `Breakthroughs get a scene of their own, your first, third and sixth, and the people you know get ${THREADS.filter((t) => t.kind === "bond").length} scenes of their own: parents, siblings, friends, teachers, rivals, loves, children and followers.`,
+      `The cast: ${CAST.length} people, 3 in every world, each met and met again in 3 scenes over the years. How you meet them decides who they are to you.`,
+      "They never change what you chose: people, family, name, world, start, clan. Menu, Settings sets how often they come (Many, Usual, Few or Off), and the Soul tab counts the ones your soul has met.",
+    ],
+    related: ["life:threads", "life:cast", "faq:scenes"],
+  },
+  {
     id: "new:0.31",
     cat: "What's new",
     title: "0.31: a shelf of lives, life files, the menu, the broadsheet and dev mode",
-    sub: "Newest",
     body: [
       "The shelf: set the life you're playing aside and start another, up to 5, and take any of them up again. A life you're playing swaps places with the one you take up.",
       "A life to a file and back: copy the life you're playing to a .kakusei-life file, and bring one in (checked first) onto the shelf, on this PC or another.",
@@ -1128,6 +1176,7 @@ export const NEWS: CodexEntry[] = [
 /** Questions people ask, with the answers. */
 const FAQ: CodexEntry[] = (
   [
+    ["scenes", "Can I have fewer of the questions some years bring, or none?", "Yes: Menu, Settings, Scenes of a life: Many, Usual (the default), Few or Off. That's the 0.32 scenes only; the world's usual events still come. It's kept on this PC and changes nothing you chose for a life.", ["life:threads"]],
     ["stronger", "How do I get stronger?", "Train your body, spirit, control and mind; practise shared skills; learn and master techniques; win fights. Your world's ranks are on the Story tab and the one ladder is on the Crossroads.", ["rank:how"]],
     ["cap", "Why won't my rank go up?", "A young body is capped: the cap lifts as you grow up. Prodigies lift it sooner. Training still counts while you're capped, and it shows once the cap lifts.", []],
     ["worlds", "How do other worlds open?", "Each world opens to your soul when a life does something great near it: the roads on the world map say what. Your first soul can be born anywhere.", []],

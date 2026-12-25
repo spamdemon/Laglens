@@ -8,6 +8,8 @@ import { actions, battleAct, battleAuto, takeSpoils, tier, world, yearOf } from 
 import { moveOf, READ_FLOOR, READ_SOFT, speedOf, statusText, TERRAIN, usable, type Battle, type BFighter } from "../life/battle";
 import { autoMoves, BASICS, equipMoves, knownMoves, loadout, moveDef, moveLine, moveLv, moveXp, MOVE_LEVELS, saveSet, SCHOOL_NAME, SETS, slotsOf, STATUS, swapMove, carrySet, type Move } from "../life/moves";
 import { mapOf, roadsOf, type Spot } from "../life/maps";
+import { PACES, PACE_DEFAULT, THREAD_KINDS, threadsSeen } from "../life/threads";
+import { THREADS } from "../life/threads-all";
 import { boardOf, CHAIN_STEPS, MISSION_RANKS, OFFICES, RANK_NEED, RANK_PERKS, STIPEND, trialNeedAt } from "../life/missions";
 import { FAR_REALMS, LEGENDS, powerTable } from "../life/legends";
 import { abilityDef } from "../life/skills";
@@ -688,7 +690,7 @@ export function FarReaches(props: { life: Life; onAct: (id: string) => void }) {
 }
 
 /** Numbers for a playtest report: what happened this life, with no story text. */
-export function playtestNotes(life: Life, graves: { age: number; cause: string; world: string }[], soul?: { shelf: number; embers: number; crest?: string; race?: boolean }): string {
+export function playtestNotes(life: Life, graves: { age: number; cause: string; world: string }[], soul?: { shelf: number; embers: number; crest?: string; race?: boolean; threadsEver?: number }): string {
   const w = world(life.world);
   const l = life;
   const office = Object.entries(l.office ?? {})
@@ -718,6 +720,7 @@ export function playtestNotes(life: Life, graves: { age: number; cause: string; 
     // Since 0.30: the order, the bloodline, the tome's pages and the towns' own doings.
     `Order: ${l.order ? `${l.order.id} rank ${l.order.rank + 1} of 5 (${l.order.merit} merit)` : "none"}; bloodline: ${l.line ? `${l.line.id} stage ${l.line.stage} of 3 (${l.line.wins} hard win${l.line.wins === 1 ? "" : "s"})` : "none"}; tome pages: ${l.flags.tomePages ?? 0}; knight exams sat: ${l.flags.examsSat ?? 0}; town doings: ${Object.keys(l.flags).filter((k) => k.startsWith("town:")).length}`,
     // Since 0.31: the shelf and the stall's new unlocks, as counts.
+    scenesLine(l, soul?.threadsEver),
     ...(soul ? [`Shelf: ${soul.shelf} of 5 set aside; embers held: ${soul.embers}${l.flags.ember ? `, this life's ${l.flags.emberBurnt ? "burnt" : "unburnt"}` : ", none carried"}; crest: ${soul.crest ?? "plain"}; people chosen: ${soul.race ? "can" : "can't"}`] : []),
     `Far Reaches: ${(l.far?.realms ?? []).join(", ") || "none"}; legends beaten: ${LEGENDS.filter((g) => l.flags[`legend:${g.id}`]).length}`,
     `Breakthroughs ${l.flags.breaks ?? 0}, surges ${l.flags.surges ?? 0}, best tier ${l.best.tier}`,
@@ -726,4 +729,13 @@ export function playtestNotes(life: Life, graves: { age: number; cause: string; 
       .map((g) => `${g.world} age ${g.age}${g.cause ? ` (${g.cause})` : ""}`)
       .join("; ") || "none"}`,
   ].join("\n");
+}
+
+/** The 0.32 scenes in the playtest notes: how many came up, of which kind, the cast known, the pace. Ids and counts only. */
+function scenesLine(l: Life, ever?: number): string {
+  const seen = threadsSeen(l.flags);
+  const by = THREAD_KINDS.map((k) => `${k.id} ${seen.filter((id) => THREADS.find((t) => t.id === id)?.kind === k.id).length}`).join(", ");
+  const cast = l.people.filter((p) => p.cast).length;
+  const pace = PACES.find((p) => p.id === (l.flags.threadPace ?? PACE_DEFAULT))?.name ?? "Usual";
+  return `Scenes: ${seen.length} this life (${by}); cast known ${cast}; pace ${pace}${ever !== undefined ? `; soul has met ${ever} of ${THREADS.length}` : ""}`;
 }

@@ -75,6 +75,8 @@ import { formsOf } from "../life/forms";
 import { NAME_RARITY_NAME, nameGift, nameRarity } from "../life/names";
 import { Afterlife, LifeRoad, PassDown, Shop, SoulTab } from "./LifeSoul";
 import { AmbitionCard, ElementsPanel, FeatsPanel, NoticeCard, Timeline } from "./LifeV23";
+import { threadsMet, ThreadsPanel, ThreadTag } from "./LifeV32";
+import { PACES, PACE_DEFAULT } from "../life/threads";
 import { AgeDock, GodsTab, IntruderBanner, JobsPanel } from "./LifeV24";
 import { LingerChoice, UndyingTab } from "./LifeV25";
 import { GodHand } from "./LifeAdmin";
@@ -115,6 +117,12 @@ const withTurns = (l: Life): Life => (l.flags.turns ? l : { ...l, flags: { ...l.
 const DETAILS_KEY = "kakusei.life.details";
 /** Dev mode (since 0.31): the numbers behind the game, read-only, kept on this PC. */
 const DEV_KEY = "kakusei.life.dev";
+/** How often the 0.32 scenes come (threads.ts PACES), kept on this PC and written into the life before each year. */
+const PACE_KEY = "kakusei.life.threadPace";
+const paceKept = () => {
+  const n = Number(localStorage.getItem(PACE_KEY));
+  return localStorage.getItem(PACE_KEY) !== null && PACES.some((p) => p.id === n) ? n : PACE_DEFAULT;
+};
 const keep = (key: string, on: boolean) => {
   try {
     localStorage.setItem(key, on ? "1" : "0");
@@ -154,6 +162,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   const [paper, setPaper] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dev, setDevState] = useState(() => localStorage.getItem(DEV_KEY) === "1");
+  const [pace, setPaceState] = useState(paceKept);
   const [codexOpen, setCodexOpen] = useState<string | undefined>(undefined);
 
   const setDetails = (on: boolean) => {
@@ -164,6 +173,16 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
     setDevState(on);
     keep(DEV_KEY, on);
   };
+  const setPace = (n: number) => {
+    setPaceState(n);
+    try {
+      localStorage.setItem(PACE_KEY, String(n));
+    } catch {
+      // Storage can be off.
+    }
+  };
+  /** The life with the pace chosen in the menu, for the years about to pass. */
+  const withPace = (l: Life): Life => (l.flags.threadPace === pace ? l : { ...l, flags: { ...l.flags, threadPace: pace } });
 
   const setTab = (t: Tab) => {
     setTabState(t);
@@ -324,7 +343,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   const copyNotes = () =>
     life &&
     navigator.clipboard
-      .writeText(playtestNotes(life, graves, { shelf: shelf.length, embers: legacy.embers ?? 0, crest: legacy.crest, race: canChoosePeople(legacy) }))
+      .writeText(playtestNotes(life, graves, { shelf: shelf.length, embers: legacy.embers ?? 0, crest: legacy.crest, race: canChoosePeople(legacy), threadsEver: threadsMet(legacy, life).size }))
       .then(() => notify("Playtest notes copied."))
       .catch((e) => notify(`Couldn't copy: ${errMsg(e)}`));
   /** The broadsheet's "where to find it": a tab, the menu, or a Codex article. */
@@ -345,8 +364,10 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
       busy={busy}
       details={details}
       dev={dev}
+      pace={pace}
       onDetails={setDetails}
       onDev={setDev}
+      onPace={setPace}
       onClose={() => setMenu(false)}
       onSetAside={setAside}
       onTakeUp={takeUp}
@@ -473,8 +494,8 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
         life={life}
         details={details}
         onDetails={setDetails}
-        onAge={() => apply(ageUp(life))}
-        onSkip={() => apply(skipYears(life, 5), { showFights: false })}
+        onAge={() => apply(ageUp(withPace(life)))}
+        onSkip={() => apply(skipYears(withPace(life), 5), { showFights: false })}
         onFocus={(f) => apply({ life: setFocus(life, f), lines: [], fights: [] })}
       />
       <div className="life-grid">
@@ -554,6 +575,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
                 <>
                   <SoulTab life={life} legacy={legacy} />
                   <FeatsPanel life={life} legacy={legacy} />
+                  <ThreadsPanel life={life} legacy={legacy} />
                 </>
               )}
               {shownTab === "train" && (
@@ -595,6 +617,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
       {life.pending?.event === "encounter" && !life.battle && !life.spoils && fights.length === 0 && <EncounterView life={life} w={w} onChoose={(id) => apply(choose(life, id))} />}
       {life.pending && life.pending.event !== "encounter" && (fights.length === 0 || life.battle || life.spoils) && (
         <Modal title={`Age ${life.age} · year ${yearOf(life)}`} onClose={() => {}} footer={null}>
+          <ThreadTag event={life.pending.event} />
           <p className="life-choice-text">{life.pending.text}</p>
           <div className="life-choices">
             {life.pending.options.map((o, i) => (

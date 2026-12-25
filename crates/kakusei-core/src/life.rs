@@ -680,6 +680,10 @@ pub fn for_claude() -> serde_json::Value {
         });
         v["tomePages"] = serde_json::json!(flags.and_then(|f| f.get("tomePages")).and_then(|n| n.as_u64()).unwrap_or(0));
         v["townDoingsDone"] = serde_json::json!(flags.map_or(0, |f| f.keys().filter(|k| k.starts_with("town:")).count()));
+        // Since 0.32: how many scenes of a life (threads) came up, and how many of the cast you know: counts, never
+        // what a scene said or who they are.
+        v["threadsMet"] = serde_json::json!(flags.map_or(0, |f| f.keys().filter(|k| k.starts_with("e:th:")).count()));
+        v["castKnown"] = serde_json::json!(l.get("people").and_then(|p| p.as_array()).map_or(0, |p| p.iter().filter(|x| x["cast"].is_string()).count()));
         v
     });
     let legacy = load_legacy().map(|g| {
@@ -694,6 +698,7 @@ pub fn for_claude() -> serde_json::Value {
             "worldsEverUnmade": g.get("ash").cloned().unwrap_or_default(),
             "feats": g.get("feats").and_then(|f| f.as_object()).map(|f| f.keys().cloned().collect::<Vec<_>>()),
             "collectionCount": g.get("found").and_then(|f| f.as_array()).map_or(0, |f| f.len()),
+            "threadsEverMet": g.get("threads").and_then(|f| f.as_array()).map_or(0, |f| f.len()),
             "recentJudgments": g.get("verdicts").and_then(|v| v.as_array()).map(|v| v.iter().rev().take(5).map(|x| serde_json::json!({ "world": x["world"], "verdict": x["verdict"], "points": x["points"] })).collect::<Vec<_>>()),
         })
     });
@@ -1127,6 +1132,29 @@ mod tests {
             assert_eq!(p["bloodline"], serde_json::json!({ "id": "page-sight", "stage": 1 }));
             assert_eq!(p["tomePages"], 4);
             assert_eq!(p["townDoingsDone"], 2);
+        });
+    }
+
+    #[test]
+    fn ask_sees_how_many_scenes_came_up_and_not_what_they_said() {
+        with_temp_data_dir(|| {
+            let mut l = life("valleys", "Aoi");
+            l["flags"]["e:th:valleys:cast-suzume-1"] = serde_json::json!(1);
+            l["flags"]["e:th:stage-bully"] = serde_json::json!(1);
+            l["flags"]["cast:suzume"] = serde_json::json!(1);
+            l["people"] = serde_json::json!([
+                { "alive": true, "name": "Secret Cast Name", "role": "rival", "cast": "suzume", "note": "A secret cast note" },
+                { "alive": true, "name": "Someone Else", "role": "friend" }
+            ]);
+            l["log"] = serde_json::json!([{ "age": 9, "text": "A secret scene line", "tone": "plain" }]);
+            save(&l).unwrap();
+            let v = for_claude();
+            assert_eq!(v["playing"]["threadsMet"], 2);
+            assert_eq!(v["playing"]["castKnown"], 1);
+            let text = v.to_string();
+            for secret in ["Secret Cast Name", "A secret cast note", "A secret scene line", "suzume"] {
+                assert!(!text.contains(secret), "{secret} stays out of Ask: {text}");
+            }
         });
     }
 

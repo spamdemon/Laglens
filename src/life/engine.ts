@@ -102,6 +102,8 @@ import {
   xpAb,
   yearly,
 } from "./systems.ts";
+import { threadYear } from "./threads.ts";
+import { THREAD_EVENTS, THREADS } from "./threads-all.ts";
 
 export const LOG_KEPT = 1500;
 /** How old age ends a life; a Last Ember doesn't flare against it. */
@@ -247,7 +249,7 @@ const pointsFor = (l: Life, a: { group: string }) => (isSocial(a) ? (l.sp ?? 0) 
 
 // ------------------------------------------------------------------ context
 
-const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, MISSION_EVENT, ENCOUNTER_EVENT, EXAM_EVENT, ...w.events, ...SCENARIO_EVENTS];
+const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, MISSION_EVENT, ENCOUNTER_EVENT, EXAM_EVENT, ...w.events, ...SCENARIO_EVENTS, ...THREAD_EVENTS];
 
 function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx {
   const w = world(l.world);
@@ -1515,6 +1517,8 @@ function year(c: Ctx) {
   // stories (fixed omens, not the story's dice).
   if (l.alive) rivalYear(c, rating(l, w));
   if (l.alive) scenarioYear(c);
+  // Since 0.32: one of the threads, at the pace chosen in the menu, when nothing else is waiting.
+  if (l.alive) threadYear(c, THREADS);
   l.ap = apFor(l);
   l.sp = spFor(l);
 }
