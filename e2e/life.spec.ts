@@ -1278,16 +1278,16 @@ test("v0.31: the broadsheet prints the newest update first and its links go wher
   const paper = page.getByRole("dialog", { name: "The Kakusei Broadsheet" });
   await expect(paper.locator(".life-paper-jp")).toHaveText("覚醒新報");
   await expect(paper.locator(".life-paper-line")).toContainText(/Special edition · Kakusei \d+\.\d+\.\d+ · \d+ updates in print/);
-  // Since 0.32 its scenes are the front page; 0.31's shelf comes next.
-  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.32 · Newest");
-  await expect(paper.locator(".life-paper-lead h3")).toHaveText("339 scenes of a life, a cast of 30 and how often they come");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.31");
-  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("A shelf of lives, life files, the menu, the broadsheet and dev mode");
+  // Since 0.33 the world fighting back is the front page; 0.32's scenes come next.
+  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.33 · Newest");
+  await expect(paper.locator(".life-paper-lead h3")).toHaveText("The world fights back, challenges, and where and how you're born");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.32");
+  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("339 scenes of a life, a cast of 30 and how often they come");
   await expect(paper.locator(".life-paper-item .life-paper-kicker").last()).toHaveText("No. 0.18");
   // A tab link closes the paper and opens the tab.
-  await paper.locator(".life-paper-lead").getByRole("button", { name: "Soul tab (Scenes met)" }).click();
+  await paper.locator(".life-paper-lead").getByRole("button", { name: "Gods tab (Reckoning)" }).click();
   await expect(paper).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: "Soul", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Gods", exact: true })).toHaveAttribute("aria-selected", "true");
   // A Codex link opens that article.
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("button", { name: "Read the broadsheet" }).click();
@@ -1297,7 +1297,7 @@ test("v0.31: the broadsheet prints the newest update first and its links go wher
   // The menu link opens the menu.
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Read the broadsheet" }).click();
-  await paper.locator(".life-paper-lead").getByRole("button", { name: "Menu (Settings)", exact: true }).click();
+  await paper.locator(".life-paper-lead").getByRole("button", { name: "Menu (Copy playtest notes)", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
 });
 
@@ -1443,4 +1443,105 @@ test("v0.32: Copy playtest notes says the scenes met, by kind, the cast known an
   // Ids and counts only: no scene's words, no cast name.
   expect(notes).not.toContain("Heaven Cup");
   expect(notes).not.toContain("Lan Shui");
+});
+
+test("v0.33: the start screen asks where and how you're born and which vows you take, before Be born; the sheet wears the seals", async ({ page }) => {
+  await open(page, "?life=new");
+  await page.getByRole("radio", { name: /Tenka/ }).click();
+  // The choices come before the button, so nobody is born past them.
+  const row = await page.locator(".life-birth-row").boundingBox();
+  const born = await page.getByRole("button", { name: "Be born", exact: true }).boundingBox();
+  expect(row!.y).toBeLessThan(born!.y);
+  await page.locator("#life-where").selectOption({ label: "Dojo Hill" });
+  await expect(page.locator(".life-birth-row")).toContainText("Six schools on one hill, all rivals.");
+  await page.locator("#life-how").selectOption("star");
+  await expect(page.locator(".life-birth-row")).toContainText("A star came down over the hills as you came into the world. People still talk about it. Potential +0.05, renown +5");
+  const vows = page.getByRole("group", { name: "Challenges" });
+  await expect(vows.getByRole("button")).toHaveCount(6);
+  await vows.getByRole("button", { name: /Iron Soul/ }).click();
+  await vows.getByRole("button", { name: /Hunted/ }).click();
+  await expect(vows.getByRole("button", { name: /Iron Soul/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".life-vow-count")).toHaveText("2 vows sworn: kept for this whole life and carried to an heir.");
+  // Take one back.
+  await vows.getByRole("button", { name: /Hunted/ }).click();
+  await expect(page.locator(".life-vow-count")).toHaveText("1 vow sworn: kept for this whole life and carried to an heir.");
+  await page.getByRole("button", { name: "Be born", exact: true }).click();
+  await expect(sheet(page)).toContainText("age 0");
+  await expect(sheet(page)).toContainText("At Dojo Hill");
+  await expect(page.locator(".life-story")).toContainText("Under a falling star, in Dojo Hill: A star came down over the hills");
+  const seals = sheet(page).getByRole("group", { name: "Challenges" }).getByRole("img");
+  await expect(seals).toHaveCount(1);
+  await expect(seals.first()).toHaveText("鉄");
+  await expect(seals.first()).toHaveAttribute("aria-label", /^Iron Soul: No going back/);
+});
+
+test("v0.33: the start screen's note on whose worlds these are runs the card's width (it shared a class with the Only-here plaque)", async ({ page }) => {
+  await open(page, "?life=new");
+  const note = page.locator(".life-own-note");
+  await expect(note).toContainText("These worlds, their people and their powers are Kakusei's own");
+  const box = await note.boundingBox();
+  expect(box!.width).toBeGreaterThan(500);
+  expect(box!.height).toBeLessThan(80);
+});
+
+test("v0.33: the Gods tab's Reckoning: wrath by pantheon with its odds, the god who strikes first, being sensed, challengers, and the veil", async ({ page }) => {
+  await open(page, "?life=reckon");
+  // Years lived beside the age, and the seals of the vows.
+  await expect(sheet(page)).toContainText("Girl, age 17 · Human · 58 years lived");
+  await expect(sheet(page).getByRole("group", { name: "Challenges" }).getByRole("img")).toHaveText(["鉄", "狩"]);
+  await page.getByRole("tab", { name: "Gods", exact: true }).click();
+  await page.getByRole("tab", { name: /Reckoning/ }).click();
+  const threats = page.getByRole("list", { name: "What's coming for you" }).getByRole("listitem");
+  await expect(threats).toHaveCount(4);
+  // Two Greek gods slain and Hunted: (5% + 2×3% + 2 times come×3%) ×2 = 34%.
+  await expect(threats.nth(0)).toContainText("Wrath of the Greek gods");
+  await expect(threats.nth(0)).toContainText("34% a year");
+  await expect(threats.nth(0)).toContainText("2 of theirs slain; every time they come they come more often. Came 2 times: 1 won, 1 lost.");
+  await expect(threats.nth(0).getByRole("meter")).toHaveAttribute("aria-valuenow", "34");
+  // Hunted lowers the line a god strikes from to 60% of the gods' 16,000.
+  await expect(threats.nth(1)).toContainText("A god strikes first");
+  await expect(threats.nth(1)).toContainText("From 9,600 on the one ladder");
+  await expect(threats.nth(2)).toContainText("You ring out at 1 (2 or more is heard): 2 gods slain. Came 1 time: 1 won, 0 lost.");
+  await expect(threats.nth(3)).toContainText("(now 7, best 14). Came 4 times: 3 won, 1 lost.");
+  await expect(page.locator(".life-reckoning")).toContainText("The gods fight you ×1.15 harder: ×1.05 for each of them you've slain or made yield, ×1.6 at most.");
+  // Veiling needs control 40; this life has 1.
+  await expect(page.getByRole("button", { name: /Veil your power/ })).toBeDisabled();
+});
+
+test("v0.33: Iron Soul closes Set aside, Copy to a file and Swap in, and says why", async ({ page }) => {
+  await open(page, "?life=reckon");
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  const menu = page.getByRole("dialog", { name: "Menu" });
+  const why = "Iron Soul: this life can't be set aside, copied or swapped out";
+  for (const name of ["Set aside on the shelf", "Copy to a file"]) {
+    await expect(menu.getByRole("button", { name })).toBeDisabled();
+    await expect(menu.getByRole("button", { name })).toHaveAttribute("title", why);
+  }
+  const rows = menu.locator(".life-shelf-row");
+  await expect(rows).toHaveCount(2);
+  for (const r of await rows.all()) {
+    await expect(r.getByRole("button", { name: "Swap in" })).toBeDisabled();
+    await expect(r.getByRole("button", { name: "Swap in" })).toHaveAttribute("title", why);
+  }
+  // Copy playtest notes still works: it changes nothing.
+  await expect(menu.getByRole("button", { name: "Copy playtest notes" })).toBeEnabled();
+});
+
+test("v0.33: Copy playtest notes tells nearly everything about the run, with ids and counts and nobody's name", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, "?life=reckon");
+  await page.getByRole("button", { name: "Copy playtest notes" }).first().click();
+  const notes = await page.evaluate(() => navigator.clipboard.readText());
+  expect(notes).toContain("Life: age 17 (58 years lived), alive, world tenka");
+  expect(notes).toMatch(/Start: born in year 962 \(now 979\); .*birth: storm \(In a storm\).*challenges: Iron Soul, Hunted/);
+  expect(notes).toMatch(/Growth ×[\d.]+: people ×/);
+  expect(notes).toContain("Fights by kind (won-lost-fled, since 0.33): bandit 9-1, beast 6-0, challenger 3-1, wrath 1-1, sensed 1-0");
+  expect(notes).toContain("Fight shape: close wins 3, clean wins 8, health lost in all 410; win streak 7 (best 14)");
+  expect(notes).toContain("Wrath: greek (2 slain, came 2: 1-1, 34% now); gods ×1.15 warier");
+  expect(notes).toContain("challengers: 3-1");
+  expect(notes).toContain("History (every 10 years lived;");
+  expect(notes).toContain("  40/40: 2,460 B,");
+  expect(notes).toContain("  50/9: 2,460 B,");
+  // No names: not the life's people, not the watchers from beyond.
+  for (const who of ["Tallyman", "Hush-Warden", "Seam-Mender", "Lamplighter", "Grey Assessor"]) expect(notes).not.toContain(who);
 });

@@ -14,6 +14,7 @@ import { karma } from "./karma.ts";
 import { ascentActions } from "./ascent.ts";
 import { folkFavour } from "./folk.ts";
 import { arrive, intrudeActions, WILLS } from "./intrude.ts";
+import { hasChallenge } from "./challenges.ts";
 
 export const godOf = (id: string) => GODS.find((g) => g.id === id);
 export const favourOf = (l: { favour?: Record<string, number> }, id: string) => l.favour?.[id] ?? 0;
@@ -182,8 +183,16 @@ function grimoireTrial(c: Ctx, g: GodDef): ActionDef {
     label: `Seek ${d.name} from ${g.name}`,
     blurb: `${d.blurb} Grimoires come only from the gods. Fight the god's avatar for it. By the usual rule one grimoire a life; beat a god, or make one yield, for more.`,
     cost: 2,
+    // Since 0.33 a grimoire you hold can't be sought again (found in a playtest: Odin, who had yielded, kept handing
+    // over the book he'd already given, a level each time).
     can: () =>
-      godGrimoire(c)
+      l.abilities.some((a) => a.id === g.grimoire)
+        ? `You already hold ${d.name}`
+        : l.flags[`slain:${g.id}`]
+          ? `${g.name} is dead: there's no one left to give it`
+          : hasChallenge(l, "onebook") && l.abilities.some((a) => abilityDef(a.id)?.kind === "grimoire")
+            ? "One Book: the first grimoire you hold is the only one"
+            : godGrimoire(c)
         ? "One grimoire a life by the usual rule: beat a god or make one yield for more"
         : l.age < 16
           ? "From age 16"

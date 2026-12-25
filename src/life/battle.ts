@@ -13,6 +13,8 @@
 // any fight's: the engine finishes it (engine.ts).
 import { blowCap, isAnimal, type Ctx, type FightOpts, type FightState, type Foe, type Life, type Tone, type World } from "./core.ts";
 import { NATURES, greeting, type NatureId } from "./natures.ts";
+import { godsBeside, teamOf } from "./team.ts";
+import { peopleOf } from "./ascent.ts";
 import { PAGE_EDGE, tomePages } from "./tomeking.ts";
 import { BASICS, canSee, levelMult, loadout, moveDef, moveLv, MOVE_LEVELS, STATUS, TAG_MOVES, techMove, type Fx, type Move, type School, type StatusId } from "./moves.ts";
 
@@ -280,14 +282,24 @@ export function makeBattle(c: Ctx, foe: Foe, opts: FightOpts, o: Opening, resume
   (opts.more ?? []).forEach((x, i) => f.push(fighterOf(x, i + 1, w)));
   // Your team, if it's a real fight: two at most, at their own strength. A duel (or your mirror) is one on one.
   if (!opts.spar && !opts.universal && foe.kind !== "mirror" && opts.scenario?.kind !== "duel" && !opts.formal)
-    l.people
-      .filter((p) => p.alive && p.role === "follower")
+    teamOf(l)
       .sort((a, b) => (b.tier ?? 1) - (a.tier ?? 1))
       .slice(0, 2)
       .forEach((p, i) => {
         const pow = Math.max(20, (p.power ?? [0, 25, 60, 110, 180, 270, 380, 520, 700, 950, 1300][Math.min(10, p.tier ?? 1)]) * 0.9);
         f.push({ id: `a${i}`, name: p.name, side: "ally", power: pow, hp: 100, max: 100, sta: 50, staMax: 50, spd: pow, moves: ["strike", "heavy", "guard", "energy-blast"], cd: {}, used: [], st: [], ward: 0, dealt: 1, taken: 1, dodge: 0, regen: 0, crit: 0.04 });
       });
+  // One of a yielded god's people (since 0.33), in any real fight but a duel, your mirror or a god's own, at a little
+  // under half your power: the promise made when the god yielded.
+  const beside = godsBeside(l);
+  if (beside.length && !opts.spar && foe.kind !== "mirror" && opts.scenario?.kind !== "duel" && !opts.formal && !(foe.tags ?? []).includes("divine")) {
+    const god = beside[(l.wins + l.losses) % beside.length];
+    const b = peopleOf(god)[0];
+    if (b) {
+      const pow = Math.max(20, o.me * 0.45);
+      f.push({ id: "g0", name: b.name.replace(/^The /, "the ").replace(/^A /, "a "), side: "ally", power: pow, hp: 100, max: 100, sta: 60, staMax: 60, spd: pow, moves: ["strike", "heavy", "guard", "energy-blast"], cd: {}, used: [], st: [], ward: 0, dealt: 1, taken: 1, dodge: 0, regen: 0, crit: 0.05 });
+    }
+  }
   const sc = opts.scenario;
   if (sc?.kind === "defend") f.push({ id: "ward", name: sc.ward ?? "the one you're guarding", side: "ally", still: true, power: Math.max(10, o.me * 0.6), hp: 100, max: 100, sta: 0, staMax: 0, spd: 0, moves: [], cd: {}, used: [], st: [], ward: 0, dealt: 1, taken: 0.7, dodge: 0, regen: 0, crit: 0 });
   if (foe.kind === "mirror") {

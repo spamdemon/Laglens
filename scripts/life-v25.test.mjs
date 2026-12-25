@@ -141,9 +141,9 @@ test("the deathless form waits for the second form, age 40 and rank SS, then end
   before.age = l.age = 90;
   assert.ok(decline(before, w) < 1);
   assert.equal(decline(l, w), 1);
-  // No more children.
+  // No more children born to you (since 0.33 the reason names the road and what's still open).
   const [wed, sid] = withPerson(l, "spouse", { age: 40, bond: 90 });
-  assert.equal(can(wed, `person:${sid}:child`), "Your blood no longer quickens");
+  assert.equal(can(wed, `person:${sid}:child`), "The Blood road's price: your blood no longer quickens. You can still take in a child");
 });
 
 test("old age can't take one of the Undying", () => {

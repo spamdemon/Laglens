@@ -52,6 +52,9 @@ import { ageless, canLinger, deathDenied, ghost, keepsYouth, livedOutDays, noChi
 import { counselYear, DEVOUR_EVENT, omen, storyYear } from "./story.ts";
 import { SUBMIT_EVENT, teamYear } from "./team.ts";
 import { UNMAKE_EVENT } from "./unmake.ts";
+import { livedOf, livedYear, overreach, reckonActions, reckonYear, tallyFight } from "./reckoning.ts";
+import { challengeBlock, challengeDef, cleanChallenges, CRUEL, hasChallenge } from "./challenges.ts";
+import { applyBirth } from "./origins.ts";
 import { houseFor, NAME_RARITY_NAME, nameGift, nameRarity } from "./names.ts";
 import { branchText, rollBranch } from "./whatif.ts";
 import { applyCustom, applyIsekai, type Isekai } from "./starts.ts";
@@ -391,6 +394,8 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       return c.foe(best, kind, name);
     },
     fight: (foe, opts) => {
+      // Cruel World (challenges.ts, since 0.33): everyone you fight is a quarter stronger.
+      if (!opts.spar && hasChallenge(l, "cruel")) foe = { ...foe, rating: foe.rating * CRUEL };
       // A turn-based fight already fought: finish it as this fight.
       const done = c.done?.shift();
       let r: FightReport;
@@ -402,6 +407,8 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       } else r = fight(c, foe, opts);
       // A curse-caster who beats you may curse you (curses.ts, since 0.29).
       curseAfterFight(c, foe, opts, r);
+      // How it went, by kind, for the run report (reckoning.ts, since 0.33).
+      tallyFight(l, foe, opts, r);
       // Who beat you, for the playtest notes (since 0.29): the last five, sparring aside.
       if (!r.won && !opts.spar) l.lostTo = [...(l.lostTo ?? []), { foe: foe.name, age: l.age }].slice(-5);
       return r;
@@ -658,7 +665,7 @@ function settle(c: Ctx) {
   settleExtras(c);
   inherit(c);
   chapterCheck(c, before);
-  if (l.alive && ANCHOR_AGES.includes(l.age) && !(l.anchors ?? []).some((a) => a.age === l.age)) {
+  if (l.alive && ANCHOR_AGES.includes(l.age) && !hasChallenge(l, "ironsoul") && !(l.anchors ?? []).some((a) => a.age === l.age)) {
     const at = JSON.stringify({ ...l, log: [], anchors: [], pending: null, battle: null, spoils: null });
     l.anchors = [...(l.anchors ?? []), { age: l.age, year: yearOf(l), at }].slice(-ANCHORS_KEPT);
   }
@@ -1064,7 +1071,8 @@ export function finishFight(c: Ctx, foe: Foe, opts: FightOpts, o: Opened, hits: 
     if (hp < 15 && !opts.spar) {
       l.flags.brinks = (l.flags.brinks ?? 0) + 1;
       nearDeath(c, report);
-      const up = surge(c);
+      // Since 0.33 a surge only comes from a fight against someone near your strength (one tier below you or more).
+      const up = foeT >= myT - 1 || foe.rose ? surge(c) : undefined;
       if (up) report.notes.push(up);
     }
     if (hp < 30 && !won && injuryOf(l) === 0 && c.chance(0.5)) c.wound(2);
@@ -1126,6 +1134,11 @@ export interface NewLife {
   spun?: Spun;
   /** Admin mode: custom picks with no points limit. */
   god?: boolean;
+  /** Since 0.33 (origins.ts): the town you're born in and how; left out, chance (nothing changes). */
+  where?: string;
+  how?: string;
+  /** Since 0.33 (challenges.ts): rules that make this life harder. */
+  challenges?: string[];
 }
 
 /** The legacy's gifts to a new life. */
@@ -1285,6 +1298,13 @@ export function newLife(o: NewLife): Result {
     if (art && gainAb(c, art, undefined, 1, true)) c.log(`You were born with ${abilityDef(art)!.name}, an art of ${w.name}: ${abilityDef(art)!.blurb.toLowerCase().replace(/\.$/, "")}.`, "power");
     nameGiftFor(c);
     birthPerks(c, o.perks);
+    // Where and how you were born (origins.ts, since 0.33), and the challenges this life is started with.
+    applyBirth(c, o.where, o.how);
+    const ch = cleanChallenges(o.challenges);
+    if (ch.length) {
+      l.challenges = ch;
+      c.log(`You chose to make this life harder: ${ch.map((x) => challengeDef(x)!.name).join(", ")}.`, "power");
+    }
     for (const s of ["nose", "ears", "eyes", "touch"] as const) if (l.senses[s]) c.log(`You were born with a keen ${s === "eyes" ? "pair of eyes" : s}.`, "power");
     if (o.start === "isekai" && o.isekai) applyIsekai(c, o.isekai, o.seed);
     else if (o.start === "custom") applyCustom(c, o.picks ?? [], !!o.god);
@@ -1295,6 +1315,7 @@ export function newLife(o: NewLife): Result {
     }
     l.ap = apFor(l);
     l.sp = spFor(l);
+    l.lived = l.age;
   });
 }
 
@@ -1413,6 +1434,8 @@ function year(c: Ctx) {
   const { l, w } = c;
   const prevEra = eraOf(w, yearOf(l));
   l.age++;
+  // Years lived count with the age, before anything in the year can end the life (since 0.33).
+  livedYear(c);
   const era = eraOf(w, yearOf(l));
   if (era !== prevEra) c.log(`A new age began: ${era.name}. ${era.blurb}`, "era");
   // A Grudgebound has no body to grow or wear out, and no living life to lead (undying.ts).
@@ -1431,6 +1454,10 @@ function year(c: Ctx) {
   if (!l.alive) return;
   // Pacts, hidden deaths, stolen bodies, the vows, and a spirit's year.
   undyingYear(c);
+  if (!l.alive) return;
+  // The game fights back (reckoning.ts, since 0.33): years lived, wrath, gods who strike first, what's sensed from
+  // beyond, challengers. At most one a year.
+  reckonYear(c, spirit);
   if (!l.alive) return;
   // Curses: what each does this year, and the years count down (curses.ts, since 0.29).
   if (!spirit) {
@@ -1982,7 +2009,18 @@ function actionDefs(c: Ctx): ActionDef[] {
         label: "Try for a child",
         blurb: `With ${p.name}.`,
         cost: 1,
-        can: () => (noChildren(l) ? "Your blood no longer quickens" : cursedBarren(l) ? "No day of the year is yours (Ra's curse)" : c.flag("tried") === c.year ? "Already this year" : l.age > 55 || p.age > 55 ? "Too old now" : true),
+        // Since 0.33 the Blood road's price says what it is and what's still open, and someone who keeps their youth
+        // isn't too old at 56 (found in a playtest of a 450-year life that couldn't have children).
+        can: () =>
+          noChildren(l)
+            ? "The Blood road's price: your blood no longer quickens. You can still take in a child"
+            : cursedBarren(l)
+              ? "No day of the year is yours (Ra's curse). You can still take in a child"
+              : c.flag("tried") === c.year
+                ? "Already this year"
+                : (l.age > 55 && !keepsYouth(l)) || p.age > 55
+                  ? "Too old now. You can still take in a child"
+                  : true,
         run: (c) => {
           c.setFlag("tried", c.year);
           if (c.chance(0.55)) {
@@ -1997,6 +2035,30 @@ function actionDefs(c: Ctx): ActionDef[] {
         },
       });
   }
+  const ADOPT_COST = 50;
+  // Since 0.33 anyone grown can take in a child who needs a home, on any road and at any age: an heir like any other.
+  list.push({
+    id: "adopt",
+    group: "people",
+    label: "Take in a child",
+    blurb: `A child with nobody: an orphan, a foundling, a runaway. They'll take your name, and can carry your life on. Costs ${ADOPT_COST} ${w.currency}.`,
+    cost: 1,
+    can: () => {
+      if (l.age < 20) return "From age 20";
+      if (l.people.filter((p) => p.role === "child" && p.alive).length >= 8) return "Your house is full (8 children)";
+      if (l.flags.adopted !== undefined && livedOf(l) - l.flags.adopted < 3) return "Once every three years";
+      if (l.money < ADOPT_COST) return `Needs ${ADOPT_COST} ${w.currency}`;
+      return true;
+    },
+    run: (c) => {
+      c.setFlag("adopted", livedOf(l));
+      l.money -= ADOPT_COST;
+      const kid = c.addPerson("child", { age: c.int(0, 8), bond: c.int(50, 75), potential: Math.round((0.8 + c.rand() * 0.5) * 100) / 100, note: "taken in" });
+      l.stats.mood = clamp(l.stats.mood + 10);
+      c.log(`You took in ${kid.name} (${kid.age}). ${kid.gender === "f" ? "She" : "He"} has a home now, and your name.`, "good");
+      noteChron(l, `You took in ${kid.name}.`, "deed");
+    },
+  });
   if (!l.people.some((p) => (p.role === "partner" || p.role === "spouse") && p.alive))
     list.push({
       id: "date",
@@ -2039,7 +2101,15 @@ function actionDefs(c: Ctx): ActionDef[] {
   list.push(...mapActions(c), ...missionActions(c), ...farActions(c));
   // Breaking the curses on you (since 0.29).
   list.push(...curseActions(c));
-  return ghost(l) ? list.filter((a) => a.group === "undying" || SPIRIT_KEEP.has(a.id)) : list;
+  // Veiling your power (reckoning.ts, since 0.33).
+  list.push(...reckonActions(c));
+  const out = ghost(l) ? list.filter((a) => a.group === "undying" || SPIRIT_KEEP.has(a.id)) : list;
+  // What this life's challenges close (challenges.ts, since 0.33).
+  if (!l.challenges?.length) return out;
+  return out.map((a) => {
+    const why = challengeBlock(l, a.id);
+    return why ? { ...a, can: () => why } : a;
+  });
 }
 
 export function actions(life: Life): ActionView[] {
@@ -2081,6 +2151,8 @@ export function act(life: Life, id: string): Result {
         return;
       }
     } else a.run(c);
+    // Training on almost nothing left can kill you (reckoning.ts, since 0.33).
+    if (a.group === "train") overreach(c);
     if (c.l.alive) favourFor(c, id);
   });
   return withNotice(life, r, title);
@@ -2145,6 +2217,9 @@ export function continueAs(life: Life, childId: string, perks?: BirthPerks): Res
     if (spouse) c.addPerson(spouse.gender === "f" ? "mother" : "father", { name: spouse.name, gender: spouse.gender, age: spouse.age, alive: spouse.alive, bond: 70 });
     for (const s of life.people.filter((p) => p.role === "child" && p.id !== kid.id)) c.addPerson("sibling", { name: s.name, gender: s.gender, age: s.age, alive: s.alive, bond: 60 });
     l.age = kid.age;
+    l.lived = kid.age;
+    // An heir plays on under the same challenges (challenges.ts, since 0.33).
+    if (life.challenges?.length) l.challenges = [...life.challenges];
     const g = Math.min(kid.age, 16);
     l.stats.body = clamp(3 + g * 1.6);
     l.stats.mind = clamp(3 + Math.min(kid.age, 18) * 1.5);
@@ -2269,6 +2344,8 @@ export function afterBoon(life: Life, id: string): Life {
 
 /** The Coiled Serpent takes you back to an earlier moment of this life, memories and all. */
 export function loopBack(life: Life, age: number): Result | null {
+  // Iron Soul (challenges.ts, since 0.33): no going back.
+  if (hasChallenge(life, "ironsoul")) return null;
   const a = (life.anchors ?? []).find((x) => x.age === age);
   if (!a) return null;
   let snap: Life;

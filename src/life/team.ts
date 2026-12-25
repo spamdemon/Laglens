@@ -7,8 +7,13 @@
 
 import { clamp, isAnimal, tierOf, type ActionDef, type Ctx, type Foe, type Life, type LifeEvent, type Person } from "./core.ts";
 import { abilityDef, lifeFx } from "./skills.ts";
+import { hasChallenge } from "./challenges.ts";
 
-export const teamOf = (l: Life) => l.people.filter((p) => p.alive && p.role === "follower");
+/** Your followers; nobody, on the Alone challenge (challenges.ts, since 0.33). */
+export const teamOf = (l: Life) => (hasChallenge(l, "solo") ? [] : l.people.filter((p) => p.alive && p.role === "follower"));
+
+/** Gods who yielded to you (ascent.ts): their people fight beside you, unless you're Alone. Since 0.33 (it was promised, and never happened). */
+export const godsBeside = (l: Life) => (hasChallenge(l, "solo") ? [] : Object.keys(l.flags).filter((k) => k.startsWith("yielded:") && l.flags[k]).map((k) => k.slice(8)));
 
 /** How many followers you can lead: a couple, more with charm and presence. */
 export const teamMax = (l: Life) => 2 + Math.floor(l.stats.charm / 35) + Math.floor(l.presence / 40);
@@ -24,13 +29,14 @@ export function submitOdds(l: Life, myTier: number, foeTier: number): number {
 export function teamHelp(l: Life): number {
   let n = 0;
   for (const p of teamOf(l)) n += Math.min(0.07, 0.012 * (p.tier ?? 1)) * (0.5 + p.bond / 100);
-  return Math.min(0.25, n);
+  // A yielded god's people: 4% each, 12% at most, on top of your team.
+  return Math.min(0.25, n) + Math.min(0.12, 0.04 * godsBeside(l).length);
 }
 
 /** After a fair win, a beaten foe may ask to join you. Asked as a question; false if it can't be asked now. */
 export function maybeSubmit(c: Ctx, foe: Foe): boolean {
   const { l } = c;
-  if (l.pending || l.age < 14 || teamOf(l).length >= teamMax(l) || foe.kind === "echo") return false;
+  if (l.pending || l.age < 14 || hasChallenge(l, "solo") || teamOf(l).length >= teamMax(l) || foe.kind === "echo") return false;
   const ft = tierOf(foe.rating);
   if (!c.chance(submitOdds(l, c.tier(), ft))) return false;
   // An animal can't ask: it follows, or it doesn't.

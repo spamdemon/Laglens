@@ -32,6 +32,7 @@ import { teamMax, teamOf } from "./team.ts";
 import { canVisit, PLACES, placeOf } from "./places.ts";
 import { seedOf } from "./elements.ts";
 import { universal } from "./engine.ts";
+import { hasChallenge } from "./challenges.ts";
 
 export type RoadId = "blood" | "spirit" | "vessel" | "hidden" | "pact";
 
@@ -53,7 +54,7 @@ export interface Road {
   acts: string[];
 }
 
-const roadsOf = (l: Pick<Life, "undying">): RoadId[] => (l.undying?.roads ?? []) as RoadId[];
+export const roadsOf = (l: Pick<Life, "undying">): RoadId[] => (l.undying?.roads ?? []) as RoadId[];
 export const onRoad = (l: Pick<Life, "undying">, r: RoadId) => roadsOf(l).includes(r);
 export const isUndying = (l: Pick<Life, "undying">) => roadsOf(l).length > 0;
 const beatAny = (l: Life, kind: "demon" | "angel", tier = 1) => LADDER.some((b) => b.kind === kind && b.tier >= tier && (l.flags[`beat:${b.id}`] ?? 0) > 0);
@@ -358,6 +359,11 @@ export function talismanFx(l: Life): Combat | null {
 
 export function becomeUndying(c: Ctx, road: RoadId, why: string) {
   const { l } = c;
+  // Mortal (challenges.ts, since 0.33): the road's end stays shut.
+  if (hasChallenge(l, "mortal")) {
+    c.log(`${why} But you swore this life would end, and the road's last door stayed shut.`, "bad");
+    return;
+  }
   l.undying ??= { roads: [], since: l.age };
   if (l.undying.roads.includes(road)) return;
   l.undying.roads.push(road);

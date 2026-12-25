@@ -10,6 +10,10 @@ import type { Legacy } from "../life/legacy";
 import { knownMoves, loadout } from "../life/moves";
 import { PACES, PACE_DEFAULT, threadsSeen } from "../life/threads";
 import { PaceSetting } from "./LifeV32";
+import { hasChallenge } from "../life/challenges";
+
+/** Iron Soul (since 0.33): a life that can't go back can't be set aside, copied or swapped out. */
+const IRON = "Iron Soul: this life can't be set aside, copied or swapped out";
 
 /** How many lives the shelf holds (as `life.rs` says). */
 export const SHELF_MAX = 5;
@@ -63,8 +67,8 @@ export function ShelfList(props: { shelf: ShelfEntry[]; playing: Life | null; bu
             <div className="life-shelf-do">
               <button
                 className="btn primary"
-                disabled={props.busy}
-                title={props.playing ? `${props.playing.name} ${props.playing.family} goes on the shelf in its place` : undefined}
+                disabled={props.busy || (!!props.playing && hasChallenge(props.playing, "ironsoul"))}
+                title={props.playing ? (hasChallenge(props.playing, "ironsoul") ? IRON : `${props.playing.name} ${props.playing.family} goes on the shelf in its place`) : undefined}
                 onClick={() => props.onTakeUp(e.n)}
               >
                 {props.playing ? "Swap in" : "Take up"}
@@ -135,10 +139,15 @@ export function GameMenu(props: MenuProps) {
                 {life.name} {life.family} · {worldName(life.world)} · {life.alive ? `age ${life.age}` : `died at ${life.age}`}
               </p>
               <div className="life-menu-buttons">
-                <button className="btn" disabled={props.busy || full} title={full ? `The shelf is full (${SHELF_MAX} lives): remove one first` : undefined} onClick={props.onSetAside}>
+                <button
+                  className="btn"
+                  disabled={props.busy || full || hasChallenge(life, "ironsoul")}
+                  title={hasChallenge(life, "ironsoul") ? IRON : full ? `The shelf is full (${SHELF_MAX} lives): remove one first` : undefined}
+                  onClick={props.onSetAside}
+                >
                   Set aside on the shelf
                 </button>
-                <button className="btn" disabled={props.busy} onClick={props.onExport}>
+                <button className="btn" disabled={props.busy || hasChallenge(life, "ironsoul")} title={hasChallenge(life, "ironsoul") ? IRON : undefined} onClick={props.onExport}>
                   Copy to a file
                 </button>
                 <button className="btn" onClick={props.onNotes}>
@@ -213,6 +222,11 @@ export function GameMenu(props: MenuProps) {
 
 /** Where each update's news can be found on the Life page (tab ids), newest first. */
 const WHERE: Record<string, { tab: string; label: string }[]> = {
+  "new:0.33": [
+    { tab: "gods", label: "Gods tab (Reckoning)" },
+    { tab: "people", label: "People tab (Take in a child)" },
+    { tab: "menu", label: "Menu (Copy playtest notes)" },
+  ],
   "new:0.32": [
     { tab: "menu", label: "Menu (Settings)" },
     { tab: "soul", label: "Soul tab (Scenes met)" },

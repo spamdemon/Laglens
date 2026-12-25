@@ -684,6 +684,28 @@ pub fn for_claude() -> serde_json::Value {
         // what a scene said or who they are.
         v["threadsMet"] = serde_json::json!(flags.map_or(0, |f| f.keys().filter(|k| k.starts_with("e:th:")).count()));
         v["castKnown"] = serde_json::json!(l.get("people").and_then(|p| p.as_array()).map_or(0, |p| p.iter().filter(|x| x["cast"].is_string()).count()));
+        // Since 0.33: years lived (a body swap resets the age, not these), the challenges and the way of birth (ids),
+        // how the world fought back (counts by pantheon and kind, never who came), the fight tally by kind and the
+        // win streak, and how many children were taken in: counts and ids only.
+        v["yearsLived"] = l.get("lived").cloned().unwrap_or(serde_json::Value::Null);
+        v["yearsLivedEstimated"] = serde_json::json!(l.get("lived").is_none() || flag("livedEst") == 1.0);
+        v["challenges"] = l.get("challenges").filter(|c| c.is_array()).cloned().unwrap_or_else(|| serde_json::json!([]));
+        v["birth"] = l.get("birth").filter(|b| b.is_string()).cloned().unwrap_or(serde_json::Value::Null);
+        v["reckoning"] = l.get("reckon").filter(|r| r.is_object()).map_or(serde_json::Value::Null, |r| {
+            let pair = |k: &str| serde_json::json!({ "won": r[k]["won"].as_u64().unwrap_or(0), "lost": r[k]["lost"].as_u64().unwrap_or(0) });
+            let wrath: serde_json::Map<String, serde_json::Value> = r["wrath"]
+                .as_object()
+                .map(|w| {
+                    w.iter()
+                        .map(|(p, x)| (p.clone(), serde_json::json!({ "times": x["heat"].as_u64().unwrap_or(0), "won": x["won"].as_u64().unwrap_or(0), "lost": x["lost"].as_u64().unwrap_or(0) })))
+                        .collect()
+                })
+                .unwrap_or_default();
+            serde_json::json!({ "wrath": wrath, "godsStruckFirst": pair("struck"), "sensedFromBeyond": pair("sensed"), "challengers": pair("drawn"), "veiled": r["veil"] == true })
+        });
+        v["fightTally"] = l.get("tally").filter(|t| t.is_object()).cloned().unwrap_or_else(|| serde_json::json!({}));
+        v["winStreak"] = serde_json::json!({ "now": flag("streak").max(0.0), "best": flag("bestStreak").max(0.0) });
+        v["childrenTakenIn"] = serde_json::json!(l.get("people").and_then(|p| p.as_array()).map_or(0, |p| p.iter().filter(|x| x["role"] == "child" && x["note"] == "taken in").count()));
         v
     });
     let legacy = load_legacy().map(|g| {
@@ -1132,6 +1154,53 @@ mod tests {
             assert_eq!(p["bloodline"], serde_json::json!({ "id": "page-sight", "stage": 1 }));
             assert_eq!(p["tomePages"], 4);
             assert_eq!(p["townDoingsDone"], 2);
+        });
+    }
+
+    #[test]
+    fn ask_sees_years_lived_challenges_and_how_the_world_fought_back_as_counts() {
+        with_temp_data_dir(|| {
+            let mut l = life("grimoire", "Aoi");
+            l["age"] = serde_json::json!(21);
+            l["lived"] = serde_json::json!(452);
+            l["challenges"] = serde_json::json!(["solo", "hunted"]);
+            l["birth"] = serde_json::json!("storm");
+            l["reckon"] = serde_json::json!({
+                "wrath": { "greek": { "heat": 3, "quiet": 460, "won": 2, "lost": 1 } },
+                "struck": { "won": 1, "lost": 0, "quiet": 0 },
+                "sensed": { "won": 0, "lost": 1, "quiet": 456 },
+                "drawn": { "won": 4, "lost": 0, "quiet": 0 },
+                "veil": true
+            });
+            l["tally"] = serde_json::json!({ "won:god": 3, "lost:god": 1, "bound": 2 });
+            l["flags"]["streak"] = serde_json::json!(7);
+            l["flags"]["bestStreak"] = serde_json::json!(31);
+            l["people"] = serde_json::json!([{ "alive": true, "name": "Secret Child", "role": "child", "note": "taken in" }]);
+            l["log"] = serde_json::json!([{ "age": 20, "text": "The Grey Assessor came for you", "tone": "bad" }]);
+            save(&l).unwrap();
+            let v = for_claude();
+            let p = &v["playing"];
+            assert_eq!(p["yearsLived"], 452);
+            assert_eq!(p["yearsLivedEstimated"], false);
+            assert_eq!(p["challenges"], serde_json::json!(["solo", "hunted"]));
+            assert_eq!(p["birth"], "storm");
+            assert_eq!(p["reckoning"]["wrath"]["greek"], serde_json::json!({ "times": 3, "won": 2, "lost": 1 }));
+            assert_eq!(p["reckoning"]["godsStruckFirst"], serde_json::json!({ "won": 1, "lost": 0 }));
+            assert_eq!(p["reckoning"]["sensedFromBeyond"]["lost"], 1);
+            assert_eq!(p["reckoning"]["challengers"]["won"], 4);
+            assert_eq!(p["reckoning"]["veiled"], true);
+            assert_eq!(p["fightTally"]["won:god"], 3);
+            assert_eq!(p["winStreak"], serde_json::json!({ "now": 7.0, "best": 31.0 }));
+            assert_eq!(p["childrenTakenIn"], 1);
+            let text = v.to_string();
+            for secret in ["Secret Child", "Grey Assessor"] {
+                assert!(!text.contains(secret), "{secret} stays out of Ask: {text}");
+            }
+            // An old save never counted the years: Ask is told it's an estimate.
+            let mut old = life("tenka", "Ren");
+            old["age"] = serde_json::json!(40);
+            save(&old).unwrap();
+            assert_eq!(for_claude()["playing"]["yearsLivedEstimated"], true);
         });
     }
 

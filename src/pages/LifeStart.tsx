@@ -12,6 +12,8 @@ import { abilityDef, rarityIndex } from "../life/skills";
 import { settle, spinAll, spinsFor, type Slot, type Spun } from "../life/spin";
 import { WorldMap } from "./LifeSoul";
 import { GodPanel, SpinPanel } from "./LifeSpin";
+import { BIRTHS, birthDef, birthPlaces } from "../life/origins";
+import { CHALLENGES } from "../life/challenges";
 
 type Mode = "born" | "isekai" | "god";
 const MODES: { id: Mode; label: string; blurb: string }[] = [
@@ -61,6 +63,10 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
   const [godSpins, setGodSpins] = useState<Partial<Record<WorldId, Spun>>>({});
   const [picks, setPicks] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
+  // Since 0.33: where and how you're born (left to chance unless chosen), and the challenges you take on.
+  const [where, setWhere] = useState("");
+  const [how, setHow] = useState("");
+  const [vows, setVows] = useState<string[]>([]);
 
   const usedYear = pickYear && !anyYear ? year : undefined;
   const era = eraOf(w, year);
@@ -91,17 +97,22 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
   useEffect(() => {
     if (!openIds.includes(worldId)) setWorldId(openIds[0]);
   }, [openIds, worldId]);
+  const places = birthPlaces(w.id);
+  useEffect(() => {
+    if (where && !places.some((p) => p.id === where)) setWhere("");
+  }, [where, places]);
+  const vow = (id: string) => setVows((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
 
   function born() {
     const s = newSeed();
-    const base = { seed: s, year: usedYear, gender, name: name.trim().slice(0, 40) || undefined, perks: perksOf(g) };
+    const base = { seed: s, year: usedYear, gender, name: name.trim().slice(0, 40) || undefined, perks: perksOf(g), how: how || undefined, challenges: vows };
     if (mode === "isekai") {
       const wid = system && openIds.includes(system) ? system : openIds[s % openIds.length];
       props.onBorn(newLife({ ...base, world: wid, start: "isekai", isekai: { was, end, gift, gate: gateSeed } }));
     } else if (mode === "god" && god) {
       const sp = { ...godSpun, family: godSpun.family.trim() || baseSpin.family };
-      props.onBorn(newLife({ ...base, year: sp.year, world: worldId, origin: sp.origin, start: "custom", race: sp.race, picks: chosen, god: true, spun: sp }));
-    } else props.onBorn(newLife({ ...base, world: worldId, origin: spun.origin, spun }));
+      props.onBorn(newLife({ ...base, where: where || undefined, year: sp.year, world: worldId, origin: sp.origin, start: "custom", race: sp.race, picks: chosen, god: true, spun: sp }));
+    } else props.onBorn(newLife({ ...base, where: where || undefined, world: worldId, origin: spun.origin, spun }));
   }
 
   return (
@@ -284,6 +295,57 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
           </>
         )}
 
+        <div className="life-start-row life-birth-row">
+          <div className="life-field">
+            {mode !== "isekai" && (
+              <>
+                <label htmlFor="life-where">Where you're born</label>
+                <select id="life-where" value={where} onChange={(e) => setWhere(e.target.value)}>
+                  <option value="">Leave it to chance</option>
+                  {places.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="faint">{places.find((p) => p.id === where)?.blurb ?? `Any open place in ${w.name}; the hidden ones have to be found.`}</p>
+              </>
+            )}
+            <label htmlFor="life-how">How you're born</label>
+            <select id="life-how" value={how} onChange={(e) => setHow(e.target.value)}>
+              <option value="">Leave it to chance</option>
+              {BIRTHS.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.jp} {b.name}
+                </option>
+              ))}
+            </select>
+            <p className="faint">{birthDef(how) ? `${birthDef(how)!.blurb} ${birthDef(how)!.does}` : "An ordinary birth, or whatever chance brings."}</p>
+          </div>
+          <div className="life-field">
+            <span className="life-label">Challenges 誓い</span>
+            <div className="life-vows" role="group" aria-label="Challenges">
+              {CHALLENGES.map((x) => {
+                const on = vows.includes(x.id);
+                return (
+                  <button key={x.id} type="button" className={`life-vow ${on ? "on" : ""}`} aria-pressed={on} onClick={() => vow(x.id)} title={x.blurb}>
+                    <span className="life-vow-seal" aria-hidden="true">
+                      {x.jp}
+                    </span>
+                    <span className="life-vow-text">
+                      <strong>{x.name}</strong>
+                      <span>{x.blurb}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="faint life-vow-count">
+              {vows.length ? `${vows.length} vow${vows.length === 1 ? "" : "s"} sworn: kept for this whole life and carried to an heir.` : "None sworn: a life as it comes. Each one is kept for the whole life."}
+            </p>
+          </div>
+        </div>
+
         <div className="life-start-row">
           <div className="life-field life-year">
             {mode === "god" ? (
@@ -379,7 +441,7 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
           </div>
         </div>
 
-        <p className="faint life-own">
+        <p className="faint life-own-note">
           These worlds, their people and their powers are Kakusei's own, inspired by kinds of stories (shinobi, soul guardians, desert magic and more), not taken from
           any series. The gods are the ones of the old Greek, Norse and Egyptian myths.
         </p>

@@ -24,6 +24,7 @@ import { karma } from "./karma.ts";
 import { spellDef, spellsOfGod } from "./spells.ts";
 import { signatureOf } from "./moves.ts";
 import { godCurse } from "./curses.ts";
+import { godsWary } from "./reckoning.ts";
 
 export type Pantheon = GodDef["pantheon"];
 export type RealmId = "hells" | "heavens" | "jotunheim" | "tartarus" | "chaos" | Pantheon;
@@ -341,7 +342,8 @@ export function ascentActions(c: Ctx): ActionDef[] {
     const godFoe = (): Foe => ({
       name: g.name,
       // A god is never weaker than a god, and since 0.28 about your match (0.9× to 1.2×, up from 0.75× to 1.05×), with a second wind at half, a second life and their own signature: the last fight is never easy.
-      rating: Math.max(GOD_POWER * 1.25, uniNow(l, c) * (0.9 + c.rand() * 0.3)),
+      // Since 0.33 every god you've slain or made yield makes the rest warier: ×1.05 each, ×1.6 at most (reckoning.ts).
+      rating: Math.max(GOD_POWER * 1.25, uniNow(l, c) * (0.9 + c.rand() * 0.3)) * godsWary(l),
       tags: ["divine"],
       spells: spellsOfGod(g.id).map((x) => x.id),
       speed: 1.15,

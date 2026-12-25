@@ -21,6 +21,8 @@ import { learnMove, moveDef } from "./moves.ts";
 import { mapOf } from "./maps.ts";
 import { NATURES, natureOf, remember, type NatureId } from "./natures.ts";
 import { noteChron } from "./chronicle.ts";
+import { hasChallenge } from "./challenges.ts";
+import { teamMax, teamOf } from "./team.ts";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -46,9 +48,26 @@ export const absorbLevel = (power: number) => (power >= 1.2 ? 3 : power >= 0.7 ?
 export const absorbOdds = (l: Life) => Math.max(0.3, Math.min(0.95, 0.5 + (l.soulAff ?? 50) / 200));
 
 /** Whether you could make them serve you. */
-export function canBind(l: Life, sp: Pick<Spoils, "nature" | "yielded" | "animal">): boolean {
-  if (sp.animal) return false;
+export function canBind(l: Life, sp: Pick<Spoils, "nature" | "yielded" | "animal" | "foe">): boolean {
+  if (sp.animal || bindBlock(l, sp)) return false;
   return !!sp.yielded || sp.nature === "craven" || sp.nature === "greedy" || l.presence >= 50;
+}
+
+/** A named one ("the Pit Sovereign", a god's people, a demon come to collect): bound once a life at most. */
+const bindKey = (foe: string) => `bound:${foe.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48)}`;
+const named = (foe: string) => /^the /i.test(foe);
+
+/**
+ * Why they can't be made to serve, when a rule says no (since 0.33). Found in a playtest: the demon of a broken pact,
+ * and every champion it sent to the pact duels, could be bound again and again, past a full team.
+ */
+export function bindBlock(l: Life, sp: Pick<Spoils, "foe" | "animal">): string | undefined {
+  if (sp.animal) return undefined;
+  if (hasChallenge(l, "solo")) return "Alone: no followers this life";
+  if (teamOf(l).length >= teamMax(l)) return `Your team is full (${teamMax(l)})`;
+  if (/'s champion$/i.test(sp.foe)) return "A pact's champion belongs to the demon, not to you";
+  if (named(sp.foe) && l.flags[bindKey(sp.foe)]) return `${sp.foe.replace(/^the /, "The ")} has served you once already this life`;
+  return undefined;
 }
 
 /** Years still to go before an absorbed skill settles (0: free to absorb another). */
@@ -134,6 +153,8 @@ export function takeSpoilsIn(c: Ctx, sp: Spoils, choice: string) {
       "death",
     );
   } else if (kind === "bind" && canBind(l, sp)) {
+    if (named(sp.foe)) l.flags[bindKey(sp.foe)] = 1;
+    l.tally = { ...(l.tally ?? {}), bound: (l.tally?.bound ?? 0) + 1 };
     const p = c.addPerson("follower", { age: c.int(17, 50), bond: 30, tier: Math.max(1, c.tier() - 1), note: `bound after a fight (once ${sp.foe})`, ...(nat ? { nature: nat } : {}) });
     remember(l, p, "You beat them and made them serve you.", { fear: 60, grudge: nat === "proud" || nat === "cruel" ? 30 : 5 });
     c.log(`${sp.foe} kneels. They'll serve you as ${p.name}, out of fear more than loyalty: keep them close, or they'll go.`, "power");

@@ -87,6 +87,7 @@ import { rivalActions } from "./rivals.ts";
 import { curseFx } from "./curse-defs.ts";
 import { v30Actions } from "./v30.ts";
 import { doTown, townDone, TOWN_ODDS, townGives, townStat, townTestName, townWay } from "./townways.ts";
+import { hasChallenge } from "./challenges.ts";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -137,6 +138,11 @@ export function gainAb(c: Ctx, id: string, why?: string, lv = 1, quiet = false):
   const d = abilityDef(id);
   if (!d || !raceOk(l, d)) return false;
   const have = l.abilities.find((a) => a.id === id);
+  // One Book (challenges.ts, since 0.33): the first grimoire you hold is the only one.
+  if (!have && d.kind === "grimoire" && hasChallenge(l, "onebook") && l.abilities.some((a) => abilityDef(a.id)?.kind === "grimoire")) {
+    if (!quiet) c.log(`${why ? `${why} ` : ""}But you swore to hold one book only, and ${d.name} crumbled to ash in your hands.`, "bad");
+    return false;
+  }
   if (have) {
     if (have.lv >= 10) return false;
     have.lv = Math.min(10, Math.max(have.lv + 1, lv));
@@ -1016,7 +1022,8 @@ export function extraActions(c: Ctx): ActionDef[] {
         label: `Buy ${item.name} (${p} ${w.currency})`,
         blurb: `${RARITY_NAME[item.rarity]} ${item.slot === "armor" ? "armour" : item.slot}, power ${item.power}, ${item.slots} rune slot${item.slots === 1 ? "" : "s"}.${has ? ` Replaces your ${has.name} (sold for ${Math.round(PRICE[has.rarity] * 0.3)}).` : ""}`,
         cost: 0,
-        can: () => (l.gear.some((g) => g.id === item.id) ? "You have it" : has && rarityIndex(has.rarity) > rarityIndex(item.rarity) ? "Yours is better" : money(p)),
+        // Since 0.33 not before 10 (the bug hunter found a newborn kitting out from the shop).
+        can: () => (l.age < 10 ? "From age 10" : l.gear.some((g) => g.id === item.id) ? "You have it" : has && rarityIndex(has.rarity) > rarityIndex(item.rarity) ? "Yours is better" : money(p)),
         run: (c) => {
           l.money -= p;
           if (has) {
@@ -1176,10 +1183,11 @@ export function extraActions(c: Ctx): ActionDef[] {
             l.renown += 5 * (ch.rank + 1);
             c.log(`The echo of ${ch.name} bowed before it faded.`, "power");
           }
-          if (c.chance(0.4)) {
-            const take = c.pick(ch.abilities);
-            gainAb(c, take, `Something of ${ch.name} stayed with you.`);
-          }
+          // Since 0.33 an echo you've beaten before has nothing left to give but a skill you don't hold yet (the bug
+          // hunter found one life levelling skills 43 times off echoes it had long outgrown).
+          const fresh = ch.abilities.filter((a) => !l.abilities.some((x) => x.id === a));
+          if (!beat && c.chance(0.4)) gainAb(c, c.pick(ch.abilities), `Something of ${ch.name} stayed with you.`);
+          else if (beat && fresh.length && c.chance(0.15)) gainAb(c, c.pick(fresh), `Something of ${ch.name} stayed with you.`);
         }
       },
     });

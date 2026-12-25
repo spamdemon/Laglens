@@ -1,6 +1,8 @@
 // Kakusei Life 0.27 screens: the turn-based battle (a hanging-scroll field of
 // ink), the move loadout, the world map with its mission office, the power
 // ranking of worlds and far realms, and the Far Reaches with their Legends.
+import { livedText } from "../life/reckoning";
+import { runReport } from "../life/report";
 import { useMemo, useState } from "react";
 import type { Life, World } from "../life/core";
 import type { ActionView, Result } from "../life/engine";
@@ -15,7 +17,7 @@ import { FAR_REALMS, LEGENDS, powerTable } from "../life/legends";
 import { abilityDef } from "../life/skills";
 import { GODS } from "../life/skills-divine";
 import { NATURES, type NatureId } from "../life/natures";
-import { absorbLevel, absorbOdds, canBind, digesting, TASTES } from "../life/spoils";
+import { absorbLevel, absorbOdds, bindBlock, canBind, digesting, TASTES } from "../life/spoils";
 import type { Ctx } from "../life/core";
 
 export const KIND: Record<Battle["kind"], [string, string]> = {
@@ -258,6 +260,14 @@ export function SpoilsView(props: { life: Life; onResult: (r: Result) => void })
                 Devour them
               </button>
               <span className="faint">Raw power (a lasting ×), a full heal, and a taste of what they were: {taste.text.charAt(0).toLowerCase() + taste.text.slice(1)} Hunger +15 (now {hunger}). No skills. Karma −4.</span>
+            </li>
+          )}
+          {!canBind(life, sp) && bindBlock(life, sp) && (
+            <li>
+              <button className="btn" disabled>
+                Make them serve you
+              </button>
+              <span className="faint">{bindBlock(life, sp)}.</span>
             </li>
           )}
           {canBind(life, sp) && (
@@ -707,7 +717,8 @@ export function playtestNotes(life: Life, graves: { age: number; cause: string; 
   return [
     `Kakusei Life playtest notes`,
     `App: Kakusei ${typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "?"}`,
-    `Life: age ${l.age} (${l.age} years lived), ${l.alive ? "alive" : "dead"}, world ${w.id}, generation ${l.generation}, manual fights ${l.flags.manual === 1 ? "on" : "off"}`,
+    // Since 0.33 years lived are counted apart from the age (a new body on the Vessel road resets the age).
+    `Life: age ${l.age} (${livedText(l)}), ${l.alive ? "alive" : `dead (${l.cause ?? "?"})`}, world ${w.id}, generation ${l.generation}, manual fights ${l.flags.manual === 1 ? "on" : "off"}`,
     `Admin: ${admin.length ? admin.join(", ") : "not used"}`,
     `Undying roads: ${l.undying?.roads.join(", ") || "none walked to the end"}`,
     `Gods slain: ${gods("slain").join(", ") || "none"}; gods yielded: ${gods("yielded").join(", ") || "none"}; grimoires: ${l.abilities.filter((a) => GODS.some((g) => g.grimoire === a.id)).map((a) => `${a.id} lv ${a.lv}`).join(", ") || "none"}`,
@@ -724,6 +735,8 @@ export function playtestNotes(life: Life, graves: { age: number; cause: string; 
     ...(soul ? [`Shelf: ${soul.shelf} of 5 set aside; embers held: ${soul.embers}${l.flags.ember ? `, this life's ${l.flags.emberBurnt ? "burnt" : "unburnt"}` : ", none carried"}; crest: ${soul.crest ?? "plain"}; people chosen: ${soul.race ? "can" : "can't"}`] : []),
     `Far Reaches: ${(l.far?.realms ?? []).join(", ") || "none"}; legends beaten: ${LEGENDS.filter((g) => l.flags[`legend:${g.id}`]).length}`,
     `Breakthroughs ${l.flags.breaks ?? 0}, surges ${l.flags.surges ?? 0}, best tier ${l.best.tier}`,
+    // Since 0.33: the run report, the rest of what the run did (ids and counts only).
+    ...runReport(l),
     `Recent deaths: ${graves
       .slice(0, 5)
       .map((g) => `${g.world} age ${g.age}${g.cause ? ` (${g.cause})` : ""}`)

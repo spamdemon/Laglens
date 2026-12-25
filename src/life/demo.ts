@@ -230,6 +230,47 @@ function threadsLife(): Life {
   return run(l, (c) => fireThread(c, at("tenka:cast-lanshui-2"))).life;
 }
 
+/**
+ * ?life=reckon (since 0.33): the climb life sworn to Iron Soul and Hunted, 58 years lived in a 17-year-old body
+ * (a vessel taken at some point), two Greek gods slain and Odin yielded, so the Gods tab's Reckoning has wrath
+ * to show, the sheet its seals and years lived, and the notes a history.
+ */
+function reckonLife(): Life {
+  const l = climbLife();
+  l.challenges = ["ironsoul", "hunted"];
+  l.birth = "storm";
+  l.lived = l.age + 41;
+  l.flags = { ...l.flags, "slain:zeus": 1, "slain:hermes": 1, "yielded:odin": 1, streak: 7, bestStreak: 14 };
+  l.favour = { ...(l.favour ?? {}), odin: 40 };
+  l.reckon = {
+    wrath: { greek: { heat: 2, quiet: 0, won: 1, lost: 1 } },
+    struck: { won: 0, lost: 0, quiet: 0 },
+    sensed: { won: 1, lost: 0, quiet: 0 },
+    drawn: { won: 3, lost: 1, quiet: 0 },
+  };
+  l.tally = { "won:bandit": 9, "lost:bandit": 1, "won:beast": 6, "won:wrath": 1, "lost:wrath": 1, "won:sensed": 1, "won:challenger": 3, "lost:challenger": 1, close: 3, clean: 8, hpLost: 410 };
+  l.hist = [10, 20, 30, 40].map((n, i) => ({
+    lived: n,
+    age: n,
+    year: l.birthYear + n,
+    power: 120 + i * i * 260,
+    rank: ["D", "C", "B", "B"][i],
+    money: 40 + i * 300,
+    renown: i * 25,
+    wins: i * 6,
+    losses: i,
+    skills: 4 + i * 2,
+    moves: i * 2,
+    people: 4 + i,
+    team: Math.max(0, i - 1),
+    health: 100 - i * 5,
+    karma: i * 4,
+  }));
+  // The vessel was taken at 41 years lived: the body is younger than the life since.
+  l.hist.push({ ...l.hist[3], lived: 50, age: 9, year: l.birthYear + 9 });
+  return l;
+}
+
 /** ?life=rival: the sample life with a strong rival close enough to read (lives are long; this skips the waiting). */
 function rivalLife(): Life {
   const l = sampleLife();
@@ -292,7 +333,7 @@ const wanted = () => (typeof location !== "undefined" ? new URLSearchParams(loca
 export async function lifeLoad(): Promise<Life | null> {
   if (saved === undefined) {
     const w = wanted();
-    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "threads" ? threadsLife() : sampleLife();
+    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "threads" ? threadsLife() : w === "reckon" ? reckonLife() : sampleLife();
   }
   return saved ? structuredClone(saved) : null;
 }
@@ -309,7 +350,8 @@ const SHELF_MAX = 5;
 function theShelf() {
   if (!shelfed) {
     shelfed = new Map();
-    if (wanted() === "shelf") {
+    // ?life=reckon fills the shelf too, so the preview shows Iron Soul closing Swap in.
+    if (wanted() === "shelf" || wanted() === "reckon") {
       const day = Math.floor(Date.now() / 1000);
       const valleys = autoplay(newLife({ world: "valleys", seed: 31017, year: 1210, gender: "f", name: "Hana" }), 14).life;
       shelfed.set(1, { life: valleys, kept: day - 3 * 86400 });

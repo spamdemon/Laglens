@@ -43,6 +43,9 @@ import { PAGE_CHANCE } from "./v30.ts";
 import { CRESTS, EMBERS_MAX, PERKS } from "./legacy.ts";
 import { BREAK_SCENES, CAST_GAP, PACES, PACE_DEFAULT, THREAD_KINDS } from "./threads.ts";
 import { THREADS } from "./threads-all.ts";
+import { CHALLENGES, CRUEL } from "./challenges.ts";
+import { BIRTHS } from "./origins.ts";
+import { SEEKERS } from "./reckoning.ts";
 import { CAST } from "./threads-cast.ts";
 
 export type CodexCat =
@@ -303,7 +306,7 @@ function build(): CodexEntry[] {
       related: [...NAME_GIFTS[r].map((g) => `skill:${g.id}`), "faq:names"],
     });
   }
-  out.push(...ascentEntries(), ...undyingEntries(), ...growthEntries(), ...waysEntries(), ...battleEntries(), ...peopleEntries(), ...v30Entries(), ...v31Entries(), ...v32Entries(), ...NEWS, ...FAQ);
+  out.push(...ascentEntries(), ...undyingEntries(), ...growthEntries(), ...waysEntries(), ...battleEntries(), ...peopleEntries(), ...v30Entries(), ...v31Entries(), ...v32Entries(), ...v33Entries(), ...NEWS, ...FAQ);
   return out;
 }
 
@@ -358,7 +361,7 @@ function growthEntries(): CodexEntry[] {
       sub: "Surges · 甦",
       body: [
         `Come back from a real fight with almost nothing left (not a spar) and you come back stronger: each surge multiplies your power by your people's surge, up to ${SURGE_MAX} surges a life.`,
-        "Most peoples surge ×1.03; some far more (see Peoples' growth). It's never worth dying for: lethal fights stay lethal.",
+        "Since 0.33 only a fight against someone near your strength counts, and most peoples surge ×1.01; the peoples built for it far more, the star-born most of all (see Peoples' growth). It's never worth dying for: lethal fights stay lethal.",
       ],
       related: ["growth:peoples", "growth:times"],
     },
@@ -368,7 +371,7 @@ function growthEntries(): CodexEntry[] {
       title: "Peoples' growth",
       sub: "What each people is born with",
       body: [
-        "Every people multiplies its power from birth, and surges by its own amount. Humans and peoples not listed are ×1, surging ×1.03. A hybrid takes the middle of its two peoples.",
+        "Every people multiplies its power from birth, and surges by its own amount. Humans and peoples not listed are ×1, surging ×1.01. A hybrid takes the middle of its two peoples.",
         ...PEOPLE_GROWTH.map((g) => `${peopleName(g.key)}: ${times(g.x)}, surge ${times(1 + g.surge)}. ${g.why}`),
         `A people's forms multiply on top: first form ${times(FORM_MULT[1])}, second ${times(FORM_MULT[2])}, deathless third ${times(FORM_MULT[3])} (the highest you have counts).`,
       ],
@@ -960,14 +963,84 @@ function undyingEntries(): CodexEntry[] {
   return out;
 }
 
+/** Since 0.33: the world fights back, challenges, where and how you're born, years lived. */
+function v33Entries(): CodexEntry[] {
+  return [
+    {
+      id: "life:reckoning",
+      cat: "Fights",
+      title: "The world fights back",
+      sub: "報 · since 0.33 · the Gods tab's Reckoning",
+      body: [
+        "Grow strong enough and it stops being only you who picks the fights. From 16, at most one of these comes for you a year, the worst first. Each is a real fight that can kill you, turn by turn if you play them that way. The Gods tab's Reckoning view shows each one's odds this year and why.",
+        "Wrath (怒): kill a god and its pantheon remembers. Each pantheon you've killed a god of sends someone after you: 5% a year, 3% more for every god of it you've killed and 3% more each time it has come. Half that if a god of it yielded to you. It sends a god of it still standing, a little stronger each time, or once none are left, the people who served the gods you killed. Beat them and it's quiet for 6 to 10 years; lose and it's quiet for 3, and a god who beat you leaves its curse.",
+        `Struck first (雷): from ${GOD_AGE}, once your power reaches ${(GOD_POWER * 0.8).toLocaleString("en")} (80% of where the gods stand), a god who isn't fond of you may come down unasked to put you down before you climb higher: 4% a year and more the stronger you are, 15% at most. Win and none come for 8 to 12 years; lose and you carry its curse.`,
+        `Sensed from beyond (聴): you ring out past your world's edge for power past your world's ceiling, a soul from another world, gods slain, more than one grimoire, each road to the Undying you've walked, each world unmade and each of the Far Reaches you've walked. At 2 or more you're heard: up to 12% a year. What comes is one of ${SEEKERS.length} watchers of Kakusei's own (${SEEKERS.map((x) => x.name.replace(/^(the|a) /, "")).join(", ")}), or someone from a Far Reach you've walked.`,
+        "Challengers (挑): from renown 150, people who've heard of you come to your door, more of them for a long win streak: up to 20% a year.",
+        "Veil your power (the Gods tab's Reckoning or the Crossroads tab; needs control 40, from 16): you're sensed at a third of the score, struck at by gods at 40% of the odds, and wrath and challengers come less often, but your renown stops growing while you're veiled. Drop the veil whenever you like.",
+        "Every god you kill or who yields makes the rest warier: they fight you 5% stronger for each, up to ×1.6.",
+        "Careless deaths: train on under 15 health and it can kill you (6% each time, and health −3 when it doesn't). Your body warns you once, under 25.",
+      ],
+      related: ["ascent:gods", "gods:curses", "life:challenges", "faq:veil", "new:0.33"],
+    },
+    {
+      id: "life:challenges",
+      cat: "Growth",
+      title: "Challenges",
+      sub: `誓い · ${CHALLENGES.length} vows for a life · since 0.33`,
+      body: [
+        "On the start screen, take any of these vows for the life you're starting. They hold for that life and for an heir who plays it on, and show as seals on its sheet; a new life starts free of them. Each one makes the life harder; none gives anything back but the doing of it.",
+        ...CHALLENGES.map((x) => `${x.name} (${x.jp}): ${x.id === "cruel" ? `Everyone you fight is ×${CRUEL} stronger.` : x.blurb}`),
+      ],
+      related: ["life:reckoning", "life:births"],
+    },
+    {
+      id: "life:births",
+      cat: "Growth",
+      title: "Where and how you're born",
+      sub: `生 · ${BIRTHS.length} ways to come into the world · since 0.33`,
+      body: [
+        "On the start screen, choose the town you're born in (any place of your world that isn't hidden) and how you came into the world, or leave both to chance. On an isekai start the town is the ordinary world's to choose, not yours.",
+        ...BIRTHS.map((b) => `${b.name} (${b.jp}): ${b.does}.`),
+      ],
+      related: ["life:challenges"],
+    },
+    {
+      id: "life:lived",
+      cat: "Growth",
+      title: "Years lived",
+      sub: "歳 · since 0.33",
+      body: [
+        "Your age is your body's. Years lived is your life's: every year you've played, through every body you've taken on the Vessel road and every year the Undying kept you. The sheet shows both when they differ, and the playtest notes say which.",
+        "A life saved before 0.33 never counted them, so it starts from an estimate: the age, plus the years of every body you left behind, shown as \"at least\".",
+        "Every tenth year lived, the life notes where it stands (power, money, renown, fights, skills, people, health and karma) for the playtest notes' history.",
+      ],
+      related: ["undying:affinity"],
+    },
+  ];
+}
+
 /** What's new in Kakusei Life, newest first. */
 /** What's new in each update, newest first (the Codex's "What's new", and the broadsheet since 0.31). */
 export const NEWS: CodexEntry[] = [
   {
+    id: "new:0.33",
+    cat: "What's new",
+    title: "0.33: the world fights back, challenges, and where and how you're born",
+    sub: "Newest",
+    body: [
+      "The world fights back: kill a god and its pantheon sends someone after you; grow too strong and a god strikes first; ring out past your world's edge and something from beyond comes to see why; get famous and challengers come to your door. The Gods tab's Reckoning shows every one's odds and why, and you can veil your power to be harder to find.",
+      `Challenges: ${CHALLENGES.length} vows for a life (${CHALLENGES.map((x) => x.name).join(", ")}), chosen on the start screen and shown as seals on the sheet.`,
+      `Where and how you're born: pick your town and one of ${BIRTHS.length} births, from a quiet home to a falling star, or leave them to chance.`,
+      "Years lived are counted apart from your age, through every body you take; a life from before starts from an estimate. Copy playtest notes now tells nearly everything about the run: how it started, every multiplier on your power, your stats, skills and people by kind, every fight by kind, how the world fought back, places, and a line for every tenth year.",
+      "Fixes: coming back from the brink only counts against someone near your strength, and most peoples surge ×1.01 (12 at most); a being bound to serve you serves once; a god you've killed has no grimoire to give and one you hold can't be sought again; a beaten echo only teaches what you don't have yet; anyone grown can take in a child, and the Blood road says why it stops yours. A bug-hunting bot now plays hundreds of lives in every world before each update.",
+    ],
+    related: ["life:reckoning", "life:challenges", "life:births", "life:lived", "faq:kids", "faq:veil"],
+  },
+  {
     id: "new:0.32",
     cat: "What's new",
     title: `0.32: ${THREADS.length} scenes of a life, a cast of ${CAST.length} and how often they come`,
-    sub: "Newest",
     body: [
       `Scenes of a life: ${THREADS.length} questions of Kakusei's own, each with two or three answers, some a chance by a stat and some a real fight.`,
       `Of the worlds (12 in each), of a life's stages (childhood to the elder years) and of each people (${THREADS.filter((t) => t.kind === "people").length}): the night fever, the den under the roots, the merfolk's tide that calls them home, the rock face that makes a dwarf's ears ring.`,
@@ -1176,6 +1249,9 @@ export const NEWS: CodexEntry[] = [
 /** Questions people ask, with the answers. */
 const FAQ: CodexEntry[] = (
   [
+    ["kids", "Why can't I have children?", "You need a partner or spouse, and a body that can: the Blood road stops your blood quickening, and the card says so. Anyone grown can take in a child instead (People, from 20, once every three years): they take your name and can carry your life on.", ["life:lived"]],
+    ["veil", "Gods and stranger things keep coming for me. Can I hide?", "Veil your power on the Gods tab's Reckoning (control 40, from 16): you're much harder to sense or strike at, but your renown stops growing while you're veiled. The same view shows what's coming and why.", ["life:reckoning"]],
+    ["lived", "Why are my age and my years lived different?", "Your age is your body's; years lived count every year of the life, through every body you've taken. A life from before 0.33 starts from an estimate.", ["life:lived"]],
     ["scenes", "Can I have fewer of the questions some years bring, or none?", "Yes: Menu, Settings, Scenes of a life: Many, Usual (the default), Few or Off. That's the 0.32 scenes only; the world's usual events still come. It's kept on this PC and changes nothing you chose for a life.", ["life:threads"]],
     ["stronger", "How do I get stronger?", "Train your body, spirit, control and mind; practise shared skills; learn and master techniques; win fights. Your world's ranks are on the Story tab and the one ladder is on the Crossroads.", ["rank:how"]],
     ["cap", "Why won't my rank go up?", "A young body is capped: the cap lifts as you grow up. Prodigies lift it sooner. Training still counts while you're capped, and it shows once the cap lifts.", []],

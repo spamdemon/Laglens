@@ -2480,6 +2480,34 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-field { display: flex; flex-direction: column; gap: 6px; }
 .life-field > label:not(.check) { font-size: 13px; color: var(--muted); font-weight: 600; margin-top: 4px; }
 .life-field p { margin: 0; }
+/* 0.33: where and how you're born, and the challenges, each a seal stamped in vermilion when sworn. */
+.life-birth-row { margin: 14px 0; padding: 12px 0 14px; border-top: 1px dashed var(--border-2); border-bottom: 1px dashed var(--border-2); }
+.life-vows { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.life-vow { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border: 1px solid var(--border-2); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.life-vow:hover { border-color: color-mix(in srgb, var(--shu) 50%, var(--border-2)); }
+.life-vow:focus-visible { outline: 2px solid var(--shu); outline-offset: 2px; }
+.life-vow-seal { display: grid; place-items: center; width: 38px; height: 38px; border: 2px solid color-mix(in srgb, var(--muted) 60%, transparent); border-radius: 6px; font-size: 17px; font-weight: 700; color: var(--muted); transform: rotate(-4deg); }
+.life-vow-text { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+.life-vow-text strong { font-size: 13px; color: var(--text); }
+.life-vow.on { border-color: var(--shu); background: color-mix(in srgb, var(--shu) 10%, transparent); }
+.life-vow.on .life-vow-seal { border-color: var(--shu); background: color-mix(in srgb, var(--shu) 88%, #000); color: #fbefe0; box-shadow: inset 0 0 0 2px color-mix(in srgb, #fff 18%, transparent); animation: life-stamp 0.22s ease-out; }
+@keyframes life-stamp { 0% { transform: rotate(-4deg) scale(1.35); opacity: 0.4; } 100% { transform: rotate(-4deg) scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .life-vow.on .life-vow-seal { animation: none; } }
+.life-vow-count { margin-top: 6px !important; }
+.life-vow-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.life-vow-badge { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 4px; font-size: 12px; font-weight: 700; color: #fbefe0; background: color-mix(in srgb, var(--shu) 88%, #000); transform: rotate(-3deg); }
+/* 0.33: the Reckoning, each threat an ink gauge of its yearly odds. */
+.life-reck-list { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
+.life-reck { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: start; padding: 10px 12px; border: 1px solid var(--border-2); border-radius: 8px; }
+.life-reck.live { border-color: color-mix(in srgb, var(--shu) 45%, var(--border-2)); background: linear-gradient(90deg, color-mix(in srgb, var(--shu) 8%, transparent), transparent 60%); }
+.life-reck-seal { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; font-size: 18px; font-weight: 700; color: var(--muted); border: 2px solid color-mix(in srgb, var(--muted) 50%, transparent); }
+.life-reck.live .life-reck-seal { color: #fbefe0; background: color-mix(in srgb, var(--shu) 88%, #000); border-color: var(--shu); }
+.life-reck-body p { margin: 6px 0 0; }
+.life-reck-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.life-reck-odds { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); }
+.life-reck.live .life-reck-odds { color: var(--shu); font-weight: 600; }
+.life-reck-gauge { display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 18%, transparent); overflow: hidden; }
+.life-reck-ink { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--shu) 60%, #000), var(--shu)); }
 .life-year input[type="range"] { width: 100%; accent-color: var(--accent); }
 .life-eras { display: flex; gap: 3px; }
 .life-era {
@@ -2490,7 +2518,8 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-unique { font-size: 12.5px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, #ffc65a 12%, transparent); border: 1px solid color-mix(in srgb, #ffc65a 35%, transparent); }
 .life-gender { display: flex; gap: 16px; margin: 4px 0; }
 .life-born { margin-top: 6px; align-self: flex-start; padding: 11px 26px; font-size: 15px; }
-.life-own { margin: 14px 0 0; }
+/* The start screen's note on whose worlds these are (its own class since 0.33: 0.30's "Only here" plaque took .life-own). */
+.life-own-note { margin: 14px 0 0; }
 .life-start-graves { margin-top: 16px; }
 .life-field input:not([type="radio"]):not([type="checkbox"]):not([type="range"]) {
   font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px; min-width: 0;

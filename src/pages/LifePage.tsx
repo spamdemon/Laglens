@@ -1,6 +1,8 @@
 // Kakusei Life: a life game across ten original worlds, each with its own power,
 // training and 1000 years of history. The game runs here (src/life/); the life
 // being played and the graveyard are kept by the Rust core (life.rs).
+import { livedOf, livedText } from "../life/reckoning";
+import { challengeDef } from "../life/challenges";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   lifeAbandon,
@@ -729,7 +731,20 @@ function Sheet(props: { life: Life; w: World; crest?: string }) {
                 : `${life.gender === "f" ? "Girl" : "Boy"}${life.age >= 18 ? (life.gender === "f" ? " (woman)" : " (man)") : ""}, age ${life.age}`}
             {w.races.length > 1 || formsOf(life).length ? ` · ${race.name}` : ""}
             {formsOf(life).length ? ` · ${formsOf(life).at(-1)!.name}` : ""}
+            {livedOf(life) !== life.age ? ` · ${livedText(life)}` : ""}
           </p>
+          {(life.challenges ?? []).length > 0 && (
+            <div className="life-vow-badges" role="group" aria-label="Challenges">
+              {(life.challenges ?? []).map((id) => {
+                const x = challengeDef(id);
+                return x ? (
+                  <span key={id} className="life-vow-badge" role="img" aria-label={`${x.name}: ${x.blurb}`} title={`${x.name}: ${x.blurb}`}>
+                    {x.jp}
+                  </span>
+                ) : null;
+              })}
+            </div>
+          )}
         </div>
       </div>
       <StatusStrip life={life} w={w} />

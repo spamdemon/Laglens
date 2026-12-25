@@ -383,6 +383,55 @@ export interface Life {
   /** The last five who beat you in a real fight (since 0.29). */
   lostTo?: { foe: string; age: number }[];
   cursesEnded?: { id: string; by: string; how: "broke" | "lived"; age: number }[];
+  /**
+   * Since 0.33: years lived, whatever body you're in (`age` is the body's). Missing in older saves, where livedOf
+   * (reckoning.ts) works out the least it can be from the log.
+   */
+  lived?: number;
+  /** Since 0.33: the game fighting back (reckoning.ts): wrath, gods who strike first, what's sensed from beyond, challengers. */
+  reckon?: Reckon;
+  /** Since 0.33: the challenges this life was started with (challenges.ts). */
+  challenges?: string[];
+  /** Since 0.33: how you were born (origins.ts), when it was chosen or spun. */
+  birth?: string;
+  /** Since 0.33: where you stood every ten years lived, for the run report. */
+  hist?: Snapshot[];
+  /** Since 0.33: counts for the run report: fights by kind and how they went, near deaths, beings bound. */
+  tally?: Record<string, number>;
+}
+
+/** Since 0.33 (reckoning.ts). Ages here are years lived (Life.lived), so a new body doesn't reset them. */
+export interface Reckon {
+  /** Each pantheon whose gods you killed: how hot its wrath is, quiet until which year lived, and how its avengers fared. */
+  wrath: Record<string, { heat: number; quiet: number; won: number; lost: number }>;
+  /** Gods who struck first because you grew too strong. */
+  struck: { won: number; lost: number; quiet: number };
+  /** Those from beyond your world who sensed you. */
+  sensed: { won: number; lost: number; quiet: number };
+  /** Challengers your name drew. */
+  drawn: { won: number; lost: number; quiet: number };
+  /** Hiding how strong you are: sensed less, struck at less, renown grows slower. */
+  veil?: boolean;
+}
+
+/** Since 0.33: one line of the run's history (Life.hist). */
+export interface Snapshot {
+  lived: number;
+  age: number;
+  year: number;
+  /** Universal power and its rank. */
+  power: number;
+  rank: string;
+  money: number;
+  renown: number;
+  wins: number;
+  losses: number;
+  skills: number;
+  moves: number;
+  people: number;
+  team: number;
+  health: number;
+  karma: number;
 }
 
 /** After a turn-based win (since 0.27): what you could take from the one you beat. */
