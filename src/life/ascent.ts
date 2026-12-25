@@ -326,12 +326,15 @@ export function ascentActions(c: Ctx): ActionDef[] {
     };
     const godFoe = (): Foe => ({
       name: g.name,
-      // A god is never weaker than a god, and always close to you: the last fight is never easy.
-      rating: Math.max(GOD_POWER, uniNow(l, c) * (0.75 + c.rand() * 0.25)),
+      // A god is never weaker than a god, and since 0.27 never far below you (0.75× to 1.05×), with a second wind at half and a second life: the last fight is never easy.
+      rating: Math.max(GOD_POWER * 1.25, uniNow(l, c) * (0.75 + c.rand() * 0.3)),
       tags: ["divine"],
       spells: spellsOfGod(g.id).map((x) => x.id),
-      speed: 1.1,
+      speed: 1.15,
+      moves: ["sacred-precinct", "wrath-heaven", "smite"],
       phase2: { note: `${g.name} stops holding back: ${g.domain.toLowerCase()}, all of it, at once.`, heal: 30, boost: 1.1 },
+      // Turn by turn, a god gets up once more.
+      phases: [{ note: `${g.name} falls, and rises again, wearing their true shape. This is the end, one way or the other.`, heal: 40, boost: 1.08 }],
     });
     const burden = (yieldFight: boolean): FightOpts["burden"] => {
       const b = burdenFor(l, g.pantheon);

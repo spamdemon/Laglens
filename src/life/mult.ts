@@ -100,7 +100,7 @@ export const BREAK_NAME: Record<WorldId, string> = {
 };
 
 /** How full the bar must be for the next breakthrough: 120, then 72 more for each one after. */
-export const breakNeed = (breaks: number) => Math.round(120 * (1 + 0.6 * breaks));
+export const breakNeed = (breaks: number) => Math.round(100 * (1 + 0.45 * breaks));
 
 /** The talent a life was born with (a spin slot since 0.26): it multiplies what training gives. */
 export const talentOf = (l: Pick<Life, "flags">) => (l.flags.talent ?? 100) / 100;
@@ -111,6 +111,8 @@ export interface Growth {
   surges: number;
   forms: number;
   skills: number;
+  /** Since 0.27: what fights forge, feasts and awakened moves. */
+  battle: number;
   total: number;
 }
 
@@ -127,8 +129,24 @@ export function growthOf(l: Life): Growth {
     const m = abilityDef(a.id)?.mult;
     if (m && m > 1) skills *= artMult(m, a.lv);
   }
-  const total = Math.min(1e6, people * breaks * surges * forms * skills);
-  return { people, breaks, surges, forms, skills, total };
+  const battle = battleGrowth(l);
+  const total = Math.min(1e6, people * breaks * surges * forms * skills * battle);
+  return { people, breaks, surges, forms, skills, battle, total };
+}
+
+/** Moves at mastery 10 (moves.ts MOVE_LEVELS: 150 uses). */
+const AWAKE_AT = 150;
+
+/**
+ * What fighting gives (since 0.27): devouring the strong (up to ×4),
+ * winning fights you shouldn't have (×1.03 each, 30 at most), and every move
+ * awakened at mastery 10 (×1.04 each, 15 at most).
+ */
+export function battleGrowth(l: Pick<Life, "flags" | "moves">): number {
+  const feast = Math.max(1, Math.min(4, l.flags.feast ?? 1));
+  const forged = Math.pow(1.03, Math.min(30, l.flags.forged ?? 0));
+  const awake = Object.values(l.moves?.xp ?? {}).filter((x) => x >= AWAKE_AT).length;
+  return feast * forged * Math.pow(1.04, Math.min(15, awake));
 }
 
 /** What a form-like skill multiplies power by at a level: half the extra at level 1, all of it at 10. */
@@ -142,13 +160,13 @@ export function times(x: number): string {
 }
 
 /**
- * Training fills the breakthrough bar: a third of every session, and all of
- * it once the stat is at its peak, so training never stops paying. Grown
- * bodies only.
+ * Training fills the breakthrough bar: half of every session, and all of
+ * it once the stat is at its peak, so training never stops paying. From
+ * age 13.
  */
 export function pushPeak(c: Ctx, amount: number) {
   const l = c.l;
-  if (l.age < 16 || amount <= 0) return;
+  if (l.age < 13 || amount <= 0) return;
   const breaks = l.flags.breaks ?? 0;
   const bar = (l.flags.breakBar ?? 0) + amount;
   const need = breakNeed(breaks);

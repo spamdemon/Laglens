@@ -1,0 +1,531 @@
+// Kakusei Life 0.27 screens: the turn-based battle (a hanging-scroll field of
+// ink), the move loadout, the world map with its mission office, the power
+// ranking of worlds and far realms, and the Far Reaches with their Legends.
+import { useMemo, useState } from "react";
+import type { Life, World } from "../life/core";
+import type { ActionView, Result } from "../life/engine";
+import { actions, battleAct, battleAuto, takeSpoils, world, yearOf } from "../life/engine";
+import { moveOf, speedOf, statusText, TERRAIN, usable, type Battle, type BFighter } from "../life/battle";
+import { autoMoves, BASICS, equipMoves, knownMoves, loadout, moveLine, moveLv, moveXp, MOVE_LEVELS, SCHOOL_NAME, slotsOf, STATUS, type Move } from "../life/moves";
+import { mapOf, roadsOf, type Spot } from "../life/maps";
+import { boardOf, MISSION_RANKS, OFFICES, RANK_NEED } from "../life/missions";
+import { FAR_REALMS, LEGENDS, powerTable } from "../life/legends";
+import { abilityDef } from "../life/skills";
+import type { Ctx } from "../life/core";
+
+const KIND: Record<Battle["kind"], [string, string]> = {
+  duel: ["Duel", "一騎打ち"],
+  ambush: ["Ambush", "奇襲"],
+  defend: ["Defence", "護衛"],
+  waves: ["Waves", "連戦"],
+  boss: ["Boss", "大将"],
+  spar: ["Spar", "稽古"],
+};
+
+/** A thin context for the battle helpers' read-only questions (what a move is, whether it can be used now). */
+function viewCtx(life: Life, w: World): Ctx {
+  return { l: life, w, year: yearOf(life), rand: () => 0.5, chance: () => false } as unknown as Ctx;
+}
+
+function Bar(props: { now: number; max: number; kind: "hp" | "sta"; label: string }) {
+  const pct = Math.max(0, Math.min(100, (props.now / Math.max(1, props.max)) * 100));
+  return (
+    <div className={`life-bt-bar ${props.kind}`} role="meter" aria-label={props.label} aria-valuemin={0} aria-valuemax={props.max} aria-valuenow={Math.round(props.now)}>
+      <span style={{ width: `${pct}%` }} />
+      <b>{Math.max(0, Math.round(props.now))}</b>
+    </div>
+  );
+}
+
+function FighterCard(props: { f: BFighter; b: Battle; life: Life; w: World; picked?: boolean; onPick?: () => void }) {
+  const { f, b, life, w } = props;
+  const c = viewCtx(life, w);
+  const intent = f.intent && b.read ? moveOf(c, f, f.intent.move) : undefined;
+  const at = f.intent ? b.f.find((x) => x.id === f.intent!.target) : undefined;
+  const charge = f.charge ? moveOf(c, f, f.charge.move) : undefined;
+  return (
+    <li className={`life-bt-fighter side-${f.side} ${f.out ? "out" : ""} ${props.picked ? "picked" : ""}`}>
+      <button className="life-bt-pick" disabled={!props.onPick || f.out} onClick={props.onPick} aria-pressed={props.picked} aria-label={`Target ${f.name}`}>
+        <span className="life-bt-name">
+          {f.side === "me" ? "You" : f.name}
+          {f.boss && <span className="life-bt-boss" lang="ja" title="A boss: it has more than one life">将</span>}
+        </span>
+        <span className="faint life-bt-power" title="Power in this fight, and speed">
+          {Math.round(f.power).toLocaleString("en-GB")} · speed {Math.round(speedOf(f)).toLocaleString("en-GB")}
+        </span>
+      </button>
+      <Bar now={f.hp} max={f.max} kind="hp" label={`${f.side === "me" ? "Your" : f.name + "'s"} health`} />
+      {f.staMax > 0 && <Bar now={f.sta} max={f.staMax} kind="sta" label={`${f.side === "me" ? "Your" : f.name + "'s"} stamina`} />}
+      {(f.st.length > 0 || f.ward > 0) && (
+        <div className="life-bt-status">
+          {f.ward > 0 && <span className="chip good" title="A ward soaks blows before your health does">Ward {Math.round(f.ward)}</span>}
+          {f.st.map((s, i) => (
+            <span key={i} className={`chip ${STATUS[s.id].good ? "good" : "bad"}`} title={STATUS[s.id].blurb}>
+              {statusText({ ...f, st: [s] })[0]}
+            </span>
+          ))}
+        </div>
+      )}
+      {charge && <p className="life-bt-charge">Winding up {charge.name}</p>}
+      {intent && !charge && (
+        <p className="life-bt-intent" title="You can read what they mean to do">
+          Means to use {intent.name}
+          {at && at.id !== f.id ? ` on ${at.side === "me" ? "you" : at.name}` : ""}
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** The fight under way: both sides, the log, and your moves. */
+export function BattleView(props: { life: Life; w: World; onResult: (r: Result) => void }) {
+  const { life, w } = props;
+  const b = life.battle!;
+  const c = viewCtx(life, w);
+  const me = b.f[0];
+  const foes = b.f.filter((x) => x.side === "foe");
+  const friends = b.f.filter((x) => x.side !== "foe");
+  const [target, setTarget] = useState<string>(foes.find((x) => !x.out)?.id ?? "f0");
+  const tgt = foes.find((x) => x.id === target && !x.out) ? target : (foes.find((x) => !x.out)?.id ?? "f0");
+  const carried = [...me.moves.map((id) => moveOf(c, me, id)).filter((m): m is Move => !!m)];
+  const basics = BASICS.filter((m) => m.id !== "flee");
+  const stuck = me.st.some((s) => ["bound", "stopped", "stunned"].includes(s.id) && s.t > 0);
+  const [k, kj] = KIND[b.kind];
+  const terrain = b.terrain ? TERRAIN[b.terrain] : undefined;
+  const moveBtn = (m: Move) => {
+    const ok = usable(c, b, me, m);
+    const lv = BASICS.includes(m) ? 0 : moveLv(life, m.id);
+    return (
+      <button key={m.id} className={`life-bt-move school-${m.school} ${m.charge ? "charge" : ""}`} disabled={ok !== true || stuck} title={`${m.blurb} ${moveLine(m)}${ok !== true ? ` (${ok})` : ""}`} onClick={() => props.onResult(battleAct(life, m.id, tgt))}>
+        <span className="life-bt-move-jp" lang="ja" aria-hidden>
+          {m.jp}
+        </span>
+        <span className="life-bt-move-name">{m.name}</span>
+        <span className="life-bt-move-meta">
+          {m.cost ? `${m.cost} sta` : "free"}
+          {lv ? ` · ${lv >= 10 ? "覚醒" : `Lv ${lv}`}` : ""}
+          {(me.cd[m.id] ?? 0) > 0 ? ` · ${me.cd[m.id]}t` : ""}
+        </span>
+      </button>
+    );
+  };
+  return (
+    <div className="life-battle" role="dialog" aria-modal="true" aria-label={b.title}>
+      <div className="life-battle-scroll">
+        <header className="life-bt-head">
+          <span className="life-bt-seal" lang="ja" aria-hidden>
+            戦
+          </span>
+          <div>
+            <h2>{b.title}</h2>
+            <p className="faint">
+              {k} <span lang="ja">{kj}</span>
+              {terrain ? ` · ${terrain.name}` : ""} · turn {b.turn} of {b.max}
+              {b.waves.length > 0 ? ` · ${b.waves.length} more to come` : ""}
+            </p>
+          </div>
+        </header>
+        {terrain && <p className="life-bt-ground faint">{terrain.note}</p>}
+        <div className="life-bt-field">
+          <ul className="life-bt-side friends" aria-label="Your side">
+            {friends.map((f) => (
+              <FighterCard key={f.id} f={f} b={b} life={life} w={w} />
+            ))}
+          </ul>
+          <div className="life-bt-maai" aria-hidden>
+            <span lang="ja">間合</span>
+          </div>
+          <ul className="life-bt-side foes" aria-label="Their side">
+            {foes.map((f) => (
+              <FighterCard key={f.id} f={f} b={b} life={life} w={w} picked={f.id === tgt && foes.filter((x) => !x.out).length > 1} onPick={foes.filter((x) => !x.out).length > 1 ? () => setTarget(f.id) : undefined} />
+            ))}
+          </ul>
+        </div>
+        <ol className="life-bt-log" aria-live="polite">
+          {b.log.slice(-9).map((x, i) => (
+            <li key={`${b.log.length}-${i}`} className={`tone-${x.tone ?? "plain"}`}>
+              {x.t > 0 && <span className="life-bt-turn">{x.t}</span>}
+              {x.text}
+            </li>
+          ))}
+        </ol>
+        {!b.read && <p className="faint life-bt-hint">You can't read what they mean to do yet: use Read, or grow your fight sense (45), your senses (60) or your Will.</p>}
+        {stuck && <p className="life-line tone-bad">You can't act this turn.</p>}
+        <div className="life-bt-moves" aria-label="Your moves">
+          {carried.length === 0 && <p className="faint">You carry no moves yet: master a technique to 10, learn a spell, or take one from a foe. The basics always work.</p>}
+          {carried.map(moveBtn)}
+        </div>
+        <div className="life-bt-moves basics" aria-label="Basic moves">
+          {basics.map(moveBtn)}
+        </div>
+        <footer className="life-bt-foot">
+          <button className="btn" onClick={() => props.onResult(battleAct(life, stuck ? "strike" : "flee", tgt))} disabled={!!b.opts.spar && !stuck} title="Try to get away: faster foes cut you off">
+            {stuck ? "Wait" : "Break away"}
+          </button>
+          <button className="btn primary" onClick={() => props.onResult(battleAuto(life))} title="Play the rest out with moves picked for you">
+            Auto (play it out)
+          </button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+/** After a turn-based win: take a move, a skill, devour, spare or leave. */
+export function SpoilsView(props: { life: Life; onResult: (r: Result) => void }) {
+  const sp = props.life.spoils!;
+  const pick = (x: string) => props.onResult(takeSpoils(props.life, x));
+  return (
+    <div className="life-battle" role="dialog" aria-modal="true" aria-label="After the fight">
+      <div className="life-battle-scroll life-spoils">
+        <header className="life-bt-head">
+          <span className="life-bt-seal" lang="ja" aria-hidden>
+            勝
+          </span>
+          <div>
+            <h2>{sp.foe} is beaten</h2>
+            <p className="faint">They were {sp.power >= 1 ? `${sp.power.toFixed(2)}× your power` : `${Math.round(sp.power * 100)}% of your power`}. What now?</p>
+          </div>
+        </header>
+        <div className="life-spoils-grid">
+          {sp.moves.map((id) => {
+            const m = BASICS.find((x) => x.id === id) ?? undefined;
+            const name = m?.name ?? movesName(id);
+            return (
+              <button key={id} className="btn" onClick={() => pick(`move:${id}`)} title={sp.absorb ? "Take it outright" : "Try to copy it from what you saw: the better your fight sense and eye, the better the odds"}>
+                {sp.absorb ? "Take" : "Copy"} the move {name}
+              </button>
+            );
+          })}
+          {sp.absorb &&
+            sp.skills.map((id) => (
+              <button key={id} className="btn" onClick={() => pick(`skill:${id}`)} title="Absorb it: it starts at level 1 and grows with you. They live.">
+                Absorb the skill {abilityDef(id)?.name ?? id}
+              </button>
+            ))}
+          {sp.devour && (
+            <button className="btn danger" onClick={() => pick("devour")} title="Eat them: a lasting × to your power (more for stronger foes), a full heal and their best skill at level 3. It stains your karma.">
+              Devour them
+            </button>
+          )}
+          <button className="btn" onClick={() => pick("spare")}>
+            Spare them (karma +1)
+          </button>
+          <button className="btn" onClick={() => pick("leave")}>
+            Leave
+          </button>
+        </div>
+        <p className="faint">Absorbing takes one thing and lets them live. Devouring takes their power itself, and them with it.</p>
+      </div>
+    </div>
+  );
+}
+
+const movesName = (id: string) =>
+  id
+    .split("-")
+    .map((x) => x.charAt(0).toUpperCase() + x.slice(1))
+    .join(" ");
+
+/** The Fight tab's loadout: what you carry into a fight, and whether you fight big fights yourself. */
+export function MovesPanel(props: { life: Life; w: World; onLife: (l: Life) => void }) {
+  const { life, w } = props;
+  const known = useMemo(() => knownMoves(life, w), [life, w]);
+  const carried = loadout(life, w);
+  const slots = slotsOf(life);
+  const manual = life.flags.manual === 1;
+  const toggle = (id: string) => {
+    const ids = carried.map((m) => m.id);
+    const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+    props.onLife(equipMoves(life, w, next));
+  };
+  return (
+    <section className="life-moves" aria-label="Moves">
+      <div className="life-moves-head">
+        <span className="life-growth-seal" lang="ja" aria-hidden>
+          技
+        </span>
+        <div>
+          <span className="life-label">Moves</span>
+          <strong>
+            {carried.length}/{slots} carried
+          </strong>
+        </div>
+        <label className="life-moves-manual" title="On: real fights stop and wait for your moves each turn. Off: they play out on their own.">
+          <input type="checkbox" checked={manual} onChange={(e) => props.onLife({ ...life, flags: { ...life.flags, manual: e.target.checked ? 1 : 0 } })} /> Fight turn by turn
+        </label>
+      </div>
+      <p className="faint">
+        Slots: 4, one more at fight sense 30, 60 and 90, and one for two awakened moves. Each use grows a move's mastery; at 10 it awakens (×1.87, and ×1.04 to your power).{" "}
+        {life.moves?.picked ? (
+          <button className="btn small" onClick={() => props.onLife(autoMoves(life))}>
+            Fill my slots for me
+          </button>
+        ) : (
+          "Your best moves fill the slots until you pick."
+        )}
+      </p>
+      {known.length === 0 ? (
+        <p className="faint">No moves yet besides the basics. Master a technique to 10, learn a spell, explore the map for scrolls, beat a Legend, or copy a move from a foe you beat.</p>
+      ) : (
+        <ul className="life-moves-list">
+          {known.map((m) => {
+            const on = carried.some((x) => x.id === m.id);
+            const lv = moveLv(life, m.id);
+            const xp = moveXp(life, m.id);
+            const next = MOVE_LEVELS[Math.min(9, lv)];
+            return (
+              <li key={m.id} className={on ? "on" : ""}>
+                <button className="life-moves-toggle" aria-pressed={on} disabled={!on && carried.length >= slots} onClick={() => toggle(m.id)} title={on ? "Stop carrying it" : carried.length >= slots ? "No free slot" : "Carry it"}>
+                  <span lang="ja" aria-hidden>
+                    {m.jp}
+                  </span>
+                </button>
+                <div>
+                  <b>{m.name}</b> <span className="faint">{SCHOOL_NAME[m.school].name}</span>
+                  <span className="life-moves-lv">{lv >= 10 ? "Awakened 覚醒" : `Mastery ${lv} (${xp}/${next})`}</span>
+                  <p className="faint">{moveLine(m)}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** The world map: towns and wild places, roads, and what you can do at the one you pick. */
+export function MapTab(props: { life: Life; w: World; onAct: (id: string) => void }) {
+  const { life, w } = props;
+  const spots = mapOf(w.id);
+  const roads = roadsOf(w.id);
+  const views = useMemo(() => actions(life), [life]);
+  const [sel, setSel] = useState<string>(spots.find((s) => s.place === life.place)?.id ?? spots[0].id);
+  const s = spots.find((x) => x.id === sel) ?? spots[0];
+  const here = (x: Spot) => x.place === life.place;
+  const hidden = (x: Spot) => x.kind === "town" && !views.some((v) => v.id === `travel:${x.place}`) && !here(x);
+  const acts: ActionView[] = s.place ? views.filter((v) => v.id === `travel:${s.place}`) : views.filter((v) => v.id === `spot:explore:${s.id}` || v.id === `spot:hunt:${s.id}`);
+  return (
+    <div className="life-map-tab">
+      <div className="life-map">
+        <svg viewBox="0 0 100 100" role="img" aria-label={`Map of ${w.name}`}>
+          <rect x="0" y="0" width="100" height="100" className="life-map-paper" />
+          {roads.map(([a, b2]) => {
+            const p = spots.find((x) => x.id === a)!;
+            const q = spots.find((x) => x.id === b2)!;
+            return <line key={`${a}|${b2}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y} className="life-map-road" />;
+          })}
+          {spots.map((x) => (
+            <g key={x.id} className={`life-map-spot kind-${x.kind} d${x.danger} ${x.id === sel ? "sel" : ""} ${here(x) ? "here" : ""} ${hidden(x) ? "hidden" : ""}`} transform={`translate(${x.x} ${x.y})`} onClick={() => setSel(x.id)} role="button" tabIndex={0} aria-label={`${x.name}${here(x) ? " (you're here)" : ""}`} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setSel(x.id)}>
+              {x.kind === "town" ? <rect x="-2.6" y="-2.6" width="5.2" height="5.2" rx="0.8" /> : <circle r={1.6 + x.danger * 0.35} />}
+              <text y={x.kind === "town" ? -4 : -3.4 - x.danger * 0.35} textAnchor="middle">
+                {hidden(x) ? "?" : x.name.replace(/^The /, "")}
+              </text>
+            </g>
+          ))}
+        </svg>
+      </div>
+      <div className="life-map-side">
+        <h3>{hidden(s) ? "Somewhere you haven't found" : s.name}</h3>
+        <p className="faint">
+          {s.kind === "town" ? "Town" : `Danger ${s.danger} of 6 · ${TERRAIN[s.terrain]?.name ?? s.terrain}`}
+          {here(s) ? " · you're here" : ""}
+        </p>
+        {!hidden(s) && <p>{s.blurb}</p>}
+        {s.kind !== "town" && TERRAIN[s.terrain] && <p className="faint">In a fight: {TERRAIN[s.terrain].note}</p>}
+        {s.finds?.length ? <p className="faint">Moves found here: {s.finds.map(movesName).join(", ")}.</p> : null}
+        <div className="life-actions">
+          {acts.map((a) => (
+            <button key={a.id} className="btn" disabled={a.can !== true} title={a.can === true ? a.blurb : a.can} onClick={() => props.onAct(a.id)}>
+              {a.label}
+              {a.cost ? <span className="faint"> · {a.cost} AP</span> : null}
+            </button>
+          ))}
+          {acts.length === 0 && here(s) && <p className="faint">You're here. The World tab has what this town offers.</p>}
+        </div>
+      </div>
+      <Office life={life} w={w} views={views} onAct={props.onAct} />
+      <Ranking w={w} />
+    </div>
+  );
+}
+
+/** This world's mission office: your rank, the board, the trial. */
+function Office(props: { life: Life; w: World; views: ActionView[]; onAct: (id: string) => void }) {
+  const { life, w, views } = props;
+  const o = OFFICES[w.id];
+  const r = life.office?.[w.id] ?? { rank: 0, points: 0, done: 0, failed: 0 };
+  const board = boardOf(viewCtx(life, w));
+  const next = r.rank + 1 < MISSION_RANKS.length ? r.rank + 1 : -1;
+  const trial = views.find((v) => v.id === "mission:trial");
+  return (
+    <section className="life-office" aria-label="Mission office">
+      <header>
+        <span className="life-office-rank" title="Your rank in this office">
+          {MISSION_RANKS[r.rank]}
+        </span>
+        <div>
+          <h3>
+            {o.name} <span lang="ja">{o.jp}</span>
+          </h3>
+          <p className="faint">
+            Rank {MISSION_RANKS[r.rank]} {o.member} · {r.points} points · {r.done} done, {r.failed} failed
+            {next > 0 ? ` · rank ${MISSION_RANKS[next]} trial at ${RANK_NEED[next]}` : " · the top rank"}
+          </p>
+        </div>
+      </header>
+      {next > 0 && (
+        <div className="life-bar-track" role="meter" aria-label="Points to the next rank trial" aria-valuemin={0} aria-valuemax={RANK_NEED[next]} aria-valuenow={r.points}>
+          <div className="life-bar-fill power" style={{ width: `${Math.min(100, (r.points / RANK_NEED[next]) * 100)}%` }} />
+        </div>
+      )}
+      <ul className="life-office-board">
+        {board.map((m) => {
+          const v = views.find((x) => x.id === `mission:${m.id}`);
+          return (
+            <li key={m.id}>
+              <span className={`life-office-tag r${m.rank}`}>{MISSION_RANKS[m.rank]}</span>
+              <div>
+                <b>{m.title}</b>
+                <p className="faint">
+                  {m.blurb} {m.pay} {w.currency}, {m.points} points.
+                </p>
+              </div>
+              <button className="btn small" disabled={v?.can !== true} title={v?.can === true ? "Take it (1 AP)" : (v?.can ?? "")} onClick={() => props.onAct(`mission:${m.id}`)}>
+                {v?.can === "Done this year" ? "Done" : "Take"}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {trial && (
+        <button className="btn primary" disabled={trial.can !== true} title={trial.can === true ? trial.blurb : trial.can} onClick={() => props.onAct("mission:trial")}>
+          {trial.label}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** Every world and far realm by power. */
+function Ranking(props: { w: World }) {
+  const rows = powerTable();
+  return (
+    <section className="life-ranking" aria-label="Worlds by power">
+      <h3>
+        Worlds by power <span lang="ja">番付</span>
+      </h3>
+      <p className="faint">The most a world's own can reach on the universal ladder. The Far Reaches start where the worlds end.</p>
+      <ol>
+        {rows.map((x) => (
+          <li key={x.id} className={`${x.far ? "far" : ""} ${x.id === props.w.id ? "here" : ""}`}>
+            <span>{x.far ? x.name : world(x.id as World["id"]).name}</span>
+            <b>{x.rank}</b>
+            <span className="faint">{x.power.toLocaleString("en-GB")}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** The Far Reaches, on the Crossroads tab: realms in order, and their Legends. */
+export function FarReaches(props: { life: Life; onAct: (id: string) => void }) {
+  const { life } = props;
+  const views = useMemo(() => actions(life), [life]);
+  const far = life.far ?? { realms: [], met: [] };
+  return (
+    <section className="life-far" aria-label="The Far Reaches">
+      <h3>
+        The Far Reaches <span lang="ja">彼方</span>
+      </h3>
+      <p className="faint">Six realms past the gods, each a far school: time, space and weight, endings, unmaking and hunger, the stars, and the margin. Beat a Legend to take a move; ask and some will teach.</p>
+      <ol className="life-far-realms">
+        {FAR_REALMS.map((r) => {
+          const inside = far.realms.includes(r.id);
+          const go = views.find((v) => v.id === `reach:enter:${r.id}`);
+          return (
+            <li key={r.id} className={inside ? "in" : ""}>
+              <header>
+                <span lang="ja" className="life-far-jp">
+                  {r.jp}
+                </span>
+                <div>
+                  <b>{r.name}</b>
+                  <span className="faint">
+                    {" "}
+                    · {r.school} · from {r.floor.toLocaleString("en-GB")}
+                  </span>
+                </div>
+                {!inside && go && (
+                  <button className="btn small" disabled={go.can !== true} title={go.can === true ? go.blurb : go.can} onClick={() => props.onAct(go.id)}>
+                    Go
+                  </button>
+                )}
+              </header>
+              {inside && (
+                <ul>
+                  {LEGENDS.filter((g) => g.realm === r.id).map((g) => {
+                    const face = views.find((v) => v.id === `legend:face:${g.id}`);
+                    const learn = views.find((v) => v.id === `legend:learn:${g.id}`);
+                    return (
+                      <li key={g.id}>
+                        <div>
+                          <b>
+                            {g.name}, {g.title}
+                          </b>
+                          {life.flags[`legend:${g.id}`] ? <span className="chip good">Beaten</span> : null}
+                          <p className="faint">{g.blurb}</p>
+                        </div>
+                        <div className="row-actions">
+                          {face && (
+                            <button className="btn small" disabled={face.can !== true} title={face.can === true ? face.blurb : face.can} onClick={() => props.onAct(face.id)}>
+                              Face (2 AP)
+                            </button>
+                          )}
+                          {learn && (
+                            <button className="btn small" disabled={learn.can !== true} title={learn.can === true ? learn.blurb : learn.can} onClick={() => props.onAct(learn.id)}>
+                              Ask to learn
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/** Numbers for a playtest report: what happened this life, with no story text. */
+export function playtestNotes(life: Life, graves: { age: number; cause: string; world: string }[]): string {
+  const w = world(life.world);
+  const l = life;
+  const office = Object.entries(l.office ?? {})
+    .map(([id, r]) => `${id} rank ${MISSION_RANKS[r!.rank]} (${r!.points} pts, ${r!.done} done, ${r!.failed} failed)`)
+    .join("; ");
+  const used = Object.entries(l.moves?.xp ?? {})
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([id, n]) => `${id} ×${n}`)
+    .join(", ");
+  return [
+    `Kakusei Life playtest notes`,
+    `Life: age ${l.age}, ${l.alive ? "alive" : "dead"}, world ${w.id}, generation ${l.generation}, manual fights ${l.flags.manual === 1 ? "on" : "off"}`,
+    `Fights: ${l.wins} won, ${l.losses} lost; forged ${l.flags.forged ?? 0}; feast ×${(l.flags.feast ?? 1).toFixed(2)}; hunts ${l.flags.hunts ?? 0}`,
+    `Moves known: ${l.moves?.learned.length ?? 0} learned; most used: ${used || "none"}`,
+    `Missions: ${office || "none"}`,
+    `Far Reaches: ${(l.far?.realms ?? []).join(", ") || "none"}; legends beaten: ${LEGENDS.filter((g) => l.flags[`legend:${g.id}`]).length}`,
+    `Breakthroughs ${l.flags.breaks ?? 0}, surges ${l.flags.surges ?? 0}, best tier ${l.best.tier}`,
+    `Recent deaths: ${graves
+      .slice(0, 5)
+      .map((g) => `${g.world} age ${g.age}${g.cause ? ` (${g.cause})` : ""}`)
+      .join("; ") || "none"}`,
+  ].join("\n");
+}

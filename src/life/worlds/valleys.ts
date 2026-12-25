@@ -132,8 +132,8 @@ export const valleys: World = {
   ],
   foes: [
     ["a bandit", "a rogue Initiate", "a wild boar", "a deserter"],
-    ["a rogue Blade", "an enemy squad leader", "a missing-nin swordsman", "a puppet master"],
-    ["an enemy Captain", "a rogue brotherhood agent", "a cursed-seal user"],
+    ["a rogue Blade", "an enemy squad leader", "a runaway swordsman", "a puppet master"],
+    ["an enemy Captain", "a rogue brotherhood agent", "a brand-scarred killer"],
     ["a rogue Elder", "a bound beast loose in the hills", "the rogue brotherhood's leader"],
   ],
   foeKind: "shinobi",

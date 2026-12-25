@@ -66,6 +66,10 @@ export const RANKS: Rank[] = [
   { id: "cataclysm", name: "Cataclysm", at: 8000, blurb: "Ends nations; changes maps." },
   { id: "worldbreaker", name: "Worldbreaker", at: 16000, blurb: "Could crack a planet." },
   { id: "beyond", name: "Beyond", at: 32000, blurb: "Past any ladder: gods and what gods fear." },
+  { id: "heaven-splitter", name: "Heaven-Splitter", at: 64000, blurb: "Splits the sky. The gods know your name." },
+  { id: "star-eater", name: "Star-Eater", at: 128000, blurb: "Swallows stars; the Far Reaches' masters live here." },
+  { id: "law-breaker", name: "Law-Breaker", at: 256000, blurb: "A world's laws bend around you, not you around them." },
+  { id: "outside", name: "Outside the Story", at: 512000, blurb: "Above the page itself: the Margin's own." },
 ];
 
 export function rankOf(power: number): Rank {

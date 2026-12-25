@@ -63,6 +63,11 @@ import { INBORN_ODDS, pickInborn } from "./arts.ts";
 import { rivalYear } from "./rivals.ts";
 import { flowSpan, scenarioYear, SCENARIO_EVENTS } from "./worldways.ts";
 import { raceGifts, resolveRace } from "./races.ts";
+import { auto as autoOf, finalState, makeBattle, takeable as takeableMoves, turn as turnOf, type Battle, type Resume } from "./battle.ts";
+import { learnMove, moveDef } from "./moves.ts";
+import { mapActions } from "./maps.ts";
+import { farActions } from "./legends.ts";
+import { MISSION_EVENT, missionActions } from "./missions.ts";
 import {
   birth,
   blow,
@@ -232,7 +237,7 @@ const pointsFor = (l: Life, a: { group: string }) => (isSocial(a) ? (l.sp ?? 0) 
 
 // ------------------------------------------------------------------ context
 
-const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, ...w.events, ...SCENARIO_EVENTS];
+const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, MISSION_EVENT, ...w.events, ...SCENARIO_EVENTS];
 
 function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx {
   const w = world(l.world);
@@ -274,8 +279,8 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       const full = base * eff * (0.7 + c.rand() * 0.6);
       l.stats[stat] = clamp(before + full * Math.max(0.03, 1 - before / 110));
       const got = l.stats[stat] - before;
-      // Training is never wasted: a third of it (all of it at the peak) fills the breakthrough bar.
-      if (stat !== "health" && stat !== "mood" && stat !== "charm") pushPeak(c, before >= 75 ? full : full * 0.35);
+      // Training is never wasted: half of it (all of it at the peak) fills the breakthrough bar, from 13.
+      if (stat !== "health" && stat !== "mood" && stat !== "charm") pushPeak(c, before >= 75 ? full : full * 0.5);
       return got;
     },
     add(stat, d) {
@@ -370,7 +375,17 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       }
       return c.foe(best, kind, name);
     },
-    fight: (foe, opts) => fight(c, foe, opts),
+    fight: (foe, opts) => {
+      // A turn-based fight already fought: finish it as this fight.
+      const done = c.done?.shift();
+      if (done) return finishBattle(c, foe, opts, done);
+      // Finding out what an action leads to: stop at the fight, and fight it turn by turn.
+      if (c.probe && l.alive && !l.battle) {
+        const o = openFightState(c, foe, opts);
+        throw new Suspend(foe, opts, o);
+      }
+      return fight(c, foe, opts);
+    },
     ask(event, text, options, data) {
       l.pending = { event, text, options, ...(data ? { data } : {}) };
     },
@@ -413,12 +428,207 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
 }
 
 export function run(life: Life, f: (c: Ctx) => void): Result {
+  return runOut(life, (c) => f(c));
+}
+
+function runOut(life: Life, f: (c: Ctx, out: { lines: LogLine[]; fights: FightReport[] }) => void): Result {
   const l: Life = upgrade(structuredClone(life));
   const out = { lines: [] as LogLine[], fights: [] as FightReport[] };
   const c = makeCtx(l, out);
-  f(c);
+  f(c, out);
   settle(c);
   return { life: l, lines: out.lines, fights: out.fights };
+}
+
+// ------------------------------------------------------------------ turn-based fights (since 0.27)
+
+/** Thrown when an action reaches a fight you'll fight yourself: the fight's start, after skills, gear and seals. */
+class Suspend {
+  foe: Foe;
+  opts: FightOpts;
+  o: Opened;
+  constructor(foe: Foe, opts: FightOpts, o: Opened) {
+    this.foe = foe;
+    this.opts = opts;
+    this.o = o;
+  }
+}
+
+/** Big fights stop and wait for your moves (the Fight tab's switch; on for new lives in the app). */
+const manual = (l: Life) => l.flags.manual === 1;
+
+/** Puts a life back the way it was, in place (the context keeps a hold of the object). */
+function restore(l: Life, from: Life) {
+  for (const k of Object.keys(l)) delete (l as unknown as Record<string, unknown>)[k];
+  Object.assign(l, structuredClone(from));
+}
+
+/**
+ * Runs `body` (an action or an answer) finding out whether it leads to a
+ * fight you'd fight yourself. If it does, the life goes back to how it was
+ * before `body`, with the fight waiting in `l.battle`; once the fight is over
+ * `body` runs again from the same dice, and the fight hands it its result.
+ * Returns whether it stopped at a fight.
+ */
+function probeRun(c: Ctx, out: { lines: LogLine[]; fights: FightReport[] }, resume: Resume, body: (c: Ctx) => void, done: Battle[] = []): boolean {
+  const l = c.l;
+  const before = structuredClone(l);
+  const lines = out.lines.length;
+  const fights = out.fights.length;
+  c.probe = true;
+  c.done = done.map((b) => structuredClone(b));
+  try {
+    body(c);
+    return false;
+  } catch (e) {
+    if (!(e instanceof Suspend)) throw e;
+    const said = out.lines.slice(lines);
+    const atFight = l.rng;
+    // The battle starts from the life as it is at the fight (hurt, tired, whatever came before).
+    const b = makeBattle(c, e.foe, e.opts, openingOf(e.o), { ...resume, done: done.map((x) => structuredClone(x)) });
+    // What led up to it shows at the top of the fight.
+    b.log.unshift(...said.slice(-4).map((x) => ({ t: 0, text: x.text, ...(x.tone ? { tone: x.tone } : {}) })));
+    restore(l, before);
+    l.rng = atFight;
+    out.lines.length = lines;
+    out.fights.length = fights;
+    l.battle = b;
+    c.log(`A fight: ${e.foe.name}. Pick your moves.`, "bad");
+    if (b.over) endBattle(c, out);
+    return true;
+  } finally {
+    c.probe = false;
+    delete c.done;
+  }
+}
+
+const openingOf = (o: Opened) => ({ st: o.st, me: o.me, mySpeed: o.mySpeed, myT: o.myT, foeT: o.foeT, uni: o.uni, start: o.start, crit: o.kit.crit, first: o.kit.first || !o.foeFirst });
+
+/** A whole turn-based fight, played out with the moves Auto picks (tests and the playtest bot). */
+export function battleThrough(life: Life, foe: Foe, opts: FightOpts): Result {
+  return runOut(life, (c) => {
+    const o = openFightState(c, foe, opts);
+    const b = makeBattle(c, foe, opts, openingOf(o), { kind: "act", id: "", rng: c.l.rng });
+    if (!b.over) autoOf(c, b);
+    finishBattle(c, foe, opts, b);
+  });
+}
+
+/** The action or answer that started a fight, as code to run again. */
+function resumeBody(c: Ctx, r: Resume): ((c: Ctx) => void) | null {
+  if (r.kind === "act") {
+    const a = actionDefs(c).find((x) => x.id === r.id);
+    return a ? (cc) => a.run(cc) : null;
+  }
+  const ev = ALL_EVENTS(c.w).find((e) => e.id === r.event);
+  const ch = ev?.choices?.find((x) => x.id === r.id);
+  if (!ch) return null;
+  return (cc) => {
+    cc.data = r.data ?? {};
+    ch.run(cc);
+  };
+}
+
+/** The fight is over: run what started it again, with this fight (and any before it) as their results. */
+function endBattle(c: Ctx, out: { lines: LogLine[]; fights: FightReport[] }) {
+  const l = c.l;
+  const b = l.battle;
+  if (!b) return;
+  const r = b.resume;
+  const done = [...(r.done ?? []), b];
+  l.battle = null;
+  const body = resumeBody(c, r);
+  if (!body) {
+    // Nothing to go back to (a save from another version): finish it on its own.
+    finishBattle(c, b.foe, b.opts, b);
+    return;
+  }
+  l.rng = r.rng;
+  if (probeRun(c, out, r, body, done)) return;
+  if (r.kind === "act" && l.alive) favourFor(c, r.id);
+  offerSpoils(c, done);
+}
+
+/** The end of a turn-based fight, as the action that started it sees it. */
+function finishBattle(c: Ctx, foe: Foe, opts: FightOpts, b: Battle): FightReport {
+  const o = openFightState(c, foe, opts);
+  o.st = { ...finalState(b), ...(o.st.killed ? {} : {}) };
+  const report = finishFight(c, foe, opts, o, b.hits, { battle: true, subdued: b.subdued, turns: b.turn });
+  // Winning against the odds, or a boss, forges you a little (see mult.ts).
+  if (report.won && !opts.spar && (b.f[1].power >= b.me0 * 1.25 || b.f[1].boss || b.kind === "boss")) l_forge(c.l);
+  return report;
+}
+
+function l_forge(l: Life) {
+  l.flags.forged = Math.min(30, (l.flags.forged ?? 0) + 1);
+}
+
+/** After a turn-based win: what you could take from the one you beat. */
+function offerSpoils(c: Ctx, done: Battle[]) {
+  const l = c.l;
+  if (!l.alive || l.pending) return;
+  const b = [...done].reverse().find((x) => x.over !== "lost" && !x.opts.spar && x.kind !== "spar");
+  if (!b) return;
+  const moves = takeableMoves(c, b);
+  const skills = (b.foe.abilities ?? []).filter((a) => !l.abilities.some((x) => x.id === a) && abilityDef(a));
+  const kit = kitFor(l, b.foe, b.opts);
+  const absorb = !!(kit.absorb || kit.copy || b.took);
+  const devour = !!(kit.absorb || l.abilities.some((a) => ["devourer", "abyssal-maw"].includes(a.id)) || b.took);
+  if (!moves.length && !skills.length && !devour) return;
+  l.spoils = { foe: b.foe.name, power: b.f[1].power / Math.max(1, b.me0), moves: moves.slice(0, 4), skills: skills.slice(0, 3), absorb, devour };
+}
+
+/** Plays one turn of the fight under way. */
+export function battleAct(life: Life, move: string, target?: string): Result {
+  if (!life.battle || !life.alive) return { life, lines: [], fights: [] };
+  return runOut(life, (c, out) => {
+    const b = c.l.battle!;
+    if (turnOf(c, b, move, target) !== true) return;
+    if (b.over) endBattle(c, out);
+  });
+}
+
+/** Plays the rest of the fight out with moves picked for you. */
+export function battleAuto(life: Life): Result {
+  if (!life.battle || !life.alive) return { life, lines: [], fights: [] };
+  return runOut(life, (c, out) => {
+    autoOf(c, c.l.battle!);
+    if (c.l.battle?.over) endBattle(c, out);
+  });
+}
+
+/** What to do with the one you beat: take a move or a skill, devour them, spare them, or leave. */
+export function takeSpoils(life: Life, choice: string): Result {
+  const sp = life.spoils;
+  if (!sp || !life.alive) return { life, lines: [], fights: [] };
+  return run(life, (c) => {
+    const l = c.l;
+    l.spoils = null;
+    const [kind, id] = choice.split(":");
+    if (kind === "move" && sp.moves.includes(id)) {
+      const m = moveDef(id);
+      const odds = sp.absorb ? 1 : Math.min(0.6, 0.12 + l.skills.fightiq / 250 + l.skills.eye / 300);
+      if (c.chance(odds)) {
+        learnMove(l, id);
+        c.log(sp.absorb ? `You took ${m?.name ?? id} from ${sp.foe} and made it yours.` : `You'd watched ${sp.foe} use ${m?.name ?? id} closely enough to copy it.`, "power");
+      } else c.log(`You tried to work out how ${sp.foe} did ${m?.name ?? id}. It wouldn't come.`);
+    } else if (kind === "skill" && sp.skills.includes(id) && sp.absorb) {
+      c.gainAb(id, `taken from ${sp.foe}`, 1);
+      c.log(`You absorbed ${abilityDef(id)?.name ?? id} from ${sp.foe}: it starts at level 1 and grows with you.`, "power");
+    } else if (kind === "devour" && sp.devour) {
+      const ratio = Math.max(0.3, Math.min(3, sp.power));
+      const was = l.flags.feast ?? 1;
+      l.flags.feast = Math.round(Math.min(4, was * (1 + 0.04 * ratio)) * 1000) / 1000;
+      l.stats.health = 100;
+      l.karma = (l.karma ?? 0) - 4;
+      const best = sp.skills[0];
+      if (best) c.gainAb(best, `devoured from ${sp.foe}`, 3);
+      c.log(`You devoured ${sp.foe}. Their power is yours now: ×${was.toFixed(2)} → ×${l.flags.feast.toFixed(2)} from feasting${best ? `, and ${abilityDef(best)?.name ?? best} at level 3` : ""}. Fully healed. It stains you (karma −4).`, "death");
+    } else if (kind === "spare") {
+      l.karma = (l.karma ?? 0) + 1;
+      c.log(`You let ${sp.foe} go (karma +1).`, "good");
+    } else c.log(`You left ${sp.foe} where they fell.`);
+  });
 }
 
 /** After anything: the best tier ever, the young-body note, the log size. */
@@ -431,7 +641,7 @@ function settle(c: Ctx) {
   l.flags.stage = l.age < 13 ? 0 : l.age < Math.max(18, grown) ? 1 : l.age < span * 0.55 ? 2 : l.age < span * 0.75 ? 3 : 4;
   settleExtras(c);
   if (l.alive && ANCHOR_AGES.includes(l.age) && !(l.anchors ?? []).some((a) => a.age === l.age)) {
-    const at = JSON.stringify({ ...l, log: [], anchors: [], pending: null });
+    const at = JSON.stringify({ ...l, log: [], anchors: [], pending: null, battle: null, spoils: null });
     l.anchors = [...(l.anchors ?? []), { age: l.age, year: yearOf(l), at }].slice(-ANCHORS_KEPT);
   }
   const r = rating(l, w);
@@ -488,7 +698,24 @@ function pickTech(c: Ctx): TechDef | undefined {
   return known[known.length - 1].d;
 }
 
-function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
+/** What a fight starts with: both sides after skills, gear, seals and the world's own rules (since 0.27 also the start of a turn-based fight). */
+export interface Opened {
+  st: FightState;
+  kit: ReturnType<typeof kitFor>;
+  me: number;
+  uni: boolean;
+  soul: number;
+  myT: number;
+  foeT: number;
+  start: number;
+  book: Spell[];
+  mySpeed: number;
+  foeSpeed: number;
+  foeFirst: boolean;
+  foeTwice: boolean;
+}
+
+export function openFightState(c: Ctx, foe: Foe, opts: FightOpts): Opened {
   const { l, w } = c;
   // At the Crossroads both sides stand on the one ladder; at home, on this world's.
   const uni = !!opts.universal;
@@ -527,6 +754,18 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
   }
   if (!st.over) openFight(c, foe, opts, st, kit);
   if (!st.over) w.hooks?.fight?.(c, foe, st);
+  // Speed: power alone doesn't say who moves first. Quick feet and sharp senses help; heavy armour slows you.
+  const mySpeed = me * (0.95 + l.skills.shift / 400 + Math.max(...Object.values(l.senses)) / 1000 + (awake("sense") ? l.will.sense / 1000 : 0) - ((armorOf(l)?.power ?? 0) >= 8 ? 0.08 : 0));
+  const foeSpeed = foe.rating * (foe.speed ?? 1);
+  const foeFirst = !kit.first && foeSpeed > mySpeed * 1.1;
+  const foeTwice = !kit.first && foeSpeed >= mySpeed * 2;
+  return { st, kit, me, uni, soul, myT, foeT, start, book, mySpeed, foeSpeed, foeFirst, foeTwice };
+}
+
+function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
+  const { l, w } = c;
+  const o = openFightState(c, foe, opts);
+  const { st, kit, book, foeFirst, foeTwice } = o;
   const hits: number[] = [];
   /** Damage the foe's ward soaks first. */
   const soakFoe = (d: number) => {
@@ -602,11 +841,7 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
     }
   };
   let winded = false;
-  // Speed: power alone doesn't say who moves first. Quick feet and sharp senses help; heavy armour slows you.
-  const mySpeed = me * (0.95 + l.skills.shift / 400 + Math.max(...Object.values(l.senses)) / 1000 + (awake("sense") ? l.will.sense / 1000 : 0) - ((armorOf(l)?.power ?? 0) >= 8 ? 0.08 : 0));
-  const foeSpeed = foe.rating * (foe.speed ?? 1);
-  const foeFirst = !kit.first && foeSpeed > mySpeed * 1.1;
-  const foeTwice = !kit.first && foeSpeed >= mySpeed * 2;
+  const { mySpeed, foeSpeed } = o;
   if (!st.over && foeTwice) st.rounds.push(`${cap(foe.name)} is far faster than you: two blows to your one.`);
   else if (!st.over && foeFirst) st.rounds.push(`${cap(foe.name)} is faster than you and strikes first.`);
   else if (!st.over && mySpeed > foeSpeed * 1.5 && !opts.spar) st.rounds.push(`You're much faster than ${foe.name}.`);
@@ -724,6 +959,13 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
     }
     if (foeTurn(t)) break;
   }
+  return finishFight(c, foe, opts, o, hits);
+}
+
+/** The end of any fight, auto or turn-based: who won, death or a revive, wounds, renown and what you learned. */
+export function finishFight(c: Ctx, foe: Foe, opts: FightOpts, o: Opened, hits: number[], extra: { battle?: boolean; subdued?: boolean; turns?: number } = {}): FightReport {
+  const { l, w } = c;
+  const { st, kit, me, uni, soul, myT, foeT, start } = o;
   if (!st.over) st.over = 100 - st.foeHp >= start - st.hp ? "won" : "lost";
   const won = st.over !== "lost";
   const meU = uni ? me : me * SCALE[w.id] * soul;
@@ -740,7 +982,10 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
     ranks: { me: rankOf(meU).name, foe: rankOf(foeU).name },
     ...(foe.tags?.length ? { foeTags: foe.tags } : {}),
     ...(foe.abilities?.length ? { foeSkills: foe.abilities.map((a) => abilityDef(a)?.name ?? a) } : {}),
+    ...(extra.subdued ? { subdued: true } : {}),
+    ...(extra.turns ? { turns: extra.turns } : {}),
   };
+  if (extra.subdued) report.notes.push("Taken alive.");
   let hp = st.hp;
   if (opts.spar) hp = Math.max(hp, 10);
   if (hp <= 0) {
@@ -784,7 +1029,7 @@ function fight(c: Ctx, foe: Foe, opts: FightOpts): FightReport {
       if (up) report.notes.push(up);
     }
     if (hp < 30 && !won && injuryOf(l) === 0 && c.chance(0.5)) c.wound(2);
-    closeFight(c, foe, opts, st, kit, report, hits);
+    closeFight(c, foe, opts, st, kit, report, hits, !!extra.battle);
   }
   w.hooks?.afterFight?.(c, foe, report);
   c.fights.push(report);
@@ -1049,7 +1294,7 @@ function birthPerks(c: Ctx, p: BirthPerks | undefined) {
 // ------------------------------------------------------------------ the year
 
 export function ageUp(life: Life): Result {
-  if (!life.alive || life.pending) return { life, lines: [], fights: [] };
+  if (!life.alive || life.pending || life.battle || life.spoils) return { life, lines: [], fights: [] };
   return withNotice(life, run(life, (c) => year(c)), `A year passed: age ${life.age + 1}`);
 }
 
@@ -1074,7 +1319,7 @@ function withNotice(before: Life, r: Result, title: string): Result {
 /** Several years, spending each year's actions on the chosen focus. Stops at a choice or death. */
 export function skipYears(life: Life, n: number): Result {
   let cur: Result = { life, lines: [], fights: [] };
-  for (let i = 0; i < n && cur.life.alive && !cur.life.pending; i++) {
+  for (let i = 0; i < n && cur.life.alive && !cur.life.pending && !cur.life.battle && !cur.life.spoils; i++) {
     const trained = autoTrain(cur.life);
     const aged = ageUp(trained.life);
     cur = { life: aged.life, lines: [...cur.lines, ...trained.lines, ...aged.lines], fights: [...cur.fights, ...trained.fights, ...aged.fights] };
@@ -1263,9 +1508,9 @@ function fire(c: Ctx, e: LifeEvent) {
 /** Answers the question the life is waiting on. */
 export function choose(life: Life, option: string): Result {
   const p = life.pending;
-  if (!p) return { life, lines: [], fights: [] };
+  if (!p || life.battle || life.spoils) return { life, lines: [], fights: [] };
   let title = "";
-  const r = run(life, (c) => {
+  const r = runOut(life, (c, out) => {
     const ev = ALL_EVENTS(c.w).find((e) => e.id === p.event);
     const ch = ev?.choices?.find((x) => x.id === option);
     c.l.pending = null;
@@ -1273,7 +1518,9 @@ export function choose(life: Life, option: string): Result {
     if (!ch) return;
     title = typeof ch.label === "string" ? ch.label : ch.label(c);
     c.log(`You chose: ${title}.`);
-    ch.run(c);
+    if (manual(c.l)) {
+      if (probeRun(c, out, { kind: "choose", event: p.event, id: option, rng: c.l.rng, ...(p.data ? { data: p.data } : {}), label: title }, (cc) => ch.run(cc))) return;
+    } else ch.run(c);
   });
   return withNotice(life, r, title && `You chose: ${title}`);
 }
@@ -1715,6 +1962,8 @@ function actionDefs(c: Ctx): ActionDef[] {
   for (const a of extraActions(c)) list.push(a);
   // The roads to the Undying, the seal arts and pacts; a Grudgebound has only these and a little training.
   list.push(...undyingActions(c));
+  // The map's wild places and the mission office (since 0.27).
+  list.push(...mapActions(c), ...missionActions(c), ...farActions(c));
   return ghost(l) ? list.filter((a) => a.group === "undying" || SPIRIT_KEEP.has(a.id)) : list;
 }
 
@@ -1725,6 +1974,8 @@ export function actions(life: Life): ActionView[] {
     let can: true | string = a.can ? a.can(c) : true;
     if (can === true && !life.alive) can = "This life is over";
     if (can === true && life.pending) can = "Answer the question first";
+    if (can === true && life.battle) can = "Finish the fight first";
+    if (can === true && life.spoils) can = "Decide what to take from the fight first";
     const free = isFreeSession(l, a, yearOf(l));
     if (can === true && !free && a.cost > pointsFor(life, a)) can = isSocial(a) ? "No social points left this year" : "No action points left this year";
     return { id: a.id, group: a.group, label: a.label, blurb: a.blurb, cost: free ? 0 : a.cost, can };
@@ -1732,8 +1983,9 @@ export function actions(life: Life): ActionView[] {
 }
 
 export function act(life: Life, id: string): Result {
+  if (life.battle || life.spoils) return { life, lines: [], fights: [] };
   let title = "";
-  const r = run(life, (c) => {
+  const r = runOut(life, (c, out) => {
     const a = actionDefs(c).find((x) => x.id === id);
     if (!a || !c.l.alive || c.l.pending) return;
     const can = a.can ? a.can(c) : true;
@@ -1748,7 +2000,12 @@ export function act(life: Life, id: string): Result {
       else c.l.ap -= a.cost;
     }
     title = a.label;
-    a.run(c);
+    if (manual(c.l)) {
+      if (probeRun(c, out, { kind: "act", id, rng: c.l.rng, label: a.label }, (cc) => a.run(cc))) {
+        if (c.l.battle) title = "";
+        return;
+      }
+    } else a.run(c);
     if (c.l.alive) favourFor(c, id);
   });
   return withNotice(life, r, title);

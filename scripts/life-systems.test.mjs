@@ -123,7 +123,10 @@ test("two skills at level 5 fuse into a stronger one (or both slip a level)", ()
 test("one ladder for every world: scales, ranks, champions and the Crossroads", () => {
   assert.equal(rankOf(0).name, "F");
   assert.equal(rankOf(1000).name, "S");
-  assert.equal(rankOf(99999).name, "Beyond");
+  assert.equal(rankOf(40000).name, "Beyond");
+  // Since 0.27 the ladder goes on past Beyond, up to the Far Reaches' masters.
+  assert.equal(rankOf(99999).name, "Heaven-Splitter");
+  assert.equal(rankOf(1e7).name, "Outside the Story");
   for (let i = 1; i < RANKS.length; i++) assert.ok(RANKS[i].at > RANKS[i - 1].at);
   // The strongest of the lantern era is far below the strongest under heaven.
   assert.ok(1299 * SCALE.tenka > 1299 * SCALE.lantern * 5);

@@ -23,6 +23,7 @@ export function GrowthCard(props: { life: Life; w: World }) {
     [`Surges ${life.flags.surges ?? 0}`, g.surges, "Coming back from the brink of death makes you stronger, a little each time."],
     ["Form", g.forms, "A people's evolved form."],
     ["Arts", g.skills, "Arts that multiply power, stronger as they level."],
+    [`Battle ${life.flags.forged ?? 0}`, g.battle, "Fights that forge you: winning against stronger foes or bosses (×1.03 each), devouring the strong (up to ×4), and moves awakened at mastery 10 (×1.04 each)."],
   ];
   const r = senseRadius(life);
   const town = townRadius(life);
@@ -50,7 +51,7 @@ export function GrowthCard(props: { life: Life; w: World }) {
           </li>
         ))}
       </ul>
-      <div className="life-growth-bar" title={`Each breakthrough multiplies your power ${times(BREAK_MULT[w.id])}. A third of all training from 16 fills the bar, and all of it once a stat tops out.`}>
+      <div className="life-growth-bar" title={`Each breakthrough multiplies your power ${times(BREAK_MULT[w.id])}. Half of all training from 13 fills the bar, and all of it once a stat tops out.`}>
         <span>Next breakthrough</span>
         <div className="life-bar-track" role="meter" aria-label="Next breakthrough" aria-valuemin={0} aria-valuemax={need} aria-valuenow={Math.round(bar)}>
           <div className="life-bar-fill power" style={{ width: `${Math.min(100, (bar / need) * 100)}%` }} />

@@ -26,6 +26,8 @@ import { TALENTS } from "./spin.ts";
 import { ART_AGE, ART_TRIES, artsOf, FEE, INBORN_ODDS } from "./arts.ts";
 import { RIVAL_TRAITS } from "./rivals.ts";
 import { SCENARIOS, TIME_FLOW, WORLD_JOBS } from "./worldways.ts";
+import { MISSION_RANKS, OFFICES, RANK_NEED } from "./missions.ts";
+import { FAR_REALMS, LEGENDS } from "./legends.ts";
 
 export type CodexCat =
   | "Worlds"
@@ -48,9 +50,10 @@ export type CodexCat =
   | "Undying"
   | "Growth"
   | "Ways"
+  | "Fights"
   | "What's new"
   | "Questions";
-export const CODEX_CATS: CodexCat[] = ["Worlds", "Peoples", "Evolutions", "Skills", "Fusions", "Runes", "Places", "Books", "Champions", "Ranks", "Body", "Titles", "Names", "Clans", "Ascent", "Spells", "Jobs", "Undying", "Growth", "Ways", "What's new", "Questions"];
+export const CODEX_CATS: CodexCat[] = ["Worlds", "Peoples", "Evolutions", "Skills", "Fusions", "Runes", "Places", "Books", "Champions", "Ranks", "Body", "Titles", "Names", "Clans", "Ascent", "Spells", "Jobs", "Undying", "Growth", "Ways", "Fights", "What's new", "Questions"];
 
 export interface CodexEntry {
   id: string;
@@ -284,7 +287,7 @@ function build(): CodexEntry[] {
       related: [...NAME_GIFTS[r].map((g) => `skill:${g.id}`), "faq:names"],
     });
   }
-  out.push(...ascentEntries(), ...undyingEntries(), ...growthEntries(), ...waysEntries(), ...NEWS, ...FAQ);
+  out.push(...ascentEntries(), ...undyingEntries(), ...growthEntries(), ...waysEntries(), ...battleEntries(), ...NEWS, ...FAQ);
   return out;
 }
 
@@ -530,6 +533,87 @@ function ascentEntries(): CodexEntry[] {
 }
 
 /** The roads to the Undying, the Grudgebound, the seal arts, pacts and the old prisons. */
+/** 0.27: fights turn by turn, moves, the mission offices, the map and the Far Reaches. */
+function battleEntries(): CodexEntry[] {
+  const out: CodexEntry[] = [
+    {
+      id: "fight:turns",
+      cat: "Fights",
+      title: "Fights turn by turn",
+      sub: "戦 · since 0.27",
+      body: [
+        "A real fight stops and waits for you: pick a move and a target each turn. The quicker side goes first; someone twice as fast as you strikes twice. Heavy and far moves wind up first, and everyone can see them coming, so guard, dodge or hit first. Auto plays the rest of it out with the moves it would pick.",
+        "Kinds of fight: a duel (one on one), an ambush (they start keen), a defence (keep someone alive; they're on the field and foes go for them), waves (more come when the first fall) and bosses, who get up again once or twice, stronger, and show what they really are at half health.",
+        "The ground counts: a forest hides you, water feeds water arts, a shrine helps holy ones, the dark helps shadows, the far realms bend every law. Statuses: bleeding, burning, poison, stun, bound, stopped (in time), marked, guarded, warded, hasted, keen, foresight and more, each with turns left on it.",
+        "Reading: with foresight, fight sense 45, senses 60 or an awakened Will you see what each foe means to do next. Use Read to mark a foe: your next blows land surer and harder.",
+        "Subdue pins a foe under a third of their strength and takes them alive (captures want this). Break away tries to flee: a faster foe makes it harder.",
+        "Turn it off on the Fight tab (Fight turn by turn) and fights play out at once, as before 0.27.",
+      ],
+      related: ["fight:moves", "fight:spoils"],
+    },
+    {
+      id: "fight:moves",
+      cat: "Fights",
+      title: "Moves",
+      sub: "技 · your moveset",
+      body: [
+        "Everyone has the basics: Strike, Heavy blow, Guard, Gather yourself (catch your breath), Read them, Subdue and Break away. Every skill, technique, spell, art and form you have gives moves of its own, in its world's power: ki blasts, spells from your grimoire, cursed arts, seals, beast forms and more.",
+        "Slots: you carry 4 moves, one more at fight sense 30, 60 and 90, and one more once two moves have awakened (8 at most). The basics don't take a slot. Equip them on the Fight tab, or let the game fill them with your best.",
+        "Moves level up as you use them (more against stronger foes): 10 levels, each a little stronger; at level 10 a move awakens and hits much harder.",
+        "The far schools: time (slow, stop, rewind), space (step anywhere, fold a blow back), gravity (crush, float), erasure (wipe out a buff or a move), seams (cut along where things come apart), endings (the last page), unmaking (undo what was done), the margin (rewrite a turn), star-forging and the divine. They're taught by the Legends in the Far Reaches, and some come with a world's rarest skills.",
+      ],
+      related: ["fight:turns", "fight:far"],
+    },
+    {
+      id: "fight:spoils",
+      cat: "Fights",
+      title: "What you take from a fight",
+      sub: "戦利 · spoils",
+      body: [
+        "After a real win you choose. Take a move you saw: sure if you can absorb, otherwise a chance by your fight sense and eye. Absorb a skill of theirs (if you can absorb): it starts at level 1 and grows with you. Devour them (with a devourer's skill, or after you take them alive): ×1.04 to ×1.12 on your growth from feasting, up to ×4 in all, their best skill at level 3, full health, but karma −4. Spare them (karma +1), or leave them.",
+        "Growth from fighting: feasting, and being forged by a hard fight (a win against someone a quarter stronger than you, or a boss: ×1.03 each, up to 30), and moves you've awakened (×1.04 each, up to 15). The Growth card shows it as Battle.",
+      ],
+      related: ["fight:turns", "growth:times"],
+    },
+    {
+      id: "fight:office",
+      cat: "Fights",
+      title: "Mission offices",
+      sub: "任務 · ranks F to S",
+      body: [
+        "Every world has an office that hands out missions: " + Object.values(OFFICES).map((o) => o.name).join(", ") + ".",
+        "Its board has four missions a year around your rank: hunts, escorts (keep someone alive), purges (waves), captures (take them alive with Subdue), duels, investigations and retrievals (find the lead first, by charm, senses or mind; miss it and you walk into an ambush). Each pays money and office points; a failed one costs 2 points.",
+        `Ranks: ${MISSION_RANKS.map((r, i) => `${r} (${RANK_NEED[i]} points)`).join(", ")}. With the points, take the rank trial: a fight with one of the office's own, who gets up once. One try a year. You can take missions up to one rank above yours. Find them on the Map tab.`,
+      ],
+      related: ["fight:map"],
+    },
+    {
+      id: "fight:map",
+      cat: "Fights",
+      title: "The map",
+      sub: "図 · every world",
+      body: [
+        "Each world has a map: its towns, and five wilds of its own, from a road with bandits (danger 1) to a place no one comes back from (danger 6). Roads join each place to its nearest.",
+        "Explore a wild to find money, a move scroll, a hidden place, fight sense, or an ambush on its own ground. Hunt there for a fight on that ground, for money and renown. The dangerous ones open at 15.",
+      ],
+      related: ["fight:office", "fight:turns"],
+    },
+    {
+      id: "fight:far",
+      cat: "Fights",
+      title: "The Far Reaches",
+      sub: "遠境 · beyond the ten worlds",
+      body: [
+        "Past the Crossroads lie six far realms where the ten worlds' laws wear thin, one after another: " + FAR_REALMS.map((r) => `${r.name} (${r.school.toLowerCase()}, rank ${rankOf(r.floor).name})`).join(", ") + ". You need half a realm's power to get there and stay standing.",
+        "In each live Legends, masters of its school. Face one (once a year, a long fight to the death) and win to learn a move of theirs; or ask them to teach you, by chance. The Legends: " + LEGENDS.map((g) => g.name).join(", ") + ".",
+        "Every world and realm is ranked by power on the Map tab: the most a world's own can reach, on the one ladder. Past Beyond, the ranks go on: Heaven-Splitter, Star-Eater, Law-Breaker and Outside the Story.",
+      ],
+      related: ["fight:moves", "ascent:gods"],
+    },
+  ];
+  return out;
+}
+
 function undyingEntries(): CodexEntry[] {
   const out: CodexEntry[] = ROADS.map((r) => ({
     id: `road:${r.id}`,
@@ -622,10 +706,23 @@ function undyingEntries(): CodexEntry[] {
 /** What's new in Kakusei Life, newest first. */
 const NEWS: CodexEntry[] = [
   {
+    id: "new:0.27",
+    cat: "What's new",
+    title: "0.27: fights turn by turn, moves, missions, maps and the Far Reaches",
+    sub: "Newest",
+    body: [
+      "Real fights are turn by turn now: pick a move and a target each turn, with speed, wind-ups you can see coming, statuses, the ground, bosses that get up again, defences and waves. Auto plays the rest out. Turn it off on the Fight tab.",
+      "A moveset you equip: the basics, and moves from every skill, spell, art and form you have, in your world's power. Moves level up as you use them and awaken at level 10. Far schools: time, space, weight, erasing, seams, endings and more.",
+      "After a win, choose: take a move, absorb a skill, devour them (growth by feasting, at a price), spare them or leave them. Hard wins forge you. The Growth card has a sixth part: Battle.",
+      "A map of every world with five wilds to explore and hunt in, and a mission office with ranks F to S, a board of four missions a year and a rank trial.",
+      "The Far Reaches: six realms past the Crossroads, ranked above every world, with fifteen Legends to face or learn from. New ranks past Beyond. The gods are always at least your match now, and get up twice.",
+    ],
+    related: ["fight:turns", "fight:moves", "fight:spoils", "fight:office", "fight:map", "fight:far"],
+  },
+  {
     id: "new:0.26",
     cat: "What's new",
     title: "0.26: growth by ×, rivals, and each world's own ways",
-    sub: "Newest",
     body: [
       "Power grows by multiplying: your people, breakthroughs (training fills the bar, all of it once a stat tops out), coming back from the brink, your form and your arts. Stats still top out at 100; power doesn't. The sheet's Growth card shows each multiplier.",
       `Three more slots to spin: talent (${times(0.8)} to ${times(3)} on everything training gives), an inborn art of your world, and your soul affinity. God mode picks them too.`,

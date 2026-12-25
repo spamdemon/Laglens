@@ -43,7 +43,7 @@ test("points a year never pass 30, however many skills add to them", () => {
 test("power grows by ×: breakthroughs, surges and arts multiply, and the sheet's numbers add up", () => {
   const l = grown();
   const g0 = growthOf(l);
-  assert.equal(g0.total, g0.people * g0.breaks * g0.surges * g0.forms * g0.skills);
+  assert.equal(g0.total, g0.people * g0.breaks * g0.surges * g0.forms * g0.skills * g0.battle);
   const r0 = rating(l, world("tenka"));
   l.flags.breaks = 3;
   const g3 = growthOf(l);
@@ -188,7 +188,8 @@ test("Aoi is still the same sample life, and the Codex explains 0.26", () => {
   for (const id of ["growth:times", "growth:talent", "growth:breaks", "growth:arts", "growth:cap", "ways:rivals", "ways:sense", "new:0.26", "faq:stuck"]) assert.ok(c.some((e) => e.id === id), id);
   for (const w of WORLDS) assert.ok(c.some((e) => e.id === `ways:${w.id}`), w.id);
   assert.equal(c.filter((e) => e.sub === "Newest").length, 1);
-  assert.equal(c.find((e) => e.sub === "Newest").id, "new:0.26");
+  // 0.27 is the newest now (its own test checks that page).
+  assert.ok(c.some((e) => e.id === "new:0.26"));
   const ids = new Set(c.map((e) => e.id));
   for (const e of c) for (const r of e.related ?? []) assert.ok(ids.has(r), `${e.id} links to ${r}`);
 });

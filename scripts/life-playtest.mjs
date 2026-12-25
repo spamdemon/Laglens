@@ -10,7 +10,8 @@
 // mirror fights against an exact copy of yourself.
 //
 // It's a report, not a test: it changes nothing and fails on nothing but a crash.
-import { act, actions, afterBoon, afterTrial, ageUp, choose, judge, lifespan, linger, newLife, rating, reincarnate, run, world } from "../src/life/engine.ts";
+import { act, actions, afterBoon, afterTrial, ageUp, battleAuto, battleThrough, choose, judge, lifespan, linger, newLife, rating, reincarnate, run, takeSpoils, world } from "../src/life/engine.ts";
+import { LEGENDS } from "../src/life/legends.ts";
 import { WORLDS } from "../src/life/worlds/index.ts";
 import { ALL_CHAMPIONS, SCALE, soulMult } from "../src/life/universe.ts";
 import { BEINGS, GOD_POWER } from "../src/life/ascent.ts";
@@ -38,7 +39,10 @@ function dice(seed) {
 const uni = (l) => rating(l, world(l.world)) * SCALE[l.world] * soulMult(l);
 const champ = new Map(ALL_CHAMPIONS().map((c) => [c.id, c]));
 const being = new Map(BEINGS.map((b) => [b.id, b]));
-const statLow = (l) => ["body", "energy", "control", "mind"].sort((a, b) => l.stats[a] - l.stats[b])[0];
+// The training actions are train-body, train-energy (Spirit), train-control and study (Mind).
+const statOf = (l, k) => l.stats[k === "energy" ? "spirit" : k];
+const statLow = (l) => ["body", "energy", "control", "mind"].sort((a, b) => statOf(l, a) - statOf(l, b))[0];
+const legend = new Map(LEGENDS.map((g) => [g.id, g]));
 
 /** How much the bot wants an action, for a soul aiming at `road`. Below 0: never. */
 function score(a, l, road, memo) {
@@ -60,7 +64,18 @@ function score(a, l, road, memo) {
     const want = road === "pact" && b.kind === "demon" ? 0.95 : 1.1;
     return hp >= 75 && me >= b.power * want ? 240 : -1;
   }
-  if (id.startsWith("god:slay:") || id.startsWith("god:yield:")) return hp >= 85 && me >= GOD_POWER * 1.1 ? 230 : -1;
+  // Since 0.27 a god is always at least your match, with three lives: go in only well past the gate.
+  if (id.startsWith("god:slay:") || id.startsWith("god:yield:")) return hp >= 90 && me >= GOD_POWER * 1.4 ? 230 : -1;
+  if (id.startsWith("reach:enter:")) return 235;
+  if (id.startsWith("legend:face:")) {
+    const g = legend.get(id.slice(12));
+    return g && hp >= 90 && me >= g.power * 1.1 ? 225 : -1;
+  }
+  if (id.startsWith("legend:learn:")) return 200;
+  if (id === "mission:trial") return hp >= 80 ? 215 : -1;
+  if (id.startsWith("mission:")) return hp >= 70 ? 192 : -1;
+  if (id.startsWith("spot:hunt:")) return hp >= 75 ? 100 : -1;
+  if (id.startsWith("spot:explore:")) return hp >= 65 ? 95 : -1;
   if (id.startsWith("wall:")) return 40;
   if (id.startsWith("form:")) return 220;
   if (id === "promote") return 210;
@@ -85,7 +100,7 @@ function score(a, l, road, memo) {
   const need = { body: road === "blood" ? 65 : 45, control: road === "hidden" || road === "vessel" ? 65 : 35, mind: 62, energy: 40 };
   const short = Object.entries(need).filter(([k, v]) => (l.stats[k === "energy" ? "spirit" : k] ?? 0) < v);
   if (short.some(([k]) => id === `train-${k}`) || (id === "study" && short.some(([k]) => k === "mind"))) return 255;
-  if (id === `train-${statLow(l)}`) return 140;
+  if (id === `train-${statLow(l)}` || (id === "study" && statLow(l) === "mind")) return 140;
   if (id.startsWith("train-")) return 110;
   if (id.startsWith("skill:")) return 115;
   if (id.startsWith("elem:")) return 90;
@@ -122,6 +137,8 @@ const roadStep = (l, road) => {
 
 function playLife(start, road, rep) {
   let l = start;
+  // Real fights turn by turn, as the app plays them since 0.27 (the bot picks moves the way Auto does).
+  if (!process.env.AUTO_FIGHTS) l = { ...l, flags: { ...l.flags, manual: 1 } };
   const memo = {};
   let lastStep = roadStep(l, road);
   let stuckSince = l.age;
@@ -130,8 +147,28 @@ function playLife(start, road, rep) {
     const placeLib = (p) => p.services?.includes("library");
     memo.library = false;
     for (let step = 0; step < STEPS_A_YEAR && l.alive; step++) {
+      // A turn-based fight under way: the bot plays it with the same moves the Auto button picks.
+      if (l.battle) {
+        const r = battleAuto(l);
+        life.fights += r.fights.length;
+        life.won += r.fights.filter((f) => f.won).length;
+        life.turns = (life.turns ?? 0) + r.fights.reduce((n, f) => n + (f.turns ?? 0), 0);
+        if (r.life === l) break;
+        l = r.life;
+        continue;
+      }
+      if (l.spoils) {
+        const sp = l.spoils;
+        const pick = road === "pact" && sp.devour ? "devour" : sp.moves[0] ? `move:${sp.moves[0]}` : sp.absorb && sp.skills[0] ? `skill:${sp.skills[0]}` : sp.devour ? "devour" : "spare";
+        life.spoils = (life.spoils ?? 0) + 1;
+        l = takeSpoils(l, pick).life;
+        continue;
+      }
       if (l.pending) {
-        l = choose(l, answer(l, road)).life;
+        const r = choose(l, answer(l, road));
+        life.fights += r.fights.length;
+        life.won += r.fights.filter((f) => f.won).length;
+        l = r.life;
         continue;
       }
       const all = actions(l);
@@ -171,7 +208,11 @@ function playLife(start, road, rep) {
     }
     if (!life.prime && l.age >= 40) life.prime = structuredClone(l);
     if (process.env.TRACE && l.age % 5 === 0) console.error(`${l.world}/${l.race} age ${l.age}: body ${l.stats.body} spirit ${l.stats.spirit} control ${l.stats.control} mind ${l.stats.mind} charm ${l.stats.charm} health ${l.stats.health} wins ${l.wins} tier ${l.best?.tier} uni ${Math.round(uni(l))} forms ${l.abilities.filter((a) => /^f3?-/.test(a.id)).map((a) => a.id).join(",")} ap ${l.ap} trains ${actions(l).filter((a) => /^train-/.test(a.id)).map((a) => `${a.id}=${a.can === true ? "ok" : a.can}`).join(" ")}`);
-    l = ageUp(l).life;
+    // The year's own fights (events, rivals, a world's scenarios) count too.
+    const aged = ageUp(l);
+    life.fights += aged.fights.length;
+    life.won += aged.fights.filter((f) => f.won).length;
+    l = aged.life;
   }
   life.died = !l.alive;
   life.age = l.age;
@@ -185,6 +226,13 @@ function playLife(start, road, rep) {
   life.lifeLost = -Math.min(0, l.flags.lifespan ?? 0);
   life.span = lifespan(l, world(l.world));
   life.costly = l.abilities.filter((a) => /time-reader|star-furnace|stilled-moment/.test(a.id)).map((a) => a.id);
+  life.moves = l.moves?.learned.length ?? 0;
+  life.awake = Object.values(l.moves?.xp ?? {}).filter((x) => x >= 150).length;
+  life.office = Math.max(0, ...Object.values(l.office ?? {}).map((r) => r.rank));
+  life.legends = LEGENDS.filter((g) => l.flags[`legend:${g.id}`]).length;
+  life.realms = l.far?.realms.length ?? 0;
+  life.feast = l.flags.feast ?? 1;
+  life.forged = l.flags.forged ?? 0;
   return { life, l };
 }
 
@@ -210,15 +258,16 @@ function mirror(l, n = 200) {
   let died = 0;
   const firsts = { you: 0, them: 0 };
   for (let i = 0; i < n; i++) {
-    const res = run(structuredClone(l), (c) => {
-      c.l.seed = (c.l.seed ?? 1) + i * 7919;
-      const foe = { name: "your mirror", rating: c.rating(), kind: "human", world: c.l.world, abilities: c.l.abilities.map((a) => a.id), tags: [] };
-      c.fight(foe, { lethal: 0, title: "Mirror" });
-    });
+    // Since 0.27 fought turn by turn: the mirror carries your moves, speed and skills' edge.
+    const me = structuredClone(l);
+    me.rng = (me.rng + i * 7919) >>> 0;
+    const foe = { name: "your mirror", rating: rating(me, world(me.world)), kind: "mirror", world: me.world, abilities: me.abilities.map((a) => a.id), tags: [] };
+    const res = battleThrough(me, foe, { lethal: 0, title: "Mirror" });
     const f = res.fights[0];
     if (f?.won) won++;
     if (!res.life.alive) died++;
-    if (f?.rounds?.some((x) => /strikes first|two blows/.test(x))) firsts.them++;
+    const first = f?.rounds?.find((x) => /^(You |Your mirror )/.test(x));
+    if (first?.startsWith("Your mirror")) firsts.them++;
     else firsts.you++;
   }
   return { won, n, died, firsts };
@@ -287,7 +336,12 @@ console.log(`- every echo in one life: ${allEcho.length} lives`);
 console.log(`- the ascent: most beings beaten in a life ${Math.max(0, ...rep.lives.map((x) => x.ascent))} of ${BEINGS.length}; gods slain or yielded, most in a life ${Math.max(0, ...rep.lives.map((x) => x.gods))}`);
 console.log("\n## Fights");
 const f = rep.lives.reduce((a, x) => [a[0] + x.fights, a[1] + x.won], [0, 0]);
-console.log(`- ${f[0]} fights, ${f[1]} won (${pct(f[1], f[0])})`);
+console.log(`- ${f[0]} fights, ${f[1]} won (${pct(f[1], f[0])}); ${rep.lives.reduce((n, x) => n + (x.turns ?? 0), 0)} turns fought turn by turn; spoils taken ${rep.lives.reduce((n, x) => n + (x.spoils ?? 0), 0)}`);
+console.log("\n## Moves, missions and the Far Reaches (since 0.27)");
+console.log(`- moves learned, most in a life ${Math.max(0, ...rep.lives.map((x) => x.moves ?? 0))}; awakened moves, most ${Math.max(0, ...rep.lives.map((x) => x.awake ?? 0))}`);
+console.log(`- mission office rank, best ${["F", "E", "D", "C", "B", "A", "S"][Math.max(0, ...rep.lives.map((x) => x.office ?? 0))]}; lives that reached rank C or better ${rep.lives.filter((x) => (x.office ?? 0) >= 3).length}`);
+console.log(`- far realms reached, most ${Math.max(0, ...rep.lives.map((x) => x.realms ?? 0))} of 6; Legends beaten, most ${Math.max(0, ...rep.lives.map((x) => x.legends ?? 0))}`);
+console.log(`- battle growth: forged up to ${Math.max(0, ...rep.lives.map((x) => x.forged ?? 0))}, feast up to ×${Math.max(1, ...rep.lives.map((x) => x.feast ?? 1)).toFixed(2)}`);
 console.log("\n## Mirror fights (an exact copy of you, same power and skills)");
 for (const m of rep.mirrors) console.log(`- soul ${m.soul} in ${m.world} at ${m.age}: won ${m.won}/${m.n} (${pct(m.won, m.n)}); you moved first in ${m.firsts.you}, they did in ${m.firsts.them}; died ${m.died}`);
 console.log("\n## Dead ends (a road step that didn't move for 60 years)");

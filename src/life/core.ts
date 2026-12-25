@@ -2,6 +2,8 @@
 // are the same everywhere (skills, Will, presence, keen senses, tiers).
 // Plain TypeScript with `.ts` imports only, so `node --test` can run it.
 // Every world, power and name here is Kakusei's own.
+import type { Battle } from "./battle.ts";
+import type { Office } from "./missions.ts";
 
 export type WorldId = "valleys" | "shore" | "sands" | "tenka" | "grey" | "lantern" | "capital" | "wilds" | "grimoire" | "heroes";
 export type StatId = "health" | "mood" | "body" | "mind" | "spirit" | "control" | "charm";
@@ -353,6 +355,28 @@ export interface Life {
   pact?: { with: string; kind: "pact" | "contract"; knots: number; since: number };
   /** The seal arts: mastery (0 to 100), beings bound into talismans, old prisons opened. */
   seals?: { art: number; talismans: string[]; opened: string[] };
+  /** Moves (moves.ts): the ones you carry into a fight, the ones learned for good, uses of each (mastery), and whether you chose them yourself. Since 0.27. */
+  moves?: { eq: string[]; learned: string[]; xp: Record<string, number>; picked?: boolean };
+  /** A turn-based fight under way (battle.ts). */
+  battle?: Battle | null;
+  /** What's left of a fight you won: a move to take, a foe to devour or spare. */
+  spoils?: Spoils | null;
+  /** This world's mission office (missions.ts): rank, points, the board, the mission under way. */
+  office?: Office;
+  /** The Far Reaches (legends.ts): realms reached and legends met. */
+  far?: { realms: string[]; met: string[] };
+}
+
+/** After a turn-based win (since 0.27): what you could take from the one you beat. */
+export interface Spoils {
+  foe: string;
+  power: number;
+  moves: string[];
+  skills: string[];
+  /** You can take a move or skill outright (a skill for it, or Taste and Take). */
+  absorb: boolean;
+  /** You can eat them for their power. */
+  devour: boolean;
 }
 
 /** What one action or year changed, in numbers. */
@@ -641,6 +665,10 @@ export interface Foe {
   spells?: string[];
   /** Beaten down past half, it shows what it really is: health back and harder blows. */
   phase2?: { note: string; heal: number; boost: number };
+  /** Moves it fights with in a turn-based fight (moves.ts), besides its kind's and its spells. Since 0.27. */
+  moves?: string[];
+  /** Phases still to come each time it falls (gods): health back, stronger, new moves. Since 0.27. */
+  phases?: { note: string; heal: number; boost: number; moves?: string[] }[];
 }
 
 export interface FightOpts {
@@ -655,6 +683,13 @@ export interface FightOpts {
   rounds?: number;
   /** You came uninvited: the place's law weighs on you, and spells from elsewhere go quiet. */
   burden?: { mult: number; note: string; sealed: string[] };
+  /** Turn-based fights (since 0.27): a defence (keep someone alive), more foes at once, foes one after another, the ground. */
+  scenario?: { kind: "duel" | "ambush" | "defend" | "waves" | "boss"; ward?: string };
+  more?: Foe[];
+  waves?: Foe[];
+  terrain?: string;
+  /** They're wanted alive: subdue them (a mission's capture). */
+  alive?: boolean;
 }
 
 export interface FightReport {
@@ -674,6 +709,10 @@ export interface FightReport {
   ranks?: { me: string; foe: string };
   /** New wounds and conditions from this fight. */
   hurt?: string[];
+  /** Taken alive (subdued in a turn-based fight). Since 0.27. */
+  subdued?: boolean;
+  /** Fought turn by turn. */
+  turns?: number;
 }
 
 export interface LifeEvent {
@@ -833,4 +872,8 @@ export interface Ctx {
   fights: FightReport[];
   /** What the event being answered kept (see `ask`). */
   data: Record<string, string | number>;
+  /** Since 0.27: finding out whether an action leads to a fight you'd fight turn by turn (the engine stops at the first one). */
+  probe?: boolean;
+  /** Turn-based fights already fought, handed in order to the action that started them as it runs again. */
+  done?: Battle[];
 }

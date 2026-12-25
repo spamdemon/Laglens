@@ -359,7 +359,8 @@ const SECTIONS: { name: string; test: (id: string) => boolean }[] = [
 export function WorldTab(props: { life: Life; w: World; onAct: (id: string) => void }) {
   const { life, w } = props;
   const here = placeOf(life);
-  const all = actions(life).filter((a) => a.group === "world");
+  // The wild places' actions live on the Map tab.
+  const all = actions(life).filter((a) => a.group === "world" && !a.id.startsWith("spot:"));
   return (
     <div className="life-world-tab">
       <WorldWays life={life} w={w} />
@@ -446,7 +447,8 @@ export function CrossroadsTab(props: { life: Life; onAct: (id: string) => void }
   const { life } = props;
   const open = crossroadsOpen(life);
   const me = universal(life);
-  const all = actions(life).filter((a) => a.group === "crossroads");
+  // The Far Reaches have their own panel below.
+  const all = actions(life).filter((a) => a.group === "crossroads" && !a.id.startsWith("reach:") && !a.id.startsWith("legend:"));
   const board = [
     ...ALL_CHAMPIONS().map((c) => ({ id: c.id, name: c.name, sub: `${c.title} · ${WORLDS.find((x) => x.id === c.id.split("-")[0])!.name}`, power: c.power, you: false })),
     { id: "you", name: `${life.name} ${life.family}`, sub: "You", power: me, you: true },

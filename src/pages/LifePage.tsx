@@ -63,12 +63,13 @@ import { AgeDock, GodsTab, IntruderBanner, JobsPanel } from "./LifeV24";
 import { LingerChoice, UndyingTab } from "./LifeV25";
 import { GodHand } from "./LifeAdmin";
 import { GrowthCard } from "./LifeV26";
+import { BattleView, FarReaches, MapTab, MovesPanel, playtestNotes, SpoilsView } from "./LifeV27";
 import { useAdmin } from "../admin";
 import { ghost, SPIRIT_NAME } from "../life/undying";
 import { jobTitle } from "../life/jobs";
 import { WILLS as WORLD_WILLS } from "../life/intrude";
 
-type Tab = "story" | "train" | "skills" | "powers" | "fight" | "world" | "crossroads" | "gods" | "undying" | "soul" | "people" | "path" | "codex" | "graveyard";
+type Tab = "story" | "train" | "skills" | "powers" | "fight" | "world" | "map" | "crossroads" | "gods" | "undying" | "soul" | "people" | "path" | "codex" | "graveyard";
 /** Each tab with a kanji of Kakusei's own choosing (shown, not read out: the label is the name). */
 const TABS: { id: Tab; label: string; jp: string }[] = [
   { id: "story", label: "Story", jp: "語" },
@@ -77,6 +78,7 @@ const TABS: { id: Tab; label: string; jp: string }[] = [
   { id: "powers", label: "Powers", jp: "力" },
   { id: "fight", label: "Fight", jp: "戦" },
   { id: "world", label: "World", jp: "界" },
+  { id: "map", label: "Map", jp: "図" },
   { id: "crossroads", label: "Crossroads", jp: "辻" },
   { id: "gods", label: "Gods", jp: "神" },
   { id: "undying", label: "Undying", jp: "永" },
@@ -87,6 +89,8 @@ const TABS: { id: Tab; label: string; jp: string }[] = [
   { id: "graveyard", label: "Graveyard", jp: "墓" },
 ];
 const TAB_KEY = "kakusei.life.tab";
+/** Turn-based fights on, once: new lives, and lives from before 0.27 (the Fight tab switches it off). */
+const withTurns = (l: Life): Life => (l.flags.turns ? l : { ...l, flags: { ...l.flags, manual: 1, turns: 1 } });
 /** Show every action's description under its name (off: names only, the description on hover). */
 const DETAILS_KEY = "kakusei.life.details";
 /** Lines of what just happened shown before "Show all": the first (what happened) and the newest. */
@@ -143,7 +147,8 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
         // A soul from before 0.20: the worlds it has already lived in are open.
         if (!saved && (g.length || l)) soul = { ...soul, open: [...new Set([...g.map((x) => x.world as WorldId), ...(l ? [l.world] : [])])].filter((x) => known.includes(x)) };
         setLegacy(soul);
-        setLife(l ? upgrade(l) : l);
+        // Since 0.27 real fights are fought turn by turn; a life from before gets it switched on once.
+        setLife(l ? withTurns(upgrade(l)) : l);
         setGraves(g);
       })
       .catch((e) => {
@@ -173,7 +178,8 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
 
   /** Shows a result, buries a life that just ended, opens roads, and saves. */
   function apply(r: Result, opts: { showFights?: boolean } = {}) {
-    let next = r.life;
+    // A life born of another (a child, a rebirth) fights turn by turn too, unless you switch it off.
+    let next = withTurns(r.life);
     const roads = opened(next, legacy.open);
     if (roads.length) {
       const was = legacy.open.length;
@@ -239,7 +245,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
           onBorn={(r) => {
             setTab("story");
             if (legacy.heirloom || legacy.boon) keepLegacy(afterBirth(legacy));
-            apply(r);
+            apply({ ...r, life: withTurns(r.life) });
           }}
         />
       </div>
@@ -265,6 +271,18 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
           </p>
         </div>
         <div className="row-actions">
+          <button
+            className="btn"
+            title="Copies this life's numbers (fights, moves, missions, deaths), no story text, to paste into a playtest report"
+            onClick={() =>
+              navigator.clipboard
+                .writeText(playtestNotes(life, graves))
+                .then(() => notify("Playtest notes copied."))
+                .catch((e) => notify(`Couldn't copy: ${errMsg(e)}`))
+            }
+          >
+            Copy playtest notes
+          </button>
           <button className="btn" onClick={() => (life.alive ? setConfirm("new") : startOver())}>
             New life
           </button>
@@ -365,7 +383,13 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
               )}
               {shownTab === "skills" && <SkillsTab life={life} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "world" && <WorldTab life={life} w={w} onAct={(id) => apply(act(life, id))} />}
-              {shownTab === "crossroads" && <CrossroadsTab life={life} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "crossroads" && (
+                <>
+                  <CrossroadsTab life={life} onAct={(id) => apply(act(life, id))} />
+                  <FarReaches life={life} onAct={(id) => apply(act(life, id))} />
+                </>
+              )}
+              {shownTab === "map" && <MapTab life={life} w={w} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "codex" && <CodexTab life={life} />}
               {shownTab === "powers" && <Powers life={life} w={w} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "fight" && (
@@ -373,7 +397,8 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
                   <p className="sub">
                     {life.wins} won, {life.losses} lost. {w.body.rule}
                   </p>
-                  <ActionList life={life} group="fight" onAct={(id) => apply(act(life, id))} />
+                  <MovesPanel life={life} w={w} onLife={(l) => apply({ life: l, lines: [], fights: [] })} />
+                  <ActionList life={life} group="fight" filter={(a) => !a.id.startsWith("spot:")} onAct={(id) => apply(act(life, id))} />
                 </>
               )}
               {shownTab === "people" && <People life={life} onAct={(id) => apply(act(life, id))} />}
@@ -397,7 +422,9 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
         </Modal>
       )}
 
-      {!life.pending && fights.length > 0 && <FightView w={w} report={fights[0]} more={fights.length - 1} onNext={() => setFights((f) => f.slice(1))} />}
+      {life.battle && <BattleView life={life} w={w} onResult={(r) => apply(r)} />}
+      {!life.battle && life.spoils && <SpoilsView life={life} onResult={(r) => apply(r)} />}
+      {!life.pending && !life.battle && !life.spoils && fights.length > 0 && <FightView w={w} report={fights[0]} more={fights.length - 1} onNext={() => setFights((f) => f.slice(1))} />}
 
       {confirm === "new" && (
         <Modal
@@ -782,7 +809,8 @@ function PathTab(props: { life: Life; w: World; onAct: (id: string) => void }) {
         <p className="sub">No path yet. Join one to earn a rank and pay; each world has its own.</p>
       )}
       <JobsPanel life={life} onAct={props.onAct} />
-      <ActionList life={life} group="path" filter={(a) => !a.id.startsWith("ambition:") && !a.id.startsWith("job:")} onAct={props.onAct} />
+      <p className="faint">Missions and rank trials are on the Map tab, at this world's mission office.</p>
+      <ActionList life={life} group="path" filter={(a) => !a.id.startsWith("ambition:") && !a.id.startsWith("job:") && !a.id.startsWith("mission:")} onAct={props.onAct} />
     </div>
   );
 }
