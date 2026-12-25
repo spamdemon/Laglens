@@ -411,7 +411,8 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
         </div>
       </div>
 
-      {life.pending && (
+      {/* How the fight went comes before what follows from it (a beaten foe asking to follow, say). */}
+      {life.pending && (fights.length === 0 || life.battle || life.spoils) && (
         <Modal title={`Age ${life.age} · year ${yearOf(life)}`} onClose={() => {}} footer={null}>
           <p className="life-choice-text">{life.pending.text}</p>
           <div className="life-choices">
@@ -426,7 +427,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
 
       {life.battle && <BattleView life={life} w={w} onResult={(r) => apply(r)} />}
       {!life.battle && life.spoils && <SpoilsView life={life} onResult={(r) => apply(r, { append: true })} />}
-      {!life.pending && !life.battle && !life.spoils && fights.length > 0 && <FightView w={w} report={fights[0]} more={fights.length - 1} onNext={() => setFights((f) => f.slice(1))} />}
+      {!life.battle && !life.spoils && fights.length > 0 && <FightView w={w} report={fights[0]} more={fights.length - 1} onNext={() => setFights((f) => f.slice(1))} />}
 
       {confirm === "new" && (
         <Modal

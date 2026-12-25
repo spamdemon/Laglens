@@ -418,6 +418,38 @@ pub fn for_claude() -> serde_json::Value {
                     .collect::<serde_json::Map<_, _>>()
             })
             .unwrap_or_default());
+        // Since 0.27: fights turn by turn, the moves carried and their mastery, the mission
+        // offices, the far realms and their Legends, and what fighting multiplies power by.
+        // A fight under way or spoils waiting show only that they are there: the foe in them can
+        // be a rival, and rival names stay out.
+        let move_xp = l.pointer("/moves/xp").and_then(|x| x.as_object());
+        let awakened = move_xp.map_or(0, |x| x.values().filter(|n| n.as_f64().unwrap_or(0.0) >= 150.0).count());
+        v["fightsTurnByTurn"] = serde_json::json!(flag("manual") == 1.0);
+        v["inAFight"] = serde_json::json!(l.get("battle").is_some_and(|b| b.is_object()));
+        v["spoilsWaiting"] = serde_json::json!(l.get("spoils").is_some_and(|b| b.is_object()));
+        v["movesCarried"] = l.pointer("/moves/eq").cloned().unwrap_or_else(|| serde_json::json!([]));
+        v["movesLearned"] = serde_json::json!(l.pointer("/moves/learned").and_then(|x| x.as_array()).map_or(0, |x| x.len()));
+        v["moveUses"] = serde_json::json!(move_xp.cloned().unwrap_or_default());
+        v["movesAwakened"] = serde_json::json!(awakened);
+        v["missionOffices"] = serde_json::json!(l
+            .get("office")
+            .and_then(|o| o.as_object())
+            .map(|o| {
+                o.iter()
+                    .map(|(w, r)| (w.clone(), serde_json::json!({ "rank": r["rank"], "points": r["points"], "done": r["done"], "failed": r["failed"] })))
+                    .collect::<serde_json::Map<_, _>>()
+            })
+            .unwrap_or_default());
+        v["farRealmsReached"] = l.pointer("/far/realms").cloned().unwrap_or_else(|| serde_json::json!([]));
+        v["legendsBeaten"] = serde_json::json!(with("legend:"));
+        let feast = flag("feast").clamp(1.0, 4.0);
+        let forged = flag("forged").min(30.0);
+        v["battleGrowth"] = serde_json::json!({
+            "feast": feast,
+            "forged": forged,
+            "awakened": awakened,
+            "times": feast * 1.03_f64.powf(forged) * 1.04_f64.powi(awakened.min(15) as i32),
+        });
         v
     });
     let legacy = load_legacy().map(|g| {
@@ -750,6 +782,38 @@ mod tests {
             assert_eq!(v["legacy"]["collectionCount"], 3);
             let text = v.to_string();
             assert!(!text.contains("private-looking notice"), "notice text stays out: {text}");
+        });
+    }
+
+    #[test]
+    fn ask_sees_moves_offices_far_realms_and_battle_growth_but_no_foe_names() {
+        with_temp_data_dir(|| {
+            let mut l = life("tenka", "Aoi");
+            l["flags"] = serde_json::json!({ "manual": 1, "feast": 1.5, "forged": 2, "legend:hour-keeper": 1 });
+            l["moves"] = serde_json::json!({ "eq": ["strike-tech", "folded-step"], "learned": ["folded-step"], "xp": { "folded-step": 160, "strike-tech": 12 } });
+            l["office"] = serde_json::json!({ "tenka": { "rank": 2, "points": 75, "done": 9, "failed": 1, "year": 990, "taken": ["m1"] } });
+            l["far"] = serde_json::json!({ "realms": ["hourglass"], "met": ["hour-keeper"] });
+            l["battle"] = serde_json::json!({ "title": "Fight: A Secret Rival", "fighters": [{ "name": "A Secret Rival" }] });
+            l["spoils"] = serde_json::json!({ "foe": "A Secret Rival", "moves": [], "skills": [] });
+            save(&l).unwrap();
+            let v = for_claude();
+            let p = &v["playing"];
+            assert_eq!(p["fightsTurnByTurn"], true);
+            assert_eq!(p["inAFight"], true);
+            assert_eq!(p["spoilsWaiting"], true);
+            assert_eq!(p["movesCarried"], serde_json::json!(["strike-tech", "folded-step"]));
+            assert_eq!(p["movesLearned"], 1);
+            assert_eq!(p["moveUses"]["folded-step"], 160);
+            assert_eq!(p["movesAwakened"], 1);
+            assert_eq!(p["missionOffices"]["tenka"], serde_json::json!({ "rank": 2, "points": 75, "done": 9, "failed": 1 }));
+            assert_eq!(p["farRealmsReached"], serde_json::json!(["hourglass"]));
+            assert_eq!(p["legendsBeaten"], serde_json::json!(["hour-keeper"]));
+            assert_eq!(p["battleGrowth"]["feast"], 1.5);
+            assert_eq!(p["battleGrowth"]["awakened"], 1);
+            let times = p["battleGrowth"]["times"].as_f64().unwrap();
+            assert!((times - 1.5 * 1.03_f64.powi(2) * 1.04).abs() < 1e-9, "{times}");
+            let text = v.to_string();
+            assert!(!text.contains("A Secret Rival"), "names in a fight stay out of Ask: {text}");
         });
     }
 

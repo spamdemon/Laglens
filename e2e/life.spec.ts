@@ -157,6 +157,9 @@ test("skills have a rarity, a fighting use, an everyday use and a catch, and pra
   await playOut(page);
   const report = page.getByRole("dialog");
   await expect(report).toContainText(/your rank (F|E|D|C|B|A|S|SS|SSS), theirs (F|E|D|C|B|A|S|SS|SSS)/);
+  // Found in a run: the beaten bear's question came before the report of the fight. The report comes first.
+  await report.getByRole("button", { name: "OK" }).click();
+  await expect(page.locator(".life-choice-text")).toContainText("A giant bear gets up slowly, lowers its head");
 });
 
 test("towns have libraries to read in, shops and engravers, and travel changes where you are", async ({ page }) => {
