@@ -7,13 +7,19 @@ import assert from "node:assert/strict";
 import { act, actions, ageUp, apFor, battleAct, battleAuto, battleThrough, choose, newLife, rating, run, skipYears, takeSpoils, world } from "../src/life/engine.ts";
 import { WORLDS } from "../src/life/worlds/index.ts";
 import { autoMoves, BASICS, equipMoves, FAR_MOVES, knownMoves, loadout, MOVE_LEVELS, moveDef, moveLevel, slotsOf } from "../src/life/moves.ts";
-import { finalState, makeBattle, turn } from "../src/life/battle.ts";
+import { finalState, foeMoves, makeBattle, turn } from "../src/life/battle.ts";
+import { isAnimal } from "../src/life/core.ts";
+import { dressFoe } from "../src/life/systems.ts";
 import { boardOf, MISSION_RANKS, missionActions, OFFICES, RANK_NEED } from "../src/life/missions.ts";
 import { mapOf, roadsOf, WILDS } from "../src/life/maps.ts";
 import { FAR_REALMS, LEGENDS, powerTable } from "../src/life/legends.ts";
 import { rankOf } from "../src/life/universe.ts";
 import { battleGrowth, growthOf } from "../src/life/mult.ts";
 import { codex } from "../src/life/codex.ts";
+import { abilityDef } from "../src/life/skills.ts";
+import { maybeSubmit } from "../src/life/team.ts";
+
+const ABILITY_KIND = (id) => abilityDef(id)?.kind;
 
 const grown = (worldId = "tenka", seed = 2701, age = 20) => {
   const l = newLife({ world: worldId, seed, year: 500, origin: "village" }).life;
@@ -262,4 +268,41 @@ test("the Codex explains turn-based fights, moves, the office, the map and the f
   for (const e of c) for (const r of e.related ?? []) assert.ok(ids.has(r), `${e.id} links to ${r}`);
   const titles = c.map((a) => a.title).join(" | ");
   for (const t of ["Fights turn by turn", "Moves", "Mission offices", "The map", "The Far Reaches"]) assert.ok(titles.includes(t), `Codex has ${t}`);
+});
+
+test("an animal fights like one: no ki or energy moves, no world energy in it, and it doesn't talk", () => {
+  const w = world("tenka");
+  assert.ok(isAnimal({ name: "a giant bear" }) && isAnimal({ name: "a dinosaur" }) && isAnimal({ name: "x", kind: "beast" }));
+  assert.ok(!isAnimal({ name: "a desert bandit" }) && !isAnimal({ name: "a tournament brawler" }));
+  // Found in a playtest: a Tenka bear used Ki sense and Energy blast.
+  const bear = foeMoves({ name: "a giant bear", rating: 120, tags: ["energy", "ki", "armored"] }, w);
+  assert.ok(bear.includes("maul") && bear.includes("gnash") && bear.includes("iron-hide"), bear.join());
+  assert.ok(!bear.some((m) => m.startsWith("tech:") || m === "energy-blast"), bear.join());
+  const snake = foeMoves({ name: "a rock serpent", rating: 60 }, w);
+  assert.ok(snake.includes("venom-bite") && !snake.includes("iron-hide"), snake.join());
+  // A bandit still fights with the world's techniques.
+  const bandit = foeMoves({ name: "a desert bandit", rating: 120, tags: ["energy", "ki"] }, w);
+  assert.ok(bandit.some((m) => m.startsWith("tech:") || m === "energy-blast"), bandit.join());
+  // Dressed for a fight, a bear is a beast, not a ki user, and carries traits only.
+  run(grown("tenka"), (c) => {
+    for (const tier of [2, 5, 8]) {
+      const d = dressFoe(c, { name: "a giant bear", rating: 120 }, tier);
+      assert.ok(d.tags.includes("beast") && !d.tags.includes("ki") && !d.tags.includes("energy"), d.tags.join());
+      for (const id of d.abilities ?? []) assert.equal(ABILITY_KIND(id), "trait", id);
+    }
+  });
+  // Beaten, a bear doesn't kneel and speak: it follows you or it doesn't.
+  let seen = 0;
+  for (let seed = 1; seed < 400 && seen < 1; seed++) {
+    const l = grown("tenka", seed, 30);
+    l.presence = 400;
+    l.renown = 400;
+    const r = run(l, (c) => maybeSubmit(c, { name: "a giant bear", rating: 20 }));
+    if (r.life.pending?.event === "submit") {
+      seen++;
+      assert.match(r.life.pending.text, /lowers its head/);
+      assert.doesNotMatch(r.life.pending.text, /Let me follow you/);
+    }
+  }
+  assert.equal(seen, 1, "a beaten bear offered to follow at least once in 400 tries");
 });

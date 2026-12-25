@@ -2980,11 +2980,11 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-bt-hint { margin: 0 0 6px; font-size: 12px; }
 .life-bt-moves { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 6px; }
 .life-bt-moves.basics { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
-.life-bt-move { position: relative; display: grid; grid-template-columns: 26px 1fr; grid-template-rows: auto auto; column-gap: 7px; align-items: center; padding: 7px 9px; border-radius: 3px 10px 3px 10px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.life-bt-move { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 7px; align-items: center; padding: 7px 9px; border-radius: 3px 10px 3px 10px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
 .life-bt-move:hover:not(:disabled) { border-color: var(--shu); background: color-mix(in srgb, var(--shu) 10%, var(--panel-2)); }
 .life-bt-move:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .life-bt-move:disabled { opacity: 0.5; cursor: not-allowed; }
-.life-bt-move-jp { grid-row: 1 / 3; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 3px; background: color-mix(in srgb, var(--text) 10%, transparent); font-size: 14px; }
+.life-bt-move-jp { grid-row: 1 / 3; display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 3px; border-radius: 3px; background: color-mix(in srgb, var(--text) 10%, transparent); font-size: 14px; white-space: nowrap; }
 .life-bt-move-name { font-size: 12.5px; font-weight: 600; line-height: 1.2; }
 .life-bt-move-meta { font-size: 10.5px; color: var(--muted); }
 .life-bt-move.charge .life-bt-move-jp { background: color-mix(in srgb, var(--warning) 25%, transparent); }
@@ -3012,24 +3012,25 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-moves-toggle:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* ---------------------------------------------------------------- Life 0.27: the map (an old ink map) and the mission office */
-.life-map-tab { display: grid; grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr); gap: 12px; }
-.life-map { border-radius: 4px; overflow: hidden; border: 1px solid var(--ink-line); background: var(--surface); }
-.life-map svg { display: block; width: 100%; height: auto; }
-.life-map-paper { fill: color-mix(in srgb, var(--shu) 4%, var(--surface-2)); }
-.life-map-road { stroke: var(--ink-line); stroke-width: 0.45; stroke-dasharray: 1.4 1; }
-.life-map-spot { cursor: pointer; }
-.life-map-spot:focus-visible { outline: none; }
-.life-map-spot:focus-visible circle, .life-map-spot:focus-visible rect { stroke: var(--accent); stroke-width: 0.8; }
-.life-map-spot circle { fill: color-mix(in srgb, var(--text) 12%, transparent); stroke: color-mix(in srgb, var(--text) 45%, transparent); stroke-width: 0.35; }
-.life-map-spot.d4 circle, .life-map-spot.d5 circle { fill: color-mix(in srgb, var(--critical) 22%, transparent); }
-.life-map-spot.d6 circle { fill: color-mix(in srgb, var(--critical) 45%, transparent); stroke: var(--critical); }
-.life-map-spot rect { fill: var(--shu); stroke: color-mix(in srgb, #000 40%, var(--shu)); stroke-width: 0.3; }
-.life-map-spot.hidden rect { fill: var(--surface-3); stroke: var(--ink-line); stroke-dasharray: 0.6 0.5; }
-.life-map-spot.here rect { stroke: #fff8f0; stroke-width: 0.7; }
-.life-map-spot.sel circle, .life-map-spot.sel rect { stroke: var(--accent); stroke-width: 0.7; }
-.life-map-spot text { font-size: 2.7px; fill: var(--text); paint-order: stroke; stroke: var(--surface); stroke-width: 0.6px; pointer-events: none; }
-.life-map-side h3 { margin: 0 0 2px; }
-.life-map-side .life-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.life-atlas-tab { display: grid; grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr); gap: 12px; }
+.life-atlas { border-radius: 4px; overflow: hidden; border: 1px solid var(--ink-line); background: var(--surface); }
+.life-atlas svg { display: block; width: 100%; height: auto; }
+.life-atlas-paper { fill: color-mix(in srgb, var(--shu) 4%, var(--surface-2)); }
+.life-atlas-road { stroke: var(--ink-line); stroke-width: 0.45; stroke-dasharray: 1.4 1; }
+.life-atlas-spot { cursor: pointer; }
+svg .life-atlas-spot circle.life-atlas-hit { fill: transparent; stroke: none; pointer-events: all; }
+.life-atlas-spot:focus-visible { outline: none; }
+.life-atlas-spot:focus-visible circle, .life-atlas-spot:focus-visible rect { stroke: var(--accent); stroke-width: 0.8; }
+.life-atlas-spot circle { fill: color-mix(in srgb, var(--text) 12%, transparent); stroke: color-mix(in srgb, var(--text) 45%, transparent); stroke-width: 0.35; }
+.life-atlas-spot.d4 circle, .life-atlas-spot.d5 circle { fill: color-mix(in srgb, var(--critical) 22%, transparent); }
+.life-atlas-spot.d6 circle { fill: color-mix(in srgb, var(--critical) 45%, transparent); stroke: var(--critical); }
+.life-atlas-spot rect { fill: var(--shu); stroke: color-mix(in srgb, #000 40%, var(--shu)); stroke-width: 0.3; }
+.life-atlas-spot.hidden rect { fill: var(--surface-3); stroke: var(--ink-line); stroke-dasharray: 0.6 0.5; }
+.life-atlas-spot.here rect { stroke: #fff8f0; stroke-width: 0.7; }
+.life-atlas-spot.sel circle, .life-atlas-spot.sel rect { stroke: var(--accent); stroke-width: 0.7; }
+.life-atlas-spot text { font-size: 2.7px; fill: var(--text); paint-order: stroke; stroke: var(--surface); stroke-width: 0.6px; pointer-events: none; }
+.life-atlas-side h3 { margin: 0 0 2px; }
+.life-atlas-side .life-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .life-office, .life-ranking { grid-column: 1 / -1; padding: 10px 12px; border-radius: 4px 14px 4px 14px; background: var(--panel-2); border: 1px solid var(--ink-line); }
 .life-office header { display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: center; margin-bottom: 8px; }
 .life-office h3, .life-ranking h3 { margin: 0; font-size: 15px; }
@@ -3046,7 +3047,7 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-ranking li.far span:first-of-type { color: color-mix(in srgb, var(--info) 55%, var(--text)); }
 .life-ranking li.here { font-weight: 700; }
 .life-ranking li .faint { font-variant-numeric: tabular-nums; font-size: 11px; }
-@media (max-width: 720px) { .life-map-tab { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .life-atlas-tab { grid-template-columns: 1fr; } }
 
 /* ---------------------------------------------------------------- Life 0.27: the Far Reaches */
 .life-far { margin-top: 12px; padding: 10px 12px; border-radius: 4px 14px 4px 14px; background: linear-gradient(160deg, color-mix(in srgb, var(--info) 6%, var(--panel-2)), var(--panel-2)); border: 1px solid var(--ink-line); }

@@ -4,6 +4,7 @@
 // fighters meet on one ladder.
 import {
   clamp,
+  isAnimal,
   RARITY_NAME,
   type ActionDef,
   type Combat,
@@ -227,17 +228,21 @@ const MONSTER_ONLY = (w: WorldId) => !WORLD_TAGS[w].includes("energy");
 export function dressFoe(c: Ctx, foe: Foe, tier: number): Foe {
   const { w } = c;
   const seed = hash(`${foe.name}:${c.year}:${tier}`);
-  let tags = [...WORLD_TAGS[w.id]];
-  if (foe.kind === w.foeKind) {
-    if (MONSTER_ONLY(w.id)) tags = [];
+  // An animal has no world's energy in it: it's a beast, and a few have hide like armour.
+  const animal = isAnimal(foe);
+  let tags = animal ? ["beast"] : [...WORLD_TAGS[w.id]];
+  if (animal || foe.kind === w.foeKind) {
+    if (!animal && MONSTER_ONLY(w.id)) tags = [];
     FOE_EXTRA[w.id].forEach(([t, p], i) => {
+      // A beast can be venomous or quick to heal; it isn't a demon, a curse or a soul.
+      if (animal && t !== "poison" && t !== "regen") return;
       if (((seed >>> (i * 3)) % 1000) / 1000 < p) tags.push(t);
     });
   }
   if (["grimoire", "heroes", "tenka", "sands", "wilds"].includes(w.id) && seed % 7 === 0) tags.push("armored");
   const band: Rarity[] = tier <= 3 ? ["common", "uncommon"] : tier <= 6 ? ["uncommon", "rare"] : tier <= 8 ? ["rare", "epic"] : ["epic", "legendary"];
   // A world's own arts are for its rivals and masters (rivals.ts, arts.ts), not every passer-by.
-  const pool = ABILITIES.filter((d) => (d.kind === "skill" || d.kind === "trait" || d.kind === "seal") && band.includes(d.rarity) && (!d.worlds || d.worlds.includes(w.id)) && !d.from.includes("inborn"));
+  const pool = ABILITIES.filter((d) => (animal ? d.kind === "trait" : d.kind === "skill" || d.kind === "trait" || d.kind === "seal") && band.includes(d.rarity) && (!d.worlds || d.worlds.includes(w.id)) && !d.from.includes("inborn"));
   const n = tier <= 4 ? 1 : 2;
   const abilities: string[] = [];
   for (let i = 0; i < n && pool.length; i++) {

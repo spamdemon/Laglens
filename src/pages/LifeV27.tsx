@@ -142,6 +142,7 @@ export function BattleView(props: { life: Life; w: World; onResult: (r: Result) 
           </ul>
         </div>
         <ol className="life-bt-log" aria-live="polite">
+          {b.log.length === 0 && <li className="faint">You face each other. Pick your first move.</li>}
           {b.log.slice(-9).map((x, i) => (
             <li key={`${b.log.length}-${i}`} className={`tone-${x.tone ?? "plain"}`}>
               {x.t > 0 && <span className="life-bt-turn">{x.t}</span>}
@@ -307,17 +308,19 @@ export function MapTab(props: { life: Life; w: World; onAct: (id: string) => voi
   const hidden = (x: Spot) => x.kind === "town" && !views.some((v) => v.id === `travel:${x.place}`) && !here(x);
   const acts: ActionView[] = s.place ? views.filter((v) => v.id === `travel:${s.place}`) : views.filter((v) => v.id === `spot:explore:${s.id}` || v.id === `spot:hunt:${s.id}`);
   return (
-    <div className="life-map-tab">
-      <div className="life-map">
+    <div className="life-atlas-tab">
+      <div className="life-atlas">
         <svg viewBox="0 0 100 100" role="img" aria-label={`Map of ${w.name}`}>
-          <rect x="0" y="0" width="100" height="100" className="life-map-paper" />
+          <rect x="0" y="0" width="100" height="100" className="life-atlas-paper" />
           {roads.map(([a, b2]) => {
             const p = spots.find((x) => x.id === a)!;
             const q = spots.find((x) => x.id === b2)!;
-            return <line key={`${a}|${b2}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y} className="life-map-road" />;
+            return <line key={`${a}|${b2}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y} className="life-atlas-road" />;
           })}
           {spots.map((x) => (
-            <g key={x.id} className={`life-map-spot kind-${x.kind} d${x.danger} ${x.id === sel ? "sel" : ""} ${here(x) ? "here" : ""} ${hidden(x) ? "hidden" : ""}`} transform={`translate(${x.x} ${x.y})`} onClick={() => setSel(x.id)} role="button" tabIndex={0} aria-label={`${x.name}${here(x) ? " (you're here)" : ""}`} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setSel(x.id)}>
+            <g key={x.id} className={`life-atlas-spot kind-${x.kind} d${x.danger} ${x.id === sel ? "sel" : ""} ${here(x) ? "here" : ""} ${hidden(x) ? "hidden" : ""}`} transform={`translate(${x.x} ${x.y})`} onClick={() => setSel(x.id)} role="button" tabIndex={0} aria-label={`${hidden(x) ? "A place you haven't found" : x.name}${here(x) ? " (you're here)" : ""}`} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setSel(x.id)}>
+              {/* A wider ring you can't see, so the dot and its name are easy to hit. */}
+              <circle className="life-atlas-hit" r={5.2} cy={-1.2} />
               {x.kind === "town" ? <rect x="-2.6" y="-2.6" width="5.2" height="5.2" rx="0.8" /> : <circle r={1.6 + x.danger * 0.35} />}
               <text y={x.kind === "town" ? -4 : -3.4 - x.danger * 0.35} textAnchor="middle">
                 {hidden(x) ? "?" : x.name.replace(/^The /, "")}
@@ -326,7 +329,7 @@ export function MapTab(props: { life: Life; w: World; onAct: (id: string) => voi
           ))}
         </svg>
       </div>
-      <div className="life-map-side">
+      <div className="life-atlas-side">
         <h3>{hidden(s) ? "Somewhere you haven't found" : s.name}</h3>
         <p className="faint">
           {s.kind === "town" ? "Town" : `Danger ${s.danger} of 6 · ${TERRAIN[s.terrain]?.name ?? s.terrain}`}

@@ -5,7 +5,7 @@
 // loyalty holds.
 // Plain TypeScript with `.ts` imports only, so `node --test` can run it.
 
-import { clamp, tierOf, type ActionDef, type Ctx, type Foe, type Life, type LifeEvent, type Person } from "./core.ts";
+import { clamp, isAnimal, tierOf, type ActionDef, type Ctx, type Foe, type Life, type LifeEvent, type Person } from "./core.ts";
 import { abilityDef, lifeFx } from "./skills.ts";
 
 export const teamOf = (l: Life) => l.people.filter((p) => p.alive && p.role === "follower");
@@ -33,9 +33,13 @@ export function maybeSubmit(c: Ctx, foe: Foe): boolean {
   if (l.pending || l.age < 14 || teamOf(l).length >= teamMax(l) || foe.kind === "echo") return false;
   const ft = tierOf(foe.rating);
   if (!c.chance(submitOdds(l, c.tier(), ft))) return false;
+  // An animal can't ask: it follows, or it doesn't.
+  const animal = isAnimal(foe);
   c.ask(
     "submit",
-    `${cap(foe.name)} gets up slowly, then kneels. "You beat me fair, and you could have done worse. Let me follow you."`,
+    animal
+      ? `${cap(foe.name)} gets up slowly, lowers its head, and won't leave your side. It seems to have decided you're its pack now.`
+      : `${cap(foe.name)} gets up slowly, then kneels. "You beat me fair, and you could have done worse. Let me follow you."`,
     [
       { id: "take", label: `Take ${foe.name} on` },
       { id: "refuse", label: "Send them on their way" },

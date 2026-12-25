@@ -104,6 +104,14 @@ function undyingLife(): Life {
   return l;
 }
 
+/** ?life=battle: the sample life turn by turn, in the middle of a fight, so the preview can play one. */
+function battleLife(): Life {
+  const l = sampleLife();
+  l.flags = { ...l.flags, manual: 1, turns: 1 };
+  l.ap = Math.max(l.ap, 2);
+  return act(l, "trouble").life;
+}
+
 /** ?life=grudge: the sample life killed with a grudge sworn, before the judge: it can linger. */
 function grudgeLife(): Life {
   const l = sampleLife();
@@ -157,7 +165,7 @@ const wanted = () => (typeof location !== "undefined" ? new URLSearchParams(loca
 export async function lifeLoad(): Promise<Life | null> {
   if (saved === undefined) {
     const w = wanted();
-    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : sampleLife();
+    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : sampleLife();
   }
   return saved ? structuredClone(saved) : null;
 }

@@ -48,10 +48,20 @@ const sheet = (page: Page) => page.locator(".life-sheet");
 const dock = (page: Page) => page.locator(".life-dock");
 const meter = (page: Page, name: string) => sheet(page).getByRole("meter", { name, exact: true });
 
-/** Answers questions and closes fight reports until neither is showing. */
+/** Since 0.27 a real fight waits for your moves: plays the one under way out (Auto) and leaves the spoils. */
+async function playOut(page: Page) {
+  await page.locator(".life-battle:has(.life-bt-moves)").getByRole("button", { name: /^Auto/ }).click();
+  const spoils = page.getByRole("dialog", { name: "After the fight" });
+  if (await spoils.isVisible()) await spoils.getByRole("button", { name: /^Leave/ }).click();
+}
+
+/** Plays out fights (Auto), leaves the spoils, answers questions and closes fight reports until none is showing. */
 async function clearModals(page: Page) {
-  for (let i = 0; i < 10; i++) {
-    if (await page.locator(".life-choices").isVisible()) await page.locator(".life-choices .btn").first().click();
+  for (let i = 0; i < 12; i++) {
+    const battle = page.locator(".life-battle:has(.life-bt-moves)");
+    if (await battle.isVisible()) await battle.getByRole("button", { name: /^Auto/ }).click();
+    else if (await page.getByRole("dialog", { name: "After the fight" }).isVisible()) await page.getByRole("dialog", { name: "After the fight" }).getByRole("button", { name: /^Leave/ }).click();
+    else if (await page.locator(".life-choices").isVisible()) await page.locator(".life-choices .btn").first().click();
     else if (await page.locator(".modal .btn.primary").isVisible()) await page.locator(".modal .btn.primary").click();
     else return;
   }
@@ -144,6 +154,7 @@ test("skills have a rarity, a fighting use, an everyday use and a catch, and pra
   // A real fight reports both ranks on the one ladder.
   await page.getByRole("tab", { name: "Fight", exact: true }).click();
   await page.locator(".life-action", { hasText: "Look for a real fight" }).click();
+  await playOut(page);
   const report = page.getByRole("dialog");
   await expect(report).toContainText(/your rank (F|E|D|C|B|A|S|SS|SSS), theirs (F|E|D|C|B|A|S|SS|SSS)/);
 });
@@ -178,7 +189,8 @@ test("the Crossroads puts every world on one ladder, and the Codex explains it a
   await open(page);
   await page.getByRole("tab", { name: "Crossroads", exact: true }).click();
   await expect(page.locator(".life-cross .notice")).toContainText("Reach power 6 of 10 in your world");
-  await expect(page.locator(".life-ranks-key .life-rank")).toHaveCount(12);
+  // Twelve ranks, and since 0.27 four past Beyond.
+  await expect(page.locator(".life-ranks-key .life-rank")).toHaveCount(16);
   // Thirty champions, three per world, and you.
   await expect(page.locator(".life-ladder li")).toHaveCount(31);
   await expect(page.locator(".life-ladder li").first()).toContainText("The Veiled Sky-Judge");
@@ -592,6 +604,7 @@ test("v0.24: the ascent: beat the Cinder Imp, learn its spell, and the next floo
   await expect(page.getByRole("button", { name: "Face the Brand Fiend" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Face the Brand Fiend" })).toHaveAttribute("title", /Beat .* first/);
   await page.getByRole("button", { name: "Face the Cinder Imp" }).click();
+  await playOut(page);
   await expect(page.locator(".life-latest")).toContainText("You beat the Cinder Imp in the hells. You learned its spell: Ember Spit.");
   await clearModals(page);
   await expect(page.locator(".life-being", { hasText: "Cinder Imp" })).toHaveClass(/done/);
@@ -699,7 +712,8 @@ test("v0.26: the Growth card multiplies, the World tab shows the world's time, s
   await open(page);
   const growth = sheet(page).getByRole("region", { name: "Growth" });
   await expect(growth).toContainText(/×\d+\.\d\d/);
-  await expect(growth.locator(".life-growth-stack li")).toHaveCount(5);
+  // People, breakthroughs, brink, form, arts and (since 0.27) battle.
+  await expect(growth.locator(".life-growth-stack li")).toHaveCount(6);
   await expect(growth.getByRole("meter", { name: "Next breakthrough" })).toBeVisible();
   await expect(growth).toContainText(/You sense [\d,]+ m around you/);
   // The 30-point cap is said where the points are.
@@ -725,8 +739,16 @@ test("v0.26: the Growth card multiplies, the World tab shows the world's time, s
 test("v0.26: a rival you can read shows their power on the world's own scale, beside yours", async ({ page }) => {
   // Found in a screenshot: "Power 664" sat under "6,290 universal power", as if the rival were ten times weaker.
   await open(page);
+  // This life's road to its rival was laid with fights that play out at once: switch turn by turn off.
+  await page.getByRole("tab", { name: "Fight", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Fight turn by turn" }).uncheck();
+  await expect(page.getByRole("checkbox", { name: "Fight turn by turn" })).not.toBeChecked();
   const age = async () => Number((await dock(page).innerText()).match(/(\d+)\s*y\s/)?.[1] ?? 0);
   for (let i = 0; i < 80 && (await age()) < 35; i++) {
+    if (await page.locator(".life-battle").isVisible()) {
+      await clearModals(page);
+      continue;
+    }
     const modal = page.locator(".modal-backdrop");
     if (await modal.count()) {
       await modal.locator("button").first().click();
@@ -761,4 +783,111 @@ test("v0.26: god mode picks talent, an inborn art and soul affinity, and the lif
   await expect(sheet(page).getByRole("region", { name: "Growth" })).toContainText("Rare talent");
   await page.getByRole("tab", { name: "Skills", exact: true }).click();
   await expect(page.locator(".life-main")).toContainText("Ki Sight");
+});
+
+test("v0.27: a real fight waits for your moves: a bear fights like a bear, the log opens with a line, and Auto plays it out", async ({ page }) => {
+  await open(page, "?life=battle");
+  const battle = page.getByRole("dialog", { name: "Fight: a giant bear" });
+  await expect(battle).toBeVisible();
+  await expect(battle).toContainText("turn 0 of 12");
+  // Found in a screenshot: the log box sat empty before the first move.
+  await expect(battle.locator(".life-bt-log li")).toHaveText(["You face each other. Pick your first move."]);
+  // The moves you carry, then the basics; a two-character seal stays on one line.
+  const moves = battle.locator(".life-bt-moves .life-bt-move");
+  await expect(moves.filter({ hasText: "Ki sphere" })).toBeVisible();
+  await expect(moves.filter({ hasText: "Read them" })).toBeVisible();
+  const seal = moves.filter({ hasText: "Heavy blow" }).locator(".life-bt-move-jp");
+  await expect(seal).toHaveText("重撃");
+  const box = await seal.boundingBox();
+  expect(box && box.height < 30 && box.width > box.height).toBeTruthy();
+  // One turn: you strike, it answers.
+  await moves.filter({ hasText: "Strike" }).click();
+  await expect(battle).toContainText("turn 1 of 12");
+  await expect(battle.locator(".life-bt-log")).toContainText("You use Strike on a giant bear");
+  // Found in a screenshot: the bear used a ki technique. Animals fight with tooth, claw and hide.
+  await expect(battle.locator(".life-bt-log")).toContainText(/A giant bear uses (Maul|Gnash|Iron hide|Heavy blow|Gather yourself)/);
+  await expect(battle.locator(".life-bt-log")).not.toContainText(/A giant bear uses (Ki|Inner)/);
+  // Auto plays the rest out, and the report says how it ended before the rounds.
+  await battle.getByRole("button", { name: /^Auto/ }).click();
+  await expect(page.locator(".life-bt-moves")).toHaveCount(0);
+  const report = page.getByRole("dialog", { name: "Fight: a giant bear" });
+  await expect(report.locator(".life-outcome")).toBeVisible();
+  await expect(report.locator(".life-outcome")).toHaveText(/\S/);
+  const outcomeY = (await report.locator(".life-outcome").boundingBox())?.y ?? 1e9;
+  const roundsY = (await report.locator(".life-rounds").boundingBox())?.y ?? 0;
+  expect(outcomeY).toBeLessThan(roundsY);
+  // Found in the report: the bear used Energy blast, and "Their power" listed ki. A bear is a beast.
+  await expect(report.locator(".life-rounds")).not.toContainText(/A giant bear uses (Ki|Inner|Energy)/);
+  await expect(report).toContainText("Their power: beast");
+  await expect(report).not.toContainText(/Their power: [^.]*\bki\b/);
+});
+
+test("v0.27: the Fight tab: the moves you carry into a fight, their mastery, and turn by turn on or off", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Fight", exact: true }).click();
+  const moves = page.getByRole("region", { name: "Moves" });
+  await expect(moves).toContainText("2/4 carried");
+  await expect(moves).toContainText("Mastery 1");
+  // Put one down, and the count follows; pick it up again.
+  const first = moves.locator(".life-moves-toggle").first();
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await first.click();
+  await expect(moves).toContainText("1/4 carried");
+  await expect(first).toHaveAttribute("aria-pressed", "false");
+  await first.click();
+  await expect(moves).toContainText("2/4 carried");
+  // Every life fights turn by turn unless you switch it off.
+  const manual = moves.getByRole("checkbox", { name: "Fight turn by turn" });
+  await expect(manual).toBeChecked();
+  await manual.uncheck();
+  await expect(manual).not.toBeChecked();
+  // Switched off, a real fight plays out at once and reports.
+  await page.locator(".life-action", { hasText: "Look for a real fight" }).click();
+  await expect(page.locator(".life-bt-moves")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toContainText(/your rank (F|E|D|C|B|A|S|SS|SSS), theirs/);
+});
+
+test("v0.27: the Map tab: the world's places and roads, a mission office with ranks, and the worlds by power", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Map", exact: true }).click();
+  const map = page.getByRole("img", { name: "Map of Tenka, Under-Heaven" });
+  await expect(map).toBeVisible();
+  // Found in a screenshot: an older style shrank the map to a corner of its box.
+  const box = await map.boundingBox();
+  expect(box && box.width > 300).toBeTruthy();
+  await expect(map.getByRole("button", { name: "Jade Gate City (you're here)" })).toBeVisible();
+  await map.getByRole("button", { name: "Bamboo Rise" }).click();
+  await expect(page.locator(".life-atlas-side")).toContainText("Bamboo Rise");
+
+  const office = page.getByRole("region", { name: "Mission office" });
+  await expect(office).toContainText("The Martial Union Board");
+  await expect(office).toContainText("Rank F Fighter · 0 points · 0 done, 0 failed · rank E trial at 20");
+  await expect(office.getByRole("button", { name: /Rank trial/ })).toBeDisabled();
+  const mission = office.locator("li", { hasText: "Hunt down a desert bandit" });
+  await mission.getByRole("button", { name: "Take" }).click();
+  await clearModals(page);
+  await expect(office).toContainText(/(1 done, 0 failed|0 done, 1 failed)/);
+  // A mission counts once a year: it stays on the board, done.
+  await expect(office.locator("li", { hasText: "Hunt down a desert bandit" }).getByRole("button", { name: "Done" })).toBeDisabled();
+
+  const ranking = page.getByRole("region", { name: "Worlds by power" });
+  await expect(ranking.locator("li")).toHaveCount(16);
+  await expect(ranking.locator("li").first()).toContainText("The Margin");
+  await expect(ranking).toContainText("Tenka, Under-Heaven");
+});
+
+test("v0.27: the Far Reaches lie past the gods, and the Codex has a Fights folder", async ({ page }) => {
+  await open(page, "?life=climb");
+  await page.getByRole("tab", { name: "Crossroads", exact: true }).click();
+  const far = page.getByRole("region", { name: "The Far Reaches" });
+  await expect(far.locator(".life-far-realms > li")).toHaveCount(6);
+  await expect(far.locator(".life-far-realms > li").first()).toContainText("Hourglass Harbour");
+  await expect(far.locator(".life-far-realms > li").first()).toContainText("from 20,000");
+
+  await page.getByRole("tab", { name: "Codex", exact: true }).click();
+  const folders = page.getByRole("navigation", { name: "Codex folders" });
+  await folders.getByRole("button", { name: /^Fights/ }).click();
+  for (const title of ["Fights turn by turn", "Moves", "Mission offices", "The map", "The Far Reaches"]) {
+    await expect(page.locator(".life-codex-entry", { hasText: title }).first()).toBeVisible();
+  }
 });

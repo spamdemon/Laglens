@@ -177,7 +177,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   }, [life, legacy]);
 
   /** Shows a result, buries a life that just ended, opens roads, and saves. */
-  function apply(r: Result, opts: { showFights?: boolean } = {}) {
+  function apply(r: Result, opts: { showFights?: boolean; append?: boolean } = {}) {
     // A life born of another (a child, a rebirth) fights turn by turn too, unless you switch it off.
     let next = withTurns(r.life);
     const roads = opened(next, legacy.open);
@@ -195,7 +195,9 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
     const now = next.notices?.at(-1);
     setNote(now && JSON.stringify(now) !== JSON.stringify(was) ? now : null);
     setLife(next);
-    setLatest(r.lines);
+    // A turn of a fight says nothing new here, and what you take from it adds to how it went.
+    if (opts.append) setLatest((was) => [...was, ...r.lines]);
+    else if (!(life?.battle && r.life.battle && !r.lines.length)) setLatest(r.lines);
     setAllLatest(false);
     if (opts.showFights !== false && r.fights.length) setFights(r.fights.slice(-4));
     saving.current = saving.current.then(() => lifeSave(next).catch((e) => notify(`Couldn't save your life: ${errMsg(e)}`)));
@@ -423,7 +425,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
       )}
 
       {life.battle && <BattleView life={life} w={w} onResult={(r) => apply(r)} />}
-      {!life.battle && life.spoils && <SpoilsView life={life} onResult={(r) => apply(r)} />}
+      {!life.battle && life.spoils && <SpoilsView life={life} onResult={(r) => apply(r, { append: true })} />}
       {!life.pending && !life.battle && !life.spoils && fights.length > 0 && <FightView w={w} report={fights[0]} more={fights.length - 1} onNext={() => setFights((f) => f.slice(1))} />}
 
       {confirm === "new" && (
@@ -873,6 +875,10 @@ function FightView(props: { w: World; report: FightReport; more: number; onNext:
           ` · ${tierName(props.w, r.foeTier)}`
         )}
       </p>
+      {/* How it ended comes first: a fight played turn by turn can run to twenty rounds and more. */}
+      <p className={`life-outcome ${r.won ? "won" : r.died ? "died" : "lost"}`}>
+        {outcome} {r.hpLost > 0 && !r.died ? `(−${round(r.hpLost)} health)` : ""}
+      </p>
       {(r.foeSkills?.length || r.foeTags?.length) && (
         <p className="faint">
           {r.foeSkills?.length ? `Their skills: ${r.foeSkills.join(", ")}. ` : ""}
@@ -884,9 +890,6 @@ function FightView(props: { w: World; report: FightReport; more: number; onNext:
           <li key={i}>{x}</li>
         ))}
       </ol>
-      <p className={`life-outcome ${r.won ? "won" : r.died ? "died" : "lost"}`}>
-        {outcome} {r.hpLost > 0 && !r.died ? `(−${round(r.hpLost)} health)` : ""}
-      </p>
       {r.notes.map((n, i) => (
         <p key={i} className="life-line tone-power">
           {n}

@@ -671,6 +671,10 @@ export interface Foe {
   phases?: { note: string; heal: number; boost: number; moves?: string[] }[];
 }
 
+/** A foe that's an animal fights, and follows, like one: no techniques, no words. */
+export const isAnimal = (foe: Pick<Foe, "name" | "kind">): boolean =>
+  foe.kind === "beast" || /\b(boar|bear|wolf|wolves|tiger|serpent|snake|dinosaur|beast|hound|ape|lizard|spider|hawk|eagle|croc|shark|bull)\b/i.test(foe.name);
+
 export interface FightOpts {
   /** 0 to 1: how likely losing is to kill. 0 for sparring. */
   lethal: number;

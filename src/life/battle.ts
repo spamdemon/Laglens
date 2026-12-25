@@ -11,7 +11,7 @@
 //
 // What happens after (death, a revive, wounds, wins, renown) is the same as
 // any fight's: the engine finishes it (engine.ts).
-import type { Ctx, FightOpts, FightState, Foe, Life, Tone, World } from "./core.ts";
+import { isAnimal, type Ctx, type FightOpts, type FightState, type Foe, type Life, type Tone, type World } from "./core.ts";
 import { BASICS, canSee, levelMult, loadout, moveDef, moveLv, MOVE_LEVELS, STATUS, TAG_MOVES, techMove, type Fx, type Move, type School, type StatusId } from "./moves.ts";
 
 export interface BStatus {
@@ -163,9 +163,16 @@ const hash = (s: string) => {
 export function foeMoves(foe: Foe, w: World): string[] {
   const out: string[] = [...(foe.moves ?? [])];
   for (const s of foe.spells ?? []) out.push(`spell:${s}`);
-  for (const t of foe.tags ?? []) for (const m of TAG_MOVES[t] ?? []) out.push(m);
+  const animal = isAnimal(foe);
+  // An animal fights like one: claws, teeth and hide, not its world's techniques or energies.
+  if (!animal) for (const t of foe.tags ?? []) for (const m of TAG_MOVES[t] ?? []) out.push(m);
+  if (animal) {
+    out.push("maul", "gnash");
+    if (foe.rating >= 110) out.push("iron-hide");
+    if (/serpent|snake|spider|lizard/i.test(foe.name)) out.push("venom-bite");
+  }
   // A few of its world's techniques, picked the same way every time for the same foe.
-  if (!foe.world || foe.world === w.id) {
+  else if (!foe.world || foe.world === w.id) {
     const strong = foe.rating >= 700 ? 70 : foe.rating >= 270 ? 40 : foe.rating >= 110 ? 25 : 14;
     const fit = w.techs.filter((t) => t.power > 0 && t.power <= strong && t.kind !== "origin");
     const h = hash(foe.name);
