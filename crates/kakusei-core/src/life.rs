@@ -532,6 +532,17 @@ pub fn for_claude() -> serde_json::Value {
         let offices = l.get("office").and_then(|o| o.as_object());
         v["missionLeadUnderWay"] = serde_json::json!(offices.is_some_and(|o| o.values().any(|r| r.get("chain").is_some_and(|c| c.is_object()))));
         v["missionLeadsSeenThrough"] = serde_json::json!(offices.map_or(0, |o| o.values().map(|r| r["chains"].as_u64().unwrap_or(0)).sum::<u64>()));
+        // Since 0.30: the order served (its id, rank and merit), the bloodline (its id and how far
+        // it has woken), the pages a tome has written and how many towns' own doings were done:
+        // ids and counts only.
+        v["order"] = l.get("order").filter(|o| o.is_object()).map_or(serde_json::Value::Null, |o| {
+            serde_json::json!({ "id": o["id"], "rank": o["rank"], "merit": o["merit"] })
+        });
+        v["bloodline"] = l.get("line").filter(|o| o.is_object()).map_or(serde_json::Value::Null, |b| {
+            serde_json::json!({ "id": b["id"], "stage": b["stage"] })
+        });
+        v["tomePages"] = serde_json::json!(flags.and_then(|f| f.get("tomePages")).and_then(|n| n.as_u64()).unwrap_or(0));
+        v["townDoingsDone"] = serde_json::json!(flags.map_or(0, |f| f.keys().filter(|k| k.starts_with("town:")).count()));
         v
     });
     let legacy = load_legacy().map(|g| {
@@ -959,6 +970,24 @@ mod tests {
             for secret in ["My Secret Set Name", "Hidden Boss Name", "A secret mission title", "Hidden Foe Name"] {
                 assert!(!text.contains(secret), "{secret} stays out of Ask: {text}");
             }
+        });
+    }
+
+    #[test]
+    fn ask_sees_the_order_bloodline_pages_and_towns_as_ids_and_counts() {
+        with_temp_data_dir(|| {
+            let mut l = life("grimoire", "Aoi");
+            l["order"] = serde_json::json!({ "id": "patchwork", "rank": 2, "merit": 19, "joined": 516 });
+            l["line"] = serde_json::json!({ "id": "page-sight", "stage": 1, "wins": 2 });
+            l["flags"]["tomePages"] = serde_json::json!(4);
+            l["flags"]["town:grimoire/market-town"] = serde_json::json!(516);
+            l["flags"]["town:grimoire/barracks"] = serde_json::json!(517);
+            save(&l).unwrap();
+            let p = &for_claude()["playing"];
+            assert_eq!(p["order"], serde_json::json!({ "id": "patchwork", "rank": 2, "merit": 19 }));
+            assert_eq!(p["bloodline"], serde_json::json!({ "id": "page-sight", "stage": 1 }));
+            assert_eq!(p["tomePages"], 4);
+            assert_eq!(p["townDoingsDone"], 2);
         });
     }
 

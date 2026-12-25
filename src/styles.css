@@ -2353,6 +2353,63 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-gear-slot.none strong { color: var(--faint); font-weight: 500; }
 .life-here h3 { margin-top: 0; text-transform: none; letter-spacing: 0; color: var(--text); font-size: 15px; }
 .life-services { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+/* Since 0.30: a place's own doing, under an ema-shaped plaque (a votive board: five-sided, hung on a cord). */
+.life-own { display: grid; grid-template-columns: 46px 1fr; gap: 12px; align-items: start; margin: 10px 0 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--shu) 40%, transparent); border-radius: 8px; background: linear-gradient(90deg, color-mix(in srgb, var(--shu) 12%, transparent), transparent 70%); }
+.life-own-jp { position: relative; display: grid; place-items: center; width: 42px; height: 50px; margin-top: 6px; font-size: 22px; font-weight: 700; color: color-mix(in srgb, var(--shu) 85%, #000); background: linear-gradient(180deg, #e9d3a8, #cfae75); clip-path: polygon(50% 0, 100% 22%, 100% 100%, 0 100%, 0 22%); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.12); }
+.life-own-jp::before { content: ""; position: absolute; top: 9px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: color-mix(in srgb, var(--shu) 70%, #000); }
+.life-own-kicker { display: block; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--shu); margin-bottom: 4px; }
+/* 0.30: the order hall (wooden rank plaques, a cord of merit knots, banners), the bloodline iris, the world's tree. */
+.life-hall { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, #8a6236 45%, transparent); border-radius: 10px; background: linear-gradient(180deg, color-mix(in srgb, #8a6236 14%, transparent), transparent 80%); }
+.life-hall h3 { margin: 0 0 8px; }
+.life-hall-head { display: grid; grid-template-columns: 56px 1fr; gap: 12px; align-items: start; }
+.life-hall-mon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; font-size: 18px; font-weight: 700; color: #f4e6c8; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--shu) 80%, #fff 0%), color-mix(in srgb, var(--shu) 70%, #000)); box-shadow: 0 0 0 3px color-mix(in srgb, #8a6236 60%, transparent); }
+.life-plaques { display: flex; gap: 8px; margin: 12px 0 6px; padding: 10px 8px 4px; list-style: none; border-top: 3px solid #6d4a26; overflow-x: auto; }
+.life-plaques li { position: relative; flex: 0 0 auto; display: grid; place-items: center; width: 34px; min-height: 120px; padding: 8px 2px; border-radius: 3px; background: linear-gradient(180deg, #d9bf8e, #b99561); color: #3b2812; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18), 0 2px 0 rgba(0, 0, 0, 0.2); opacity: 0.55; }
+.life-plaques li::before { content: ""; position: absolute; top: -12px; left: 50%; width: 2px; height: 10px; background: #6d4a26; }
+.life-plaques li span { writing-mode: vertical-rl; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; }
+.life-plaques li.done { opacity: 0.85; }
+.life-plaques li.on { opacity: 1; background: linear-gradient(180deg, color-mix(in srgb, var(--shu) 85%, #fff 0%), color-mix(in srgb, var(--shu) 65%, #000)); color: #fbeedd; box-shadow: 0 0 0 2px color-mix(in srgb, var(--shu) 50%, transparent), 0 4px 10px rgba(0, 0, 0, 0.3); }
+.life-knots { display: flex; align-items: center; gap: 0; margin: 4px 0; height: 14px; }
+.life-knots span { position: relative; flex: 1 1 0; height: 2px; background: color-mix(in srgb, #8a6236 55%, transparent); }
+.life-knots span::after { content: ""; position: absolute; right: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid color-mix(in srgb, #8a6236 70%, transparent); background: var(--bg, #111); }
+.life-knots span.tied { background: var(--shu); }
+.life-knots span.tied::after { border-color: var(--shu); background: var(--shu); }
+.life-hall-acts, .life-exam { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.life-exam { padding-top: 8px; border-top: 1px dashed color-mix(in srgb, #8a6236 45%, transparent); }
+.life-exam p { flex: 1 1 100%; margin: 0; }
+.life-banners { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 8px 0 0; padding: 0; list-style: none; }
+.life-banner { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 30px 12px 12px; border-radius: 4px 4px 0 0; background: linear-gradient(180deg, color-mix(in srgb, var(--shu) 22%, transparent), transparent 85%); border-left: 3px solid var(--shu); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 10px), 0 100%); padding-bottom: 22px; }
+/* Found in a screenshot: as vertical writing, absolutely placed in the banner, the label measured 0 high and its two
+   kanji sat on top of each other. A column one character wide stacks them the same in every engine. */
+.life-banner-jp { position: absolute; top: 6px; right: 10px; display: block; width: 1em; font-size: 18px; line-height: 1.1; font-weight: 700; text-align: center; color: var(--shu); word-break: break-all; }
+.life-banner p { margin: 0; }
+.life-banner .btn { align-self: flex-start; margin-top: 4px; }
+.life-line { display: grid; grid-template-columns: 92px 1fr; gap: 14px; align-items: center; margin: 14px 0; padding: 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--shu) 35%, transparent); background: radial-gradient(circle at 46px 50%, color-mix(in srgb, var(--shu) 16%, transparent), transparent 60%); }
+.life-line h3 { margin: 0 0 4px; }
+.life-iris { position: relative; width: 88px; height: 88px; }
+.life-iris span { position: absolute; inset: 0; margin: auto; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--fg, #ddd) 25%, transparent); transition: box-shadow 0.4s, border-color 0.4s; }
+.life-iris .r3 { width: 88px; height: 88px; }
+.life-iris .r2 { width: 66px; height: 66px; }
+.life-iris .r1 { width: 44px; height: 44px; }
+.life-iris .pupil { display: grid; place-items: center; width: 26px; height: 26px; border: 0; background: #0b0b0b; color: color-mix(in srgb, var(--shu) 60%, #fff); font-size: 13px; }
+.life-iris.s1 .r1, .life-iris.s2 .r1, .life-iris.s2 .r2, .life-iris.s3 span:not(.pupil) { border-color: var(--shu); box-shadow: 0 0 10px color-mix(in srgb, var(--shu) 60%, transparent), inset 0 0 6px color-mix(in srgb, var(--shu) 40%, transparent); }
+.life-iris.s3 .pupil { background: radial-gradient(circle, color-mix(in srgb, var(--shu) 70%, #000), #0b0b0b); color: #fff; }
+/* Found in a screenshot: in a wrapping row each number sat outside its stage, so "2." ran into the first stage's move. */
+.life-line-stages { display: grid; gap: 3px; margin: 6px 0; padding-left: 22px; }
+.life-line-stages li.awake { color: var(--shu); font-weight: 600; }
+.life-tree { margin: 14px 0; }
+.life-tree h3 { margin: 0 0 8px; }
+.life-tree-row { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: start; padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--fg, #ddd) 10%, transparent); }
+.life-tree-kind { display: flex; align-items: center; gap: 6px; font-size: 12px; opacity: 0.8; }
+.life-tree-kind [lang="ja"] { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; background: color-mix(in srgb, var(--shu) 22%, transparent); color: var(--shu); font-weight: 700; }
+.life-tree-row ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.life-node { position: relative; display: flex; flex-direction: column; min-width: 110px; padding: 5px 9px 7px; border-radius: 6px; font-size: 12px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--fg, #ddd) 18%, transparent); }
+.life-node.learned { border-color: var(--shu); background: color-mix(in srgb, var(--shu) 16%, transparent); }
+.life-node.reach { border-style: dashed; border-color: color-mix(in srgb, var(--shu) 70%, transparent); }
+.life-node.locked { opacity: 0.55; }
+.life-node-name { font-weight: 600; }
+.life-node-from { opacity: 0.7; font-size: 11px; }
+.life-node-bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--shu); }
 .life-chip { font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border-2); color: var(--muted); }
 .life-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin: 12px 0 4px; }
 .life-map-place { padding: 9px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; font-size: 13px; }

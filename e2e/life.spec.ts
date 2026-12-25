@@ -506,7 +506,9 @@ test("v0.25.1: the Codex lists every family of a world, with the clans and their
   await open(page);
   await page.getByRole("tab", { name: "Codex", exact: true }).click();
   await page.getByLabel("Codex section").selectOption("Clans");
-  await expect(page.locator(".life-codex > .faint").first()).toContainText(/^10 of \d+ articles\.$/);
+  // Ten worlds' families, and since 0.30 the bloodlines that wake.
+  await expect(page.locator(".life-codex > .faint").first()).toContainText(/^11 of \d+ articles\.$/);
+  await expect(page.locator(".life-codex-entry", { hasText: "Bloodlines that wake" })).toHaveCount(1);
   await page.getByLabel("Search the Codex").fill("thunder drum");
   const tenka = page.locator(".life-codex-entry", { hasText: "Families of Tenka" }).first();
   await expect(tenka).toContainText("Thunder Drum clan");
@@ -827,16 +829,18 @@ test("v0.27: the Fight tab: the moves you carry into a fight, their mastery, and
   await open(page);
   await page.getByRole("tab", { name: "Fight", exact: true }).click();
   const moves = page.getByRole("region", { name: "Moves" });
-  await expect(moves).toContainText("2/4 carried");
+  // Two of the world's arts, and since 0.30 the people's own move (a human's One More Push).
+  await expect(moves).toContainText("3/4 carried");
+  await expect(moves).toContainText("One More Push");
   await expect(moves).toContainText("Mastery 1");
   // Put one down, and the count follows; pick it up again.
   const first = moves.locator(".life-moves-toggle").first();
   await expect(first).toHaveAttribute("aria-pressed", "true");
   await first.click();
-  await expect(moves).toContainText("1/4 carried");
+  await expect(moves).toContainText("2/4 carried");
   await expect(first).toHaveAttribute("aria-pressed", "false");
   await first.click();
-  await expect(moves).toContainText("2/4 carried");
+  await expect(moves).toContainText("3/4 carried");
   // Every life fights turn by turn unless you switch it off.
   const manual = moves.getByRole("checkbox", { name: "Fight turn by turn" });
   await expect(manual).toBeChecked();
@@ -1094,4 +1098,104 @@ test("v0.29: the mission office shows what each rank brings, and a mission asks 
   await ask.locator(".life-choices .btn").first().click();
   await clearModals(page);
   await expect(office).toContainText(/(1 done, 0 failed|0 done, 1 failed)/);
+});
+
+test("v0.30: the Path tab's orders: banners to join with the odds, each with both of its kanji, and joining shows the rank plaques", async ({ page }) => {
+  await open(page);
+  await clearModals(page);
+  await page.getByRole("tab", { name: "Path", exact: true }).click();
+  const hall = page.getByRole("region", { name: "Orders" });
+  await expect(hall).toContainText("Orders of Tenka, Under-Heaven", { ignoreCase: true });
+  const banners = hall.locator(".life-banner");
+  await expect(banners).toHaveCount(3);
+  const crane = banners.filter({ hasText: "The Crane School" });
+  await expect(crane).toContainText("Edge: skills come quicker.");
+  await expect(crane.getByRole("button", { name: /^Ask to join The Crane School, about \d+%$/ })).toBeVisible();
+  // Found in a screenshot: the banner's vertical label measured 0 high and its two kanji sat on top of each other.
+  const jp = crane.locator(".life-banner-jp");
+  await expect(jp).toHaveText("鶴門");
+  const box = await jp.boundingBox();
+  expect(box!.height).toBeGreaterThan(box!.width * 1.5);
+});
+
+test("v0.30: in an order: the rank you hold lit among five plaques, the merit cord, the art it taught you, and its service", async ({ page }) => {
+  await open(page, "?life=order");
+  await page.getByRole("tab", { name: "Path", exact: true }).click();
+  const hall = page.getByRole("region", { name: "Orders" });
+  await expect(hall).toContainText("The Crane School");
+  const plaques = hall.getByRole("list", { name: "Ranks of The Crane School" });
+  await expect(plaques.locator("li")).toHaveCount(5);
+  await expect(plaques.locator("li[aria-current=step]")).toHaveText("Senior student");
+  await expect(hall.getByRole("img", { name: /^22 of 30 merit to Master/ })).toBeVisible();
+  await expect(hall.locator(".life-knots span.tied")).toHaveCount(5);
+  // Found in a screenshot: at the art's rank, with the art learned, it still said the art "comes at" that rank.
+  await expect(hall).toContainText("It taught you its art at senior student: Crane's Turn.");
+  await expect(hall).not.toContainText("Its art comes at");
+  const serve = hall.getByRole("button", { name: /^Lead the dawn forms by the lake, about \d+%$/ });
+  await serve.click();
+  await clearModals(page);
+  await expect(serve).toBeDisabled();
+  await expect(serve).toHaveAttribute("title", "Once a year: again next year");
+});
+
+test("v0.30: the Powers tab: a bloodline's eye with the stages awake, each stage on its own line, and the world's tree of arts", async ({ page }) => {
+  await open(page, "?life=order");
+  await page.getByRole("tab", { name: "Powers", exact: true }).click();
+  const line = page.getByRole("region", { name: "Bloodline: Star-reading Eyes" });
+  await expect(line.getByRole("img", { name: "1 of 3 stages awake" })).toBeVisible();
+  const stages = line.locator(".life-line-stages li");
+  await expect(stages).toHaveCount(3);
+  await expect(stages.first()).toHaveText("First star · Star-reading Glance");
+  await expect(stages.nth(1)).toHaveText("Constellation · asleep");
+  // Found in a screenshot: in a wrapping row the second stage's number ran into the first stage's move.
+  const [a, b] = [await stages.first().boundingBox(), await stages.nth(1).boundingBox()];
+  expect(b!.y).toBeGreaterThanOrEqual(a!.y + a!.height - 1);
+  await expect(line).toContainText("Grief may wake the second stage, or 2 more hard wins.");
+  const tree = page.getByRole("region", { name: "The arts of Tenka, Under-Heaven" });
+  await expect(tree).toContainText("2 of 14 learned");
+  await expect(tree.locator(".life-node.learned")).toHaveCount(2);
+  await expect(tree.locator(".life-node", { hasText: "Sky walk" })).toContainText("from Inner ki");
+  await expect(tree.locator(".life-node", { hasText: "Regrowth" })).toContainText("Not for your people");
+});
+
+test("v0.30: the Tome Kingdom: the knight exam asks which squad bids for you, and the tome's pages", async ({ page }) => {
+  await open(page, "?life=tome");
+  await page.getByRole("tab", { name: "Path", exact: true }).click();
+  const hall = page.getByRole("region", { name: "Orders" });
+  await expect(hall).toContainText("The knight exam");
+  await expect(hall.getByLabel("Tome pages")).toContainText("Your tome has written 2 of 12 pages by itself: +6% to its arts.");
+  await hall.getByRole("button", { name: /^Sit the knight exam/ }).click();
+  // The duel with the examiner is a real fight: played out, then its report, then the captains bid.
+  const duel = page.getByRole("dialog", { name: "The knight exam: the duel" });
+  await expect(duel).toContainText("Spar");
+  await duel.getByRole("button", { name: /^Auto/ }).click();
+  await expect(duel).toContainText(/You (won|lost)\./);
+  await duel.getByRole("button", { name: "OK" }).click();
+  const ask = page.locator(".modal", { hasText: /The knight exam: \d of 3 trials passed\./ });
+  await expect(ask).toBeVisible();
+  const choices = ask.locator(".life-choices .btn");
+  await expect(choices.last()).toHaveText("Not this year");
+  // Some squad always bids: if no named one does, the Patchwork does.
+  await expect(choices.first()).toHaveText(/^Join /);
+  const squad = /^Join (.+?)( \(the squad of the turned-down\))?$/.exec(((await choices.first().textContent()) ?? "").trim())![1];
+  await choices.first().click();
+  await clearModals(page);
+  await expect(hall.getByRole("list", { name: `Ranks of ${squad}` })).toBeVisible();
+});
+
+test("v0.30: the World tab: a place's own doing on its plaque, with what it weighs and the odds", async ({ page }) => {
+  await open(page, "?life=tome");
+  await page.getByRole("tab", { name: "World", exact: true }).click();
+  const own = page.getByRole("region", { name: /^Only in / });
+  await expect(own).toContainText("Only here");
+  await expect(own).toContainText(/Copy a spell page \(control\), about \d+%/);
+});
+
+test("v0.30: Copy playtest notes says the order, the bloodline, the tome's pages and the towns' doings", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, "?life=order");
+  await page.getByRole("button", { name: "Copy playtest notes" }).click();
+  const notes = await page.evaluate(() => navigator.clipboard.readText());
+  expect(notes).toContain("Order: crane-school rank 3 of 5 (22 merit); bloodline: star-eyes stage 1 of 3 (1 hard win); tome pages: 0; knight exams sat: 0; town doings: ");
+  expect(notes).toMatch(/^App: Kakusei \d+\.\d+\.\d+$/m);
 });

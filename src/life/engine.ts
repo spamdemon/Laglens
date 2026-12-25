@@ -36,6 +36,9 @@ import {
 } from "./core.ts";
 import { blowCap, isAnimal } from "./core.ts";
 import { afterFight, feel, NATURES, personFoe, remember, withNature, type NatureId } from "./natures.ts";
+import { lineYear } from "./bloodlines.ts";
+import { v30AfterFight } from "./v30.ts";
+import { EXAM_EVENT } from "./tomeking.ts";
 import { ENCOUNTER_EVENT, startEncounter } from "./encounters.ts";
 import { spoilsExtras, spoilsYear, takeSpoilsIn } from "./spoils.ts";
 import { chapterCheck, inherit, noteChron } from "./chronicle.ts";
@@ -242,7 +245,7 @@ const pointsFor = (l: Life, a: { group: string }) => (isSocial(a) ? (l.sp ?? 0) 
 
 // ------------------------------------------------------------------ context
 
-const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, MISSION_EVENT, ENCOUNTER_EVENT, ...w.events, ...SCENARIO_EVENTS];
+const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, MISSION_EVENT, ENCOUNTER_EVENT, EXAM_EVENT, ...w.events, ...SCENARIO_EVENTS];
 
 function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx {
   const w = world(l.world);
@@ -1057,6 +1060,8 @@ export function finishFight(c: Ctx, foe: Foe, opts: FightOpts, o: Opened, hits: 
     closeFight(c, foe, opts, st, kit, report, hits, !!extra.battle);
     // Someone you know remembers how it went (natures.ts).
     afterFight(c, foe, won);
+    // A bloodline may wake (bloodlines.ts).
+    v30AfterFight(c, foe, report, won, hp);
   }
   w.hooks?.afterFight?.(c, foe, report);
   c.fights.push(report);
@@ -1431,6 +1436,7 @@ function year(c: Ctx) {
       l.flags.grief = l.age;
     }
   }
+  if (!spirit) lineYear(c, tier(l, w));
   if (spirit) {
     l.ap = apFor(l);
     l.sp = spFor(l);

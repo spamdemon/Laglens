@@ -320,6 +320,10 @@ export interface Life {
   branch?: string[];
   /** Good and harm done in this life, -100 to 100. */
   karma?: number;
+  /** Since 0.30: the order of your world you serve (orders.ts): which, your rank (0 to 4), merit toward the next, the year you joined. */
+  order?: { id: string; rank: number; merit: number; joined: number };
+  /** Since 0.30: the bloodline in you (bloodlines.ts): which, the stage it's woken to (0 asleep, 1 to 3), hard wins toward the next. */
+  line?: { id: string; stage: number; wins: number };
   /** Favour with each god, 0 to 100. */
   favour?: Record<string, number>;
   /** Earlier moments the Coiled Serpent can take you back to. */

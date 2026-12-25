@@ -15,10 +15,11 @@
 // awakens. Every name here is Kakusei's own.
 import type { Life, TechDef, World } from "./core.ts";
 import { spellDef, spellPower, spellsKnown, type Spell } from "./spells.ts";
+import { PEOPLE_MOVE_OF, V30_MOVES } from "./moves-v30.ts";
 
 const techDef = (w: World, id: string) => w.techs.find((t) => t.id === id);
 
-export type School = "basic" | "art" | "spell" | "beast" | "time" | "space" | "gravity" | "erasure" | "seams" | "ending" | "unmaking" | "margin" | "star" | "hunger" | "seal" | "divine";
+export type School = "basic" | "art" | "spell" | "beast" | "time" | "space" | "gravity" | "erasure" | "seams" | "ending" | "unmaking" | "margin" | "star" | "hunger" | "seal" | "divine" | "order" | "blood" | "people";
 
 export const SCHOOL_NAME: Record<School, { name: string; jp: string; blurb: string }> = {
   basic: { name: "Basics", jp: "基", blurb: "What every fighter knows." },
@@ -37,6 +38,9 @@ export const SCHOOL_NAME: Record<School, { name: string; jp: string; blurb: stri
   hunger: { name: "The hunger", jp: "喰", blurb: "Taste what a foe can do, and take it." },
   seal: { name: "The sealed self", jp: "封", blurb: "Power so large it's kept sealed, and let out a little at a time." },
   divine: { name: "Divine", jp: "神", blurb: "What gods do in a fight. Taken from gods, by beating them." },
+  order: { name: "Your order's art", jp: "団", blurb: "Taught by the order you serve, at its third rank." },
+  blood: { name: "Your bloodline", jp: "血", blurb: "What your bloodline's eyes or blood can do, one stage at a time as it wakes." },
+  people: { name: "Your people", jp: "族", blurb: "What your people's gift does in a fight." },
 };
 
 export type StatusId =
@@ -253,7 +257,7 @@ export const FAR_MOVES: Move[] = [
 /** A god's signature move, if it has one. */
 export const signatureOf = (godId: string) => (moveDef(`sig-${godId}`) ? `sig-${godId}` : undefined);
 
-export const MOVES: Move[] = [...BASICS, ...BEAST_MOVES, ...FAR_MOVES];
+export const MOVES: Move[] = [...BASICS, ...BEAST_MOVES, ...FAR_MOVES, ...V30_MOVES];
 const BY_ID = new Map(MOVES.map((m) => [m.id, m]));
 
 /** Moves a foe of this kind uses (by its tags). */
@@ -478,6 +482,8 @@ export function knownMoves(l: Life, w: World): Move[] {
   }
   for (const x of spellsKnown(l)) add(spellMove(x, spellPower(l, x)));
   for (const a of l.abilities) for (const id of SKILL_MOVES[a.id] ?? []) add(BY_ID.get(id));
+  // Since 0.30 every people's gift brings its own move.
+  for (const a of l.abilities) if (PEOPLE_MOVE_OF[a.id]) add(BY_ID.get(PEOPLE_MOVE_OF[a.id]));
   for (const id of l.moves?.learned ?? []) add(BY_ID.get(id));
   return out;
 }

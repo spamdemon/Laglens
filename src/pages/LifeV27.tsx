@@ -715,6 +715,8 @@ export function playtestNotes(life: Life, graves: { age: number; cause: string; 
     `Moves: ${known.length} known (${l.moves?.learned.length ?? 0} learned), ${carried.length}/${slotsOf(l)} carried (${carried.join(", ") || "none"}); sets kept: ${(l.moves?.sets ?? []).filter((x) => x.ids.length).length}`,
     `Move uses: ${used || "none"}`,
     `Missions: ${office || "none"}; leads seen to the end: ${office0}`,
+    // Since 0.30: the order, the bloodline, the tome's pages and the towns' own doings.
+    `Order: ${l.order ? `${l.order.id} rank ${l.order.rank + 1} of 5 (${l.order.merit} merit)` : "none"}; bloodline: ${l.line ? `${l.line.id} stage ${l.line.stage} of 3 (${l.line.wins} hard win${l.line.wins === 1 ? "" : "s"})` : "none"}; tome pages: ${l.flags.tomePages ?? 0}; knight exams sat: ${l.flags.examsSat ?? 0}; town doings: ${Object.keys(l.flags).filter((k) => k.startsWith("town:")).length}`,
     `Far Reaches: ${(l.far?.realms ?? []).join(", ") || "none"}; legends beaten: ${LEGENDS.filter((g) => l.flags[`legend:${g.id}`]).length}`,
     `Breakthroughs ${l.flags.breaks ?? 0}, surges ${l.flags.surges ?? 0}, best tier ${l.best.tier}`,
     `Recent deaths: ${graves

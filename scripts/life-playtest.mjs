@@ -91,6 +91,13 @@ function score(a, l, road, memo) {
   // A curse (0.29): try to break it once a year, when healthy enough for a trial.
   if (id.startsWith("curse:break:")) return hp >= 70 ? 205 : -1;
   if (id.startsWith("mission:")) return hp >= 70 ? 192 : -1;
+  // Since 0.30: a town's own doing, an order to join and serve, the Tome Kingdom's knight exam.
+  if (id === "order-leave") return -1;
+  if (id === "knight-exam") return hp >= 60 ? 248 : -1;
+  if (id === "order-serve") return 244;
+  if (id === "order-head") return hp >= 85 ? 238 : -1;
+  if (id.startsWith("order-join:")) return 246;
+  if (id.startsWith("town:")) return 186;
   if (id.startsWith("spot:hunt:")) return hp >= 75 ? 100 : -1;
   if (id.startsWith("spot:explore:")) return hp >= 65 ? 95 : -1;
   if (id.startsWith("wall:")) return 40;
@@ -255,6 +262,8 @@ function playLife(start, road, rep) {
       memo.lastAct = best.id.split(":").slice(0, best.id.startsWith("spot:") || best.id.startsWith("cross:") ? 2 : 1).join(":");
       const godFight = /^god:(slay|yield):/.test(best.id);
       const godsBefore = godFight ? Object.keys(l.flags).filter((k) => /^(slain|yielded):/.test(k)).length : 0;
+      // Since 0.30: the first time a life is ready for its order's seat, 100 duels on copies of it first.
+      if (best.id === "order-head" && !memo.headTrials) rep.heads.push((memo.headTrials = { world: l.world, age: l.age, ...headTrials(l) }));
       let r = act(l, best.id);
       // A god's fight is turn by turn: play it out here, so the count says how it ended (0.28: gods are 0.9-1.2x you).
       if (godFight) {
@@ -319,6 +328,9 @@ function playLife(start, road, rep) {
   life.curses = (l.curses ?? []).map((x) => x.id);
   life.cursesEnded = (l.cursesEnded ?? []).map((x) => `${x.id}:${x.how}`);
   life.chains = Object.values(l.office ?? {}).reduce((n, r) => n + (r.chains ?? 0), 0);
+  life.order = l.order ? `${l.order.id}:${l.order.rank}` : undefined;
+  life.line = l.line ? `${l.line.id}:${l.line.stage}` : undefined;
+  life.pages = l.flags.tomePages ?? 0;
   life.lostTo = (l.lostTo ?? []).map((x) => `${x.foe} at ${x.age}`);
   // DUMP_DIR=<folder> keeps each life's last state as JSON, to probe fights and balance afterwards.
   if (process.env.DUMP_DIR) writeFileSync(`${process.env.DUMP_DIR}/${l.world}-${l.age}.json`, JSON.stringify(l));
@@ -364,7 +376,26 @@ function mirror(l, n = 200) {
   return { won, n, died, firsts };
 }
 
-const rep = { lives: [], bugs: [], notes: [], mirrors: [], ways: {}, encs: {}, spoilsPicks: {}, gods: { tried: 0, won: 0 }, byAct: {} };
+/** The head of your order, 100 times over on copies of you, each played out turn by turn (since 0.30). */
+function headTrials(l, n = 100) {
+  let won = 0;
+  let hp = 0;
+  for (let i = 0; i < n; i++) {
+    const me = structuredClone(l);
+    me.rng = (me.rng + i * 7919) >>> 0;
+    let r = act(me, "order-head");
+    for (let guard = 0; r.life.battle && r.life.alive && guard < 20; guard++) {
+      const b = battleAuto(r.life);
+      if (b.life === r.life) break;
+      r = { ...b, fights: [...r.fights, ...b.fights] };
+    }
+    if (r.life.order?.rank === 4) won++;
+    hp += Math.max(0, me.stats.health - r.life.stats.health);
+  }
+  return { won, n, hp: Math.round(hp / n) };
+}
+
+const rep = { lives: [], bugs: [], notes: [], mirrors: [], heads: [], ways: {}, encs: {}, spoilsPicks: {}, gods: { tried: 0, won: 0 }, byAct: {} };
 const r = dice(SEED);
 for (let s = 0; s < SOULS; s++) {
   const road = ONLY ?? ROAD_IDS[s % ROAD_IDS.length];
@@ -443,6 +474,11 @@ const lost = allLives.reduce((n, x) => n + (x.losses ?? 0), 0);
 console.log(`- fights won ${won}, lost ${lost} (${won + lost ? Math.round((lost / (won + lost)) * 1000) / 10 : 0}% lost)`);
 console.log(`- curses carried at the end: ${allLives.flatMap((x) => x.curses ?? []).join(", ") || "none"}; ended: ${allLives.flatMap((x) => x.cursesEnded ?? []).join(", ") || "none"}`);
 console.log(`- mission leads seen to the end: ${allLives.reduce((n, x) => n + (x.chains ?? 0), 0)}`);
+console.log("\n## Worlds of their own (since 0.30)");
+console.log(`- orders at the end of a life: ${allLives.map((x) => x.order).filter(Boolean).join(", ") || "none"}`);
+console.log(`- bloodlines: ${allLives.map((x) => x.line).filter(Boolean).join(", ") || "none born to one"}`);
+console.log(`- tome pages written: ${allLives.map((x) => x.pages).filter(Boolean).join(", ") || "none"}`);
+console.log(`- the head's seat, 100 duels on copies the first time a life was ready: ${rep.heads.map((h) => `${h.world} at ${h.age} won ${h.won}/${h.n} (hp −${h.hp})`).join("; ") || "no life was ready"}`);
 console.log(`- fights by what started them: ${Object.entries(rep.byAct).sort((a, b) => b[1].n - a[1].n).map(([k, t]) => `${k} ${t.won}/${t.n} (hp −${Math.round(t.hp / Math.max(1, t.n))})`).join(", ")}`);
 console.log(`- last beaten by: ${allLives.flatMap((x) => (x.lostTo ?? []).slice(-1)).join("; ") || "nobody"}`);
 console.log(`- far realms reached, most ${Math.max(0, ...rep.lives.map((x) => x.realms ?? 0))} of 6; Legends beaten, most ${Math.max(0, ...rep.lives.map((x) => x.legends ?? 0))}`);

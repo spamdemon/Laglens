@@ -34,11 +34,11 @@ export const grimoire: World = {
   id: "grimoire",
   name: "The Tome Kingdom",
   jp: "魔導書の王国",
-  blurb: "A kingdom where everyone has mana and at fifteen every child is given a spell tome. Nobles are born with oceans of mana, peasants with a cup, and one rare child with none at all.",
+  blurb: "A kingdom where everyone has mana and at thirteen every child binds a spell tome at the Chapter-well. Nobles are born with oceans of mana, peasants with a cup, and one rare child with none at all.",
   genre: "Spell tomes, knights and the child with no magic",
   energy: {
     name: "Mana",
-    blurb: "Mana is in the air and in your blood. The more you're born with, the further you go; training widens the cup, slowly. At fifteen a tome chooses you and your element.",
+    blurb: "Mana is in the air and in your blood. The more you're born with, the further you go; training widens the cup, slowly. At thirteen or fourteen you dip a page in the Chapter-well, and it comes up written in your element; you bind your tome from it.",
     ease: 1.05,
     affinityName: "Element",
     train: ["You cast until you collapsed, so the cup would grow back bigger.", "You meditated in the old forest where the mana is thick.", "You ran drills at the knights' training grounds until your mana ran out."],
@@ -79,7 +79,7 @@ export const grimoire: World = {
     {
       id: "knights",
       name: "The Crown's knight orders",
-      blurb: "Pass the entrance trial at fifteen and join an order: squire, knight, captain, Archmage.",
+      blurb: "Serve the Crown with your tome: squire, knight, captain, Archmage. The knight exam (Path tab) puts you in a squad as well.",
       join: [15, 40],
       risk: 0.5,
       work: "Ride out on an order mission",
@@ -114,9 +114,9 @@ export const grimoire: World = {
     { id: "unite", name: "Spirit pact", kind: "ultimate", blurb: "A great spirit of your element chooses to fight inside you.", train: "Prove yourself to the spirit of your element. It chooses; you can't.", needs: { tier: 8, trait: "tome" }, power: 50, difficulty: 5 },
     { id: "null-cond", name: "Null conditioning", kind: "origin", blurb: "Training only a body without mana can survive: your muscles grow twice as fast.", train: "A thousand swings, a thousand squats, a thousand push-ups. Every day. Every single day.", needs: { trait: "null" }, power: 16, difficulty: 2 },
     { id: "stillness-sense", name: "Stillness sense", kind: "origin", blurb: "Without mana to feel, you learn to feel living things through your skin and stillness.", train: "Stand blindfolded in a forest until you can feel a bird land behind you.", needs: { trait: "null", skill: ["stillness", 30] }, power: 10, difficulty: 3, effect: "sense" },
-    { id: "null-edge", name: "Null edge", kind: "origin", blurb: "The rusted blade from your black tome cuts spells in half.", train: "Swing the heavy blade at every spell your friends will throw.", needs: { trait: "null-blade" }, power: 26, difficulty: 2, effect: "pierce" },
-    { id: "null-wave", name: "Null wave", kind: "origin", blurb: "Swing so hard the blade's emptiness flies off it as a black wave.", train: "Swing at a waterfall until it splits for a heartbeat.", needs: { trait: "null-blade", techs: ["null-edge"], body: 45 }, power: 30, difficulty: 3 },
-    { id: "null-mantle", name: "Null mantle", kind: "origin", blurb: "Let the black run up your arm and over your body. Spells can't touch you; neither can much else.", train: "Wear the black for a minute without losing yourself. Then ten.", needs: { trait: "null-blade", techs: ["null-wave"], tier: 6 }, power: 44, difficulty: 4, effect: "guard" },
+    { id: "null-edge", name: "Blank edge", kind: "origin", blurb: "Hold your unwritten tome edge-on: its emptiness cuts the writing of a spell in two, and the spell falls apart.", train: "Catch every spell your friends throw on the edge of a blank page, until you stop flinching.", needs: { trait: "null-blade" }, power: 26, difficulty: 2, effect: "pierce" },
+    { id: "null-wave", name: "Still wave", kind: "origin", blurb: "Swing the blank tome so hard its emptiness comes off it in a wave that smooths every spell in its path flat.", train: "Swing at a waterfall until, for a heartbeat, it runs smooth as glass.", needs: { trait: "null-blade", techs: ["null-edge"], body: 45 }, power: 30, difficulty: 3 },
+    { id: "null-mantle", name: "Unread mantle", kind: "origin", blurb: "Let the blank spread off the pages and over your skin: a spell can't find anything on you to read, and slides off.", train: "Stand in the blank for a minute without forgetting your own name. Then ten.", needs: { trait: "null-blade", techs: ["null-wave"], tier: 6 }, power: 44, difficulty: 4, effect: "guard" },
   ],
   foes: [
     ["a village bully with wind magic", "a bandit mage", "a wild boar", "a noble's spoiled son"],
@@ -135,20 +135,20 @@ export const grimoire: World = {
   events: [
     {
       id: "gr-tome",
-      ages: [15, 15],
+      ages: [13, 14],
       weight: 60,
       once: true,
       text: (c) => {
-        if (c.trait("null")) return "At the tome ceremony every child but you got a tome. As you walked out, laughed at, a cracked black tome fell from the rafters into your hands.";
-        return `At the tome ceremony a tome flew down from the tower's shelves into your hands. Its element: ${c.l.affinity[0]}.${c.l.flags.stars === 4 ? " Four stars on its cover: blessed." : ""}`;
+        if (c.trait("null")) return "At the Chapter-well, every child dipped a page and drew it up written with their element. Yours came up wet and blank, three times. You bound your tome anyway, out of blank pages, while they watched.";
+        return `At the Chapter-well you dipped a page, and drew it up written in ${String(c.l.affinity[0]).toLowerCase()}. You bound your tome around it.${c.l.flags.stars === 4 ? " Its edges came up gilt: a tome like that turns up once a generation." : ""}`;
       },
       run: (c) => {
         if (c.trait("null")) {
           c.addTrait("tome");
           if (c.l.stats.body >= 30 || c.chance(0.5)) {
             c.addTrait("null-blade");
-            c.log("Inside, instead of spells: a huge rusted blade that drinks magic.", "power");
-          } else c.log("Its pages were blank. Maybe one day.", "bad");
+            c.log("When a boy threw a spark at you on the way home, you raised the blank tome without thinking, and the spark came apart on its edge.", "power");
+          } else c.log("Its pages stayed blank. Maybe one day they'll do something.", "bad");
         } else {
           c.addTrait("tome");
           if (c.chance(0.06)) {
@@ -164,7 +164,7 @@ export const grimoire: World = {
       weight: 6,
       once: true,
       when: (c) => c.trait("null") && c.trait("tome") && !c.trait("null-blade") && c.l.stats.body >= 40,
-      text: () => "In a fight you couldn't win, your blank black tome opened by itself, and a rusted blade slid out of it.",
+      text: () => "In a fight you couldn't win, you threw your blank tome up in front of a spell, and the spell came apart on its edge. The pages had room for that, it seems.",
       run: (c) => c.addTrait("null-blade"),
     },
     {
@@ -175,7 +175,7 @@ export const grimoire: World = {
       text: () => "The other kids made fun of you for having no mana. Again.",
       choices: [
         { id: "train", label: "Train harder", run: (c) => c.gain("body", 5) },
-        { id: "shout", label: "Shout that you'll be Archmage one day", run: (c) => ((c.l.stats.mood += 4), c.skill("pain", 2)) },
+        { id: "shout", label: "Tell them a blank page has room for anything", run: (c) => ((c.l.stats.mood += 4), c.skill("pain", 2)) },
       ],
     },
   ],

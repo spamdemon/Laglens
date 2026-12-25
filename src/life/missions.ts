@@ -16,6 +16,7 @@
 import { riseTo, type ActionDef, type Ctx, type FightOpts, type FightReport, type Foe, type LifeEvent, type WorldId } from "./core.ts";
 import { mapOf } from "./maps.ts";
 import { FAR_MOVES, knownMoves, learnMove } from "./moves.ts";
+import { addMerit } from "./orders.ts";
 import { noteChron } from "./chronicle.ts";
 
 export const MISSION_RANKS = ["F", "E", "D", "C", "B", "A", "S"];
@@ -267,6 +268,8 @@ function pay(c: Ctx, m: Mission, how = "") {
   c.l.renown = Math.min(100, c.l.renown + 1 + Math.floor(m.rank / 2));
   c.log(`Mission done${how}: ${m.title}. +${money} ${c.w.currency}, +${m.points} office points (${r.points} in all).`, "good");
   medic(c);
+  // Since 0.30 a mission done is merit with your order, if you serve one.
+  addMerit(c, 1 + Math.floor(m.rank / 2), learnMove);
   if (m.chain && r.chain) {
     if (m.chain >= CHAIN_STEPS) {
       r.chains = (r.chains ?? 0) + 1;

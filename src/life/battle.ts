@@ -13,6 +13,7 @@
 // any fight's: the engine finishes it (engine.ts).
 import { blowCap, isAnimal, type Ctx, type FightOpts, type FightState, type Foe, type Life, type Tone, type World } from "./core.ts";
 import { NATURES, greeting, type NatureId } from "./natures.ts";
+import { PAGE_EDGE, tomePages } from "./tomeking.ts";
 import { BASICS, canSee, levelMult, loadout, moveDef, moveLv, MOVE_LEVELS, STATUS, TAG_MOVES, techMove, type Fx, type Move, type School, type StatusId } from "./moves.ts";
 
 export interface BStatus {
@@ -896,6 +897,8 @@ function hit(c: Ctx, b: Battle, a: BFighter, d: BFighter, m: Move, hits: number,
     x *= d.taken * (1 + val(d, "sundered"));
     if (read) x *= Math.max(READ_FLOOR, 1 - READ_SOFT * read);
     if ((a.side === "me" || a.mirror) && !BASICS.includes(m)) x *= levelMult(moveLv(c.l, m.id));
+    // Since 0.30 every page your tome wrote is a little more of your element in its arts (tomeking.ts).
+    if (a.side === "me" && m.school === "art" && c.w.id === "grimoire") x *= 1 + PAGE_EDGE * tomePages(c.l);
     if (terrain?.school?.includes(m.school)) x *= terrain.mult ?? 1;
     if (m.special === "seam" && has(d, "seamed")) x *= 2;
     if (has(d, "guard") && !m.pierce) x *= 0.45;

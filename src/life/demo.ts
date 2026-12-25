@@ -164,6 +164,29 @@ function movesLife(): Life {
   return { ...l, moves: { ...m, learned: [...new Set([...(l.moves?.learned ?? []), ...learned])] } };
 }
 
+/**
+ * ?life=order (since 0.30): the climb life at the second rank of the Crane School, with its art learned and merit
+ * toward the third, and the Hoshimi's Star-reading Eyes woken to the first stage.
+ */
+function orderLife(): Life {
+  const l = climbLife();
+  l.order = { id: "crane-school", rank: 2, merit: 22, joined: l.birthYear + l.age - 3 };
+  l.line = { id: "star-eyes", stage: 1, wins: 1 };
+  const learned = ["order-crane-school", "line-star-eyes-1"];
+  l.moves = { eq: l.moves?.eq ?? [], xp: l.moves?.xp ?? {}, ...(l.moves ?? {}), learned: [...new Set([...(l.moves?.learned ?? []), ...learned])] };
+  return l;
+}
+
+/** ?life=tome (since 0.30): a girl of sixteen in the Tome Kingdom with her tome, old enough for the knight exam. */
+function tomeLife(): Life {
+  const r = autoplay(newLife({ world: "grimoire", seed: 20261225, year: 960, gender: "f", name: "Mira" }), 16, 5);
+  const l = r.life.pending ? choose(r.life, r.life.pending.options[0].id).life : r.life;
+  if (!l.traits.includes("tome")) l.traits.push("tome");
+  delete l.flags.noEnergy;
+  l.flags = { ...l.flags, tomePages: 2 };
+  return l;
+}
+
 function curseLife(): Life {
   const l = climbLife();
   return run(l, (c) => {
@@ -248,7 +271,7 @@ const wanted = () => (typeof location !== "undefined" ? new URLSearchParams(loca
 export async function lifeLoad(): Promise<Life | null> {
   if (saved === undefined) {
     const w = wanted();
-    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : sampleLife();
+    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : sampleLife();
   }
   return saved ? structuredClone(saved) : null;
 }

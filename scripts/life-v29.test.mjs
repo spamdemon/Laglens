@@ -371,7 +371,7 @@ test("who beat you is kept (the last five), and the Codex explains 0.29", () => 
   assert.ok(l.lostTo.length >= 3);
   const all = codex();
   for (const id of ["new:0.29", "gods:curses", "fight:match", "fight:moves", "fight:office"]) assert.ok(all.some((e) => e.id === id), id);
-  assert.equal(all.find((e) => e.sub === "Newest").id, "new:0.29");
+  // 0.30 is newest now (life-v30.test.mjs); 0.29's entry stays.
   const news = all.find((e) => e.id === "new:0.29");
   assert.match(news.body.join(" "), /curse/i);
 });

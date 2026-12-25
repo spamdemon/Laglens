@@ -34,6 +34,12 @@ import { FAR_REALMS, LEGEND_AGE, LEGENDS, REACH_AGE } from "./legends.ts";
 import { NATURES } from "./natures.ts";
 import { encounterList } from "./encounters.ts";
 import { QUIRKS, STAGES } from "./chronicle.ts";
+import { TOWN_ODDS, TOWN_WAYS, townGives, townTestName } from "./townways.ts";
+import { HEAD_RISE, ORDER_AGE, ORDER_ART_RANK, ORDER_MERIT, ORDER_TIER, ordersOf, rankName } from "./orders.ts";
+import { BLOODLINES, LINE_WEIGHT, WAKE_BRINK, WAKE_GRIEF, WAKE_LEVEL, WAKE_MATCH, WAKE_TIER, WAKE_WINS } from "./bloodlines.ts";
+import { PAGE_EDGE, PAGE_MAX } from "./tomeking.ts";
+import { PEOPLE_MOVES } from "./moves-v30.ts";
+import { PAGE_CHANCE } from "./v30.ts";
 
 export type CodexCat =
   | "Worlds"
@@ -293,7 +299,7 @@ function build(): CodexEntry[] {
       related: [...NAME_GIFTS[r].map((g) => `skill:${g.id}`), "faq:names"],
     });
   }
-  out.push(...ascentEntries(), ...undyingEntries(), ...growthEntries(), ...waysEntries(), ...battleEntries(), ...peopleEntries(), ...NEWS, ...FAQ);
+  out.push(...ascentEntries(), ...undyingEntries(), ...growthEntries(), ...waysEntries(), ...battleEntries(), ...peopleEntries(), ...v30Entries(), ...NEWS, ...FAQ);
   return out;
 }
 
@@ -717,6 +723,84 @@ function peopleEntries(): CodexEntry[] {
   ];
 }
 
+/** Since 0.30: towns of their own, orders, bloodlines, the Tome Kingdom's exam and pages, a move for every people. */
+function v30Entries(): CodexEntry[] {
+  const pc = (n: number) => `${Math.round(n * 100)}%`;
+  const out: CodexEntry[] = WORLDS.map((w) => ({
+    id: `ways:towns:${w.id}`,
+    cat: "Ways" as const,
+    title: `${w.name}: what only its towns do`,
+    sub: "町 · since 0.30",
+    body: TOWN_WAYS.filter((t) => t.world === w.id).map((t) => {
+      const place = PLACES[w.id]?.find((p) => p.id === t.place)?.name ?? t.place;
+      return `${place}: ${t.name} (${t.jp}). ${t.blurb} Weighs your ${townTestName(t.test, w.energy.name).toLowerCase()}; gives ${townGives(t, w.energy.name, w.currency)}. From age ${t.age}, once a year.`;
+    }),
+    related: [`ways:${w.id}`, "ways:orders", `world:${w.id}`],
+  }));
+  out.push({
+    id: "ways:towns",
+    cat: "Ways",
+    title: "Towns of their own",
+    sub: "町 · since 0.30",
+    body: [
+      `Every place in every world has one doing nobody else has (${TOWN_WAYS.length} in all): it's on the World tab, under the place, on a votive plaque. Each weighs one stat or sense, from about ${pc(TOWN_ODDS(0))} to ${pc(TOWN_ODDS(200))}, and can be done once a year.`,
+      "Done well, it gives what the place is known for: a stat, a sense, money, health, a better mood, karma, practice at a world art, a friend or merit with your order. Done badly, a third of it, and sometimes a scrape.",
+    ],
+    related: ["ways:orders", ...WORLDS.map((w) => `ways:towns:${w.id}`).slice(0, 3)],
+  });
+  out.push({
+    id: "ways:orders",
+    cat: "Ways",
+    title: "Orders",
+    sub: "団 · since 0.30",
+    body: [
+      `Every world has orders you can join from ${ORDER_AGE}: schools, guilds, corps, houses and crews. Each has a test that weighs one stat (once a year; the Tome Kingdom's squads take theirs through the knight exam), an edge that grows with your rank, and an order it's at odds with. You serve one at a time and can leave whenever you like; you keep what it taught you.`,
+      `Five ranks. Merit raises you: ${ORDER_MERIT[1]} merit for the second, ${ORDER_MERIT[2]} for the third (and rank ${ORDER_TIER[2]} in your world), ${ORDER_MERIT[3]} for the fourth (and rank ${ORDER_TIER[3]}). A mission you win is 1 merit, more at higher mission ranks; serving the order is 3 (1 if it goes badly); some town doings serve it too.`,
+      `The ${["first", "second", "third", "fourth", "top"][ORDER_ART_RANK]} rank teaches the order's own art, a move only it teaches. The top seat isn't given: with ${ORDER_MERIT[4]} merit, rank ${ORDER_TIER[4]} in your world and age 20, challenge the head to a formal duel. The head fights at ${pc(HEAD_RISE[0])} to ${pc(HEAD_RISE[1])} of you and comes back harder halfway.`,
+      ...WORLDS.map((w) => `${w.name}: ${ordersOf(w.id).map((o) => `${o.name} (${o.jp}, ${o.kind}; ${rankName(o, 0).toLowerCase()} to ${rankName(o, 4).toLowerCase()}; edge: ${o.perk.words})`).join("; ")}.`),
+    ],
+    related: ["ways:tome", "ways:towns", "fight:office"],
+  });
+  out.push({
+    id: "ways:tome",
+    cat: "Ways",
+    title: "The Tome Kingdom's squads, exam and pages",
+    sub: "頁 · since 0.30",
+    body: [
+      "The kingdom's six knight squads don't take anyone by asking. From 15, once a year, sit the knight exam: a casting (Mana, or bare strength for the null-born), a sparring duel with an examiner, and the captains' questions (Mind and Charm). Each squad stands up for the ones it wants, by the score and the trial it cares about; you choose among them.",
+      "If none stands up for you, the Patchwork (継組) will: the sixth squad, of the turned-down, who learn faster than anyone and take the jobs nobody wanted. Anyone another order of the kingdom turned down can go to them.",
+      `A tome writes itself. Win a fight you could have lost (${pc(PAGE_CHANCE)} of the time), do your squad proud or take your squad's seat, and your tome writes a new page by itself: up to ${PAGE_MAX}, each ${pc(PAGE_EDGE)} more to its arts in a fight.`,
+      "The null-born bind their tome out of blank pages at the Chapter-well. The blank does something after all: its edge cuts the writing of a spell in two (Blank edge), its emptiness comes off it in a wave (Still wave), and at last it spreads over the skin so a spell finds nothing to read (Unread mantle).",
+    ],
+    related: ["ways:orders", "world:grimoire", "ways:grimoire"],
+  });
+  out.push({
+    id: "clans:bloodlines",
+    cat: "Clans",
+    title: "Bloodlines that wake",
+    sub: "血 · since 0.30",
+    rarity: "legendary",
+    body: [
+      `Every world has one old family whose blood carries more than a clan art, asleep until something wakes it, in three stages. Being born to one is rare (weight ${LINE_WEIGHT}, half a great clan's), and children are born with it asleep too. Each stage is a move, and more Spirit and Control.`,
+      `The first stage can wake from age 6: in a fight you could lose (${pc(WAKE_MATCH)}), or on the brink of death (${pc(WAKE_BRINK)}). The second wakes in grief, when someone close dies (${pc(WAKE_GRIEF)}), or after ${WAKE_WINS} hard wins. The last wakes at rank ${WAKE_TIER} in your world, once you've used the second stage to level ${WAKE_LEVEL}.`,
+      ...BLOODLINES.map((b) => `${WORLDS.find((w) => w.id === b.world)?.name}: ${b.family}, ${b.name} (${b.jp}). ${b.blurb} Stages: ${b.stages.join(", ")}.`),
+    ],
+    related: ["fight:moves", "ways:orders"],
+  });
+  out.push({
+    id: "fight:people",
+    cat: "Fights",
+    title: "A move for every people",
+    sub: "族 · since 0.30",
+    body: [
+      "Every people's gift brings its own move, in your moves from birth: what a people's body or blood does in a fight.",
+      ...PEOPLE_MOVES.map((m) => `${m.name} (${m.jp}): ${m.blurb}`),
+    ],
+    related: ["fight:moves", "clans:bloodlines"],
+  });
+  return out;
+}
+
 function undyingEntries(): CodexEntry[] {
   const out: CodexEntry[] = ROADS.map((r) => ({
     id: `road:${r.id}`,
@@ -809,10 +893,24 @@ function undyingEntries(): CodexEntry[] {
 /** What's new in Kakusei Life, newest first. */
 const NEWS: CodexEntry[] = [
   {
+    id: "new:0.30",
+    cat: "What's new",
+    title: "0.30: worlds of their own: towns, orders, bloodlines and the Tome Kingdom's squads",
+    sub: "Newest",
+    body: [
+      `Every place has a doing only it has (${TOWN_WAYS.length} in all), once a year with odds by a stat or a sense: on the World tab, under the place.`,
+      `Every world has orders to join from ${ORDER_AGE}, with five ranks by merit (missions you win, its service, its town doings), its own art at the third rank, and the top seat taken from its head in a duel above your match. On the Path tab.`,
+      "Every world has one rare family whose blood wakes in three stages, eyes in most worlds, each stage a move: a fight you could lose or the brink of death wakes the first, grief or hard wins the second, and the last comes at rank 7.",
+      "The Tome Kingdom: a knight exam of three trials, six squads that bid for you, the Patchwork for the turned-down, a tome that writes its own pages, and the null-born's blank tome rewritten as Kakusei's own.",
+      "Every people's gift brings its own move, and the Powers tab shows your world's whole tree of arts: learned, within reach, or locked and why.",
+      "Copy playtest notes now says your order and rank, your bloodline's stage, your tome's pages, the knight exams you sat and the town doings you've done.",
+    ],
+    related: ["ways:towns", "ways:orders", "clans:bloodlines", "ways:tome", "fight:people"],
+  },
+  {
     id: "new:0.29",
     cat: "What's new",
     title: "0.29: curses from the myths, fights you can lose, your own movesets, missions that matter",
-    sub: "Newest",
     body: [
       "Lose to a god and live, and you may carry its curse from the old stories: 19 from the Greek, Norse and Egyptian myths and 4 from curse-casters, each with its own bite, years and way to break it. Live it through or break it, and it leaves a skill sized by how bad it was. See them on the Gods tab, under Curses.",
       `Fights aren't sure wins any more: a foe learns a move you keep using in a row (it lands less often and softer until you change it up); no one blow at your match takes more than ${BLOW_CAP}, so nothing ends in the opening; skills stack only so far; and whoever rises to meet you (missions by rank, beings on the ascent, someone who came for you, examiners, Legends) brings your edge with them.`,

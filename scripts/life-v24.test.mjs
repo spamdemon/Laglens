@@ -122,6 +122,10 @@ test("the ladder runs demons and angels, then the old giants, then each god's tw
 test("a strong soul climbs: beating a demon teaches its spell, and the god yields with its grimoire on top of the rule", () => {
   const l = give(hero({}, 60000), "g-thor", 8);
   l.karma = 50;
+  // A strong soul has fought before: with no fight sense at all this hero took the Cyclopes about one try in
+  // fourteen (in 0.29 and 0.30 alike), so whether 30 tries were enough came down to the dice (found in 0.30, when
+  // new draws moved them). With some fight sense it's about one in five.
+  l.skills.fightiq = 60;
   // Favour with Zeus opens Olympus: uninvited, a god is all but unbeatable.
   l.favour = { zeus: 50 };
   for (const id of ["cinder-imp", "brand-fiend", "chain-marquis", "pit-sovereign", "chained-titan", "zeus-cyclopes", "zeus-eagle"]) {
@@ -147,12 +151,16 @@ test("a strong soul climbs: beating a demon teaches its spell, and the god yield
   }
   assert.ok(l.spells.includes("sp-ember-spit") && l.spells.includes("sp-pit-hunger"), "demons' spells learned");
   assert.ok(!l.spells.some((s) => s.startsWith("sp-zeus")), "a god's people don't teach");
-  // This hero makes Zeus yield about one time in five (and dies about one in thirty): tried again, as a new life would.
+  // This hero makes Zeus yield about one time in four (and dies about one in thirty): tried again, as a new life would,
+  // and rested like the climb above. (Unrested, the wounds of a dozen losses piled up on top of the curses the
+  // losses lay since 0.29, and the later tries hardly stood a chance.)
   let cur = l;
   for (let i = 0; i < 24 && !cur.flags["yielded:zeus"]; i++) {
     if (!cur.alive) cur = { ...structuredClone(l), rng: cur.rng };
     cur.ap = 40;
     cur.stats.health = 100;
+    cur.wounds = [];
+    cur.conditions = [];
     delete cur.flags.godTried;
     cur = act(cur, "god:yield:zeus").life;
   }

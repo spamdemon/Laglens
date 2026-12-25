@@ -8,6 +8,7 @@ import { FORMS } from "./forms.ts";
 import { FOLK_ABILITIES } from "./folk.ts";
 import { ADVISOR, ANOMALIES, LIGHTS, SHADOWS, STORY_SETS } from "./skills-story.ts";
 import { CLAN_ARTS } from "./clans.ts";
+import { orderLife } from "./orders.ts";
 import { WORLD_ARTS } from "./arts.ts";
 import { ALL_NAME_GIFTS } from "./names.ts";
 import { BREACHES } from "./skills-breach.ts";
@@ -2070,7 +2071,7 @@ export function lifeFx(l: Life, key: Exclude<keyof LifeFx, "gain">): number {
   if (key === "learn") n += STAGE_LEARN[STAGES.indexOf(stage)];
   if (key === "heal") n -= 0.05 * strainOf(l);
   if (key === "tech" && stage.id === "elder") n += 0.1;
-  return n + branchFx(l, key) + curseLife(l, key);
+  return n + branchFx(l, key) + curseLife(l, key) + orderLife(l, key);
 }
 
 /** What a skill does for your time and training at a level, in plain words: points, free sessions, faster learning. */

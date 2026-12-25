@@ -544,9 +544,9 @@ export const TURNING_POINTS: Record<WorldId, TurningPoint[]> = {
     {
       id: "ceremony",
       year: 350,
-      was: "Every child is given a spell tome at fifteen.",
+      was: "Every child binds a spell tome at the Chapter-well at thirteen.",
       twists: [
-        tw("ceremony-ten", "Tomes are given at ten, not fifteen.", { learn: 0.05, life: -1 }),
+        tw("ceremony-ten", "Tomes are bound at ten, not thirteen.", { learn: 0.05, life: -1 }),
         tw("ceremony-bought", "Tomes are bought, not given, and peasants rarely get one.", { money: -3, luck: 0.03 }),
         tw("ceremony-twice", "A tome can choose you twice in a lifetime.", { luck: 0.05 }),
       ],

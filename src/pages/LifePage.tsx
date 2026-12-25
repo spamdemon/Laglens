@@ -65,6 +65,7 @@ import { GodHand } from "./LifeAdmin";
 import { GrowthCard } from "./LifeV26";
 import { BattleView, FarReaches, MapTab, MovesPanel, playtestNotes, SpoilsView } from "./LifeV27";
 import { Chronicle, EncounterView, PersonHeart } from "./LifeV28";
+import { BloodlineCard, OrderHall, WorldTree } from "./LifeV30";
 import { useAdmin } from "../admin";
 import { ghost, SPIRIT_NAME } from "../life/undying";
 import { jobTitle } from "../life/jobs";
@@ -721,6 +722,8 @@ function Powers(props: { life: Life; w: World; onAct: (id: string) => void }) {
         </div>
       )}
       <ActionList life={life} group="powers" onAct={props.onAct} lockedLabel="Not yet" />
+      <BloodlineCard life={life} />
+      <WorldTree life={life} w={w} all={actions(life)} />
 
       <div className="life-powers-grid">
         <div>
@@ -817,9 +820,10 @@ function PathTab(props: { life: Life; w: World; onAct: (id: string) => void }) {
       ) : (
         <p className="sub">No path yet. Join one to earn a rank and pay; each world has its own.</p>
       )}
+      <OrderHall life={life} w={w} all={actions(life)} onAct={props.onAct} />
       <JobsPanel life={life} onAct={props.onAct} />
       <p className="faint">Missions and rank trials are on the Map tab, at this world's mission office.</p>
-      <ActionList life={life} group="path" filter={(a) => !a.id.startsWith("ambition:") && !a.id.startsWith("job:") && !a.id.startsWith("mission:")} onAct={props.onAct} />
+      <ActionList life={life} group="path" filter={(a) => !a.id.startsWith("ambition:") && !a.id.startsWith("job:") && !a.id.startsWith("mission:") && !a.id.startsWith("order-") && a.id !== "knight-exam"} onAct={props.onAct} />
     </div>
   );
 }

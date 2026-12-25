@@ -85,6 +85,8 @@ import { meets, rawRating } from "./engine.ts";
 import { artActions } from "./arts.ts";
 import { rivalActions } from "./rivals.ts";
 import { curseFx } from "./curse-defs.ts";
+import { v30Actions } from "./v30.ts";
+import { doTown, townDone, TOWN_ODDS, townGives, townStat, townTestName, townWay } from "./townways.ts";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -935,6 +937,24 @@ export function extraActions(c: Ctx): ActionDef[] {
       },
     });
   }
+  // Since 0.30 every place has one thing to do that only its world has (townways.ts).
+  const way = townWay(w.id, here.id);
+  if (way) {
+    const odds = Math.round(TOWN_ODDS(townStat(l, way.test)) * 100);
+    list.push({
+      id: `town:${here.id}`,
+      group: "world",
+      label: `${way.name} (${townTestName(way.test, w.energy.name)}), about ${odds}%`,
+      blurb: `${way.blurb} Gives ${townGives(way, w.energy.name, w.currency)}. Once a year.`,
+      cost: 1,
+      can: () => {
+        if (townDone(l, way)) return "Once a year: again next year";
+        if ((way.test === "spirit" || way.test === "control") && l.flags.noEnergy) return `You have no ${w.energy.name}`;
+        return old(l, way.age);
+      },
+      run: (c) => void doTown(c, way),
+    });
+  }
   if (here.services.includes("library")) {
     for (const b of booksAt(w, here.id)) {
       if (!bookVisible(l, b) || bookDone(l, b)) continue;
@@ -1229,7 +1249,7 @@ export function extraActions(c: Ctx): ActionDef[] {
       c.log(`You met ${p.name}, ${race.id === "human" ? "" : `${race.name.toLowerCase()}, `}from ${from.name}.${role === "partner" ? " Something clicked." : ""}`, "good");
     },
   });
-  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...elementActions(c), ...ambitionActions(c), ...breachActions(c), ...teamActions(c), ...unmakeActions(c, rawRating(c.l, c.w)), ...artActions(c), ...rivalActions(c));
+  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...elementActions(c), ...ambitionActions(c), ...breachActions(c), ...teamActions(c), ...unmakeActions(c, rawRating(c.l, c.w)), ...artActions(c), ...rivalActions(c), ...v30Actions(c));
   return list;
 }
 

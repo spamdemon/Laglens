@@ -14,6 +14,7 @@ import { crossroadsOpen, TITLES, xpNeed } from "../life/systems";
 import { WILLS as WORLD_WILLS } from "../life/intrude";
 import { IntruderBanner } from "./LifeV24";
 import { WorldWays } from "./LifeV26";
+import { townWay } from "../life/townways";
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en");
 
@@ -361,12 +362,26 @@ export function WorldTab(props: { life: Life; w: World; onAct: (id: string) => v
   const here = placeOf(life);
   // The wild places' actions live on the Map tab.
   const all = actions(life).filter((a) => a.group === "world" && !a.id.startsWith("spot:"));
+  // Since 0.30 every place has one thing only its world has.
+  const own = all.find((a) => a.id === `town:${here.id}`);
+  const way = townWay(w.id, here.id);
   return (
     <div className="life-world-tab">
       <WorldWays life={life} w={w} />
       <div className="life-here">
         <h3>{here.name}</h3>
         <p className="sub">{here.blurb}</p>
+        {own && way && (
+          <section className="life-own" aria-label={`Only in ${here.name}`}>
+            <span className="life-own-jp" aria-hidden="true">
+              {way.jp}
+            </span>
+            <div>
+              <span className="life-own-kicker">Only here</span>
+              <Actions list={[own]} onAct={props.onAct} />
+            </div>
+          </section>
+        )}
         <div className="life-services">
           {here.services.map((s) => (
             <span key={s} className="life-chip">
