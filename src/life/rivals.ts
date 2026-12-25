@@ -12,6 +12,7 @@
 // All of this runs on fixed omens of the life (story.ts), never the story's
 // dice, so a life where none of it happens plays as it always did. Names and
 // traits are Kakusei's own.
+import { natureOf } from "./natures.ts";
 import { clamp, TIER_AT, type ActionDef, type Ctx, type Foe, type Life, type Person } from "./core.ts";
 import { omen } from "./story.ts";
 import { placeOf } from "./places.ts";
@@ -76,7 +77,8 @@ export const rivalPower = (p: Person) => Math.round(p.power ?? TIER_AT[clamp(p.t
 /** What a rival looks like as a foe: their power, their people and art, and their trait. */
 export function rivalFoe(c: Ctx, p: Person): Foe {
   const art = p.art ? [p.art] : [];
-  const base: Foe = { name: p.name, rating: rivalPower(p), kind: "human", world: c.w.id, abilities: art, speed: 1 };
+  // Since 0.28 a rival fights as who they are: their nature, and what they remember of you.
+  const base: Foe = { name: p.name, rating: rivalPower(p), kind: "human", world: c.w.id, abilities: art, speed: 1, nature: natureOf(p), who: p.id };
   const t = rivalTrait(p.trait);
   return t ? t.foe(base) : base;
 }

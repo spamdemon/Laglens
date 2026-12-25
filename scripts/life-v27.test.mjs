@@ -18,6 +18,13 @@ import { battleGrowth, growthOf } from "../src/life/mult.ts";
 import { codex } from "../src/life/codex.ts";
 import { abilityDef } from "../src/life/skills.ts";
 import { maybeSubmit } from "../src/life/team.ts";
+import { directWay } from "../src/life/encounters.ts";
+/** Since 0.28 "Look for a real fight" asks how you go in: this goes straight in. */
+const trouble = (l) => {
+  const r = act(l, "trouble");
+  return r.life.pending?.event === "encounter" ? choose(r.life, directWay(r.life.pending)) : r;
+};
+
 
 const ABILITY_KIND = (id) => abilityDef(id)?.kind;
 
@@ -40,7 +47,7 @@ const foeAt = (l, scale = 1, extra = {}) => ({ name: "a road bandit", rating: ra
 
 test("a fight turn by turn waits for your moves, and nothing else moves while it's on", () => {
   const l = turns(grown());
-  const r = act(l, "trouble");
+  const r = trouble(l);
   const b = r.life.battle;
   assert.ok(b, "the fight is waiting for you");
   assert.equal(r.fights.length, 0, "no fight is reported until it ends");
@@ -61,15 +68,15 @@ test("a fight turn by turn waits for your moves, and nothing else moves while it
 
 test("the same fight, the same moves: the same outcome (a fight replays from its own dice)", () => {
   const l = turns(grown("grey", 2702));
-  const a = battleAuto(act(l, "trouble").life);
-  const b = battleAuto(act(l, "trouble").life);
+  const a = battleAuto(trouble(l).life);
+  const b = battleAuto(trouble(l).life);
   assert.deepEqual(a.fights.map((f) => [f.won, f.turns]), b.fights.map((f) => [f.won, f.turns]));
   assert.equal(a.life.stats.health, b.life.stats.health);
 });
 
 test("with turns off, a fight plays out at once as before", () => {
   const l = grown();
-  const r = act(l, "trouble");
+  const r = trouble(l);
   assert.equal(r.life.battle ?? null, null);
   assert.equal(r.fights.length, 1);
 });
@@ -163,7 +170,7 @@ test("spoils: after a win, take a move, absorb a skill, devour, spare or leave",
   for (let i = 0; i < 30 && !spoils; i++) {
     life = structuredClone(l);
     life.rng = (life.rng + i * 31) >>> 0;
-    const r = battleAuto(act(life, "trouble").life);
+    const r = battleAuto(trouble(life).life);
     if (r.life.spoils) [life, spoils] = [r.life, r.life.spoils];
   }
   assert.ok(spoils, "a win offers spoils");
@@ -261,9 +268,10 @@ test("worlds ranked by power, the far realms above them, the Legends in them, an
   assert.equal(rankOf(1e7).name, "Outside the Story");
 });
 
-test("the Codex explains turn-based fights, moves, the office, the map and the far realms, and 0.27 is the newest", () => {
+test("the Codex explains turn-based fights, moves, the office, the map and the far realms, and 0.27 is in What's new", () => {
   const c = codex();
-  assert.equal(c.find((e) => e.sub === "Newest").id, "new:0.27");
+  // The newest is the latest release's (life-v28.test.mjs checks it); 0.27's page stays.
+  assert.ok(c.some((e) => e.id === "new:0.27"));
   const ids = new Set(c.map((e) => e.id));
   for (const e of c) for (const r of e.related ?? []) assert.ok(ids.has(r), `${e.id} links to ${r}`);
   const titles = c.map((a) => a.title).join(" | ");

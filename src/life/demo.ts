@@ -4,7 +4,10 @@ import type { LifeGrave } from "../types";
 import type { Life } from "./core.ts";
 import { fixLegacy, type Legacy } from "./legacy.ts";
 import { WORLDS } from "./worlds/index.ts";
-import { act, actions, ageUp, choose, linger, newLife, run, world, type GraveEntry, type Result } from "./engine.ts";
+import { act, actions, ageUp, choose, linger, newLife, rating, run, startBattle, world, type GraveEntry, type Result } from "./engine.ts";
+import { makeRival } from "./rivals.ts";
+import { startEncounter } from "./encounters.ts";
+import { SCALE, soulMult } from "./universe.ts";
 import { bookById, placeOf, PLACES } from "./places.ts";
 
 /** Plays `years` years the way a keen player would: train, learn, rise, rest when hurt. */
@@ -109,7 +112,51 @@ function battleLife(): Life {
   const l = sampleLife();
   l.flags = { ...l.flags, manual: 1, turns: 1 };
   l.ap = Math.max(l.ap, 2);
+  // Since 0.28 looking for a fight asks how you go in first. The preview's is the beast taking the livestock, met head on.
+  const asked = run(l, (c) => startEncounter(c, "hunt")).life;
+  return asked.pending?.event === "encounter" ? choose(asked, "fight").life : asked;
+}
+
+/** ?life=encounter: the sample life asked how it goes into a fight it went looking for (0.28). */
+function encounterLife(): Life {
+  const l = sampleLife();
+  l.flags = { ...l.flags, manual: 1, turns: 1 };
+  l.ap = Math.max(l.ap, 2);
   return act(l, "trouble").life;
+}
+
+/** ?life=spoils: the strong sample, turn by turn, with the livestock thief waiting: a fight it wins, so the preview can show what comes after (0.28). */
+function spoilsLife(): Life {
+  const l = climbLife();
+  l.flags = { ...l.flags, manual: 1, turns: 1 };
+  l.ap = Math.max(l.ap, 2);
+  return run(l, (c) => startEncounter(c, "hunt")).life;
+}
+
+/** ?life=god: the strong sample face to face with Thor, turn by turn, so the preview can show how a god meets you (0.28). */
+function godLife(): Life {
+  const l = climbLife();
+  l.flags = { ...l.flags, manual: 1, turns: 1 };
+  const w = world(l.world);
+  const foe = {
+    name: "Thor",
+    rating: rating(l, w) * SCALE[w.id] * soulMult(l),
+    tags: ["divine"],
+    speed: 1.15,
+    moves: ["sacred-precinct", "wrath-heaven", "smite", "sig-thor"],
+    phase2: { note: "Thor stops holding back: thunder, strength and the protection of people, all of it, at once.", heal: 30, boost: 1.1 },
+    phases: [{ note: "Thor falls, and rises again, wearing their true shape. This is the end, one way or the other.", heal: 40, boost: 1.08 }],
+  };
+  return startBattle(l, foe, { lethal: 0, universal: true, rounds: 10, title: "Thor, to the death" }).life;
+}
+
+/** ?life=rival: the sample life with a strong rival close enough to read (lives are long; this skips the waiting). */
+function rivalLife(): Life {
+  const l = sampleLife();
+  return run(l, (c) => {
+    const p = makeRival(c, "demo", rating(c.l, c.w));
+    p.dist = 0;
+  }).life;
 }
 
 /** ?life=grudge: the sample life killed with a grudge sworn, before the judge: it can linger. */
@@ -165,7 +212,7 @@ const wanted = () => (typeof location !== "undefined" ? new URLSearchParams(loca
 export async function lifeLoad(): Promise<Life | null> {
   if (saved === undefined) {
     const w = wanted();
-    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : sampleLife();
+    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : sampleLife();
   }
   return saved ? structuredClone(saved) : null;
 }

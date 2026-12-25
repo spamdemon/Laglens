@@ -28,6 +28,9 @@ import { RIVAL_TRAITS } from "./rivals.ts";
 import { SCENARIOS, TIME_FLOW, WORLD_JOBS } from "./worldways.ts";
 import { MISSION_RANKS, OFFICES, RANK_NEED } from "./missions.ts";
 import { FAR_REALMS, LEGENDS } from "./legends.ts";
+import { NATURES } from "./natures.ts";
+import { encounterList } from "./encounters.ts";
+import { QUIRKS, STAGES } from "./chronicle.ts";
 
 export type CodexCat =
   | "Worlds"
@@ -287,7 +290,7 @@ function build(): CodexEntry[] {
       related: [...NAME_GIFTS[r].map((g) => `skill:${g.id}`), "faq:names"],
     });
   }
-  out.push(...ascentEntries(), ...undyingEntries(), ...growthEntries(), ...waysEntries(), ...battleEntries(), ...NEWS, ...FAQ);
+  out.push(...ascentEntries(), ...undyingEntries(), ...growthEntries(), ...waysEntries(), ...battleEntries(), ...peopleEntries(), ...NEWS, ...FAQ);
   return out;
 }
 
@@ -570,10 +573,13 @@ function battleEntries(): CodexEntry[] {
       title: "What you take from a fight",
       sub: "戦利 · spoils",
       body: [
-        "After a real win you choose. Take a move you saw: sure if you can absorb, otherwise a chance by your fight sense and eye. Absorb a skill of theirs (if you can absorb): it starts at level 1 and grows with you. Devour them (with a devourer's skill, or after you take them alive): ×1.04 to ×1.12 on your growth from feasting, up to ×4 in all, their best skill at level 3, full health, but karma −4. Spare them (karma +1), or leave them.",
+        "After a real win you choose. Take a move you saw: sure if you can absorb, otherwise a chance by your fight sense and eye.",
+        "Absorb a skill of theirs (if you can absorb): at level 1, 2 or 3 by how strong they were (under 70% of you, under 120%, or more), if your soul takes it cleanly (50% plus a little for each point of soul affinity, 30% to 95%); otherwise at level 1 with an echo of them in you. It takes a year to settle, and you can't absorb another until it has. They live.",
+        "Devour them (with a devourer's skill, or after you take them alive): ×1.04 to ×1.12 on your growth from feasting, up to ×4 in all, full health, karma −4, and a taste of what they were by their nature (a proud foe's pride, a calm one's stillness, a beast's strength). No skills. Each feast feeds a hunger (+15): from 60 it gnaws at you, from 90 it can take you for a night, and someone close may see. It fades by 6 a year.",
+        "Make them serve you (not an animal, and not someone proud or zealous unless they gave up): a follower out of fear. Ask what they know: somewhere on your map you haven't found. Spare them (karma +1): the kind and the honourable may come back as friends, the proud and the cruel hold it against you. Finish them (karma −2): someone who loved them may come looking. Or leave.",
         "Growth from fighting: feasting, and being forged by a hard fight (a win against someone a quarter stronger than you, or a boss: ×1.03 each, up to 30), and moves you've awakened (×1.04 each, up to 15). The Growth card shows it as Battle.",
       ],
-      related: ["fight:turns", "growth:times"],
+      related: ["fight:turns", "growth:times", "people:natures"],
     },
     {
       id: "fight:office",
@@ -612,6 +618,68 @@ function battleEntries(): CodexEntry[] {
     },
   ];
   return out;
+}
+
+/** 0.28: people with a nature and a memory, encounters with a way in, life's chapters, the Chronicle and grandparents. */
+function peopleEntries(): CodexEntry[] {
+  const kinds: Record<string, string> = { duel: "a duel", ambush: "an ambush", defend: "a defence", waves: "waves", boss: "a boss", firstblood: "to first blood", beast: "a hunt", chase: "a chase", hold: "holding a place" };
+  return [
+    {
+      id: "people:natures",
+      cat: "Ways",
+      title: "Natures",
+      sub: "性 · everyone has one · since 0.28",
+      body: [
+        "Everyone you meet, and everyone you fight who isn't an animal, has a nature, fixed for life. It decides how they fight (what they open with, whether they guard, run, yield or pay), what talking does, and how they take what you do.",
+        ...Object.values(NATURES).map((n) => `${n.name} (${n.jp}): ${n.blurb} ${n.fights}`),
+      ],
+      related: ["people:memory", "fight:encounters"],
+    },
+    {
+      id: "people:memory",
+      cat: "Ways",
+      title: "How people feel about you",
+      sub: "心 · trust, respect, fear and grudge",
+      body: [
+        "Four feelings, from 0 to 100, on everyone's card on the People tab: trust (follows your bond until something sets it apart), respect, fear and grudge. Time together builds trust; training together builds respect; beating them, sparing them, binding them, or killing someone they loved moves the rest, each by their nature.",
+        "They remember: the last eight things you did to them are kept, and the strongest feeling shows by their name (trusting, respecting, afraid, grudging). A grudge makes talking them down harder, and a strong one sends them looking for you.",
+      ],
+      related: ["people:natures"],
+    },
+    {
+      id: "fight:encounters",
+      cat: "Fights",
+      title: "Encounters",
+      sub: "遭 · a way in · since 0.28",
+      body: [
+        "Going looking for a fight, and trouble that finds you, now starts with an encounter: who they are, their nature, how strong they are next to you, who's with them, what's at stake and the ground, and then you choose how to go in. Each way says what it does under it.",
+        "The ways: fight head on; make it a formal duel (by the rules: nobody runs, nobody helps, and the honourable respect it); talk them down (a chance by their nature, your charm and any grudge); get close unseen (a chance by your stealth and senses: you strike first); pay them off (some natures take money); draw them onto ground that suits you; cut them off; scout first; say you're sorry (to someone with a grudge); or walk away, which costs nothing, except in a challenge (renown −2) or a dawn duel (renown −4).",
+        ...encounterList().map((e) => `${e.title} (${e.jp}): ${kinds[e.kind] ?? e.kind}, from age ${e.from}${e.lethal ? ", can be to the death" : ""}.`),
+      ],
+      related: ["people:natures", "fight:turns", "fight:spoils"],
+    },
+    {
+      id: "life:chronicle",
+      cat: "Ways",
+      title: "Chapters and the Chronicle",
+      sub: "記 · five chapters of a life",
+      body: [
+        "A life has five chapters, by how far along your people's span you are: " + STAGES.map((st) => `${st.roman}. ${st.name} (${st.jp}): ${st.opens}`).join(" ") + " A new chapter starts with its heading in the story.",
+        "The Chronicle tab keeps what mattered, chapter by chapter: what you did and who came and went (weddings, children, the family you lost, how each encounter went, what you did with the beaten) in bold, deaths and kills in red, and growing stronger more quietly. It keeps the newest 160 moments; chapter starts and deaths always stay.",
+      ],
+      related: ["life:ancestors"],
+    },
+    {
+      id: "life:ancestors",
+      cat: "Ways",
+      title: "Your grandparents",
+      sub: "祖 · four, above your parents",
+      body: [
+        "Every life has four grandparents, on the Chronicle tab above your parents: their names, their trades, and what each passed down, given once, at the start of the life. What can come down: " + QUIRKS.map((q) => `${q.name} (${q.does})`).join("; ") + ".",
+      ],
+      related: ["life:chronicle"],
+    },
+  ];
 }
 
 function undyingEntries(): CodexEntry[] {
@@ -706,10 +774,23 @@ function undyingEntries(): CodexEntry[] {
 /** What's new in Kakusei Life, newest first. */
 const NEWS: CodexEntry[] = [
   {
+    id: "new:0.28",
+    cat: "What's new",
+    title: "0.28: people with a nature, encounters with a way in, and the Chronicle",
+    sub: "Newest",
+    body: [
+      "Everyone has one of ten natures that decides how they fight, talk and take what you do, and four feelings about you (trust, respect, fear, grudge) that what you do together moves. They remember the last eight things you did to them.",
+      "Twelve encounters, from a challenge in the street to an assassin at the inn and a beast taking the livestock. Each shows who, how strong, the stakes and the ground, and you choose the way in: fight, a formal duel, talk, sneak, pay, the ground, or walk away.",
+      "What you do with the beaten really differs now: absorb a skill at level 1 to 3 (it takes a year to settle), devour them for a taste of what they were (and a hunger that grows), make them serve you, ask what they know, spare them or finish them. The report of the fight comes first.",
+      "Five chapters of a life, and a Chronicle tab that keeps what mattered in each, with four grandparents above your parents who each passed something down.",
+      "Gods now stand at 0.9 to 1.2 times your power with a signature move each, are as hard to hurt as you are, hit with half your skills' edge, find you however well you dodge and won't be held or stopped; no blow takes more than 40 from either of you (or from a Legend), and near a god your wounds close at half speed; no god, Legend or mirror can be talked out of a fight. Every Legend gets up once more (the greatest twice), and the deathless form is a trial every three years whose failures can kill, with its odds shown. Animals have the skills of a body, not a family's.",
+    ],
+    related: ["people:natures", "people:memory", "fight:encounters", "fight:spoils", "life:chronicle", "life:ancestors"],
+  },
+  {
     id: "new:0.27",
     cat: "What's new",
     title: "0.27: fights turn by turn, moves, missions, maps and the Far Reaches",
-    sub: "Newest",
     body: [
       "Real fights are turn by turn now: pick a move and a target each turn, with speed, wind-ups you can see coming, statuses, the ground, bosses that get up again, defences and waves. Auto plays the rest out. Turn it off on the Fight tab.",
       "A moveset you equip: the basics, and moves from every skill, spell, art and form you have, in your world's power. Moves level up as you use them and awaken at level 10. Far schools: time, space, weight, erasing, seams, endings and more.",

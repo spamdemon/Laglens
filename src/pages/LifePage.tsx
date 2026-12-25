@@ -64,15 +64,17 @@ import { LingerChoice, UndyingTab } from "./LifeV25";
 import { GodHand } from "./LifeAdmin";
 import { GrowthCard } from "./LifeV26";
 import { BattleView, FarReaches, MapTab, MovesPanel, playtestNotes, SpoilsView } from "./LifeV27";
+import { Chronicle, EncounterView, PersonHeart } from "./LifeV28";
 import { useAdmin } from "../admin";
 import { ghost, SPIRIT_NAME } from "../life/undying";
 import { jobTitle } from "../life/jobs";
 import { WILLS as WORLD_WILLS } from "../life/intrude";
 
-type Tab = "story" | "train" | "skills" | "powers" | "fight" | "world" | "map" | "crossroads" | "gods" | "undying" | "soul" | "people" | "path" | "codex" | "graveyard";
+type Tab = "story" | "chronicle" | "train" | "skills" | "powers" | "fight" | "world" | "map" | "crossroads" | "gods" | "undying" | "soul" | "people" | "path" | "codex" | "graveyard";
 /** Each tab with a kanji of Kakusei's own choosing (shown, not read out: the label is the name). */
 const TABS: { id: Tab; label: string; jp: string }[] = [
   { id: "story", label: "Story", jp: "語" },
+  { id: "chronicle", label: "Chronicle", jp: "記" },
   { id: "train", label: "Train", jp: "鍛" },
   { id: "skills", label: "Skills", jp: "技" },
   { id: "powers", label: "Powers", jp: "力" },
@@ -257,9 +259,9 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   // After death there's nothing left to do: only what can still be looked at.
   // A Grudgebound has no body: no fighting for pay, no paths, no crossing worlds; its own deeds are on the Undying tab.
   const tabs = !life.alive
-    ? TABS.filter((t) => ["story", "skills", "powers", "soul", "people", "codex", "graveyard"].includes(t.id))
+    ? TABS.filter((t) => ["story", "chronicle", "skills", "powers", "soul", "people", "codex", "graveyard"].includes(t.id))
     : ghost(life)
-      ? TABS.filter((t) => ["story", "train", "skills", "powers", "undying", "soul", "people", "codex", "graveyard"].includes(t.id))
+      ? TABS.filter((t) => ["story", "chronicle", "train", "skills", "powers", "undying", "soul", "people", "codex", "graveyard"].includes(t.id))
       : TABS;
   const shownTab = tabs.some((t) => t.id === tab) ? tab : ghost(life) ? "undying" : "story";
   return (
@@ -404,6 +406,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
                 </>
               )}
               {shownTab === "people" && <People life={life} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "chronicle" && <Chronicle life={life} w={w} />}
               {shownTab === "path" && <PathTab life={life} w={w} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "graveyard" && <Graveyard graves={graves} onClear={() => setConfirm("clear")} />}
             </div>
@@ -412,7 +415,8 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
       </div>
 
       {/* How the fight went comes before what follows from it (a beaten foe asking to follow, say). */}
-      {life.pending && (fights.length === 0 || life.battle || life.spoils) && (
+      {life.pending?.event === "encounter" && !life.battle && !life.spoils && fights.length === 0 && <EncounterView life={life} w={w} onChoose={(id) => apply(choose(life, id))} />}
+      {life.pending && life.pending.event !== "encounter" && (fights.length === 0 || life.battle || life.spoils) && (
         <Modal title={`Age ${life.age} · year ${yearOf(life)}`} onClose={() => {}} footer={null}>
           <p className="life-choice-text">{life.pending.text}</p>
           <div className="life-choices">
@@ -426,8 +430,9 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
       )}
 
       {life.battle && <BattleView life={life} w={w} onResult={(r) => apply(r)} />}
-      {!life.battle && life.spoils && <SpoilsView life={life} onResult={(r) => apply(r, { append: true })} />}
-      {!life.battle && !life.spoils && fights.length > 0 && <FightView w={w} report={fights[0]} more={fights.length - 1} onNext={() => setFights((f) => f.slice(1))} />}
+      {/* Found in a run: the spoils came up before the report of the fight they came from. What happened first, then what to do about it. */}
+      {!life.battle && life.spoils && fights.length === 0 && <SpoilsView life={life} onResult={(r) => apply(r, { append: true })} />}
+      {!life.battle && fights.length > 0 && <FightView w={w} report={fights[0]} more={fights.length - 1} onNext={() => setFights((f) => f.slice(1))} />}
 
       {confirm === "new" && (
         <Modal
@@ -772,6 +777,7 @@ function People(props: { life: Life; onAct: (id: string) => void }) {
             </span>
           </div>
           {p.alive && <Bar label="Bond" value={p.bond} tone="warm" />}
+          {p.alive && <PersonHeart p={p} />}
           {p.alive && (
             <div className="life-person-actions">
               {forPerson(p.id).map((a) => (

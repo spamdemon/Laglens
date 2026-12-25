@@ -218,6 +218,10 @@ export interface Person {
   power?: number;
   dist?: number;
   awoke?: number;
+  /** What they're like (natures.ts), how they feel about you (0–100 each), and what they remember you doing. Since 0.28. */
+  nature?: string;
+  rel?: { trust: number; fear: number; respect: number; grudge: number };
+  mem?: { age: number; what: string }[];
 }
 
 export interface Tech {
@@ -277,6 +281,8 @@ export interface Life {
   affinity: string[];
   traits: string[];
   flags: Record<string, number>;
+  /** Since 0.28: the moments that mattered, by chapter (chronicle.ts). */
+  chron?: { age: number; stage: number; text: string; kind: "chapter" | "power" | "death" | "deed" }[];
   path: { id: string; rank: number; since: number } | null;
   renown: number;
   people: Person[];
@@ -377,6 +383,11 @@ export interface Spoils {
   absorb: boolean;
   /** You can eat them for their power. */
   devour: boolean;
+  /** Who they were (since 0.28): their nature, the person they are if you know them, whether they gave up, whether it's an animal. */
+  nature?: string;
+  who?: string;
+  yielded?: boolean;
+  animal?: boolean;
 }
 
 /** What one action or year changed, in numbers. */
@@ -669,11 +680,16 @@ export interface Foe {
   moves?: string[];
   /** Phases still to come each time it falls (gods): health back, stronger, new moves. Since 0.27. */
   phases?: { note: string; heal: number; boost: number; moves?: string[] }[];
+  /** What they're like (natures.ts): how they fight, talk and run. Since 0.28. */
+  nature?: string;
+  /** The person this is, when it's someone you know (their id in people). Since 0.28. */
+  who?: string;
 }
 
 /** A foe that's an animal fights, and follows, like one: no techniques, no words. */
-export const isAnimal = (foe: Pick<Foe, "name" | "kind">): boolean =>
-  foe.kind === "beast" || /\b(boar|bear|wolf|wolves|tiger|serpent|snake|dinosaur|beast|hound|ape|lizard|spider|hawk|eagle|croc|shark|bull)\b/i.test(foe.name);
+/** A name that is an animal's (a world's "beast" list can hold star-pirates and robots too). */
+export const ANIMAL_NAME = /\b(boar|bear|wolf|wolves|tiger|serpent|snake|dinosaur|beast|hound|ape|lizard|spider|hawk|eagle|croc|shark|bull)\b/i;
+export const isAnimal = (foe: Pick<Foe, "name" | "kind">): boolean => foe.kind === "beast" || ANIMAL_NAME.test(foe.name);
 
 export interface FightOpts {
   /** 0 to 1: how likely losing is to kill. 0 for sparring. */
@@ -688,7 +704,10 @@ export interface FightOpts {
   /** You came uninvited: the place's law weighs on you, and spells from elsewhere go quiet. */
   burden?: { mult: number; note: string; sealed: string[] };
   /** Turn-based fights (since 0.27): a defence (keep someone alive), more foes at once, foes one after another, the ground. */
-  scenario?: { kind: "duel" | "ambush" | "defend" | "waves" | "boss"; ward?: string };
+  scenario?: { kind: "duel" | "ambush" | "defend" | "waves" | "boss" | "chase" | "firstblood" | "hold"; ward?: string; turns?: number };
+  /** How you came in (since 0.28): they start hurt (health of 100) and you can't miss at first; a formal duel (nobody runs, nobody helps). */
+  edge?: { foeHp?: number; keen?: boolean; slowed?: boolean };
+  formal?: boolean;
   more?: Foe[];
   waves?: Foe[];
   terrain?: string;
@@ -717,6 +736,8 @@ export interface FightReport {
   subdued?: boolean;
   /** Fought turn by turn. */
   turns?: number;
+  /** What they were like (natures.ts). Since 0.28. */
+  nature?: string;
 }
 
 export interface LifeEvent {

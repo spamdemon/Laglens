@@ -22,6 +22,7 @@ import { crossroadsOpen, gainAb } from "./systems.ts";
 import { rating } from "./engine.ts";
 import { karma } from "./karma.ts";
 import { spellDef, spellsOfGod } from "./spells.ts";
+import { signatureOf } from "./moves.ts";
 
 export type Pantheon = GodDef["pantheon"];
 export type RealmId = "hells" | "heavens" | "jotunheim" | "tartarus" | "chaos" | Pantheon;
@@ -326,12 +327,12 @@ export function ascentActions(c: Ctx): ActionDef[] {
     };
     const godFoe = (): Foe => ({
       name: g.name,
-      // A god is never weaker than a god, and since 0.27 never far below you (0.75× to 1.05×), with a second wind at half and a second life: the last fight is never easy.
-      rating: Math.max(GOD_POWER * 1.25, uniNow(l, c) * (0.75 + c.rand() * 0.3)),
+      // A god is never weaker than a god, and since 0.28 about your match (0.9× to 1.2×, up from 0.75× to 1.05×), with a second wind at half, a second life and their own signature: the last fight is never easy.
+      rating: Math.max(GOD_POWER * 1.25, uniNow(l, c) * (0.9 + c.rand() * 0.3)),
       tags: ["divine"],
       spells: spellsOfGod(g.id).map((x) => x.id),
       speed: 1.15,
-      moves: ["sacred-precinct", "wrath-heaven", "smite"],
+      moves: ["sacred-precinct", "wrath-heaven", "smite", ...(signatureOf(g.id) ? [signatureOf(g.id)!] : [])],
       phase2: { note: `${g.name} stops holding back: ${g.domain.toLowerCase()}, all of it, at once.`, heal: 30, boost: 1.1 },
       // Turn by turn, a god gets up once more.
       phases: [{ note: `${g.name} falls, and rises again, wearing their true shape. This is the end, one way or the other.`, heal: 40, boost: 1.08 }],

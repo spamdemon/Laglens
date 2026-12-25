@@ -34,6 +34,11 @@ import {
   type World,
   type WorldId,
 } from "./core.ts";
+import { isAnimal } from "./core.ts";
+import { afterFight, feel, NATURES, personFoe, remember, withNature, type NatureId } from "./natures.ts";
+import { ENCOUNTER_EVENT, startEncounter } from "./encounters.ts";
+import { spoilsExtras, spoilsYear, takeSpoilsIn } from "./spoils.ts";
+import { chapterCheck, inherit, noteChron } from "./chronicle.ts";
 import { COMMON_EVENTS } from "./common.ts";
 import { MORAL_EVENTS } from "./karma.ts";
 import { favourFor, favourYear } from "./divine.ts";
@@ -64,7 +69,6 @@ import { rivalYear } from "./rivals.ts";
 import { flowSpan, scenarioYear, SCENARIO_EVENTS } from "./worldways.ts";
 import { raceGifts, resolveRace } from "./races.ts";
 import { auto as autoOf, finalState, makeBattle, takeable as takeableMoves, turn as turnOf, type Battle, type Resume } from "./battle.ts";
-import { learnMove, moveDef } from "./moves.ts";
 import { mapActions } from "./maps.ts";
 import { farActions } from "./legends.ts";
 import { MISSION_EVENT, missionActions } from "./missions.ts";
@@ -237,7 +241,7 @@ const pointsFor = (l: Life, a: { group: string }) => (isSocial(a) ? (l.sp ?? 0) 
 
 // ------------------------------------------------------------------ context
 
-const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, MISSION_EVENT, ...w.events, ...SCENARIO_EVENTS];
+const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, MISSION_EVENT, ENCOUNTER_EVENT, ...w.events, ...SCENARIO_EVENTS];
 
 function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx {
   const w = world(l.world);
@@ -259,6 +263,7 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       const line = { age: l.age, year: yearOf(l), text, tone };
       l.log.push(line);
       out.lines.push(line);
+      if (tone === "power" || tone === "death") noteChron(l, text, tone);
     },
     gain(stat, base) {
       if ((stat === "spirit" || stat === "control") && l.flags.noEnergy) return 0;
@@ -361,7 +366,9 @@ function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx
       const lo = TIER_AT[tt - 1];
       const hi = tt >= 11 ? lo * 1.6 : TIER_AT[tt];
       const band = tt <= 3 ? 0 : tt <= 6 ? 1 : tt <= 8 ? 2 : 3;
-      return dressFoe(c, { name: name ?? c.pick(c.w.foes[band]), rating: Math.max(8, lo + (hi - lo) * (0.15 + c.rand() * 0.7)), kind: kind ?? c.w.foeKind }, tt);
+      // Since 0.28 every one of them is someone: a nature that changes how they fight and talk.
+      const dressed = dressFoe(c, { name: name ?? c.pick(c.w.foes[band]), rating: Math.max(8, lo + (hi - lo) * (0.15 + c.rand() * 0.7)), kind: kind ?? c.w.foeKind }, tt);
+      return isAnimal(dressed) ? dressed : withNature(dressed);
     },
     local(kind, name, lift = 0) {
       return c.foe(populationTier(c.rand(), eraOf(c.w, yearOf(l)).danger, lift), kind, name);
@@ -504,6 +511,16 @@ function probeRun(c: Ctx, out: { lines: LogLine[]; fights: FightReport[] }, resu
 
 const openingOf = (o: Opened) => ({ st: o.st, me: o.me, mySpeed: o.mySpeed, myT: o.myT, foeT: o.foeT, uni: o.uni, start: o.start, crit: o.kit.crit, first: o.kit.first || !o.foeFirst });
 
+/**
+ * A fight turn by turn with no action behind it (the preview's sample god fight, since 0.28): it waits for your
+ * moves when the life plays turn by turn, and once played out it ends on its own, with nothing to go back to.
+ */
+export function startBattle(life: Life, foe: Foe, opts: FightOpts): Result {
+  return runOut(life, (c, out) => {
+    if (!probeRun(c, out, { kind: "act", id: "", rng: c.l.rng, label: opts.title ?? foe.name }, (cc) => void cc.fight(foe, opts))) return;
+  });
+}
+
 /** A whole turn-based fight, played out with the moves Auto picks (tests and the playtest bot). */
 export function battleThrough(life: Life, foe: Foe, opts: FightOpts): Result {
   return runOut(life, (c) => {
@@ -574,8 +591,10 @@ function offerSpoils(c: Ctx, done: Battle[]) {
   const kit = kitFor(l, b.foe, b.opts);
   const absorb = !!(kit.absorb || kit.copy || b.took);
   const devour = !!(kit.absorb || l.abilities.some((a) => ["devourer", "abyssal-maw"].includes(a.id)) || b.took);
-  if (!moves.length && !skills.length && !devour) return;
-  l.spoils = { foe: b.foe.name, power: b.f[1].power / Math.max(1, b.me0), moves: moves.slice(0, 4), skills: skills.slice(0, 3), absorb, devour };
+  // One who ran and got clear left nothing behind.
+  if (b.escaped && b.f[1].hp > 0 && !b.yielded) return;
+  // Since 0.28 there's always a choice: bind, ask, spare or finish them, besides anything to take.
+  l.spoils = { foe: b.foe.name, power: b.f[1].power / Math.max(1, b.me0), moves: moves.slice(0, 4), skills: skills.slice(0, 3), absorb, devour, ...spoilsExtras(b.foe, !!b.yielded) };
 }
 
 /** Plays one turn of the fight under way. */
@@ -602,32 +621,8 @@ export function takeSpoils(life: Life, choice: string): Result {
   const sp = life.spoils;
   if (!sp || !life.alive) return { life, lines: [], fights: [] };
   return run(life, (c) => {
-    const l = c.l;
-    l.spoils = null;
-    const [kind, id] = choice.split(":");
-    if (kind === "move" && sp.moves.includes(id)) {
-      const m = moveDef(id);
-      const odds = sp.absorb ? 1 : Math.min(0.6, 0.12 + l.skills.fightiq / 250 + l.skills.eye / 300);
-      if (c.chance(odds)) {
-        learnMove(l, id);
-        c.log(sp.absorb ? `You took ${m?.name ?? id} from ${sp.foe} and made it yours.` : `You'd watched ${sp.foe} use ${m?.name ?? id} closely enough to copy it.`, "power");
-      } else c.log(`You tried to work out how ${sp.foe} did ${m?.name ?? id}. It wouldn't come.`);
-    } else if (kind === "skill" && sp.skills.includes(id) && sp.absorb) {
-      c.gainAb(id, `taken from ${sp.foe}`, 1);
-      c.log(`You absorbed ${abilityDef(id)?.name ?? id} from ${sp.foe}: it starts at level 1 and grows with you.`, "power");
-    } else if (kind === "devour" && sp.devour) {
-      const ratio = Math.max(0.3, Math.min(3, sp.power));
-      const was = l.flags.feast ?? 1;
-      l.flags.feast = Math.round(Math.min(4, was * (1 + 0.04 * ratio)) * 1000) / 1000;
-      l.stats.health = 100;
-      l.karma = (l.karma ?? 0) - 4;
-      const best = sp.skills[0];
-      if (best) c.gainAb(best, `devoured from ${sp.foe}`, 3);
-      c.log(`You devoured ${sp.foe}. Their power is yours now: ×${was.toFixed(2)} → ×${l.flags.feast.toFixed(2)} from feasting${best ? `, and ${abilityDef(best)?.name ?? best} at level 3` : ""}. Fully healed. It stains you (karma −4).`, "death");
-    } else if (kind === "spare") {
-      l.karma = (l.karma ?? 0) + 1;
-      c.log(`You let ${sp.foe} go (karma +1).`, "good");
-    } else c.log(`You left ${sp.foe} where they fell.`);
+    c.l.spoils = null;
+    takeSpoilsIn(c, sp, choice);
   });
 }
 
@@ -638,8 +633,11 @@ function settle(c: Ctx) {
   l.injury = injuryOf(l);
   const grown = raceOf(l, w).mature ?? 16;
   const span = lifespan(l, w);
+  const before = l.flags.stage;
   l.flags.stage = l.age < 13 ? 0 : l.age < Math.max(18, grown) ? 1 : l.age < span * 0.55 ? 2 : l.age < span * 0.75 ? 3 : 4;
   settleExtras(c);
+  inherit(c);
+  chapterCheck(c, before);
   if (l.alive && ANCHOR_AGES.includes(l.age) && !(l.anchors ?? []).some((a) => a.age === l.age)) {
     const at = JSON.stringify({ ...l, log: [], anchors: [], pending: null, battle: null, spoils: null });
     l.anchors = [...(l.anchors ?? []), { age: l.age, year: yearOf(l), at }].slice(-ANCHORS_KEPT);
@@ -984,6 +982,7 @@ export function finishFight(c: Ctx, foe: Foe, opts: FightOpts, o: Opened, hits: 
     ...(foe.abilities?.length ? { foeSkills: foe.abilities.map((a) => abilityDef(a)?.name ?? a) } : {}),
     ...(extra.subdued ? { subdued: true } : {}),
     ...(extra.turns ? { turns: extra.turns } : {}),
+    ...(foe.nature && foe.nature in NATURES ? { nature: NATURES[foe.nature as NatureId].name } : {}),
   };
   if (extra.subdued) report.notes.push("Taken alive.");
   let hp = st.hp;
@@ -1030,6 +1029,8 @@ export function finishFight(c: Ctx, foe: Foe, opts: FightOpts, o: Opened, hits: 
     }
     if (hp < 30 && !won && injuryOf(l) === 0 && c.chance(0.5)) c.wound(2);
     closeFight(c, foe, opts, st, kit, report, hits, !!extra.battle);
+    // Someone you know remembers how it went (natures.ts).
+    afterFight(c, foe, won);
   }
   w.hooks?.afterFight?.(c, foe, report);
   c.fights.push(report);
@@ -1381,6 +1382,7 @@ function year(c: Ctx) {
     storyYear(c);
     counselYear(c);
     teamYear(c);
+    spoilsYear(c);
   }
   l.stats.health = clamp(l.stats.health + 30 + l.skills.breath * 0.1 + healBonus(l), 0, healthCap(l));
   // People.
@@ -1392,6 +1394,7 @@ function year(c: Ctx) {
     if (old > 0 && c.chance(Math.min(0.5, (old / 30) ** 2) * careMult(l))) {
       p.alive = false;
       c.log(`Your ${roleName(p)} ${p.name} died at ${p.age}.`, "bad");
+      if (["mother", "father", "spouse", "partner", "child", "sibling", "mentor"].includes(p.role)) noteChron(l, `Your ${roleName(p)} ${p.name} died at ${p.age}.`, "deed");
       l.stats.mood = clamp(l.stats.mood - (p.bond / 3 + 5));
       l.flags.grief = l.age;
     }
@@ -1716,13 +1719,12 @@ function actionDefs(c: Ctx): ActionDef[] {
       id: "trouble",
       group: "fight",
       label: "Look for a real fight",
-      blurb: "Seek out the strongest you can find. If this world has nobody near you, you'll find out.",
+      blurb: "Go looking for trouble. You'll find one of a dozen kinds (a challenge, an ambush, a hostage, a thief, a duel at dawn, a gang...), and choose how you go in.",
       cost: 1,
-      can: () => old(13),
+      can: () => old(10),
       run: (c) => {
-        const f = c.strongest();
-        if (c.tier() - tierOf(f.rating) >= 3) c.log(`The strongest you could find was ${f.name}. Nobody here can give you a real fight anymore.`);
-        c.fight(f, { lethal: 0.4, title: `Fight: ${f.name}` });
+        // Since 0.28: an encounter, and a question of how you go in (encounters.ts).
+        startEncounter(c);
       },
     },
   );
@@ -1740,7 +1742,7 @@ function actionDefs(c: Ctx): ActionDef[] {
         const rv = l.people.find((p) => p.id === rival.id)!;
         const t = clamp((rv.tier ?? c.tier()) + (c.chance(0.4) ? 1 : 0), 1, 10);
         rv.tier = t;
-        const r = c.fight(c.foe(t, "human", rv.name), { lethal: 0.05, title: `Rival match: ${rv.name}` });
+        const r = c.fight(personFoe(rv, c.foe(t, "human", rv.name)), { lethal: 0.05, title: `Rival match: ${rv.name}` });
         rv.bond = clamp(rv.bond + (r.won ? 8 : -3));
         if (r.won) l.stats.mood = clamp(l.stats.mood + 8);
       },
@@ -1842,6 +1844,7 @@ function actionDefs(c: Ctx): ActionDef[] {
         q.seen = c.year;
         const g = c.int(6, 16);
         q.bond = clamp(q.bond + g);
+        feel(q, { trust: Math.round(g * 0.6) });
         l.stats.mood = clamp(l.stats.mood + 4);
         c.log(`You spent time with ${q.name}. (bond +${g})`, "good");
       },
@@ -1857,6 +1860,7 @@ function actionDefs(c: Ctx): ActionDef[] {
         run: (c) => {
           const q = l.people.find((x) => x.id === p.id)!;
           q.bond = clamp(q.bond + 4);
+          feel(q, { respect: 3 });
           if (q.role === "mentor") {
             const t = l.techs.filter((x) => x.mastery < 100);
             if (t.length) {
@@ -1898,6 +1902,8 @@ function actionDefs(c: Ctx): ActionDef[] {
             q.role = "spouse";
             l.stats.mood = clamp(l.stats.mood + 20);
             c.log(`${q.name} said yes. You married.`, "good");
+            remember(l, q, "You married.", { trust: 15 });
+            noteChron(l, `You married ${q.name}.`, "deed");
           } else {
             q.bond = clamp(q.bond - 15);
             c.log(`${q.name} said not yet.`, "bad");
@@ -1920,6 +1926,8 @@ function actionDefs(c: Ctx): ActionDef[] {
             const kid = c.addPerson("child", { bond: 80, potential: Math.round((l.potential * 0.6 + (0.8 + c.rand() * 0.5) * 0.4 + (mixed.race ? 0.05 : 0)) * 100) / 100, ...mixed });
             l.stats.mood = clamp(l.stats.mood + 15);
             c.log(`Your ${roleName(kid)} ${kid.name} was born${mixed.race ? `, a ${raceOf({ ...l, race: mixed.race }, w).name.toLowerCase()}` : ""}.`, "good");
+            noteChron(l, `Your ${roleName(kid)} ${kid.name} was born.`, "deed");
+            remember(l, sp, `Your ${roleName(kid)} ${kid.name} was born.`, { trust: 8 });
           } else c.log("Not this year.");
         },
       });

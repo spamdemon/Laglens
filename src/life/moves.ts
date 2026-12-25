@@ -229,7 +229,29 @@ export const FAR_MOVES: Move[] = [
   M({ id: "sacred-precinct", name: "Sacred Precinct", jp: "域", school: "divine", tier: 6, target: "foe", cost: 16, cd: 8, self: [["keen", 2]], on: [["hexed", 2, 0.15]], blurb: "The ground becomes the god's own precinct for two turns: their moves can't miss there, and yours do less." }),
   M({ id: "wrath-heaven", name: "Wrath of Heaven", jp: "天", school: "divine", tier: 6, target: "foes", power: 3, sure: true, charge: true, cost: 24, cd: 6, blurb: "The sky gathers for a turn, then falls on everyone in front of it." }),
   M({ id: "undying-body", name: "Undying Body", jp: "不", school: "divine", tier: 6, target: "self", cost: 14, once: true, ward: 35, self: [["regen", 4, 10]], blurb: "A god's body refuses to stay hurt: a ward, and health back each turn." }),
+  // Since 0.28: each god's own signature, from their myth. Beat the god and you may take it.
+  M({ id: "sig-zeus", name: "Thunderbolt from the Heights", jp: "雷霆", school: "divine", tier: 6, target: "foe", power: 2.6, cost: 20, cd: 4, on: [["stunned", 1]], blurb: "The thunderbolt itself, thrown from the heights: it leaves them stunned." }),
+  M({ id: "sig-hades", name: "Helm of the Unseen", jp: "隠兜", school: "divine", tier: 6, target: "self", cost: 14, cd: 6, self: [["veil", 3], ["keen", 2]], blurb: "Put on the helm and vanish: hard to hit for three turns, and every blow from the dark lands true." }),
+  M({ id: "sig-athena", name: "Strategist's Aegis", jp: "神盾", school: "divine", tier: 6, target: "self", cost: 14, cd: 6, ward: 40, self: [["foresight", 3]], blurb: "The shield and the plan: a ward, and you see their next three moves coming." }),
+  M({ id: "sig-poseidon", name: "Earthshaker", jp: "震", school: "divine", tier: 6, target: "foes", power: 2.2, cost: 20, cd: 5, on: [["crushed", 2, 6]], blurb: "The ground heaves under everyone in front of you and comes down on them." }),
+  M({ id: "sig-hermes", name: "Winged Step", jp: "翼", school: "divine", tier: 6, target: "foe", power: 0.8, hits: 3, quick: true, cost: 14, cd: 4, self: [["hasted", 3]], blurb: "Three blows before they see you move, and you stay that fast." }),
+  M({ id: "sig-hephaestus", name: "Forge Fire", jp: "鍛火", school: "divine", tier: 6, target: "foe", power: 1.8, cost: 16, cd: 3, on: [["burn", 3, 10], ["sundered", 2]], blurb: "The heat of the god's own forge: it burns, and it softens armour like iron in the coals." }),
+  M({ id: "sig-odin", name: "Rune of Binding", jp: "縛符", school: "divine", tier: 6, target: "foe", power: 0.6, cost: 18, cd: 6, on: [["bound", 2], ["silenced", 2]], blurb: "A rune cut into the air: bound for two turns, and no spells for two." }),
+  M({ id: "sig-thor", name: "Hammer Throw", jp: "鎚", school: "divine", tier: 6, target: "foe", power: 3, charge: true, cost: 22, cd: 4, on: [["sundered", 2]], blurb: "Wind up, throw, and the hammer comes back: it breaks guards." }),
+  M({ id: "sig-freyja", name: "Falcon Cloak Dive", jp: "隼", school: "divine", tier: 6, target: "foe", power: 2, quick: true, cost: 16, cd: 3, on: [["marked", 3]], blurb: "Down from the sky in a falcon's cloak, first, and they're marked for the rest." }),
+  M({ id: "sig-tyr", name: "Oath-Bind", jp: "誓", school: "divine", tier: 6, target: "foe", power: 1, cost: 18, cd: 6, on: [["hexed", 3, 0.2], ["bound", 1]], blurb: "Hold them to an oath: held for a turn, and weaker for three." }),
+  M({ id: "sig-hel", name: "Half-Dead Gaze", jp: "冥", school: "divine", tier: 6, target: "foe", power: 1, cost: 18, cd: 6, on: [["doom", 3, 30], ["poison", 3, 6]], blurb: "She looks at you with the dead half of her face. In three turns it arrives." }),
+  M({ id: "sig-loki", name: "Shape-Changer's Trick", jp: "変", school: "divine", tier: 6, target: "foe", power: 0.8, cost: 14, cd: 5, on: [["turned", 1]], self: [["counter", 2]], blurb: "You weren't where they struck, and they strike the wrong thing next." }),
+  M({ id: "sig-ra", name: "Sun Barque", jp: "陽", school: "divine", tier: 6, target: "foes", power: 2.4, charge: true, cost: 22, cd: 5, on: [["burn", 2, 8]], blurb: "The sun itself sails across the field: everyone in front of it burns." }),
+  M({ id: "sig-osiris", name: "Green Rebirth", jp: "甦", school: "divine", tier: 6, target: "self", cost: 16, once: true, ward: 25, self: [["regen", 5, 14]], blurb: "Killed and brought back: a ward, and health back every turn for five." }),
+  M({ id: "sig-anubis", name: "Weighing of the Heart", jp: "秤", school: "divine", tier: 6, target: "foe", power: 2.2, sure: true, cost: 18, cd: 4, on: [["seamed", 2]], blurb: "Your heart on the scale against a feather: it can't miss, and it finds where you'll break." }),
+  M({ id: "sig-isis", name: "Words of Power", jp: "言霊", school: "divine", tier: 6, target: "foe", power: 1.2, cost: 16, cd: 5, on: [["silenced", 3]], self: [["regen", 3, 8]], blurb: "Spoken words that are magic: they can't cast for three turns, and she heals." }),
+  M({ id: "sig-thoth", name: "Moon Reckoning", jp: "月", school: "divine", tier: 6, target: "foe", power: 1.2, cost: 14, cd: 5, on: [["slowed", 3]], self: [["foresight", 2]], blurb: "He has counted every move you'll make: you're slowed, and he sees you coming." }),
+  M({ id: "sig-set", name: "Red Storm", jp: "嵐", school: "divine", tier: 6, target: "foes", power: 2, cost: 20, cd: 4, on: [["slowed", 2], ["bleed", 3, 6, 0.6]], blurb: "A storm of red sand that cuts: slowed, and bleeding." }),
 ];
+
+/** A god's signature move, if it has one. */
+export const signatureOf = (godId: string) => (moveDef(`sig-${godId}`) ? `sig-${godId}` : undefined);
 
 export const MOVES: Move[] = [...BASICS, ...BEAST_MOVES, ...FAR_MOVES];
 const BY_ID = new Map(MOVES.map((m) => [m.id, m]));

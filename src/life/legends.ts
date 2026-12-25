@@ -100,7 +100,11 @@ function legendFoe(g: Legend): Foe {
     moves: g.moves,
     speed: g.speed,
     phase2: { note: `${g.name} stops holding back.`, heal: 25, boost: 1.1 },
-    ...(big ? { phases: [{ note: `${g.name} gets up again. Not finished.`, heal: 45, boost: 1.12 }] } : {}),
+    // Since 0.28 every Legend gets up once; the greatest twice.
+    phases: [
+      { note: `${g.name} gets up again. Not finished.`, heal: 45, boost: 1.12 },
+      ...(big ? [{ note: `${g.name} rises a last time, and this time there's nothing held back.`, heal: 40, boost: 1.1 }] : []),
+    ],
   };
 }
 

@@ -53,7 +53,7 @@ import { healYear, healthCap, hasCond, newWound, woundFight, woundName, CONDITIO
 import { ALL_CHAMPIONS, champions, CROSSROADS_STOCK, FOE_EXTRA, rankIndex, rankOf, SCALE, soulMult, TRAVELLERS, WORLD_TAGS } from "./universe.ts";
 import { bloodOf, childRace, halves, isHybrid, raceGifts } from "./races.ts";
 import { FORM_AGE, nextForms } from "./forms.ts";
-import { becomeUndying, talismanFx } from "./undying.ts";
+import { affinity, becomeUndying, talismanFx } from "./undying.ts";
 import { askDevour } from "./story.ts";
 import { teachActions, TRAINER_TO } from "./teach.ts";
 import { breachActions } from "./breach.ts";
@@ -138,7 +138,8 @@ export function gainAb(c: Ctx, id: string, why?: string, lv = 1, quiet = false):
     return true;
   }
   l.abilities.push({ id, lv: clamp(lv, 1, 10), xp: 0 });
-  if (!quiet) c.log(`${why ? `${why} ` : ""}You gained ${d.name}, a ${RARITY_NAME[d.rarity].toLowerCase()} ${KIND_NAME[d.kind].toLowerCase()}.`, "power");
+  const rar = RARITY_NAME[d.rarity].toLowerCase();
+  if (!quiet) c.log(`${why ? `${why} ` : ""}You gained ${d.name}, ${/^[aeiou]/.test(rar) ? "an" : "a"} ${rar} ${KIND_NAME[d.kind].toLowerCase()}.`, "power");
   return true;
 }
 
@@ -224,6 +225,9 @@ function raceLabel(home: WorldId, race: string): string {
 
 const MONSTER_ONLY = (w: WorldId) => !WORLD_TAGS[w].includes("energy");
 
+/** The traits an animal can have: hide, blood, gut, senses, stamina. */
+export const BEAST_TRAITS = new Set(["iron-stomach", "light-sleeper", "thick-skin", "calm-heart", "danger-sense", "night-eyes", "big-appetite", "thick-blood", "battle-hardened", "iron-hide", "relentless", "undying-blood", "wyrm-heart"]);
+
 /** Tags and skills for a foe, fixed by its name and the year (no luck spent). */
 export function dressFoe(c: Ctx, foe: Foe, tier: number): Foe {
   const { w } = c;
@@ -242,7 +246,15 @@ export function dressFoe(c: Ctx, foe: Foe, tier: number): Foe {
   if (["grimoire", "heroes", "tenka", "sands", "wilds"].includes(w.id) && seed % 7 === 0) tags.push("armored");
   const band: Rarity[] = tier <= 3 ? ["common", "uncommon"] : tier <= 6 ? ["uncommon", "rare"] : tier <= 8 ? ["rare", "epic"] : ["epic", "legendary"];
   // A world's own arts are for its rivals and masters (rivals.ts, arts.ts), not every passer-by.
-  const pool = ABILITIES.filter((d) => (animal ? d.kind === "trait" : d.kind === "skill" || d.kind === "trait" || d.kind === "seal") && band.includes(d.rarity) && (!d.worlds || d.worlds.includes(w.id)) && !d.from.includes("inborn"));
+  // Found in a fight report: a wolf with Lucky Star and Scholar's Line. A beast has a body, not a family, a school or a story:
+  // it draws from the traits of the body. Nobody you pass in the street killed a god either, so what only one deed gives is left out.
+  const pool = ABILITIES.filter(
+    (d) =>
+      (animal ? BEAST_TRAITS.has(d.id) : (d.kind === "skill" || d.kind === "trait" || d.kind === "seal") && !d.from.every((f) => f === "event" || f === "unmaking")) &&
+      band.includes(d.rarity) &&
+      (!d.worlds || d.worlds.includes(w.id)) &&
+      !d.from.includes("inborn"),
+  );
   const n = tier <= 4 ? 1 : 2;
   const abilities: string[] = [];
   for (let i = 0; i < n && pool.length; i++) {
@@ -460,7 +472,9 @@ export function openFight(c: Ctx, foe: Foe, opts: FightOpts, st: FightState, kit
   st.stamina = 40 + l.stats.body * 0.4 + l.skills.breath * 0.3 + kit.stamina - kit.staminaCost;
   for (const n of kit.notes) st.rounds.push(n);
   if (st.over) return;
-  if (!opts.spar && kit.talk > 0 && st.foe < st.me * 1.5 && c.chance(kit.talk)) {
+  // Words end ordinary fights, never the great ones: a god, a Legend or a higher being (the fights on the universal ladder), or your mirror.
+  // (Found replaying a god fight: a silver tongue "talked Zeus out of it", and a foe that leaves counts as beaten, so Zeus was slain by a talk.)
+  if (!opts.spar && !opts.universal && foe.kind !== "mirror" && kit.talk > 0 && st.foe < st.me * 1.5 && c.chance(kit.talk)) {
     st.rounds.push(`You talked ${foe.name} out of it.`);
     st.over = "fled";
     return;
@@ -838,10 +852,34 @@ export function extraActions(c: Ctx): ActionDef[] {
       id: `form:${f.id}`,
       group: "skills",
       label: `Evolve: ${f.name}`,
-      blurb: `${f.blurb} ${f.stage === 1 ? "A first form" : f.stage === 2 ? "A second form" : "Your people's deathless form, the end of the Blood road (no more children after it)"}: ${f.combat} Needs: ${f.needs}.`,
+      blurb: `${f.blurb} ${f.stage === 1 ? "A first form" : f.stage === 2 ? "A second form" : `Your people's deathless form, the end of the Blood road (no more children after it). A trial every three years: ${Math.round(deathlessOdds(l) * 100)}% by your soul affinity and spirit; a failure costs 40–55 health, and tears you apart ${Math.round(deathlessTear(l) * 100)}% of the time`}: ${f.combat} Needs: ${f.needs}.`,
       cost: 1,
-      can: () => (l.age < FORM_AGE[f.stage] ? `From age ${FORM_AGE[f.stage]}` : f.test(l, fctx) ? true : `Needs: ${f.needs}`),
+      can: () => {
+        if (l.age < FORM_AGE[f.stage]) return `From age ${FORM_AGE[f.stage]}`;
+        if (!f.test(l, fctx)) return `Needs: ${f.needs}`;
+        // Since 0.28 the deathless form is a trial, once a year, that your soul may not survive.
+        if (f.stage === 3 && c.flag("f3:tried") && c.year - c.flag("f3:tried") < 3) return `Your body is still recovering from the last try (again in ${3 - (c.year - c.flag("f3:tried"))} year${3 - (c.year - c.flag("f3:tried")) === 1 ? "" : "s"})`;
+        return true;
+      },
       run: (c) => {
+        if (f.stage === 3) {
+          c.setFlag("f3:tried", c.year);
+          const odds = deathlessOdds(l);
+          if (!c.chance(odds)) {
+            const cost = 40 + c.int(0, 15);
+            l.stats.health = clamp(l.stats.health - cost);
+            // Found in a run of hundreds of lives: a failed try never killed anyone, so long-lived peoples simply kept trying.
+            // A failure can tear you apart, more often the worse your odds were.
+            if (c.chance(deathlessTear(l, odds))) {
+              c.log(`You reached for ${f.name}, and the shape tore you apart (${Math.round(odds * 100)}% chance).`, "death");
+              c.die(`the body tore apart reaching for ${f.name}.`);
+              return;
+            }
+            c.log(`You reached for ${f.name}, and your body wouldn't hold the shape (${Math.round(odds * 100)}% chance; −${cost} health). Your body needs three years before you can try again: raise your soul affinity and spirit meanwhile.`, "bad");
+            if (l.stats.health <= 0) c.die(`the body broke reaching for ${f.name}.`);
+            return;
+          }
+        }
         gainAb(c, f.id, f.stage === 1 ? `Your people's blood changed shape in you: you became ${f.name}.` : f.stage === 2 ? `You evolved again, into ${f.name}.` : `You grew into your people's last shape: ${f.name}.`);
         if (f.stage === 3) becomeUndying(c, "blood", "Old age has no hold on you now.");
       },
@@ -1232,3 +1270,9 @@ export function soulCarry(prev: Life): { keep: { id: string; lv: number }[]; sou
 
 export type { CondId, Part, WoundKind };
 export { newWound, rankOf, rankIndex, SCALE, soulMult, champions };
+
+/** The odds of taking your people's deathless form in one try (since 0.28): by soul affinity and spirit. */
+/** How often a failed try at the deathless form kills: more, the worse the odds were (at 5%, a third of the time; at 80%, 7%). */
+export const deathlessTear = (l: Life, odds = deathlessOdds(l)) => Math.round((1 - odds) * 0.35 * 1000) / 1000;
+
+export const deathlessOdds = (l: Life) => Math.max(0.05, Math.min(0.8, 0.05 + affinity(l).total / 200 + l.stats.spirit / 600));

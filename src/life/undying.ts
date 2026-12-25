@@ -141,7 +141,7 @@ export const ROADS: Road[] = [
     jp: "血",
     blurb: "Every people has a last shape its oldest stories tell of. Grow into it.",
     gift: "Old age can't take you, and the years stop wearing your body down.",
-    price: "Your blood no longer quickens: no more children are born to you.",
+    price: "Your blood no longer quickens: no more children are born to you. And reaching for the shape is a trial every three years that can tear you apart.",
     steps: [
       { label: "Take your people's second form", done: (l) => formsOf(l).some((f) => f.stage >= 2) },
       { label: "Live to 40", done: (l) => l.age >= 40 || onRoad(l, "blood") },

@@ -2251,6 +2251,21 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-person.gone { opacity: 0.6; }
 .life-person-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .life-person-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+/* Since 0.28: a person's nature seal, the four feelings (信 敬 畏 怨) as thin ink strokes, and what they remember. */
+.life-heart { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12.5px; }
+.life-heart-seal { width: 22px; height: 22px; display: inline-grid; place-items: center; border: 1.5px solid var(--accent); color: var(--accent); border-radius: 4px; font-size: 13px; line-height: 1; transform: rotate(-4deg); }
+.life-heart-name { color: var(--muted); min-width: 74px; }
+.life-heart-feel { display: flex; gap: 10px; flex-wrap: wrap; }
+.life-heart-f { display: inline-flex; align-items: center; gap: 4px; }
+.life-heart-f i { font-style: normal; font-size: 12px; opacity: 0.85; }
+.life-heart-track { width: 46px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; display: inline-block; }
+.life-heart-track > span { display: block; height: 100%; border-radius: 2px; background: var(--text); opacity: 0.6; }
+.life-heart-f.respect .life-heart-track > span { background: var(--accent); opacity: 0.85; }
+.life-heart-f.trust .life-heart-track > span { background: var(--good); opacity: 0.85; }
+.life-heart-f.fear .life-heart-track > span { background: var(--warning); opacity: 0.85; }
+.life-heart-f.grudge .life-heart-track > span { background: var(--critical); opacity: 0.9; }
+.life-heart-mem-btn { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline dotted; }
+.life-heart-mem { flex-basis: 100%; margin: 2px 0 0; padding-left: 18px; display: grid; gap: 2px; }
 .life-ranks { margin: 6px 0 10px; padding-left: 22px; display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
 .life-ranks li.on { color: var(--accent); font-weight: 600; }
 .life-ranks li.done { color: var(--text); }
@@ -2994,8 +3009,36 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-bt-move.school-star .life-bt-move-jp, .life-bt-move.school-divine .life-bt-move-jp { background: color-mix(in srgb, var(--warning) 35%, transparent); }
 .life-bt-move.school-spell .life-bt-move-jp, .life-bt-move.school-art .life-bt-move-jp { background: color-mix(in srgb, var(--shu) 30%, transparent); }
 .life-bt-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
-.life-spoils-grid { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+/* Since 0.28: each choice after a fight with what it gives, in a line beside it. */
+.life-spoils-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.life-spoils-list li { display: grid; grid-template-columns: minmax(170px, auto) 1fr; gap: 10px; align-items: center; }
+.life-spoils-list li .btn { justify-content: flex-start; text-align: left; }
+.life-spoils-list li .faint { font-size: 12.5px; line-height: 1.35; }
 @media (max-width: 720px) { .life-bt-field { grid-template-columns: 1fr; } .life-bt-maai { display: none; } }
+
+/* ---------------------------------------------------------------- Life 0.28: an encounter, under its banner */
+.life-battle-scroll.life-enc { width: min(780px, 100%); display: grid; grid-template-columns: 58px 1fr; gap: 20px; padding-top: 26px; }
+/* A nobori: the encounter's seal written top to bottom on a vermilion banner tied to its pole. */
+.life-enc-banner { position: relative; align-self: start; min-height: 210px; padding: 20px 0 30px; display: flex; flex-direction: column; align-items: center; gap: 4px; line-height: 1.1; background: linear-gradient(180deg, color-mix(in srgb, #fff 8%, var(--shu)), var(--shu) 40%, color-mix(in srgb, #000 18%, var(--shu))); color: #fff8f0; font-size: 27px; font-weight: 700; border-left: 3px solid color-mix(in srgb, #000 30%, var(--shu)); box-shadow: 0 10px 24px -12px #000; }
+.life-enc-banner::before { content: ""; position: absolute; top: -7px; left: -9px; right: -6px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--text) 55%, #3a2a20); }
+.life-enc-banner::after { content: ""; position: absolute; bottom: -1px; left: 50%; transform: translateX(-50%); border-left: 29px solid transparent; border-right: 29px solid transparent; border-bottom: 15px solid var(--surface); }
+.life-enc-body header h2 { margin: 0; font-size: 20px; }
+.life-enc-body header p { margin: 2px 0 0; }
+.life-enc-scene { margin: 10px 0 12px; font-size: 14px; line-height: 1.55; }
+.life-enc-foe { margin: 0 0 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 6px; }
+.life-enc-foe > div { padding: 6px 9px; border-radius: 3px 10px 3px 10px; background: var(--panel); border: 1px solid var(--border); }
+.life-enc-foe dt { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.life-enc-foe dd { margin: 2px 0 0; font-weight: 600; display: flex; align-items: center; gap: 4px; }
+.life-enc-ground { margin: 0 0 6px; font-size: 12px; }
+.life-enc-h { margin: 12px 0 4px; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); border-bottom: 1px dashed var(--ink-line); padding-bottom: 4px; }
+.life-enc-ways .btn { width: 100%; gap: 8px; }
+.life-enc-odds { margin-left: auto; padding: 1px 7px; border-radius: 10px; font-size: 12px; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--accent) 20%, transparent); }
+@media (max-width: 720px) {
+  .life-battle-scroll.life-enc { grid-template-columns: 1fr; }
+  .life-enc-banner { flex-direction: row; justify-content: center; min-height: 0; padding: 6px 14px; gap: 2px; font-size: 20px; }
+  .life-enc-banner::after { display: none; }
+  .life-spoils-list li { grid-template-columns: 1fr; gap: 2px; }
+}
 
 /* ---------------------------------------------------------------- Life 0.27: moves loadout */
 .life-moves { margin: 8px 0 12px; padding: 10px 12px; border-radius: 4px 14px 4px 14px; background: color-mix(in srgb, var(--shu) 4%, var(--panel-2)); border: 1px solid var(--ink-line); }
@@ -3062,3 +3105,30 @@ svg .life-atlas-spot circle.life-atlas-hit { fill: transparent; stroke: none; po
 .life-far-realms ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .life-far-realms ul li { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding-top: 6px; border-top: 1px dotted var(--ink-line); }
 .life-far-realms ul p { margin: 2px 0 0; font-size: 11.5px; }
+
+/* Since 0.28: the Chronicle. The family before you as a small tree, then the five chapters as a ribbon, then the open chapter. */
+.life-chron { display: flex; flex-direction: column; gap: 12px; }
+.life-tree { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.life-tree-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; position: relative; }
+.life-tree-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 60%; margin: 0 auto; }
+.life-tree-row.one { grid-template-columns: minmax(0, 1fr); width: 30%; margin: 0 auto; }
+.life-tree-row + .life-tree-row::before { content: ""; position: absolute; left: 50%; top: -6px; width: 1px; height: 6px; background: var(--border-2); }
+.life-tree-node { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); display: flex; flex-direction: column; gap: 1px; font-size: 12.5px; min-width: 0; text-align: center; }
+.life-tree-node strong { overflow-wrap: anywhere; }
+.life-tree-node.you { border-color: var(--accent); }
+.life-tree-quirk i { font-style: normal; color: var(--accent); }
+.life-chron-ribbon { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.life-chron-ch { background: var(--panel-2); border: 0; border-right: 1px solid var(--border); color: var(--text); padding: 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; font: inherit; font-size: 12.5px; min-width: 0; }
+.life-chron-ch:last-child { border-right: 0; }
+.life-chron-ch i { font-style: normal; font-size: 20px; line-height: 1.1; opacity: 0.8; }
+.life-chron-ch.on { background: color-mix(in srgb, var(--accent) 16%, var(--panel-2)); }
+.life-chron-ch.on i { color: var(--accent); opacity: 1; }
+.life-chron-ch.now span:first-of-type::after { content: " ●"; color: var(--accent); font-size: 9px; vertical-align: middle; }
+.life-chron-ch.unwritten { cursor: default; opacity: 0.45; }
+.life-chron-page h3 { margin: 0 0 2px; }
+.life-chron-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; }
+.life-chron-list li.death { color: var(--critical); }
+/* What you did and who came and went stands out; growing stronger is quieter. */
+.life-chron-list li.power { color: var(--muted); }
+.life-chron-list li.deed { font-weight: 600; }
+.life-chron-list li.deed::marker, .life-chron-list li.death::marker { color: var(--shu); }

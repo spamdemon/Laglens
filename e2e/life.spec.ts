@@ -55,12 +55,24 @@ async function playOut(page: Page) {
   if (await spoils.isVisible()) await spoils.getByRole("button", { name: /^Leave/ }).click();
 }
 
+/** Since 0.28 looking for a fight asks how you go in: goes straight in (a fight, a formal duel, or the nearest thing). */
+async function goIn(page: Page) {
+  const enc = page.getByRole("dialog", { name: /^Encounter: / });
+  await expect(enc).toBeVisible();
+  for (const name of [/^Fight$/, /^Make it a formal duel$/, /^Get close unseen/, /^Cut them off/, /^Scout ahead first$/, /^Draw them onto/]) {
+    const b = enc.getByRole("button", { name });
+    if (await b.count()) return b.click();
+  }
+  await enc.getByRole("button").first().click();
+}
+
 /** Plays out fights (Auto), leaves the spoils, answers questions and closes fight reports until none is showing. */
 async function clearModals(page: Page) {
   for (let i = 0; i < 12; i++) {
     const battle = page.locator(".life-battle:has(.life-bt-moves)");
     if (await battle.isVisible()) await battle.getByRole("button", { name: /^Auto/ }).click();
     else if (await page.getByRole("dialog", { name: "After the fight" }).isVisible()) await page.getByRole("dialog", { name: "After the fight" }).getByRole("button", { name: /^Leave/ }).click();
+    else if (await page.getByRole("dialog", { name: /^Encounter: / }).isVisible()) await goIn(page);
     else if (await page.locator(".life-choices").isVisible()) await page.locator(".life-choices .btn").first().click();
     else if (await page.locator(".modal .btn.primary").isVisible()) await page.locator(".modal .btn.primary").click();
     else return;
@@ -138,7 +150,7 @@ test("skills have a rarity, a fighting use, an everyday use and a catch, and pra
   await expect(door).toBeVisible();
   await expect(door.locator(".life-skill-line.pace")).toHaveText("Pace: +1 social point a year");
   // Fusions it's halfway to, and the gift of its people.
-  await expect(page.locator(".life-leads")).toContainText("Quick Feet + Soft Step → Shadow Meld");
+  await expect(page.locator(".life-leads")).toContainText("Good Memory + Battle Focus → Living Library");
   await expect(page.locator(".life-skill", { hasText: "Human Spark" })).toContainText("Race gift");
   await expect(page.locator(".life-gear")).toContainText("Rune of Swiftness");
   // The family name's gift, there from birth.
@@ -154,12 +166,11 @@ test("skills have a rarity, a fighting use, an everyday use and a catch, and pra
   // A real fight reports both ranks on the one ladder.
   await page.getByRole("tab", { name: "Fight", exact: true }).click();
   await page.locator(".life-action", { hasText: "Look for a real fight" }).click();
+  await goIn(page);
   await playOut(page);
   const report = page.getByRole("dialog");
   await expect(report).toContainText(/your rank (F|E|D|C|B|A|S|SS|SSS), theirs (F|E|D|C|B|A|S|SS|SSS)/);
-  // Found in a run: the beaten bear's question came before the report of the fight. The report comes first.
   await report.getByRole("button", { name: "OK" }).click();
-  await expect(page.locator(".life-choice-text")).toContainText("A giant bear gets up slowly, lowers its head");
 });
 
 test("towns have libraries to read in, shops and engravers, and travel changes where you are", async ({ page }) => {
@@ -168,17 +179,17 @@ test("towns have libraries to read in, shops and engravers, and travel changes w
   await expect(page.locator(".life-map-place.here")).toContainText("Jade Gate City");
   await expect(page.locator(".life-map-place.unknown")).toContainText("Somewhere hidden");
   // A book already started is on top; reading it moves it on.
-  const book = page.locator(".life-action", { hasText: "Living Library" }).first();
-  await expect(book).toContainText("(68%)");
+  const book = page.locator(".life-action", { hasText: "Field Medic" }).first();
+  await expect(book).toContainText("(35%)");
   await book.click();
-  await expect(page.locator(".life-latest")).toContainText("Living Library");
-  await expect(page.locator(".life-action", { hasText: "Living Library (68%)" })).toHaveCount(0);
+  await expect(page.locator(".life-latest")).toContainText("Field Medic");
+  await expect(page.locator(".life-action", { hasText: "Field Medic (35%)" })).toHaveCount(0);
   // Shelves fold away until opened.
   const shelf = page.locator(".life-shelf", { hasText: "Skill books" });
   await expect(shelf.locator(".life-action").first()).toBeHidden();
   await shelf.locator("summary").click();
   await expect(shelf.locator(".life-action").first()).toBeVisible();
-  // The sample has 22 gold: the shop says what's missing.
+  // The sample has 14 gold: the shop says what's missing.
   await expect(page.locator(".life-action", { hasText: "Buy Plain jade bead (25 gold)" })).toBeDisabled();
   await expect(page.locator(".life-action", { hasText: "Buy Plain jade bead (25 gold)" })).toHaveAttribute("title", "Needs 25 gold");
 
@@ -259,7 +270,7 @@ test("living to the end buries the life, and you can be born again elsewhere", a
   await expect(death).toContainText(/Died at \d+/);
   // Only what can still be looked at.
   const tabs = page.getByRole("tablist", { name: "Life" }).getByRole("tab");
-  const left = ["Story", "Skills", "Powers", "Soul", "People", "Codex", "Graveyard"];
+  const left = ["Story", "Chronicle", "Skills", "Powers", "Soul", "People", "Codex", "Graveyard"];
   await expect(tabs).toHaveCount(left.length);
   for (const [i, name] of left.entries()) await expect(tabs.nth(i)).toHaveAccessibleName(name);
   await page.getByRole("tab", { name: "Graveyard", exact: true }).click();
@@ -333,7 +344,7 @@ test("a brand-new soul chooses its first world, any of the ten, and is born in a
 test("the Soul tab: karma, this timeline, the world map and the legacy", async ({ page }) => {
   await open(page);
   await page.getByRole("tab", { name: "Soul", exact: true }).click();
-  await expect(page.locator(".life-karma")).toContainText("This life: +4 (Balanced). Your soul: +12");
+  await expect(page.locator(".life-karma")).toContainText("This life: +8 (Balanced). Your soul: +12");
   await expect(page.getByText("4 of 10 worlds open to your soul")).toBeVisible();
   await expect(page.locator(".life-map-node.kind-world.open")).toHaveCount(4);
   await expect(page.locator(".life-map-info")).toContainText("To Hero City: Beat a champion's echo at the Crossroads");
@@ -520,8 +531,8 @@ test("the time loop: spend a charge to wake at an earlier age of the life that j
 
 test("v0.21: points by age with numbers, social points apart, the family name's rarity, and the Codex's folders and history", async ({ page }) => {
   await open(page);
-  // At 17: four action points and three social points (four with Open Door), each shown as a number.
-  await expect(dock(page).getByLabel("Action points: 4 of 4 left this year")).toBeVisible();
+  // At 17: four action points (five with Early Riser) and three social points (four with Open Door), each shown as a number.
+  await expect(dock(page).getByLabel("Action points: 5 of 5 left this year")).toBeVisible();
   await expect(dock(page).getByLabel("Social points: 4 of 4 left this year")).toContainText("4 / 4");
   await expect(sheet(page).locator(".life-name-rarity")).toHaveText("Common name");
   // Time with someone costs a social point, not an action point.
@@ -529,7 +540,7 @@ test("v0.21: points by age with numbers, social points apart, the family name's 
   await page.locator(".life-person", { hasText: "Yuzu" }).getByRole("button", { name: "Time", exact: true }).click();
   await expect(page.locator(".life-latest")).toContainText("Yuzu");
   await expect(dock(page).getByLabel("Social points: 3 of 4 left this year")).toBeVisible();
-  await expect(dock(page).getByLabel("Action points: 4 of 4 left this year")).toBeVisible();
+  await expect(dock(page).getByLabel("Action points: 5 of 5 left this year")).toBeVisible();
 
   // The Codex opens on its folders; back and forward step through where you've been.
   await page.getByRole("tab", { name: "Codex", exact: true }).click();
@@ -630,7 +641,7 @@ test("v0.24: a trade with ranks: the miner works a seam, and a new trade starts 
   await expect(jobs.locator(".life-job-now")).toContainText(/\d+ [A-Za-z][\w -]* a year/);
   await jobs.getByRole("button", { name: "Work a seam" }).click();
   await clearModals(page);
-  await expect(dock(page).getByLabel("Action points: 3 of 4 left this year")).toBeVisible();
+  await expect(dock(page).getByLabel("Action points: 4 of 5 left this year")).toBeVisible();
   await expect(page.getByRole("meter", { name: "Miner skill" })).not.toHaveAttribute("aria-valuenow", "55");
   await jobs.getByRole("button", { name: "Become a smith" }).click();
   await expect(jobs).toContainText("Apprentice Smith");
@@ -744,30 +755,12 @@ test("v0.26: the Growth card multiplies, the World tab shows the world's time, s
 
 test("v0.26: a rival you can read shows their power on the world's own scale, beside yours", async ({ page }) => {
   // Found in a screenshot: "Power 664" sat under "6,290 universal power", as if the rival were ten times weaker.
-  await open(page);
-  // This life's road to its rival was laid with fights that play out at once: switch turn by turn off.
-  await page.getByRole("tab", { name: "Fight", exact: true }).click();
-  await page.getByRole("checkbox", { name: "Fight turn by turn" }).uncheck();
-  await expect(page.getByRole("checkbox", { name: "Fight turn by turn" })).not.toBeChecked();
-  const age = async () => Number((await dock(page).innerText()).match(/(\d+)\s*y\s/)?.[1] ?? 0);
-  for (let i = 0; i < 80 && (await age()) < 35; i++) {
-    if (await page.locator(".life-battle").isVisible()) {
-      await clearModals(page);
-      continue;
-    }
-    const modal = page.locator(".modal-backdrop");
-    if (await modal.count()) {
-      await modal.locator("button").first().click();
-      continue;
-    }
-    const five = dock(page).getByRole("button", { name: /\+5 years/i });
-    if (await five.isEnabled()) await five.click();
-    else await dock(page).getByRole("button", { name: /age \+1 year/i }).click();
-  }
-  if (await page.locator(".modal-backdrop").count()) await page.locator(".modal-backdrop button").first().click();
+  // Since 0.28 the preview has a life with a rival close by, rather than waiting years for one to turn up.
+  await open(page, "?life=rival");
   await page.getByRole("tab", { name: "World", exact: true }).click();
   const rival = page.getByRole("region", { name: "This world's ways" }).locator(".life-ways-rival").first();
   await expect(rival).toContainText(/Power [\d,]+ here · yours [\d,]+/);
+  await expect(rival).toContainText("0 m away");
 });
 
 test("v0.26: god mode picks talent, an inborn art and soul affinity, and the life is born with them", async ({ page }) => {
@@ -791,13 +784,15 @@ test("v0.26: god mode picks talent, an inborn art and soul affinity, and the lif
   await expect(page.locator(".life-main")).toContainText("Ki Sight");
 });
 
-test("v0.27: a real fight waits for your moves: a bear fights like a bear, the log opens with a line, and Auto plays it out", async ({ page }) => {
+test("v0.27: a real fight waits for your moves: a beast fights like a beast, the log opens with a line, and Auto plays it out", async ({ page }) => {
   await open(page, "?life=battle");
-  const battle = page.getByRole("dialog", { name: "Fight: a giant bear" });
+  // Since 0.28 the preview's fight is the beast taking the livestock, met head on, in the forest.
+  const title = "Something is taking the livestock: a grey wolf the size of a horse";
+  const battle = page.getByRole("dialog", { name: title });
   await expect(battle).toBeVisible();
   await expect(battle).toContainText("turn 0 of 12");
-  // Found in a screenshot: the log box sat empty before the first move.
-  await expect(battle.locator(".life-bt-log li")).toHaveText(["You face each other. Pick your first move."]);
+  // Found in a screenshot: the log box sat empty before the first move. The ground is named first.
+  await expect(battle.locator(".life-bt-log li")).toHaveText(["Forest: Trees everywhere: everyone is a little harder to hit.", "You face each other. Pick your first move."]);
   // The moves you carry, then the basics; a two-character seal stays on one line.
   const moves = battle.locator(".life-bt-moves .life-bt-move");
   await expect(moves.filter({ hasText: "Ki sphere" })).toBeVisible();
@@ -809,21 +804,21 @@ test("v0.27: a real fight waits for your moves: a bear fights like a bear, the l
   // One turn: you strike, it answers.
   await moves.filter({ hasText: "Strike" }).click();
   await expect(battle).toContainText("turn 1 of 12");
-  await expect(battle.locator(".life-bt-log")).toContainText("You use Strike on a giant bear");
-  // Found in a screenshot: the bear used a ki technique. Animals fight with tooth, claw and hide.
-  await expect(battle.locator(".life-bt-log")).toContainText(/A giant bear uses (Maul|Gnash|Iron hide|Heavy blow|Gather yourself)/);
-  await expect(battle.locator(".life-bt-log")).not.toContainText(/A giant bear uses (Ki|Inner)/);
+  await expect(battle.locator(".life-bt-log")).toContainText(/You use Strike(,| on) .*a grey wolf the size of a horse/);
+  // Found in a screenshot: a bear used a ki technique. Animals fight with tooth, claw and hide.
+  await expect(battle.locator(".life-bt-log")).toContainText(/A grey wolf the size of a horse uses (Maul|Gnash|Iron hide|Pounce|Heavy blow|Gather yourself|Strike|Guard)/);
+  await expect(battle.locator(".life-bt-log")).not.toContainText(/the size of a horse uses (Ki|Inner)/);
   // Auto plays the rest out, and the report says how it ended before the rounds.
   await battle.getByRole("button", { name: /^Auto/ }).click();
   await expect(page.locator(".life-bt-moves")).toHaveCount(0);
-  const report = page.getByRole("dialog", { name: "Fight: a giant bear" });
+  const report = page.getByRole("dialog", { name: title });
   await expect(report.locator(".life-outcome")).toBeVisible();
   await expect(report.locator(".life-outcome")).toHaveText(/\S/);
   const outcomeY = (await report.locator(".life-outcome").boundingBox())?.y ?? 1e9;
   const roundsY = (await report.locator(".life-rounds").boundingBox())?.y ?? 0;
   expect(outcomeY).toBeLessThan(roundsY);
-  // Found in the report: the bear used Energy blast, and "Their power" listed ki. A bear is a beast.
-  await expect(report.locator(".life-rounds")).not.toContainText(/A giant bear uses (Ki|Inner|Energy)/);
+  // Found in the report: a bear used Energy blast, and "Their power" listed ki. An animal is a beast.
+  await expect(report.locator(".life-rounds")).not.toContainText(/the size of a horse uses (Ki|Inner|Energy)/);
   await expect(report).toContainText("Their power: beast");
   await expect(report).not.toContainText(/Their power: [^.]*\bki\b/);
 });
@@ -849,6 +844,7 @@ test("v0.27: the Fight tab: the moves you carry into a fight, their mastery, and
   await expect(manual).not.toBeChecked();
   // Switched off, a real fight plays out at once and reports.
   await page.locator(".life-action", { hasText: "Look for a real fight" }).click();
+  await goIn(page);
   await expect(page.locator(".life-bt-moves")).toHaveCount(0);
   await expect(page.getByRole("dialog")).toContainText(/your rank (F|E|D|C|B|A|S|SS|SSS), theirs/);
 });
@@ -898,4 +894,122 @@ test("v0.27: the Far Reaches lie past the gods, and the Codex has a Fights folde
   for (const title of ["Fights turn by turn", "Moves", "Mission offices", "The map", "The Far Reaches"]) {
     await expect(page.locator(".life-codex-entry", { hasText: title }).first()).toBeVisible();
   }
+});
+
+test("v0.28: looking for a fight asks how you go in: its banner, who they are, their nature, and each way in with what it does", async ({ page }) => {
+  await open(page, "?life=encounter");
+  const enc = page.getByRole("dialog", { name: "Encounter: A master wants to test you" });
+  await expect(enc).toBeVisible();
+  // Found in a screenshot: the vertical seal showed one character of two. It's one character a line now, in any font.
+  const chars = enc.locator(".life-enc-banner span");
+  await expect(chars).toHaveText(["試", "し"]);
+  const a = await chars.nth(0).boundingBox();
+  const b = await chars.nth(1).boundingBox();
+  expect(a && b && b.y >= a.y + a.height * 0.8 && Math.abs(a.x - b.x) < 6).toBeTruthy();
+  await expect(enc).toContainText("First blood 一本勝負");
+  const foe = enc.locator(".life-enc-foe");
+  await expect(foe).toContainText("A rival school's master");
+  await expect(foe).toContainText("Honourable");
+  await expect(foe).toContainText(/× your power|% of your power|About your match/);
+  await expect(foe).toContainText("Not to the death");
+  // Each way in says what it does.
+  const ways = enc.locator(".life-enc-ways li");
+  await expect(ways).toHaveCount(2);
+  await expect(ways.nth(0)).toContainText("Make it a formal duel");
+  await expect(ways.nth(0)).toContainText("By the rules: nobody runs");
+  await expect(ways.nth(1)).toContainText("Walk away");
+  await expect(ways.nth(1)).toContainText("Nothing comes of it.");
+  // A formal duel, turn by turn, to first blood; the Chronicle keeps how it went.
+  await enc.getByRole("button", { name: "Make it a formal duel" }).click();
+  const battle = page.locator(".life-battle:has(.life-bt-moves)");
+  await expect(battle).toContainText("First blood");
+  await clearModals(page);
+  await page.getByRole("tab", { name: "Chronicle", exact: true }).click();
+  await expect(page.locator(".life-chron-list li.deed")).toContainText([/A master wants to test you: you (beat|lost to) a rival school's master, in a formal duel\./]);
+});
+
+test("v0.28: everyone you know has a nature and four feelings toward you, and what you do together moves them", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "People", exact: true }).click();
+  const yuzu = page.locator(".life-person", { hasText: "Yuzu" }).first();
+  await expect(yuzu.locator(".life-heart-name")).toHaveText("Calm");
+  await expect(yuzu.locator(".life-heart-seal")).toHaveText("静");
+  const feel = yuzu.getByRole("group", { name: "How Yuzu feels about you" });
+  await expect(feel.getByRole("meter")).toHaveCount(4);
+  // A mother's trust follows the bond she has with you.
+  await expect(feel.getByRole("meter", { name: "Trust" })).toHaveAttribute("aria-valuenow", "59");
+  await expect(feel.getByRole("meter", { name: "Grudge" })).toHaveAttribute("aria-valuenow", "0");
+  // Training together earns respect.
+  const friend = page.locator(".life-person", { hasText: "Tamaki Mikado" }).first();
+  const respect = friend.getByRole("meter", { name: "Respect" });
+  await expect(respect).toHaveAttribute("aria-valuenow", "0");
+  await friend.getByRole("button", { name: "Train", exact: true }).click();
+  await clearModals(page);
+  await page.getByRole("tab", { name: "People", exact: true }).click();
+  await expect(page.locator(".life-person", { hasText: "Tamaki Mikado" }).first().getByRole("meter", { name: "Respect" })).toHaveAttribute("aria-valuenow", "3");
+});
+
+test("v0.28: the Chronicle: four grandparents above your parents, five chapters, and the moments of each", async ({ page }) => {
+  await open(page);
+  // Found in a screenshot: the tab bar had to hold one more tab; it wraps rather than running off the side.
+  const bar = page.getByRole("tablist", { name: "Life" });
+  expect(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBeTruthy();
+  await page.getByRole("tab", { name: "Chronicle", exact: true }).click();
+  const chron = page.locator(".life-chron");
+  for (const side of ["Father's father", "Father's mother", "Mother's father", "Mother's mother"]) await expect(chron).toContainText(side);
+  // Found on the tree: the father's father had the father's first name.
+  await expect(chron).not.toContainText("Sho Ishida");
+  await expect(chron).toContainText("Thrift (+15 money)");
+  await expect(chron).toContainText("Quick hands (fight sense +3)");
+  const ribbon = page.getByRole("navigation", { name: "Chapters" });
+  await expect(ribbon.getByRole("button")).toHaveCount(5);
+  await expect(ribbon.getByRole("button", { name: /II\. Youth/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(ribbon.getByRole("button", { name: /III\. Prime/ })).toBeDisabled();
+  await ribbon.getByRole("button", { name: /I\. Childhood/ }).click();
+  const page1 = page.getByRole("region", { name: "Chapter I: Childhood" });
+  await expect(page1).toBeVisible();
+  await expect(page1.locator(".life-chron-list li").first()).toContainText("age");
+});
+
+test("v0.28: after a win, the report comes first, then what you can do with the beaten: a beast has a body's skills, no family's", async ({ page }) => {
+  await open(page, "?life=spoils");
+  const enc = page.getByRole("dialog", { name: "Encounter: Something is taking the livestock" });
+  await expect(enc.locator(".life-enc-foe")).toContainText("A beast");
+  await enc.getByRole("button", { name: "Fight", exact: true }).click();
+  await page.locator(".life-battle:has(.life-bt-moves)").getByRole("button", { name: /^Auto/ }).click();
+  // Found in a run: the beaten bear's question came before the report of the fight. The report comes first.
+  const report = page.getByRole("dialog").filter({ hasText: /your rank/ });
+  await expect(report).toContainText("Their skills: Relentless.");
+  await expect(report).not.toContainText(/Lucky|Scholar|Line\b/);
+  await expect(page.getByRole("dialog", { name: "After the fight" })).toHaveCount(0);
+  await report.getByRole("button", { name: "OK" }).click();
+  const after = page.getByRole("dialog", { name: "After the fight" });
+  await expect(after.getByRole("heading", { level: 2 })).toHaveText("A grey wolf the size of a horse is beaten");
+  // Its moves by their names in the fight ("Iron hide", not "Iron Hide").
+  await expect(after.getByRole("button", { name: "Copy the move Iron hide" })).toBeVisible();
+  await expect(after.getByRole("button", { name: "Copy the move Maul" })).toBeVisible();
+  // A wolf knows nothing of the map.
+  await expect(after.getByRole("button", { name: "Ask what they know" })).toHaveCount(0);
+  await after.getByRole("button", { name: "Spare them" }).click();
+  await clearModals(page);
+  await page.getByRole("tab", { name: "Chronicle", exact: true }).click();
+  const deeds = page.locator(".life-chron-list li.deed");
+  await expect(deeds).toContainText(["Something is taking the livestock: you beat a grey wolf the size of a horse.", "You spared a grey wolf the size of a horse."]);
+});
+
+test("v0.28: a god fight says the rules a god fights by: a boss at your power, played out to the report of the fight", async ({ page }) => {
+  await open(page, "?life=god");
+  const fight = page.locator(".life-battle:has(.life-bt-moves)");
+  await expect(fight.getByRole("heading", { name: "Thor, to the death" })).toBeVisible();
+  await expect(fight).toContainText("Boss 大将 · turn 0 of 20");
+  await expect(fight).toContainText("Thor is as hard to hurt as you are, hits with half your skills' edge, finds you however well you dodge, and won't be held or stopped.");
+  await expect(fight).toContainText("No one blow takes more than 40 from either of you, and near a god your wounds close at half speed.");
+  // You and Thor start at the same power (the preview's god stands at exactly your match).
+  const [mine, theirs] = await fight.locator(".life-bt-fighter").evaluateAll((xs) => xs.map((x) => x.textContent?.match(/([\d,]+) · speed/)?.[1]));
+  expect(mine).toBeTruthy();
+  expect(theirs).toBe(mine);
+  // Played out, it ends on its own with the report of the fight (there is no action behind it to go back to).
+  await fight.getByRole("button", { name: /^Auto/ }).click();
+  const report = page.getByRole("dialog").filter({ hasText: /your rank/ });
+  await expect(report).toBeVisible();
 });

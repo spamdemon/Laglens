@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RARITIES } from "../src/life/core.ts";
-import { act, actions, ageUp, continueAs, grave, newLife, raceOf, rating, reincarnate, universal, world, WORLDS } from "../src/life/engine.ts";
+import { act, choose, actions, ageUp, continueAs, grave, newLife, raceOf, rating, reincarnate, universal, world, WORLDS } from "../src/life/engine.ts";
 import { ABILITIES, abilityDef, BREAKTHROUGHS, EVOLUTIONS, RECIPES, RUNES, fuseLevel } from "../src/life/skills.ts";
 import { ALL_CHAMPIONS, CROSSROADS_STOCK, RANKS, rankOf, SCALE } from "../src/life/universe.ts";
 import { BLOODS, raceGifts } from "../src/life/races.ts";
@@ -10,6 +10,13 @@ import { booksOf, PLACES, stock } from "../src/life/places.ts";
 import { injuryOf, healthCap } from "../src/life/body.ts";
 import { codex, CODEX_CATS, searchCodex } from "../src/life/codex.ts";
 import { upgrade } from "../src/life/systems.ts";
+import { directWay } from "../src/life/encounters.ts";
+/** Since 0.28 "Look for a real fight" asks how you go in: this goes straight in. */
+const trouble = (l) => {
+  const r = act(l, "trouble");
+  return r.life.pending?.event === "encounter" ? choose(r.life, directWay(r.life.pending)) : r;
+};
+
 
 const has = (id) => !!abilityDef(id);
 
@@ -245,10 +252,10 @@ test("skills change fights: Spell Eater against energy, a revive that works once
     base.age = 25;
     base.ap = 4;
     base.stats = { ...base.stats, body: 40, spirit: 40, control: 40, mind: 40 };
-    const plain = act(base, "trouble").fights[0];
+    const plain = trouble(base).fights[0];
     const eater = structuredClone(base);
     eater.abilities.push({ id: "spell-eater", lv: 10, xp: 0 });
-    const f = act(eater, "trouble").fights[0];
+    const f = trouble(eater).fights[0];
     if (!plain || !f) continue;
     if (f.hpLost < plain.hpLost) better++;
     else if (f.hpLost > plain.hpLost) worse++;
@@ -262,7 +269,7 @@ test("skills change fights: Spell Eater against energy, a revive that works once
     l.ap = 4;
     l.stats.health = 1;
     l.abilities.push({ id: "fate-thread", lv: 10, xp: 0 });
-    const r = act(l, "trouble");
+    const r = trouble(l);
     if (r.life.flags["revived:fate-thread"]) {
       saved++;
       assert.ok(r.life.alive);

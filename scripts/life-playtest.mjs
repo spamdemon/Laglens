@@ -12,6 +12,7 @@
 // It's a report, not a test: it changes nothing and fails on nothing but a crash.
 import { act, actions, afterBoon, afterTrial, ageUp, battleAuto, battleThrough, choose, judge, lifespan, linger, newLife, rating, reincarnate, run, takeSpoils, world } from "../src/life/engine.ts";
 import { LEGENDS } from "../src/life/legends.ts";
+import { spellsKnown } from "../src/life/spells.ts";
 import { WORLDS } from "../src/life/worlds/index.ts";
 import { ALL_CHAMPIONS, SCALE, soulMult } from "../src/life/universe.ts";
 import { BEINGS, GOD_POWER } from "../src/life/ascent.ts";
@@ -22,7 +23,7 @@ const SEED = Number(process.argv[3] ?? 2026);
 const ONLY = process.argv[4]; // one road for every soul (blood, spirit, vessel, hidden, pact), to run the roads side by side
 const ROAD_IDS = ROADS.map((r) => r.id);
 const WORLD_IDS = WORLDS.map((w) => w.id);
-const YEARS_CAP = 400; // a deathless life is stopped here and counted as still standing
+const YEARS_CAP = Number(process.env.YEARS ?? 400); // a deathless life is stopped here and counted as still standing (YEARS=150 for a quicker run)
 const STEPS_A_YEAR = 40;
 
 /** The report's own dice: the same seed plays the same souls. */
@@ -50,7 +51,9 @@ function score(a, l, road, memo) {
   const me = uni(l);
   const hp = l.stats.health;
   const target = ROADS.find((r) => r.id === road);
-  if (/^(spirit:letgo|pact:break|road:days-break|road:days$|leave$|trouble$)/.test(id)) return -1;
+  if (/^(spirit:letgo|pact:break|road:days-break|road:days$|leave$)/.test(id)) return -1;
+  // Since 0.28 a real fight is an encounter with a way in: go looking about once a year, when healthy.
+  if (id === "trouble") return hp >= 75 && memo.trouble !== l.age ? 185 : -1;
   if (target?.acts.some((p) => id.startsWith(p))) return 300;
   if (id === "rest") return hp < 55 ? 250 : -1;
   if (id.startsWith("cross:echo:")) {
@@ -114,6 +117,45 @@ function score(a, l, road, memo) {
   return 0;
 }
 
+/**
+ * How the bot goes into an encounter (0.28), like a careful player: talks when
+ * talk is likely, slips in unseen when that's likely, walks away from a deadly
+ * fight far above it, makes it a formal duel when it can, and otherwise fights.
+ */
+function encounterWay(l, rep) {
+  const p = l.pending;
+  const ids = p.options.map((o) => o.id);
+  const foe = JSON.parse(p.data.foe);
+  const ratio = (foe.rating ?? 0) / Math.max(1, rating(l, world(l.world)));
+  let way;
+  if (ids.includes("apologize") && p.data.talk >= 40) way = "apologize";
+  else if (ids.includes("talk") && p.data.talk >= 60) way = "talk";
+  else if (ratio > 1.6 && ids.includes("leave") && p.data.enc !== "dawn") way = "leave";
+  else if (ratio > 1.6 && ids.includes("pay")) way = "pay";
+  else if (ids.includes("sneak") && p.data.sneak >= 55) way = "sneak";
+  else if (ids.includes("formal")) way = "formal";
+  else way = ["fight", "cutoff", "scout", "bait"].find((x) => ids.includes(x)) ?? ids[0];
+  rep.ways[way] = (rep.ways[way] ?? 0) + 1;
+  rep.encs[p.data.enc] = (rep.encs[p.data.enc] ?? 0) + 1;
+  return way;
+}
+
+/** What the bot does with someone it beat (0.28): it takes what it can, and otherwise depends on who they were. */
+function spoilsPick(l, sp, road, rep) {
+  let pick;
+  if (road === "pact" && sp.devour) pick = "devour";
+  else if (sp.absorb && sp.skills[0] && !(l.flags.settle > l.age)) pick = `skill:${sp.skills[0]}`;
+  else if (sp.moves[0] && l.age % 2 === 0) pick = `move:${sp.moves[0]}`;
+  else if (sp.devour && (l.flags.hunger ?? 0) < 45) pick = "devour";
+  else if (!sp.animal && ["cruel", "zealous"].includes(sp.nature)) pick = "finish";
+  else if (!sp.animal && l.age % 3 === 0) pick = "ask";
+  else if (["kind", "honourable", "calm"].includes(sp.nature) || sp.animal) pick = "spare";
+  else pick = l.age % 2 ? "bind" : "spare";
+  const kind = pick.split(":")[0];
+  rep.spoilsPicks[kind] = (rep.spoilsPicks[kind] ?? 0) + 1;
+  return pick;
+}
+
 /** The answer the bot gives to a question, for a soul aiming at `road`. */
 function answer(l, road) {
   const opts = l.pending.options;
@@ -144,6 +186,7 @@ function playLife(start, road, rep) {
   let stuckSince = l.age;
   const life = { world: l.world, race: l.race, road, born: l.age, fights: 0, won: 0, deadEnd: null, roadDoneAt: null, echoes: 0, ascent: 0 };
   for (let y = 0; y < YEARS_CAP && l.alive; y++) {
+    if (process.env.PROGRESS) console.error(`y${y} age ${l.age} ${l.world} pending ${l.pending?.event ?? "-"} battle ${!!l.battle} spoils ${!!l.spoils} t ${Math.round(performance.now() / 1000)}s`);
     const placeLib = (p) => p.services?.includes("library");
     memo.library = false;
     for (let step = 0; step < STEPS_A_YEAR && l.alive; step++) {
@@ -159,13 +202,15 @@ function playLife(start, road, rep) {
       }
       if (l.spoils) {
         const sp = l.spoils;
-        const pick = road === "pact" && sp.devour ? "devour" : sp.moves[0] ? `move:${sp.moves[0]}` : sp.absorb && sp.skills[0] ? `skill:${sp.skills[0]}` : sp.devour ? "devour" : "spare";
+        const pick = spoilsPick(l, sp, road, rep);
         life.spoils = (life.spoils ?? 0) + 1;
-        l = takeSpoils(l, pick).life;
+        const r = takeSpoils(l, pick);
+        // A bind the game won't take (no room) falls back to sparing.
+        l = r.life.spoils ? takeSpoils(r.life, "spare").life : r.life;
         continue;
       }
       if (l.pending) {
-        const r = choose(l, answer(l, road));
+        const r = choose(l, l.pending.event === "encounter" ? encounterWay(l, rep) : answer(l, road));
         life.fights += r.fights.length;
         life.won += r.fights.filter((f) => f.won).length;
         l = r.life;
@@ -185,7 +230,20 @@ function playLife(start, road, rep) {
       }
       if (!best) break;
       if (best.id === "search") memo.searched = l.age;
-      const r = act(l, best.id);
+      if (best.id === "trouble") memo.trouble = l.age;
+      const godFight = /^god:(slay|yield):/.test(best.id);
+      const godsBefore = godFight ? Object.keys(l.flags).filter((k) => /^(slain|yielded):/.test(k)).length : 0;
+      let r = act(l, best.id);
+      // A god's fight is turn by turn: play it out here, so the count says how it ended (0.28: gods are 0.9-1.2x you).
+      if (godFight) {
+        for (let guard = 0; r.life.battle && r.life.alive && guard < 20; guard++) {
+          const b = battleAuto(r.life);
+          if (b.life === r.life) break;
+          r = { ...b, fights: [...r.fights, ...b.fights] };
+        }
+        rep.gods.tried++;
+        if (Object.keys(r.life.flags).filter((k) => /^(slain|yielded):/.test(k)).length > godsBefore) rep.gods.won++;
+      }
       life.fights += r.fights.length;
       life.won += r.fights.filter((f) => f.won).length;
       if (r.life === l) break;
@@ -261,19 +319,21 @@ function mirror(l, n = 200) {
     // Since 0.27 fought turn by turn: the mirror carries your moves, speed and skills' edge.
     const me = structuredClone(l);
     me.rng = (me.rng + i * 7919) >>> 0;
-    const foe = { name: "your mirror", rating: rating(me, world(me.world)), kind: "mirror", world: me.world, abilities: me.abilities.map((a) => a.id), tags: [] };
+    // Your spells too: before 0.28 only you cast before the first turn, which the count below took for moving first.
+    const foe = { name: "your mirror", rating: rating(me, world(me.world)), kind: "mirror", world: me.world, abilities: me.abilities.map((a) => a.id), spells: spellsKnown(me).map((x) => x.id), tags: [] };
     const res = battleThrough(me, foe, { lethal: 0, title: "Mirror" });
     const f = res.fights[0];
     if (f?.won) won++;
     if (!res.life.alive) died++;
-    const first = f?.rounds?.find((x) => /^(You |Your mirror )/.test(x));
+    // The first move of the first turn, not the casting before it.
+    const first = f?.rounds?.find((x) => /^(You use |Your mirror uses )/.test(x));
     if (first?.startsWith("Your mirror")) firsts.them++;
     else firsts.you++;
   }
   return { won, n, died, firsts };
 }
 
-const rep = { lives: [], bugs: [], notes: [], mirrors: [] };
+const rep = { lives: [], bugs: [], notes: [], mirrors: [], ways: {}, encs: {}, spoilsPicks: {}, gods: { tried: 0, won: 0 } };
 const r = dice(SEED);
 for (let s = 0; s < SOULS; s++) {
   const road = ONLY ?? ROAD_IDS[s % ROAD_IDS.length];
@@ -336,6 +396,11 @@ console.log(`- every echo in one life: ${allEcho.length} lives`);
 console.log(`- the ascent: most beings beaten in a life ${Math.max(0, ...rep.lives.map((x) => x.ascent))} of ${BEINGS.length}; gods slain or yielded, most in a life ${Math.max(0, ...rep.lives.map((x) => x.gods))}`);
 console.log("\n## Fights");
 const f = rep.lives.reduce((a, x) => [a[0] + x.fights, a[1] + x.won], [0, 0]);
+const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ") || "none";
+console.log(`- encounters met: ${top(rep.encs)}`);
+console.log(`- ways in chosen: ${top(rep.ways)}`);
+console.log(`- what was done with the beaten: ${top(rep.spoilsPicks)}`);
+console.log(`- god fights: ${rep.gods.won} won of ${rep.gods.tried} (${pct(rep.gods.won, rep.gods.tried)})`);
 console.log(`- ${f[0]} fights, ${f[1]} won (${pct(f[1], f[0])}); ${rep.lives.reduce((n, x) => n + (x.turns ?? 0), 0)} turns fought turn by turn; spoils taken ${rep.lives.reduce((n, x) => n + (x.spoils ?? 0), 0)}`);
 console.log("\n## Moves, missions and the Far Reaches (since 0.27)");
 console.log(`- moves learned, most in a life ${Math.max(0, ...rep.lives.map((x) => x.moves ?? 0))}; awakened moves, most ${Math.max(0, ...rep.lives.map((x) => x.awake ?? 0))}`);

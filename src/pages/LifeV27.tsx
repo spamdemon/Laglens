@@ -6,20 +6,25 @@ import type { Life, World } from "../life/core";
 import type { ActionView, Result } from "../life/engine";
 import { actions, battleAct, battleAuto, takeSpoils, world, yearOf } from "../life/engine";
 import { moveOf, speedOf, statusText, TERRAIN, usable, type Battle, type BFighter } from "../life/battle";
-import { autoMoves, BASICS, equipMoves, knownMoves, loadout, moveLine, moveLv, moveXp, MOVE_LEVELS, SCHOOL_NAME, slotsOf, STATUS, type Move } from "../life/moves";
+import { autoMoves, BASICS, equipMoves, knownMoves, loadout, moveDef, moveLine, moveLv, moveXp, MOVE_LEVELS, SCHOOL_NAME, slotsOf, STATUS, type Move } from "../life/moves";
 import { mapOf, roadsOf, type Spot } from "../life/maps";
 import { boardOf, MISSION_RANKS, OFFICES, RANK_NEED } from "../life/missions";
 import { FAR_REALMS, LEGENDS, powerTable } from "../life/legends";
 import { abilityDef } from "../life/skills";
+import { NATURES, type NatureId } from "../life/natures";
+import { absorbLevel, absorbOdds, canBind, digesting, TASTES } from "../life/spoils";
 import type { Ctx } from "../life/core";
 
-const KIND: Record<Battle["kind"], [string, string]> = {
+export const KIND: Record<Battle["kind"], [string, string]> = {
   duel: ["Duel", "一騎打ち"],
   ambush: ["Ambush", "奇襲"],
   defend: ["Defence", "護衛"],
   waves: ["Waves", "連戦"],
   boss: ["Boss", "大将"],
   spar: ["Spar", "稽古"],
+  chase: ["Chase", "追跡"],
+  firstblood: ["First blood", "一本勝負"],
+  hold: ["Hold out", "籠城"],
 };
 
 /** A thin context for the battle helpers' read-only questions (what a move is, whether it can be used now). */
@@ -142,13 +147,14 @@ export function BattleView(props: { life: Life; w: World; onResult: (r: Result) 
           </ul>
         </div>
         <ol className="life-bt-log" aria-live="polite">
-          {b.log.length === 0 && <li className="faint">You face each other. Pick your first move.</li>}
           {b.log.slice(-9).map((x, i) => (
             <li key={`${b.log.length}-${i}`} className={`tone-${x.tone ?? "plain"}`}>
               {x.t > 0 && <span className="life-bt-turn">{x.t}</span>}
               {x.text}
             </li>
           ))}
+          {/* Before the first move, after any word about the ground or who they are (0.28). */}
+          {b.turn === 0 && <li className="faint">You face each other. Pick your first move.</li>}
         </ol>
         {!b.read && <p className="faint life-bt-hint">You can't read what they mean to do yet: use Read, or grow your fight sense (45), your senses (60) or your Will.</p>}
         {stuck && <p className="life-line tone-bad">You can't act this turn.</p>}
@@ -174,8 +180,14 @@ export function BattleView(props: { life: Life; w: World; onResult: (r: Result) 
 
 /** After a turn-based win: take a move, a skill, devour, spare or leave. */
 export function SpoilsView(props: { life: Life; onResult: (r: Result) => void }) {
-  const sp = props.life.spoils!;
-  const pick = (x: string) => props.onResult(takeSpoils(props.life, x));
+  const { life } = props;
+  const sp = life.spoils!;
+  const pick = (x: string) => props.onResult(takeSpoils(life, x));
+  const nat = sp.nature && sp.nature in NATURES ? NATURES[sp.nature as NatureId] : undefined;
+  const left = digesting(life);
+  const lv = absorbLevel(sp.power);
+  const taste = TASTES[sp.animal ? "beast" : ((sp.nature as NatureId) ?? "calm")];
+  const hunger = life.flags.hunger ?? 0;
   return (
     <div className="life-battle" role="dialog" aria-modal="true" aria-label="After the fight">
       <div className="life-battle-scroll life-spoils">
@@ -184,39 +196,82 @@ export function SpoilsView(props: { life: Life; onResult: (r: Result) => void })
             勝
           </span>
           <div>
-            <h2>{sp.foe} is beaten</h2>
-            <p className="faint">They were {sp.power >= 1 ? `${sp.power.toFixed(2)}× your power` : `${Math.round(sp.power * 100)}% of your power`}. What now?</p>
+            <h2>{sp.foe.charAt(0).toUpperCase() + sp.foe.slice(1)} is beaten</h2>
+            <p className="faint">
+              They were {sp.power >= 1 ? `${sp.power.toFixed(2)}× your power` : `${Math.round(sp.power * 100)}% of your power`}
+              {nat ? `, and ${nat.name.toLowerCase()}` : ""}
+              {sp.yielded ? ". They gave up" : ""}. What now?
+            </p>
           </div>
         </header>
-        <div className="life-spoils-grid">
+        <ul className="life-spoils-list">
           {sp.moves.map((id) => {
-            const m = BASICS.find((x) => x.id === id) ?? undefined;
-            const name = m?.name ?? movesName(id);
+            // Found in a screenshot: the fight log said "Iron hide" and this said "Iron Hide". The move's own name, as in the fight.
+            const name = moveDef(id)?.name ?? movesName(id);
             return (
-              <button key={id} className="btn" onClick={() => pick(`move:${id}`)} title={sp.absorb ? "Take it outright" : "Try to copy it from what you saw: the better your fight sense and eye, the better the odds"}>
-                {sp.absorb ? "Take" : "Copy"} the move {name}
-              </button>
+              <li key={id}>
+                <button className="btn" onClick={() => pick(`move:${id}`)}>
+                  {sp.absorb ? "Take" : "Copy"} the move {name}
+                </button>
+                <span className="faint">{sp.absorb ? "Yours outright." : "From what you saw: the better your fight sense and eye, the better the odds."}</span>
+              </li>
             );
           })}
           {sp.absorb &&
             sp.skills.map((id) => (
-              <button key={id} className="btn" onClick={() => pick(`skill:${id}`)} title="Absorb it: it starts at level 1 and grows with you. They live.">
-                Absorb the skill {abilityDef(id)?.name ?? id}
-              </button>
+              <li key={id}>
+                <button className="btn" disabled={left > 0} onClick={() => pick(`skill:${id}`)}>
+                  Absorb {abilityDef(id)?.name ?? id}
+                </button>
+                <span className="faint">
+                  {left > 0
+                    ? `Still settling the last one (${left} year${left === 1 ? "" : "s"}).`
+                    : `The skill itself at level ${lv}, if your soul takes it (${Math.round(absorbOdds(life) * 100)}%); otherwise level 1 and an echo of them. A year to settle. They live.`}
+                </span>
+              </li>
             ))}
           {sp.devour && (
-            <button className="btn danger" onClick={() => pick("devour")} title="Eat them: a lasting × to your power (more for stronger foes), a full heal and their best skill at level 3. It stains your karma.">
-              Devour them
-            </button>
+            <li>
+              <button className="btn danger" onClick={() => pick("devour")}>
+                Devour them
+              </button>
+              <span className="faint">Raw power (a lasting ×), a full heal, and a taste of what they were: {taste.text.charAt(0).toLowerCase() + taste.text.slice(1)} Hunger +15 (now {hunger}). No skills. Karma −4.</span>
+            </li>
           )}
-          <button className="btn" onClick={() => pick("spare")}>
-            Spare them (karma +1)
-          </button>
-          <button className="btn" onClick={() => pick("leave")}>
-            Leave
-          </button>
-        </div>
-        <p className="faint">Absorbing takes one thing and lets them live. Devouring takes their power itself, and them with it.</p>
+          {canBind(life, sp) && (
+            <li>
+              <button className="btn" onClick={() => pick("bind")}>
+                Make them serve you
+              </button>
+              <span className="faint">A follower who serves out of fear. Neglect them and they'll go{nat?.id === "proud" || nat?.id === "cruel" ? ", and they'll hate you for it" : ""}.</span>
+            </li>
+          )}
+          {!sp.animal && (
+            <li>
+              <button className="btn" onClick={() => pick("ask")}>
+                Ask what they know
+              </button>
+              <span className="faint">For their life: somewhere on your map you haven't found.</span>
+            </li>
+          )}
+          <li>
+            <button className="btn" onClick={() => pick("spare")}>
+              Spare them
+            </button>
+            <span className="faint">Karma +1. They'll remember it{nat ? (nat.id === "proud" || nat.id === "cruel" ? ": being spared shames them" : nat.id === "kind" || nat.id === "honourable" ? ": they may come back as a friend" : "") : ""}.</span>
+          </li>
+          <li>
+            <button className="btn" onClick={() => pick("finish")}>
+              Finish them
+            </button>
+            <span className="faint">Karma −2. Someone who loved them may come looking for you.</span>
+          </li>
+          <li>
+            <button className="btn" onClick={() => pick("leave")}>
+              Leave
+            </button>
+          </li>
+        </ul>
       </div>
     </div>
   );
@@ -337,7 +392,7 @@ export function MapTab(props: { life: Life; w: World; onAct: (id: string) => voi
         </p>
         {!hidden(s) && <p>{s.blurb}</p>}
         {s.kind !== "town" && TERRAIN[s.terrain] && <p className="faint">In a fight: {TERRAIN[s.terrain].note}</p>}
-        {s.finds?.length ? <p className="faint">Moves found here: {s.finds.map(movesName).join(", ")}.</p> : null}
+        {s.finds?.length ? <p className="faint">Moves found here: {s.finds.map((id) => moveDef(id)?.name ?? movesName(id)).join(", ")}.</p> : null}
         <div className="life-actions">
           {acts.map((a) => (
             <button key={a.id} className="btn" disabled={a.can !== true} title={a.can === true ? a.blurb : a.can} onClick={() => props.onAct(a.id)}>

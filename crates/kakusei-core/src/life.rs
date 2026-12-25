@@ -262,6 +262,36 @@ fn spirit_grade(dread: f64) -> &'static str {
     }
 }
 
+/// A person's nature, as the game works it out (natures.ts): kept on them, or from their id.
+fn nature_of(p: &serde_json::Value) -> String {
+    const NATURES: [&str; 10] = ["proud", "craven", "cunning", "cruel", "honourable", "reckless", "calm", "greedy", "zealous", "kind"];
+    if let Some(n) = p.get("nature").and_then(|n| n.as_str()).filter(|n| NATURES.contains(n)) {
+        return n.to_string();
+    }
+    let key = p.get("id").and_then(|x| x.as_str()).or_else(|| p.get("name").and_then(|x| x.as_str())).unwrap_or("");
+    let mut h: u32 = 2166136261;
+    for u in key.encode_utf16() {
+        h = (h ^ u as u32).wrapping_mul(16777619);
+    }
+    NATURES[(h % 10) as usize].to_string()
+}
+
+/// How a person mostly feels about you, if strongly (natures.ts `feeling`; before 0.28 only a bond).
+fn feeling_of(p: &serde_json::Value) -> Option<&'static str> {
+    let bond = p.get("bond").and_then(|x| x.as_f64()).unwrap_or(0.0).clamp(0.0, 100.0);
+    let get = |k: &str| match p.get("rel") {
+        Some(rel) => rel.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0),
+        None => match k {
+            "trust" => (bond * 0.6).round(),
+            "grudge" if p["role"] == "rival" => 25.0,
+            _ => 0.0,
+        },
+    };
+    let all = [("grudging", get("grudge")), ("afraid", get("fear")), ("respecting", get("respect")), ("trusting", get("trust"))];
+    let top = all.iter().fold(all[0], |a, b| if b.1 > a.1 { *b } else { a });
+    (top.1 >= 30.0).then_some(top.0)
+}
+
 pub fn for_claude() -> serde_json::Value {
     let now = load().map(|l| {
         let n = |k: &str| l.get(k).cloned().unwrap_or(serde_json::Value::Null);
@@ -450,6 +480,40 @@ pub fn for_claude() -> serde_json::Value {
             "awakened": awakened,
             "times": feast * 1.03_f64.powf(forged) * 1.04_f64.powi(awakened.min(15) as i32),
         });
+        // Since 0.28: people's natures and how they feel about you, the chapter of the life, the
+        // Chronicle, what the grandparents passed down, hunger and absorbing, and an encounter
+        // waiting for an answer. Counts only: no names, no memory text, no Chronicle text, no foe.
+        let people = l.get("people").and_then(|p| p.as_array()).cloned().unwrap_or_default();
+        let living: Vec<&serde_json::Value> = people.iter().filter(|x| x["alive"] == true).collect();
+        let mut natures = serde_json::Map::new();
+        let mut feelings = serde_json::Map::new();
+        for p in &living {
+            let k = nature_of(p);
+            let n = natures.get(&k).and_then(|n| n.as_u64()).unwrap_or(0) + 1;
+            natures.insert(k, serde_json::json!(n));
+            if let Some(f) = feeling_of(p) {
+                let n = feelings.get(f).and_then(|n| n.as_u64()).unwrap_or(0) + 1;
+                feelings.insert(f.to_string(), serde_json::json!(n));
+            }
+        }
+        v["peopleByNature"] = serde_json::Value::Object(natures);
+        v["peopleFeeling"] = serde_json::Value::Object(feelings);
+        v["memoriesKept"] = serde_json::json!(people.iter().map(|p| p.get("mem").and_then(|m| m.as_array()).map_or(0, |m| m.len())).sum::<usize>());
+        let stage = flag("stage").clamp(0.0, 4.0) as usize;
+        let chapter = ["Childhood", "Youth", "Prime", "Elder years", "Twilight"][stage];
+        v["chapter"] = serde_json::json!({ "number": stage + 1, "name": chapter });
+        let chron = l.get("chron").and_then(|c| c.as_array()).cloned().unwrap_or_default();
+        v["chronicle"] = serde_json::json!({
+            "moments": chron.iter().filter(|e| e["kind"] != "chapter").count(),
+            "deaths": chron.iter().filter(|e| e["kind"] == "death").count(),
+            "chapters": chron.iter().filter(|e| e["kind"] == "chapter").count(),
+        });
+        v["grandparentsPassedDown"] = serde_json::json!(flag("anc") == 1.0);
+        v["hunger"] = serde_json::json!(flag("hunger").clamp(0.0, 100.0));
+        v["absorbSettlingYears"] = serde_json::json!(flag("digest").max(0.0));
+        v["echoes"] = serde_json::json!(flag("echoes").max(0.0));
+        v["tastesDevoured"] = serde_json::json!(flags.map_or(0, |f| f.keys().filter(|k| k.starts_with("taste:")).count()));
+        v["encounterWaiting"] = serde_json::json!(l.pointer("/pending/event").and_then(|e| e.as_str()) == Some("encounter"));
         v
     });
     let legacy = load_legacy().map(|g| {
@@ -815,6 +879,52 @@ mod tests {
             let text = v.to_string();
             assert!(!text.contains("A Secret Rival"), "names in a fight stay out of Ask: {text}");
         });
+    }
+
+    #[test]
+    fn ask_sees_natures_feelings_chapters_and_the_chronicle_as_counts_only() {
+        with_temp_data_dir(|| {
+            let mut l = life("tenka", "Aoi");
+            l["flags"] = serde_json::json!({ "stage": 2, "anc": 1, "hunger": 30, "digest": 1, "echoes": 1, "taste:proud": 2 });
+            l["people"] = serde_json::json!([
+                { "id": "p1-1", "name": "Hidden Mother Name", "role": "mother", "alive": true, "bond": 80, "nature": "kind", "mem": [{ "age": 9, "what": "A private memory" }] },
+                { "id": "p2-2", "name": "Hidden Rival Name", "role": "rival", "alive": true, "bond": 10, "nature": "proud", "rel": { "trust": 0, "fear": 0, "respect": 10, "grudge": 70 }, "mem": [{ "age": 20, "what": "You beat them" }, { "age": 21, "what": "Again" }] },
+                { "id": "p3-3", "name": "Gone", "role": "friend", "alive": false, "bond": 50 }
+            ]);
+            l["chron"] = serde_json::json!([
+                { "age": 0, "stage": 0, "text": "Childhood begins.", "kind": "chapter" },
+                { "age": 12, "stage": 0, "text": "A secret chronicle line", "kind": "power" },
+                { "age": 14, "stage": 1, "text": "Youth begins.", "kind": "chapter" },
+                { "age": 15, "stage": 1, "text": "You killed someone", "kind": "death" }
+            ]);
+            l["pending"] = serde_json::json!({ "event": "encounter", "text": "Hidden Rival Name blocks your way", "options": [], "data": { "foe": "{\"name\":\"Hidden Rival Name\"}" } });
+            save(&l).unwrap();
+            let v = for_claude();
+            let p = &v["playing"];
+            assert_eq!(p["peopleByNature"], serde_json::json!({ "kind": 1, "proud": 1 }));
+            assert_eq!(p["peopleFeeling"], serde_json::json!({ "trusting": 1, "grudging": 1 }));
+            assert_eq!(p["memoriesKept"], 3);
+            assert_eq!(p["chapter"], serde_json::json!({ "number": 3, "name": "Prime" }));
+            assert_eq!(p["chronicle"], serde_json::json!({ "moments": 2, "deaths": 1, "chapters": 2 }));
+            assert_eq!(p["grandparentsPassedDown"], true);
+            assert_eq!(p["hunger"], 30.0);
+            assert_eq!(p["absorbSettlingYears"], 1.0);
+            assert_eq!(p["tastesDevoured"], 1);
+            assert_eq!(p["encounterWaiting"], true);
+            let text = v.to_string();
+            for secret in ["Hidden Mother Name", "Hidden Rival Name", "A private memory", "A secret chronicle line", "You killed someone"] {
+                assert!(!text.contains(secret), "{secret} stays out of Ask: {text}");
+            }
+        });
+    }
+
+    #[test]
+    fn nature_of_matches_the_game() {
+        // natures.ts works a nature out with FNV-1a over the id; these were checked against it.
+        let n = |id: &str| nature_of(&serde_json::json!({ "id": id }));
+        assert_eq!(n("p1-123456"), "calm");
+        assert_eq!(n("p7-42"), "greedy");
+        assert_eq!(nature_of(&serde_json::json!({ "id": "x", "nature": "calm" })), "calm");
     }
 
     #[test]

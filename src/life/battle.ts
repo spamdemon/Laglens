@@ -12,6 +12,7 @@
 // What happens after (death, a revive, wounds, wins, renown) is the same as
 // any fight's: the engine finishes it (engine.ts).
 import { isAnimal, type Ctx, type FightOpts, type FightState, type Foe, type Life, type Tone, type World } from "./core.ts";
+import { NATURES, greeting, type NatureId } from "./natures.ts";
 import { BASICS, canSee, levelMult, loadout, moveDef, moveLv, MOVE_LEVELS, STATUS, TAG_MOVES, techMove, type Fx, type Move, type School, type StatusId } from "./moves.ts";
 
 export interface BStatus {
@@ -54,12 +55,19 @@ export interface BFighter {
   phases?: { note: string; heal: number; boost: number; moves?: string[] }[];
   half?: { note: string; heal: number; boost: number };
   boss?: boolean;
+  /** The most one blow can take from this fighter (you, in a god's fight). */
+  cap?: number;
+  /** A god: can't be bound or caught in stopped time. */
+  godly?: boolean;
   tags?: string[];
   /** A copy of you: uses your moves exactly as you do. */
   mirror?: boolean;
+  /** What they're like (natures.ts), and whether a zealot's last stand has come. Since 0.28. */
+  nature?: NatureId;
+  rallied?: boolean;
 }
 
-export type Scenario = "duel" | "ambush" | "defend" | "waves" | "boss" | "spar";
+export type Scenario = "duel" | "ambush" | "defend" | "waves" | "boss" | "spar" | "chase" | "firstblood" | "hold";
 
 export interface BLine {
   t: number;
@@ -109,6 +117,11 @@ export interface Battle {
   read?: boolean;
   /** Who has acted this turn (a hold put on them then lasts a turn longer). */
   acted?: string[];
+  /** Since 0.28: a foe ran and got away, one gave up and paid, one who wouldn't finish you, and the turn a hold-out ends. */
+  escaped?: boolean;
+  yielded?: boolean;
+  spared?: boolean;
+  holdTo?: number;
 }
 
 /** What the engine's opening hands over: the fight state after skills, gear and seals. */
@@ -185,6 +198,19 @@ export function foeMoves(foe: Foe, w: World): string[] {
 function fighterOf(foe: Foe, i: number, w: World, power?: number): BFighter {
   const p = power ?? foe.rating;
   const big = foe.rating >= 4000 ? 2 : foe.rating >= 700 ? 1 : 0;
+  const fx = fighterBase(foe, i, w, p, big);
+  // What they're like changes how hard they hit and how much they can take.
+  const nat = foe.nature && foe.nature in NATURES ? NATURES[foe.nature as NatureId] : undefined;
+  if (nat) {
+    fx.nature = nat.id;
+    fx.dealt *= nat.dealt;
+    fx.taken *= nat.taken;
+    if (nat.id === "calm") fx.dodge += 0.04;
+  }
+  return fx;
+}
+
+function fighterBase(foe: Foe, i: number, w: World, p: number, big: number): BFighter {
   return {
     id: `f${i}`,
     name: foe.name,
@@ -250,7 +276,7 @@ export function makeBattle(c: Ctx, foe: Foe, opts: FightOpts, o: Opening, resume
   const f: BFighter[] = [me, main];
   (opts.more ?? []).forEach((x, i) => f.push(fighterOf(x, i + 1, w)));
   // Your team, if it's a real fight: two at most, at their own strength. A duel (or your mirror) is one on one.
-  if (!opts.spar && !opts.universal && foe.kind !== "mirror" && opts.scenario?.kind !== "duel")
+  if (!opts.spar && !opts.universal && foe.kind !== "mirror" && opts.scenario?.kind !== "duel" && !opts.formal)
     l.people
       .filter((p) => p.alive && p.role === "follower")
       .sort((a, b) => (b.tier ?? 1) - (a.tier ?? 1))
@@ -266,6 +292,22 @@ export function makeBattle(c: Ctx, foe: Foe, opts: FightOpts, o: Opening, resume
     main.moves = [...me.moves];
     Object.assign(main, { dealt: me.dealt, taken: me.taken, dodge: me.dodge, regen: me.regen, crit: me.crit, spd: me.spd, sta: me.sta, staMax: me.staMax, mirror: true });
     if (has(me, "keen")) main.st.push({ id: "keen", t: 1 });
+  } else if ((foe.tags ?? []).includes("divine") && opts.universal) {
+    // A god meets you as you are (since 0.28): as hard to hurt as your skills make you, with half your skills'
+    // edge in their blows, landing at least GOD_SURE of the time however well you dodge, never held fast or caught
+    // in a stopped moment; neither of you loses more than BOSS_HIT to one blow, and near a god your wounds close
+    // at half speed. (Over four god fights saved from the bot's lives: 37% to 79% your way, 8 or 9 turns each.) Found replaying god fights from the
+    // bot's lives: with your skills' edge (×3.6 to ×4.4 damage, 0.4 taken, 24 health back a turn, 80% crits)
+    // against a god with none, and the god held still, you won all 200 and walked off at 86 health.
+    Object.assign(main, { taken: Math.min(main.taken, me.taken), dealt: Math.max(main.dealt, 1 + Math.max(0, me.dealt - 1) * 0.5), crit: Math.max(main.crit, me.crit * 0.5), sta: Math.max(main.sta, me.sta), staMax: Math.max(main.staMax, me.staMax), godly: true });
+    if (main.st.some((x) => x.id === "stunned")) {
+      main.st = main.st.filter((x) => x.id !== "stunned");
+      st.rounds.push(`${foe.name} shrugs off your opening.`);
+    }
+    me.regen *= GOD_MEND;
+    me.cap = BOSS_HIT;
+    st.rounds.push(`${foe.name} is as hard to hurt as you are, hits with half your skills' edge, finds you however well you dodge, and won't be held or stopped.`);
+    st.rounds.push(`No one blow takes more than ${BOSS_HIT} from either of you, and near a god your wounds close at half speed.`);
   } else if (foe.abilities?.length) {
     // Their skills work for them as yours do for you.
     const n = foe.abilities.length;
@@ -301,6 +343,36 @@ export function makeBattle(c: Ctx, foe: Foe, opts: FightOpts, o: Opening, resume
     me.sta = Math.max(5, me.sta - 10);
   }
   if (kind === "defend") say(b, `Keep ${sc?.ward ?? "them"} alive: if they fall, you've lost.`);
+  if (kind === "chase") say(b, `${cap(foe.name)} runs for it. Catch them before they get clear: slow them, hold them, or end it fast.`);
+  if (kind === "firstblood") say(b, "First blood: whoever drops below 70 first has lost.");
+  if (kind === "hold") {
+    b.holdTo = sc?.turns ?? 5;
+    say(b, `Hold out for ${b.holdTo} turns.`);
+  }
+  if (opts.formal) say(b, "A formal duel: nobody runs, and nobody helps.");
+  // How you came in (since 0.28).
+  if (opts.edge?.foeHp) {
+    main.hp = Math.min(main.hp, opts.edge.foeHp);
+    say(b, `You got the first blow in unseen: ${foe.name} starts at ${opts.edge.foeHp}.`, "good");
+  }
+  if (opts.edge?.keen) addStatus(me, "keen", 2);
+  if (opts.edge?.slowed) addStatus(main, "slowed", 2);
+  // What they're like: a word first, then how they open.
+  const nat = main.nature ? NATURES[main.nature] : undefined;
+  if (nat && kind !== "spar") {
+    const known = foe.who ? l.people.find((p) => p.id === foe.who) : undefined;
+    say(b, `${cap(foe.name)} (${nat.name.toLowerCase()}): ${greeting(foe.name, known, nat.id)}`);
+    if (nat.opener === "bow") {
+      say(b, `${cap(foe.name)} bows before the first blow and gives you the first move.`);
+      addStatus(me, "keen", 1);
+    } else if (nat.opener === "trick" && !opts.edge?.foeHp && !opts.formal) {
+      addStatus(me, "poison", 3, 3);
+      say(b, `${cap(foe.name)} flicks a needle at you before it starts. Poisoned.`, "bad");
+    } else if (nat.opener === "rush") {
+      addStatus(main, "hasted", 1);
+      say(b, `${cap(foe.name)} rushes straight in.`, "bad");
+    } else if (nat.opener === "taunt") addStatus(main, "roused", 2, 0.1);
+  }
   if (b.waves.length) say(b, `${b.waves.length + 1} of them, one after another.`);
   if (st.over) b.over = st.over;
   else {
@@ -380,9 +452,15 @@ export function pick(c: Ctx, b: Battle, f: BFighter): { move: string; target: st
   if (f.charge) return { ...f.charge };
   const foes = enemiesOf(b, f);
   if (!foes.length) return { move: "guard", target: f.id };
+  const nat = f.side === "foe" && f.nature ? NATURES[f.nature] : undefined;
+  // Some run when it turns (since 0.28): the craven, the greedy (who pay to stop), anyone you're chasing.
+  if (f.side === "foe" && !f.boss && !b.opts.formal && b.kind !== "spar" && !blocked(f)) {
+    const run = b.kind === "chase" ? b.turn >= 1 && c.chance(0.45) : !!nat && nat.flee > 0 && f.hp < nat.flee && c.chance(0.7);
+    if (run) return { move: nat?.id === "greedy" && b.kind !== "chase" ? "yield" : "flee", target: f.id };
+  }
   // Foes go for you most of the time; in a defence, often for whoever you're keeping alive.
   const ward = foes.find((x) => x.id === "ward");
-  let target = f.side === "foe" ? (ward && c.chance(0.35) ? ward : c.chance(0.72) ? (foes.find((x) => x.side === "me") ?? foes[0]) : foes[Math.floor(c.rand() * foes.length)]) : [...foes].sort((a, z) => a.hp - z.hp)[0];
+  let target = f.side === "foe" ? (ward && c.chance(0.35 * (nat?.bias.ward ?? 1)) ? ward : c.chance(0.72) ? (foes.find((x) => x.side === "me") ?? foes[0]) : foes[Math.floor(c.rand() * foes.length)]) : [...foes].sort((a, z) => a.hp - z.hp)[0];
   if (target.still && f.side !== "foe") target = foes.find((x) => !x.still) ?? target;
   const charging = foes.some((x) => x.charge);
   const strongest = Math.max(...foes.map((x) => x.power));
@@ -439,6 +517,11 @@ export function pick(c: Ctx, b: Battle, f: BFighter): { move: string; target: st
         break;
     }
     if (m.heal) s = Math.max(s, ((f.max - f.hp) / 18) * (f.noHeal ? 0 : 1));
+    if (nat && s > 0) {
+      if (m.charge || id === "heavy") s *= nat.bias.heavy ?? 1;
+      if (m.special === "guard") s *= nat.bias.guard ?? 1;
+      if ((m.on ?? []).some(([sid]) => sid === "bleed" || sid === "burn" || sid === "poison")) s *= nat.bias.dot ?? 1;
+    }
     if (m.ward) s = Math.max(s, f.ward < 10 ? 1.2 + (charging ? 2 : 0) : 0.2);
     for (const [sid] of m.self ?? []) s += has(f, sid) ? -1 : STATUS[sid].good ? 1.2 + (b.turn <= 2 ? 0.6 : 0) : -0.4;
     for (const [sid] of m.on ?? []) s += has(target, sid) ? 0.1 : 1.1;
@@ -509,6 +592,9 @@ export function turn(c: Ctx, b: Battle, moveId: string, targetId?: string): true
   return true;
 }
 
+/** What a foe does when its move won't come: any move falls back to a strike, a strike to a guard, and a guard to nothing (so it always ends). */
+export const fallbackOf = (move: string): string | null => (move === "guard" ? null : move === "strike" ? "guard" : "strike");
+
 /** Plays the rest of the fight out with moves picked for you. */
 export function auto(c: Ctx, b: Battle) {
   for (let i = 0; i < 200 && !b.over; i++) {
@@ -538,12 +624,23 @@ function act(c: Ctx, b: Battle, f: BFighter, q: { move: string; target: string }
     if (f.charge) delete f.charge;
     return;
   }
+  if (q.move === "yield" && f.side === "foe") {
+    const purse = Math.max(5, Math.round(f.power / 20));
+    c.l.money += purse;
+    say(b, `${cap(f.name)} throws down a purse (${purse} gold) and backs away: “Enough! It's yours.”`, "good");
+    f.out = true;
+    b.yielded = true;
+    return;
+  }
   const m = moveOf(c, f, q.move);
   if (!m) return;
   if (usable(c, b, f, m) !== true && !f.charge) {
-    // A foe whose move isn't ready any more strikes instead.
+    // A foe whose move isn't ready any more strikes instead, or, too winded even to strike, guards and gets its breath back.
+    // (Found by replaying a god fight: a god out of stamina asked for a strike it couldn't pay for, again and again, until the stack ran out.)
     if (f.side === "me") return;
-    return act(c, b, f, { move: "strike", target: q.target });
+    const next = fallbackOf(q.move);
+    if (!next) return;
+    return act(c, b, f, { move: next, target: next === "guard" ? f.id : q.target });
   }
   // A wind-up: this turn it gathers, next turn it lands.
   if (m.charge && !f.charge) {
@@ -603,6 +700,17 @@ function act(c: Ctx, b: Battle, f: BFighter, q: { move: string; target: string }
       say(b, `${who} ${f.side === "me" ? "watch" : "watches"} ${target.side === "me" ? "you" : target.name}, and ${f.side === "me" ? "see" : "sees"} the opening.`);
       return;
     case "flee": {
+      if (f.side === "foe") {
+        // A foe running: easier when they're quicker, much harder when slowed or held.
+        const quick = speedOf(f) > speedOf(meOf(b)) * 1.1;
+        const odds = Math.min(0.9, 0.45 + (quick ? 0.2 : 0) + (has(f, "hasted") ? 0.15 : 0) - (has(f, "slowed") || has(f, "crushed") ? 0.35 : 0) - (has(f, "marked") ? 0.1 : 0));
+        if (c.chance(odds)) {
+          f.out = true;
+          b.escaped = true;
+          say(b, `${cap(f.name)} ran for it and got away.`, "bad");
+        } else say(b, `${cap(f.name)} tried to run. You cut them off.`, "good");
+        return;
+      }
       const faster = foes.some((x) => speedOf(x) > speedOf(f) * 1.1);
       const odds = Math.min(0.95, 0.4 + c.l.skills.fightiq / 300 + (has(f, "hasted") ? 0.2 : 0) + (has(f, "elsewhere") ? 0.3 : 0) - (faster ? 0.2 : 0));
       if (c.chance(odds)) {
@@ -620,8 +728,9 @@ function act(c: Ctx, b: Battle, f: BFighter, q: { move: string; target: string }
       return;
     case "stop": {
       const n = Math.max(2, Math.round(2 * (f.side === "me" ? 1 + (moveLv(c.l, m.id) >= 10 ? 0.5 : 0) : 1)));
-      for (const x of foes) if (!x.still) addStatus(x, "stopped", n + (b.acted?.includes(x.id) ? 1 : 0));
+      for (const x of foes) if (!x.still && !x.godly) addStatus(x, "stopped", n + (b.acted?.includes(x.id) ? 1 : 0));
       say(b, `${who} ${f.side === "me" ? "hold" : "holds"} the second still. Nothing else moves for ${n} turns.`, "power");
+      for (const x of foes) if (x.godly) say(b, `${cap(x.name)} won't be stopped.`);
       return;
     }
     case "rewind": {
@@ -696,6 +805,10 @@ function act(c: Ctx, b: Battle, f: BFighter, q: { move: string; target: string }
       for (const [sid, tt, v, ch] of m.on ?? []) {
         if (ch !== undefined && ch < 1 && !c.chance(ch)) continue;
         if (sid === "bleed" && t.side === "me" && c.l.abilities.some((a) => a.id === "nobleed")) continue;
+        if (t.godly && (sid === "bound" || sid === "stopped")) {
+          say(b, `${cap(t.name)} won't be ${sid === "bound" ? "held" : "stopped"}.`);
+          continue;
+        }
         addStatus(t, sid, tt + (DISABLE.includes(sid) && b.acted?.includes(t.id) ? 1 : 0), v);
         say(b, `${t.side === "me" ? "You're" : `${cap(t.name)} is`} ${STATUS[sid].name.toLowerCase()}${tt > 1 && tt < 99 ? ` for ${tt} turns` : ""}.`, t.side === "me" ? "bad" : undefined);
         if ((sid === "stunned" || sid === "bound" || sid === "stopped") && t.charge) {
@@ -706,6 +819,20 @@ function act(c: Ctx, b: Battle, f: BFighter, q: { move: string; target: string }
     }
   }
 }
+
+/**
+ * The most one blow takes from a boss (a god, a Legend, anything with a second phase), since 0.28.
+ * Found replaying a god fight 200 times: skills, gear, mastery and a lucky hit stacked to the full 100,
+ * so a god, their second wind and their rising again each went down to one blow. Now each has to be fought through.
+ * (With the rules below, the same god fight goes about 3 in 4 your way, over a dozen turns, and you end it at about a third of your health.)
+ */
+export const BOSS_HIT = 40;
+
+/** How fast your wounds close near a god (since 0.28). */
+export const GOD_MEND = 0.5;
+
+/** However well you dodge, a god's blows land at least this often (since 0.28). */
+export const GOD_SURE = 0.4;
 
 /** Blows from one fighter at another. Returns whether any landed. */
 function hit(c: Ctx, b: Battle, a: BFighter, d: BFighter, m: Move, hits: number, name = m.name): boolean {
@@ -718,7 +845,7 @@ function hit(c: Ctx, b: Battle, a: BFighter, d: BFighter, m: Move, hits: number,
   for (let i = 0; i < hits && !d.out; i++) {
     const keen = has(a, "keen") || has(d, "marked") || m.sure || has(d, "stopped");
     const dodge = has(d, "stopped") || has(d, "weightless") ? 0 : d.dodge + val(d, "veil") + (has(d, "hasted") ? 0.05 : 0) + (has(d, "foresight") ? 0.15 : 0) - (has(d, "crushed") ? 0.15 : 0) + (terrain?.dodge ?? 0);
-    const odds = Math.max(0.08, Math.min(0.95, 0.55 + (0.6 * (a.power - d.power)) / (a.power + d.power) + (m.acc ?? 0) + (a.side === "me" ? c.l.skills.fightiq * 0.001 : 0) - dodge - (a.sta <= 0 ? 0.08 : 0)));
+    const odds = Math.max(a.godly ? GOD_SURE : 0.08, Math.min(0.95, 0.55 + (0.6 * (a.power - d.power)) / (a.power + d.power) + (m.acc ?? 0) + (a.side === "me" ? c.l.skills.fightiq * 0.001 : 0) - dodge - (a.sta <= 0 ? 0.08 : 0)));
     if (!keen && !c.chance(odds)) continue;
     any = true;
     let x = (a.side === "foe" ? c.w.body.dmg * 22 : 24) * Math.pow(a.power / Math.max(1, d.power), 0.9) * (0.8 + c.rand() * 0.4) * (m.power ?? 1);
@@ -742,9 +869,9 @@ function hit(c: Ctx, b: Battle, a: BFighter, d: BFighter, m: Move, hits: number,
       d.ward -= soak;
       x -= soak;
     }
-    x = Math.min(100, x);
+    x = Math.min(d.cap ?? (d.boss ? BOSS_HIT : 100), x);
     // Far more than a body can take, from someone faster: a killing blow.
-    if (d.side === "me" && raw >= 100 && speedOf(a) > speedOf(d) * 1.1 && !b.opts.spar) b.killed = true;
+    if (d.side === "me" && raw >= 100 && !d.cap && speedOf(a) > speedOf(d) * 1.1 && !b.opts.spar) b.killed = true;
     d.hp -= x;
     total += x;
     if (d.side === "me") b.hits.push(x);
@@ -791,6 +918,14 @@ function endFighter(b: Battle, d: BFighter, sure: boolean) {
   }
   d.hp = Math.min(d.hp, 0);
   if (d.side === "me") {
+    // The kind and the honourable won't finish someone who's down (since 0.28).
+    const main = b.f[1];
+    if (main && !main.out && main.side === "foe" && !main.boss && (main.nature === "kind" || main.nature === "honourable")) {
+      d.hp = 1;
+      b.spared = true;
+      b.killed = false;
+      say(b, `${cap(main.name)} stops: “That's enough.” You're beaten, and alive.`, "bad");
+    }
     b.over = "lost";
     return;
   }
@@ -808,11 +943,29 @@ function check(b: Battle) {
     b.over = "lost";
     return;
   }
+  if (b.kind === "firstblood") {
+    if (me.hp < 70) {
+      b.over = "lost";
+      say(b, "First blood to them.", "bad");
+      return;
+    }
+    if (b.f.some((x) => x.side === "foe" && x.hp < 70)) {
+      b.over = "won";
+      say(b, "First blood to you.", "good");
+      return;
+    }
+  }
   if (!living(b, "foe").length) {
     const next = b.waves.shift();
     if (next) {
       b.f.push(next);
       say(b, `Another one comes: ${next.name}.`, "bad");
+      return;
+    }
+    // In a chase, the one you were after getting clear is a loss.
+    if (b.kind === "chase" && b.escaped && b.f[1].hp > 0) {
+      b.over = "lost";
+      say(b, `${cap(b.f[1].name)} got clean away.`, "bad");
       return;
     }
     b.over = "won";
@@ -851,9 +1004,19 @@ function endOfTurn(b: Battle) {
       f.power *= p.boost;
       say(b, p.note, "power");
     }
+    // A zealot near the end comes on harder (since 0.28).
+    if (f.nature === "zealous" && !f.rallied && f.hp > 0 && f.hp < 40) {
+      f.rallied = true;
+      f.dealt *= 1.3;
+      say(b, `${cap(f.name)} won't fall: they come on harder.`, "bad");
+    }
     if (f.hp <= 0) endFighter(b, f, false);
   }
   check(b);
+  if (!b.over && b.kind === "hold" && b.turn >= (b.holdTo ?? 5)) {
+    b.over = "won";
+    say(b, "You held. They pull back.", "good");
+  }
   if (!b.over && b.turn >= b.max) {
     // Time's up: whoever came off better wins; ties go to you.
     const me = meOf(b);
@@ -884,7 +1047,7 @@ export function finalState(b: Battle): FightState {
     dodge: me.dodge,
     stamina: me.sta,
     foeStun: 0,
-    notes: b.notes.filter((n) => !n.startsWith("life:")),
+    notes: [...b.notes.filter((n) => !n.startsWith("life:")), ...(b.escaped ? ["They got away."] : []), ...(b.yielded ? ["They gave up and paid."] : []), ...(b.spared ? ["They wouldn't finish you."] : [])],
     rounds: b.log.map((x) => x.text),
     over,
     ...(b.killed && over === "lost" && me.hp <= 0 ? { killed: true } : {}),
