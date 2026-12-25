@@ -5,7 +5,8 @@
 // grimoire sought again and again, no way to have a child on the Blood road), with the bug hunter's quick run.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { act, actions, ageUp, loopBack, newLife } from "../src/life/engine.ts";
+import { act, actions, ageUp, loopBack, newLife, rating, run } from "../src/life/engine.ts";
+import { xpNeed } from "../src/life/systems.ts";
 import { GODS } from "../src/life/skills-divine.ts";
 import { GOD_POWER } from "../src/life/ascent.ts";
 import {
@@ -424,4 +425,31 @@ test("the bug hunter: a short run in every world with all five styles finds no b
     [],
     report(h),
   );
+});
+
+test("an easy win teaches the skills you used no more than a loss; a fight near your strength four times as much", () => {
+  // Skill experience banked so far, through level-ups.
+  const banked = (l) => {
+    const a = l.abilities.find((x) => x.id === "thick-skin");
+    let n = a.xp;
+    for (let lv = 1; lv < a.lv; lv++) n += xpNeed("thick-skin", lv);
+    return n;
+  };
+  const fresh = (seed) => {
+    const l = hero({ seed });
+    l.abilities = [{ id: "thick-skin", lv: 1, xp: 0 }];
+    return l;
+  };
+  let easy = 0;
+  let near = 0;
+  for (let i = 0; i < 30 && !(easy && near); i++) {
+    const l = fresh(3340 + i);
+    const e = run(l, (c) => c.fight({ name: "a stray", rating: 1, kind: "human", tags: [], abilities: [] }, { lethal: 0, title: "Easy" }));
+    if (!easy && e.life.alive && e.life.wins > l.wins) easy = banked(e.life);
+    const n = run(l, (c) => c.fight({ name: "a match", rating: rating(c.l, c.w) * 0.9, kind: "human", tags: [], abilities: [] }, { lethal: 0, title: "Near" }));
+    if (!near && n.life.alive && n.life.wins > l.wins) near = banked(n.life);
+  }
+  assert.ok(easy > 0, "won an easy fight");
+  assert.ok(near > 0, "won a fight near your strength");
+  assert.ok(Math.abs(near / easy - 4) < 0.01, `near ${near} vs easy ${easy}`);
 });

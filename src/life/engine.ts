@@ -1076,7 +1076,7 @@ export function finishFight(c: Ctx, foe: Foe, opts: FightOpts, o: Opened, hits: 
       if (up) report.notes.push(up);
     }
     if (hp < 30 && !won && injuryOf(l) === 0 && c.chance(0.5)) c.wound(2);
-    closeFight(c, foe, opts, st, kit, report, hits, !!extra.battle);
+    closeFight(c, foe, opts, st, kit, report, hits, !!extra.battle, foeT < myT - 1 && !foe.rose);
     // Someone you know remembers how it went (natures.ts).
     afterFight(c, foe, won);
     // A bloodline may wake (bloodlines.ts).

@@ -542,7 +542,7 @@ export function blow(c: Ctx, st: FightState, kit: Kit, base: number, round: numb
 }
 
 /** After a fight: wounds, conditions, what you learned, what it cost. */
-export function closeFight(c: Ctx, foe: Foe, opts: FightOpts, st: FightState, kit: Kit, report: FightReport, hits: number[], battle = false) {
+export function closeFight(c: Ctx, foe: Foe, opts: FightOpts, st: FightState, kit: Kit, report: FightReport, hits: number[], battle = false, easy = false) {
   const { l } = c;
   if (!l.alive) return;
   const hurt: string[] = [];
@@ -568,7 +568,9 @@ export function closeFight(c: Ctx, foe: Foe, opts: FightOpts, st: FightState, ki
     // Say so plainly: a forbidden art spends years of your life each real fight.
     report.notes.push(`Forbidden arts cost you ${kit.lifeCost.toFixed(2)} years of your lifespan in this fight.`);
   }
-  for (const id of kit.used) xpAb(c, id, report.won ? (spar ? 2 : 4) : 1);
+  // Since 0.33 beating someone two tiers or more below you teaches your skills no more than a loss does, so a life
+  // can't level its skills off bandits it outgrew long ago (the bug hunter's farmed levels; surges follow the same rule).
+  for (const id of kit.used) xpAb(c, id, report.won ? (spar ? 2 : easy ? 1 : 4) : 1);
   // A turn-based win offers what you could take afterwards instead (battle.ts spoils).
   if (report.won && !spar && !battle && foe.abilities?.length) {
     const take = foe.abilities.find((a) => !l.abilities.some((x) => x.id === a && x.lv >= 10));
