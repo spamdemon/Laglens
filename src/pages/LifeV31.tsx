@@ -222,6 +222,11 @@ export function GameMenu(props: MenuProps) {
 
 /** Where each update's news can be found on the Life page (tab ids), newest first. */
 const WHERE: Record<string, { tab: string; label: string }[]> = {
+  "new:0.34": [
+    { tab: "undying", label: "Undying tab (Seals, the Last Hour)" },
+    { tab: "path", label: "Path tab (Becomings)" },
+    { tab: "skills", label: "Skills tab" },
+  ],
   "new:0.33": [
     { tab: "gods", label: "Gods tab (Reckoning)" },
     { tab: "people", label: "People tab (Take in a child)" },

@@ -193,8 +193,8 @@ test("the menu's broadsheet and the Codex have the 0.31 articles, the stall list
   const all = codex();
   for (const id of ["new:0.31", "life:shelf", "growth:stall"]) assert.ok(all.some((e) => e.id === id), id);
   // 0.33 is newest now (life-v33.test.mjs); 0.31 comes two after it.
-  assert.equal(NEWS[2].id, "new:0.31");
-  assert.match(NEWS[2].body.join(" "), /shelf/);
+  assert.equal(NEWS[3].id, "new:0.31");
+  assert.match(NEWS[3].body.join(" "), /shelf/);
   // Newest first, each one a version.
   assert.ok(NEWS.every((e) => /^new:\d+\.\d+(\.\d+)?$/.test(e.id) && e.body.length > 0));
   const stall = all.find((e) => e.id === "growth:stall").body.join(" ");

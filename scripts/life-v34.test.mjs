@@ -442,3 +442,21 @@ test("a reckoning fight that kills you is counted as lost (it was counted as nei
   assert.equal(w.won + w.lost, w.heat);
   if (!l.alive && /Poseidon/.test(l.cause ?? "")) assert.ok(w.lost >= 1);
 });
+
+// ------------------------------------------------------------------ the Codex's What's new
+
+test("the Codex and the broadsheet lead with 0.34, and every link in it goes somewhere", async () => {
+  const { codex, NEWS } = await import("../src/life/codex.ts");
+  const all = codex();
+  const ids = new Set(all.map((e) => e.id));
+  assert.equal(NEWS[0].id, "new:0.34");
+  assert.equal(NEWS[0].sub, "Newest");
+  assert.equal(all.filter((e) => e.sub === "Newest").length, 1);
+  assert.equal(all.find((e) => e.sub === "Newest").id, "new:0.34");
+  for (const r of NEWS[0].related) assert.ok(ids.has(r), `new:0.34 links to ${r}`);
+  const body = NEWS[0].body.join(" ");
+  assert.ok(body.includes(`${BUDGET} points`), "names the budget");
+  assert.ok(body.includes(`+${Math.round(PACT_CAP * 100)}%`), "names the pact cap");
+  assert.ok(body.includes(`${BECOMINGS.length} worlds`), "counts the worlds with a kind to become");
+  assert.match(body, /Chess/);
+});

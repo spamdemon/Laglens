@@ -1286,16 +1286,16 @@ test("v0.31: the broadsheet prints the newest update first and its links go wher
   const paper = page.getByRole("dialog", { name: "The Kakusei Broadsheet" });
   await expect(paper.locator(".life-paper-jp")).toHaveText("覚醒新報");
   await expect(paper.locator(".life-paper-line")).toContainText(/Special edition · Kakusei \d+\.\d+\.\d+ · \d+ updates in print/);
-  // Since 0.33 the world fighting back is the front page; 0.32's scenes come next.
-  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.33 · Newest");
-  await expect(paper.locator(".life-paper-lead h3")).toHaveText("The world fights back, challenges, and where and how you're born");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.32");
-  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("339 scenes of a life, a cast of 30 and how often they come");
+  // Since 0.34 one budget, sealing and becomings are the front page; 0.33's world fighting back comes next.
+  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.34 · Newest");
+  await expect(paper.locator(".life-paper-lead h3")).toHaveText("Every people on one budget, seal anyone you beat, and becoming a world's own kind");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.33");
+  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("The world fights back, challenges, and where and how you're born");
   await expect(paper.locator(".life-paper-item .life-paper-kicker").last()).toHaveText("No. 0.18");
   // A tab link closes the paper and opens the tab.
-  await paper.locator(".life-paper-lead").getByRole("button", { name: "Gods tab (Reckoning)" }).click();
+  await paper.locator(".life-paper-lead").getByRole("button", { name: "Path tab (Becomings)" }).click();
   await expect(paper).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: "Gods", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Path", exact: true })).toHaveAttribute("aria-selected", "true");
   // A Codex link opens that article.
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("button", { name: "Read the broadsheet" }).click();
@@ -1305,7 +1305,7 @@ test("v0.31: the broadsheet prints the newest update first and its links go wher
   // The menu link opens the menu.
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Read the broadsheet" }).click();
-  await paper.locator(".life-paper-lead").getByRole("button", { name: "Menu (Copy playtest notes)", exact: true }).click();
+  await paper.locator(".life-paper-item").filter({ hasText: "No. 0.33" }).getByRole("button", { name: "Menu (Copy playtest notes)", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
 });
 

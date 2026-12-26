@@ -1115,10 +1115,24 @@ function v33Entries(): CodexEntry[] {
 /** What's new in each update, newest first (the Codex's "What's new", and the broadsheet since 0.31). */
 export const NEWS: CodexEntry[] = [
   {
+    id: "new:0.34",
+    cat: "What's new",
+    title: "0.34: every people on one budget, seal anyone you beat, and becoming a world's own kind",
+    sub: "Newest",
+    body: [
+      `One budget: every people spends the same ${BUDGET} points its own way (growth, surges, years, gifts and the choice of forms), so none grows twice as fast as another. Humans grow ×1.15, every people has a third road of forms and a second deathless form, and humans a fourth road.`,
+      `Seal anyone you beat, a person, a beast, a demon, an angel, even a god: into your grimoire as a page, or into yourself, where it may fight to get out. A demon or angel sealed in you offers a pact on terms you choose, and a pact never adds more than +${Math.round(PACT_CAP * 100)}%.`,
+      `${LAST_HOUR.name.charAt(0).toUpperCase()}${LAST_HOUR.name.slice(1)}: no road makes you one of the Undying the moment its last step is done. Death comes to see if you're ready, once a year, and you walk one road at a time.`,
+      `Becomings: each of the ${BECOMINGS.length} worlds has its own kind to become, the way its story tells it, and a head who rules it. Be called or born to it, live with the head through summons, audiences and scenes, rise through four ranks, then face the head and take the power or end it, or break away.`,
+      "A compact Skills tab: a skill is one row with its own Practise button, what it does folds away, and you can find, filter and sort, so there's far less scrolling to train.",
+      "Elsewhere in Kakusei: Chess, with Kakusei's own armoured 3D pieces in red and purple, four levels and two players; and every page now wears its own seal in Life's ink.",
+    ],
+    related: ["growth:budget", "undying:sealing", "undying:last-hour", "ways:becomings", "undying:side"],
+  },
+  {
     id: "new:0.33",
     cat: "What's new",
     title: "0.33: the world fights back, challenges, and where and how you're born",
-    sub: "Newest",
     body: [
       "The world fights back: kill a god and its pantheon sends someone after you; grow too strong and a god strikes first; ring out past your world's edge and something from beyond comes to see why; get famous and challengers come to your door. The Gods tab's Reckoning shows every one's odds and why, and you can veil your power to be harder to find.",
       `Challenges: ${CHALLENGES.length} vows for a life (${CHALLENGES.map((x) => x.name).join(", ")}), chosen on the start screen and shown as seals on the sheet.`,

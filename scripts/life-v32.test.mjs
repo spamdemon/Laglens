@@ -250,7 +250,7 @@ test("the Codex and Ask know 0.32 (counts only for Ask)", () => {
   const all = codex();
   for (const id of ["new:0.32", "life:threads", "life:cast", "faq:scenes"]) assert.ok(all.some((e) => e.id === id), id);
   // 0.33 is newest now (life-v33.test.mjs); 0.32 comes right after it.
-  assert.equal(NEWS[1].id, "new:0.32");
+  assert.equal(NEWS[2].id, "new:0.32");
   const cast = all.find((e) => e.id === "life:cast").body.join(" ");
   for (const m of CAST) assert.ok(cast.includes(m.name), m.name);
   const ask = readFileSync("crates/kakusei-core/src/assistant/mod.rs", "utf8");
