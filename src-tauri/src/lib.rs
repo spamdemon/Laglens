@@ -1377,6 +1377,35 @@ async fn looks_import(app: tauri::AppHandle) -> Result<Option<ImportedLook>, Str
     blocking(move || kakusei_core::looks::import(&path)).await.map(|(status, name)| Some(ImportedLook { status, name }))
 }
 
+// ---------------------------------------------------------------- chess
+
+use kakusei_core::chess;
+
+#[tauri::command]
+async fn chess_load() -> Result<serde_json::Value, String> {
+    blocking(|| Ok(serde_json::json!({ "game": chess::load_game(), "record": chess::record() }))).await
+}
+
+#[tauri::command]
+async fn chess_save_game(game: chess::Game) -> Result<(), String> {
+    blocking(move || chess::save_game(&game)).await
+}
+
+#[tauri::command]
+async fn chess_clear_game() -> Result<(), String> {
+    blocking(chess::clear_game).await
+}
+
+#[tauri::command]
+async fn chess_finish(result: chess::Finished) -> Result<Vec<chess::Finished>, String> {
+    blocking(move || chess::finish(result)).await
+}
+
+#[tauri::command]
+async fn chess_clear_record() -> Result<(), String> {
+    blocking(chess::clear_record).await
+}
+
 // ---------------------------------------------------------------- life
 
 use kakusei_core::life::{self, GraveEntry};
@@ -2179,6 +2208,11 @@ pub fn run() {
             your_data_show,
             your_data_delete,
             your_data_quit,
+            chess_load,
+            chess_save_game,
+            chess_clear_game,
+            chess_finish,
+            chess_clear_record,
             life_load,
             life_save,
             life_shelf,

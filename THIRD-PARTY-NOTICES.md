@@ -382,7 +382,7 @@ Libraries under the Mozilla Public License 2.0 are used unchanged; their source 
 | [zlib-rs](https://github.com/trifectatechfoundation/zlib-rs) | 0.6.9 | Zlib |
 | [zmij](https://github.com/dtolnay/zmij) | 1.0.23 | MIT |
 
-## npm packages in the interface (75)
+## npm packages in the interface (76)
 
 | Package | Version | License |
 | --- | --- | --- |
@@ -457,6 +457,7 @@ Libraries under the Mozilla Public License 2.0 are used unchanged; their source 
 | [react-dom](https://github.com/react/react.git) | 19.3.1 | MIT |
 | [rope-sequence](https://github.com/marijnh/rope-sequence.git) | 1.3.4 | MIT |
 | [scheduler](https://github.com/react/react.git) | 0.28.0 | MIT |
+| [three](https://github.com/mrdoob/three.js) | 0.188.0 | MIT |
 | [use-sync-external-store](https://github.com/react/react.git) | 1.7.0 | MIT |
 | [w3c-keyname](https://github.com/marijnh/w3c-keyname.git) | 2.2.8 | MIT |
 | [y-protocols](https://github.com/yjs/y-protocols.git) | 1.0.7 | MIT |
@@ -13988,6 +13989,32 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+```
+
+### three 0.188.0 (LICENSE)
+
+```text
+The MIT License
+
+Copyright © 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```
 
 ### time 0.3.55 (LICENSE-MIT), time-core 0.1.9 (LICENSE-MIT), time-macros 0.2.32 (LICENSE-MIT)

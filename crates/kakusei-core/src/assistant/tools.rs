@@ -253,6 +253,15 @@ const DEFS: &[Def] = &[
         schema: no_input,
     },
     Def {
+        name: "chess",
+        label: "Looking at your chess record",
+        description: "The Chess page: how many games the user won, lost and drew against Kakusei at each level (1 Foot soldier, \
+                      2 Samurai, 3 General, 4 Warlord), how many two-player games they finished, how many ended in checkmate or \
+                      resignation, and whether a game is in progress (its mode, level, the side they play and how many moves in). \
+                      Never the moves of any game. Use for questions about their chess and which level to try next.",
+        schema: no_input,
+    },
+    Def {
         name: "life_game",
         label: "Looking at your Kakusei Life game",
         description: "Kakusei Life, the life game on the Life page: the life being played (world, name and family name, age, \
@@ -385,6 +394,7 @@ impl ToolRunner for KakuseiTools {
             "music" => json!({ "onThisPc": crate::music::summary(), "spotify": crate::spotify::summary() }),
             "app_look" => look_for_claude(&crate::looks::status().look),
             "dojo" => crate::dojo::for_claude(),
+            "chess" => crate::chess::for_claude(),
             "life_game" => crate::life::for_claude(),
             "calendar" => crate::calendar::for_claude(crate::calendar::date::local_now()),
             "books" => json!({

@@ -38,6 +38,8 @@ import { DojoPage } from "./pages/DojoPage";
 import { LifePage } from "./pages/LifePage";
 // Books carries a large editor, so it loads only when opened.
 const BooksPage = lazy(() => import("./pages/BooksPage"));
+// Chess carries a 3D engine, so it loads only when opened.
+const ChessPage = lazy(() => import("./pages/ChessPage"));
 import { PlayerBar } from "./components/PlayerBar";
 import { PlayerContext, usePlayerState } from "./usePlayer";
 import { getVersion } from "@tauri-apps/api/app";
@@ -49,7 +51,7 @@ type State =
   | { kind: "done"; report: ScanReport }
   | { kind: "error"; message: string };
 
-type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks" | "music" | "journal" | "calendar" | "books" | "dojo" | "life";
+type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks" | "music" | "journal" | "calendar" | "books" | "dojo" | "life" | "chess";
 
 const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
   { group: null, items: [{ id: "ask", label: "Ask Kakusei" }] },
@@ -100,6 +102,7 @@ const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
     items: [
       { id: "dojo", label: "Dojo" },
       { id: "life", label: "Life" },
+      { id: "chess", label: "Chess" },
     ],
   },
 ];
@@ -558,6 +561,13 @@ export default function App() {
         {visited.has("life") && (
           <div hidden={page !== "life"}>
             <LifePage notify={notify} active={page === "life"} />
+          </div>
+        )}
+        {visited.has("chess") && (
+          <div hidden={page !== "chess"}>
+            <Suspense fallback={<div className="page"><p className="sub">Setting up the board…</p></div>}>
+              <ChessPage notify={notify} active={page === "chess"} />
+            </Suspense>
           </div>
         )}
       </main>

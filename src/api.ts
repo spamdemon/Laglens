@@ -4,6 +4,9 @@ import type { Life } from "./life/core";
 import type { GraveEntry } from "./life/engine";
 import type { Legacy } from "./life/legacy";
 import type {
+  ChessFinished,
+  ChessGame,
+  ChessSaved,
   DataDeleted,
   LifeGrave,
   ShelfEntry,
@@ -728,6 +731,12 @@ export const dojoDeleteText = (id: string): Promise<OwnText[]> =>
 // ---------------------------------------------------------------- Kakusei Life
 
 export const lifeLoad = (): Promise<Life | null> => (isDesktop ? call("life_load") : demo().then((d) => d.lifeLoad()));
+// Chess (v0.34): the game in progress and the record of finished games.
+export const chessLoad = (): Promise<ChessSaved> => (isDesktop ? call("chess_load") : demo().then((d) => d.chessLoad()));
+export const chessSaveGame = (game: ChessGame): Promise<void> => (isDesktop ? call("chess_save_game", { game }) : demo().then((d) => d.chessSaveGame(game)));
+export const chessClearGame = (): Promise<void> => (isDesktop ? call("chess_clear_game") : demo().then((d) => d.chessClearGame()));
+export const chessFinish = (result: ChessFinished): Promise<ChessFinished[]> => (isDesktop ? call("chess_finish", { result }) : demo().then((d) => d.chessFinish(result)));
+export const chessClearRecord = (): Promise<void> => (isDesktop ? call("chess_clear_record") : demo().then((d) => d.chessClearRecord()));
 export const lifeSave = (life: Life): Promise<void> => (isDesktop ? call("life_save", { life }) : demo().then((d) => d.lifeSave(life)));
 export const lifeAbandon = (): Promise<void> => (isDesktop ? call("life_abandon") : demo().then((d) => d.lifeAbandon()));
 export const lifeGraveyard = (): Promise<LifeGrave[]> => (isDesktop ? call("life_graveyard") : demo().then((d) => d.lifeGraveyard()));

@@ -2062,3 +2062,32 @@ export interface DataDeleted {
   files: number;
   left: string[];
 }
+
+// ---------------------------------------------------------------- chess (v0.34)
+
+export type ChessSide = "r" | "p";
+export interface ChessGame {
+  /** "ai" against Kakusei, "two" for two players on this PC. */
+  mode: "ai" | "two";
+  /** 1 Foot soldier, 2 Samurai, 3 General, 4 Warlord. */
+  level: number;
+  /** The side the person plays against Kakusei (red moves first). */
+  you: ChessSide;
+  /** Every move from the start, in UCI (e2e4, e7e8q). */
+  moves: string[];
+  started: number;
+}
+export type ChessHow = "checkmate" | "stalemate" | "repetition" | "fifty" | "material" | "resigned";
+export interface ChessFinished {
+  mode: "ai" | "two";
+  level: number;
+  you: ChessSide;
+  winner: ChessSide | "draw";
+  how: ChessHow;
+  plies: number;
+  ended: number;
+}
+export interface ChessSaved {
+  game: ChessGame | null;
+  record: ChessFinished[];
+}

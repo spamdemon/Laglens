@@ -10,6 +10,7 @@ pub mod assistant;
 pub mod books;
 pub mod calendar;
 pub mod changes;
+pub mod chess;
 pub mod cleanup;
 pub mod collect;
 pub mod devices;
