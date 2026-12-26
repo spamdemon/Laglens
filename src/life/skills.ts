@@ -2053,20 +2053,28 @@ export function strainOf(l: Life): number {
   return Math.max(0, Math.min(6, over - Math.floor(l.stats.mind / 25)));
 }
 
+/**
+ * Healing a year, in health points (a rest gives 30). Since 0.34: some forms and skills wrote it as a share ("you heal
+ * 20% faster", 0.2), which added a fifth of a point; a value under 1 now counts as that share of a rest (0.2 is 6).
+ * Found with the people budget (budget.ts), like presence (systems.ts presencePoints).
+ */
+export const healPoints = (key: string, v: number) => (key === "heal" && v !== 0 && Math.abs(v) < 1 ? v * 30 : v);
+
 export function lifeFx(l: Life, key: Exclude<keyof LifeFx, "gain">): number {
   let n = 0;
   const stage = stageOf(l);
   for (const o of l.abilities ?? []) {
     const d = abilityDef(o.id);
-    const v = d?.lx?.[key];
-    if (v === undefined || dormant(l, o.id)) continue;
+    const raw = d?.lx?.[key];
+    if (raw === undefined || dormant(l, o.id)) continue;
+    const v = typeof raw === "number" ? healPoints(key, raw) : raw;
     // Points a year are whole and don't grow with level.
     n += typeof v === "boolean" ? (v ? 1 : 0) : key === "floor" || key === "moodcap" ? 0 : key === "ap" || key === "social" || key === "solo" || key === "drill" ? v : v * scaleOf(o.lv) * stage.life;
   }
   const boost = 1 + combatSum(l, "runes");
   for (const r of activeRunes(l)) {
     const v = r.def.lx?.[key];
-    if (v !== undefined) n += typeof v === "boolean" ? (v ? 1 : 0) : v * boost;
+    if (v !== undefined) n += typeof v === "boolean" ? (v ? 1 : 0) : healPoints(key, v) * boost;
   }
   if (key === "learn") n += STAGE_LEARN[STAGES.indexOf(stage)];
   if (key === "heal") n -= 0.05 * strainOf(l);

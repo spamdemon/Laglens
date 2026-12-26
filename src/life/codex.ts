@@ -22,6 +22,7 @@ import { GODS } from "./skills-divine.ts";
 import { AFF_GRADES, DAYS, HIDE_IN, KNOTS, PRISONS, ROADS, SEAL_CAP, SEAL_MASTERS, SPIRIT_GRADES, SPIRIT_NAME, UNENDING_AT, WARDENS } from "./undying.ts";
 import { DEATHLESS_AT } from "./deathless.ts";
 import { BREAK_MULT, BREAK_NAME, breakNeed, FORM_MULT, PEOPLE_GROWTH, POINT_CAP, SURGE_MAX, times } from "./mult.ts";
+import { BUDGET, BUDGET_SLACK, spends } from "./budget.ts";
 import { TALENTS } from "./spin.ts";
 import { ART_AGE, ART_TRIES, artsOf, FEE, INBORN_ODDS } from "./arts.ts";
 import { RIVAL_TRAITS } from "./rivals.ts";
@@ -314,6 +315,7 @@ function build(): CodexEntry[] {
 function growthEntries(): CodexEntry[] {
   const peopleName = (key: string) => {
     const [wid, rid] = key.split("/");
+    if (wid === "*") return "Humans (every world)";
     const w = WORLDS.find((x) => x.id === wid);
     return `${w?.races.find((r) => r.id === rid)?.name ?? rid} (${w?.name ?? wid})`;
   };
@@ -371,11 +373,27 @@ function growthEntries(): CodexEntry[] {
       title: "Peoples' growth",
       sub: "What each people is born with",
       body: [
-        "Every people multiplies its power from birth, and surges by its own amount. Humans and peoples not listed are ×1, surging ×1.01. A hybrid takes the middle of its two peoples.",
+        "Every people multiplies its power from birth, and surges by its own amount. Peoples not listed are ×1, surging ×1.01. A hybrid takes the middle of its two peoples.",
         ...PEOPLE_GROWTH.map((g) => `${peopleName(g.key)}: ${times(g.x)}, surge ${times(1 + g.surge)}. ${g.why}`),
         `A people's forms multiply on top: first form ${times(FORM_MULT[1])}, second ${times(FORM_MULT[2])}, deathless third ${times(FORM_MULT[3])} (the highest you have counts).`,
+        "Since 0.34 every people is on one budget (see One budget), and the numbers above came out of it.",
       ],
-      related: ["growth:surges", "growth:times"],
+      related: ["growth:budget", "growth:surges", "growth:times"],
+    },
+    {
+      id: "growth:budget",
+      cat: "Growth",
+      title: "One budget",
+      sub: "Every people spends the same · 均",
+      body: [
+        `Since 0.34 every people spends the same budget, ${BUDGET} points (give or take ${BUDGET_SLACK}), in its own way. Before, each people's edge was set on its own: a bot that plays the same careful life for every people found the Star-born growing nearly twice as fast as humans while Souls, Tengu and Merfolk fell behind.`,
+        "Growth: ×1.25 costs 10. Surges: ×1.05 a surge costs 5. Years: four times a human's span costs 3. Gifts: what the race gift and its awakening do. Choice: every first or second form past two of each to choose from costs 1.5 (humans have four of each, every other people three).",
+        "So a people that lives for centuries grows a little more slowly, and one that burns brightest lives hard and not long. Humans grow ×1.15 since 0.34 (they were ×1, the weakest people in every world) and choose between the most forms.",
+        ...spends().map((p) => `${p.name}: ${p.total} (growth ${p.grow}, surges ${p.surge}, years ${p.years}, gifts ${p.gifts}, choice ${p.choice}).`),
+        "Also since 0.34: presence from a form (\"your presence weighs 20% more\") counts as 20 points of presence in a fight, and healing \"20% faster\" gives 6 more health a year (a rest gives 30). Both used to add a fifth of a point, which did nothing.",
+        "More forms since 0.34: every people has a third road (a first form and the second form after it) and a second deathless form, and humans a fourth road. Each form's page says what opens it.",
+      ],
+      related: ["growth:peoples", "form:f-wayworn", "form:f3-ever-wanderer"],
     },
     {
       id: "growth:arts",

@@ -152,7 +152,7 @@ function levelsGained(before, l) {
 }
 
 /** Finishes any fight, spoils or question in the way. */
-function settle(h, l, r, where) {
+export function settle(h, l, r, where) {
   let guard = 0;
   while (l.alive && guard++ < 60) {
     if (l.battle) {

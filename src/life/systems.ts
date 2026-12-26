@@ -298,6 +298,13 @@ export function populationTier(roll: number, danger: number, lift = 0): number {
 
 // ------------------------------------------------------------------ fights
 
+/**
+ * Presence from a skill or form, in points (presence runs 0 to about 110). Since 0.34: forms and some skills wrote it
+ * as a share ("+20%", 0.2), which added a fifth of one point and did nothing; a value under 1 now counts as that share
+ * of the scale (0.2 is 20 points). Found by the people budget (budget.ts).
+ */
+export const presencePoints = (v?: number) => (!v ? 0 : Math.abs(v) < 1 ? v * 100 : v);
+
 export interface Kit {
   dealt: number;
   taken: number;
@@ -391,7 +398,7 @@ export function kitFor(l: Life, foe: Foe, opts: Pick<FightOpts, "ambush" | "spar
     k.ward += (fx.ward ?? 0) * m;
     k.stun += (fx.stun ?? 0) * m;
     k.drain += (fx.drain ?? 0) * m;
-    k.presence += (fx.presence ?? 0) * m;
+    k.presence += presencePoints(fx.presence) * m;
     k.sense += (fx.sense ?? 0) * m;
     k.pierce += (fx.pierce ?? 0) * m;
     k.stamina += (fx.stamina ?? 0) * m;

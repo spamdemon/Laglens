@@ -3,12 +3,12 @@
 // stuck. Since 0.26 power past that point grows by × multipliers instead, the
 // way each world's strongest grow in its own stories:
 //
-// - a people's own multiplier (the Star-born of Tenka start at ×1.5),
+// - a people's own multiplier (×1.1 to ×1.3 since 0.34, every people on one budget: budget.ts),
 // - breakthroughs: training fills a bar (a third of each session, all of it
 //   once a stat tops out), and each breakthrough multiplies power (×1.08 to
 //   ×1.2 by world), each needing more than the last,
 // - surges: coming back from the edge of death in a real fight multiplies it
-//   (by how much depends on the people: most ×1.03, the Star-born ×1.12),
+//   (by how much depends on the people: most ×1.01 to ×1.02, a few fighting peoples more, the Star-born ×1.06),
 // - forms: a people's evolutions (×1.25, ×1.6, the deathless form ×2),
 // - skills that work like a form (their own ×, growing with level).
 //
@@ -55,24 +55,29 @@ interface PeopleGrowth {
   why: string;
 }
 
-/** "world/race" (or "*\/race" for that people anywhere): the people's growth. */
+/** "world/race" (or "*\/race" for that people anywhere): the people's growth. Since 0.34 tuned with the balance bot
+ * (scripts/life-balance.mjs) and the budget (budget.ts): before, the Star-born grew ×1.5 and ×1.08 a surge. */
 const PEOPLE: Record<string, PeopleGrowth> = {
-  "tenka/star": { x: 1.5, surge: 0.08, why: "Star-born come back from every brush with death stronger than before." },
-  "tenka/oni": { x: 1.3, surge: 0.03, why: "Oni bodies are built for fighting." },
-  "tenka/green": { x: 1.1, surge: 0.02, why: "Greenfolk regrow what they lose, and a little more." },
-  "valleys/kin": { x: 1.15, surge: 0.015, why: "The kin clan's blood runs thick with Vein." },
-  "valleys/tengu": { x: 1.2, surge: 0.015, why: "Tengu have trained on the peaks for centuries." },
-  "shore/mer": { x: 1.1, surge: 0.01, why: "Merfolk carry the sea's weight." },
-  "sands/dune": { x: 1.1, surge: 0.01, why: "The dune-born are made of the desert's motes." },
-  "grey/hungry": { x: 1.3, surge: 0.05, why: "The hungry grow from what nearly kills them." },
-  "lantern/fox": { x: 1.25, surge: 0.015, why: "Fox folk grow a tail of power with every age." },
-  "capital/cursed": { x: 1.2, surge: 0.02, why: "Curse-blooded turn their own Malice into strength." },
-  "wilds/wild": { x: 1.15, surge: 0.03, why: "Wildfolk fight like the beasts they live among." },
-  "wilds/giant": { x: 1.3, surge: 0.015, why: "Giantkin are simply bigger." },
-  "grimoire/elder": { x: 1.1, surge: 0.01, why: "Elves have long lives to grow in." },
-  "grimoire/stone": { x: 1.15, surge: 0.02, why: "Dwarves are hard to break, and harder each time." },
-  "grimoire/orc": { x: 1.25, surge: 0.04, why: "Orcs come back from a beating wanting more." },
-  "heroes/shaped": { x: 1.2, surge: 0.015, why: "The shaped were made to hold a gift." },
+  "tenka/star": { x: 1.25, surge: 0.06, why: "Star-born come back from every brush with death stronger than before." },
+  "tenka/oni": { x: 1.18, surge: 0.03, why: "Oni bodies are built for fighting." },
+  "tenka/green": { x: 1.14, surge: 0.02, why: "Greenfolk regrow what they lose, and a little more." },
+  "valleys/kin": { x: 1.2, surge: 0.02, why: "The kin clan's blood runs thick with Vein." },
+  "valleys/tengu": { x: 1.26, surge: 0.015, why: "Tengu have trained on the peaks for centuries." },
+  "shore/mer": { x: 1.3, surge: 0.015, why: "Merfolk carry the sea's weight." },
+  "sands/dune": { x: 1.2, surge: 0.015, why: "The dune-born are made of the desert's motes." },
+  "grey/hungry": { x: 1.25, surge: 0.035, why: "The hungry grow from what nearly kills them." },
+  "lantern/fox": { x: 1.2, surge: 0.015, why: "Fox folk grow a tail of power with every age." },
+  "capital/cursed": { x: 1.3, surge: 0.02, why: "Curse-blooded turn their own Malice into strength." },
+  "wilds/wild": { x: 1.3, surge: 0.03, why: "Wildfolk fight like the beasts they live among." },
+  "wilds/giant": { x: 1.25, surge: 0.015, why: "Giantkin are simply bigger." },
+  "grimoire/elder": { x: 1.2, surge: 0.01, why: "Elves have long lives to grow in." },
+  "grimoire/stone": { x: 1.16, surge: 0.02, why: "Dwarves are hard to break, and harder each time." },
+  "grimoire/orc": { x: 1.25, surge: 0.035, why: "Orcs come back from a beating wanting more." },
+  "shore/soul": { x: 1.2, surge: 0.01, why: "A soul's weight grows with every year it carries." },
+  "grimoire/gnome": { x: 1.18, surge: 0.015, why: "Gnomes keep improving themselves, one small part at a time." },
+  "*/human": { x: 1.15, surge: 0.02, why: "Humans adapt: no people learns faster from a beating." },
+  "shore/living": { x: 1.15, surge: 0.02, why: "The living are human: they adapt like humans do." },
+  "heroes/shaped": { x: 1.21, surge: 0.02, why: "The shaped were made to hold a gift." },
 };
 const PLAIN: PeopleGrowth = { x: 1, surge: 0.01, why: "" };
 
@@ -86,7 +91,7 @@ export function peopleGrowth(l: Pick<Life, "world" | "race">): PeopleGrowth {
 }
 
 /** Every people with a growth of its own, for the Codex. */
-// (Plain humans grow ×1, and ×1.01 a surge since 0.33.)
+// (Since 0.34 humans grow ×1.15 and ×1.02 a surge: they were the weakest people everywhere. Anyone not listed grows ×1.)
 export const PEOPLE_GROWTH = Object.entries(PEOPLE).map(([key, g]) => ({ key, ...g }));
 
 /** Each world's name for a breakthrough. */

@@ -153,10 +153,13 @@ test("Unceilinged lets power climb past the top of a world's ladder; Before the 
   const l = adult();
   l.stats.body = l.stats.spirit = l.stats.control = l.stats.mind = 100000;
   const w = world(l.world);
+  // Growth (a people's ×, since 0.34 humans ×1.15 too) multiplies past the ceiling; the raw power under it is held.
+  const { growthOf } = await import("../src/life/mult.ts");
+  const g = growthOf(l).total;
   const capped = rating(l, w);
-  assert.ok(capped < 1300, `held under the ceiling (${capped})`);
+  assert.ok(capped < 1300 * g, `held under the ceiling (${capped}, growth ×${g})`);
   l.abilities.push({ id: "unceilinged", lv: 1, xp: 0 });
-  assert.ok(rating(l, w) > 1300, "past the ceiling with the Breach");
+  assert.ok(rating(l, w) > 1300 * g, "past the ceiling with the Breach");
   assert.equal(abilityDef("before-the-bell").fx.first, true);
 });
 

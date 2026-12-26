@@ -234,7 +234,7 @@ test("asking leave first makes you a guest, and lives born or carried somewhere 
 
 // ------------------------------------------------------------------ folk
 
-test("every folk is a real people with a blood, a gift, an awakening, a race skill and two roads of forms", () => {
+test("every folk is a real people with a blood, a gift, an awakening, a race skill and three roads of forms", () => {
   for (const f of FOLK) {
     const [w, r] = f.key.split("/");
     assert.ok(raceExists(w, r), f.key);
@@ -243,7 +243,8 @@ test("every folk is a real people with a blood, a gift, an awakening, a race ski
     assert.equal(abilityDef(b.gift)?.kind, "race", b.gift);
     assert.equal(abilityDef(b.awaken.into)?.kind, "race", b.awaken.into);
     const fs = FORMS.filter((x) => x.of.includes(f.key));
-    assert.equal(fs.filter((x) => x.stage === 1).length, 2, f.key);
+    // Two roads of their own, and since 0.34 a third (forms-more.ts).
+    assert.equal(fs.filter((x) => x.stage === 1).length, 3, f.key);
     for (const s2 of fs.filter((x) => x.stage === 2)) assert.ok(fs.some((x) => x.id === s2.after), s2.id);
   }
   assert.equal(world("grimoire").races.find((r) => r.id === "stone").name, "Dwarves");

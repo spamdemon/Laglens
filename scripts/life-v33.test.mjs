@@ -356,9 +356,11 @@ test("children: anyone grown can take in a child, once every three years (the Bl
   assert.equal(can(young, "adopt"), "From age 20");
 });
 
-test("near-death surges: plain folk ×1.01, the star-born most, a few fighting peoples more, at most twelve a life", () => {
+test("near-death surges: plain folk ×1.01, humans ×1.02, the star-born most, a few fighting peoples more, at most twelve a life", () => {
   assert.equal(SURGE_MAX, 12);
-  assert.equal(peopleGrowth({ world: "tenka", race: "human" }).surge, 0.01);
+  // Since 0.34 (budget.ts) humans surge ×1.02; a people with no growth of its own still ×1.01.
+  assert.equal(peopleGrowth({ world: "tenka", race: "human" }).surge, 0.02);
+  assert.equal(peopleGrowth({ world: "tenka", race: "nobody" }).surge, 0.01);
   const best = [...PEOPLE_GROWTH].sort((a, b) => b.surge - a.surge);
   assert.equal(best[0].key, "tenka/star");
   assert.ok(best[0].surge <= 0.08);

@@ -1,5 +1,5 @@
 // Kakusei Life: race evolutions. Every people can evolve twice in a life: a
-// first form (two to choose from) and then a second that grows out of it.
+// first form (three to choose from since 0.34, four for humans) and then a second that grows out of it.
 // Since 0.25 a third, deathless form grows out of either second form
 // (deathless.ts): the Blood road to the Undying.
 // Hybrids have forms of their own. Each form is a race ability (it isn't
@@ -8,6 +8,7 @@
 import type { Combat, Life, LifeFx } from "./core.ts";
 import { FOLK_FORMS } from "./folk.ts";
 import { DEATHLESS_FORMS } from "./deathless.ts";
+import { MORE_FORMS } from "./forms-more.ts";
 
 /** What the form tests can look at besides the life itself. */
 export interface FormCtx {
@@ -441,7 +442,7 @@ export const FORMS: FormDef[] = [
   },
 ];
 
-FORMS.push(...FOLK_FORMS, ...DEATHLESS_FORMS);
+FORMS.push(...FOLK_FORMS, ...MORE_FORMS, ...DEATHLESS_FORMS);
 
 export const formDef = (id: string) => FORMS.find((f) => f.id === id);
 
