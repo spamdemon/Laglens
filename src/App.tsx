@@ -356,7 +356,7 @@ export default function App() {
             <div key={g.group ?? "top"} className="nav-group">
               {g.group && <span className="nav-group-label">{g.group}</span>}
               {g.items.map((it) => (
-                <NavItem key={it.id} active={page === it.id} onClick={() => go(it.id)} accent={it.id === "ask"}>
+                <NavItem key={it.id} page={it.id} active={page === it.id} onClick={() => go(it.id)} accent={it.id === "ask"}>
                   <Icon name={it.id} />
                   {it.label}
                 </NavItem>
@@ -431,11 +431,11 @@ export default function App() {
 
       <main>
         {visited.has("ask") && (
-          <div hidden={page !== "ask"}>
+          <div hidden={page !== "ask"} data-page="ask">
             <AskPage notify={notify} request={askRequest} />
           </div>
         )}
-        <div hidden={page !== "scan"}>
+        <div hidden={page !== "scan"} data-page="scan">
           {state.kind === "idle" && <Hero onScan={scan} />}
           {state.kind === "scanning" && <Scanning />}
           {state.kind === "error" && (
@@ -461,37 +461,37 @@ export default function App() {
           )}
         </div>
         {visited.has("clean") && (
-          <div hidden={page !== "clean"}>
+          <div hidden={page !== "clean"} data-page="clean">
             <CleanupPage notify={notify} onChanged={changed} />
           </div>
         )}
         {visited.has("network") && (
-          <div hidden={page !== "network"}>
+          <div hidden={page !== "network"} data-page="network">
             <NetworkPage notify={notify} onAsk={(f) => ask(findingQuestion(f))} />
           </div>
         )}
         {visited.has("games") && (
-          <div hidden={page !== "games"}>
+          <div hidden={page !== "games"} data-page="games">
             <GameSettingsPage notify={notify} onChanged={changed} refreshKey={changesKey} />
           </div>
         )}
         {visited.has("retro") && (
-          <div hidden={page !== "retro"}>
+          <div hidden={page !== "retro"} data-page="retro">
             <RetroPage notify={notify} active={page === "retro"} onLogged={logged} />
           </div>
         )}
         {visited.has("playstation") && (
-          <div hidden={page !== "playstation"}>
+          <div hidden={page !== "playstation"} data-page="playstation">
             <PlayStationPage notify={notify} />
           </div>
         )}
         {visited.has("admin") && (
-          <div hidden={page !== "admin"}>
+          <div hidden={page !== "admin"} data-page="admin">
             <AdminPage notify={notify} active={page === "admin"} onAsk={ask} />
           </div>
         )}
         {visited.has("roblox") && (
-          <div hidden={page !== "roblox"}>
+          <div hidden={page !== "roblox"} data-page="roblox">
             <RobloxPage
               notify={notify}
               active={page === "roblox"}
@@ -507,64 +507,64 @@ export default function App() {
           </div>
         )}
         {visited.has("devices") && (
-          <div hidden={page !== "devices"}>
+          <div hidden={page !== "devices"} data-page="devices">
             <DevicesPage notify={notify} active={page === "devices"} onAsk={ask} />
           </div>
         )}
         {visited.has("phone") && (
-          <div hidden={page !== "phone"}>
+          <div hidden={page !== "phone"} data-page="phone">
             <PhonePage notify={notify} active={page === "phone"} />
           </div>
         )}
         {visited.has("family") && (
-          <div hidden={page !== "family"}>
+          <div hidden={page !== "family"} data-page="family">
             <FamilyPage notify={notify} active={page === "family"} onStatus={setFamily} />
           </div>
         )}
         {visited.has("changes") && (
-          <div hidden={page !== "changes"}>
+          <div hidden={page !== "changes"} data-page="changes">
             <ChangesPage notify={notify} onChanged={changed} refreshKey={changesKey} />
           </div>
         )}
         {visited.has("looks") && (
-          <div hidden={page !== "looks"}>
+          <div hidden={page !== "looks"} data-page="looks">
             <LooksPage look={look} still={still} notify={notify} />
           </div>
         )}
         {visited.has("music") && (
-          <div hidden={page !== "music"}>
+          <div hidden={page !== "music"} data-page="music">
             <MusicPage notify={notify} />
           </div>
         )}
         {visited.has("journal") && (
-          <div hidden={page !== "journal"}>
+          <div hidden={page !== "journal"} data-page="journal">
             <JournalPage notify={notify} active={page === "journal"} request={journalRequest} onOpenCalendar={openCalendar} />
           </div>
         )}
         {visited.has("calendar") && (
-          <div hidden={page !== "calendar"}>
+          <div hidden={page !== "calendar"} data-page="calendar">
             <CalendarPage notify={notify} active={page === "calendar"} request={calendarRequest} onWrite={writeJournal} onOpenJournal={() => go("journal")} />
           </div>
         )}
         {visited.has("books") && (
-          <div hidden={page !== "books"}>
+          <div hidden={page !== "books"} data-page="books">
             <Suspense fallback={<div className="page"><p className="sub">Opening Books…</p></div>}>
               <BooksPage notify={notify} active={page === "books"} />
             </Suspense>
           </div>
         )}
         {visited.has("dojo") && (
-          <div hidden={page !== "dojo"}>
+          <div hidden={page !== "dojo"} data-page="dojo">
             <DojoPage notify={notify} active={page === "dojo"} />
           </div>
         )}
         {visited.has("life") && (
-          <div hidden={page !== "life"}>
+          <div hidden={page !== "life"} data-page="life">
             <LifePage notify={notify} active={page === "life"} />
           </div>
         )}
         {visited.has("chess") && (
-          <div hidden={page !== "chess"}>
+          <div hidden={page !== "chess"} data-page="chess">
             <Suspense fallback={<div className="page"><p className="sub">Setting up the board…</p></div>}>
               <ChessPage notify={notify} active={page === "chess"} />
             </Suspense>
@@ -661,7 +661,7 @@ export default function App() {
   );
 }
 
-function NavItem(props: { active: boolean; onClick: () => void; children: ReactNode; accent?: boolean }) {
+function NavItem(props: { page: string; active: boolean; onClick: () => void; children: ReactNode; accent?: boolean }) {
   const ref = useRef<HTMLButtonElement>(null);
   // The page that's open stays in sight in a sidebar that scrolls (a short window, or opening on the last page).
   useEffect(() => {
@@ -679,6 +679,7 @@ function NavItem(props: { active: boolean; onClick: () => void; children: ReactN
     <button
       ref={ref}
       className={`nav-item ${props.active ? "active" : ""} ${props.accent ? "accent" : ""}`}
+      data-page={props.page}
       aria-current={props.active ? "page" : undefined}
       onClick={props.onClick}
     >

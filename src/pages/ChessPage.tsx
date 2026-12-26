@@ -286,10 +286,9 @@ export function ChessPage(props: { notify: (msg: string) => void; active: boolea
 
   return (
     <div className="page chess-page">
-      <header className="chess-head">
-        <span className="chess-mon" aria-hidden="true">棋</span>
+      <div className="page-head">
         <div>
-          <h2>Chess</h2>
+          <h1>Chess</h1>
           <p className="sub">
             {opp ? (
               <>
@@ -307,7 +306,7 @@ export function ChessPage(props: { notify: (msg: string) => void; active: boolea
             </button>
           ))}
         </div>
-      </header>
+      </div>
 
       <div className="chess-layout">
         <section className="chess-stage" aria-label="Board">

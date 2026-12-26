@@ -148,6 +148,14 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M12 6v3" />
     </>
   ),
+  chess: (
+    <>
+      <path d="M7 21h10" />
+      <path d="M8.5 21v-2.5h7V21" />
+      <path d="M9.5 18.5c0-2.6.7-4.3 2.6-5.8l-2.9-.9-1.6 1.3-1.4-1.6 3.4-4.6.5-2.6 2.1 1.6c3.4 1 5.2 4.3 4.6 9.2l-.4 3.2" />
+      <circle cx="12.4" cy="7.9" r=".7" />
+    </>
+  ),
   life: (
     <>
       <circle cx="12" cy="12" r="9" />

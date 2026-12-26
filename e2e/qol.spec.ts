@@ -171,3 +171,33 @@ test("messages can be closed, and the app opens on the page last used", async ({
   await page.reload();
   await expect(page.getByRole("navigation").getByRole("button", { name: "PlayStation", exact: true })).toHaveAttribute("aria-current", "page");
 });
+
+// 0.34: the rest of Kakusei in Life's seal and ink. Found in a screenshot: Chess sat in the sidebar without an icon.
+test("v0.34: every page wears its own seal, the open page's seal shows in the sidebar, and every item has an icon", async ({ page }) => {
+  await page.goto("/");
+  await page.addStyleTag({ content: ".preview-banner { display: none }" });
+  const nav = page.getByRole("navigation", { name: "Sections" });
+  const items = nav.getByRole("button");
+  await expect(items).toHaveCount(21);
+  for (let i = 0; i < 21; i++) await expect(items.nth(i).locator("svg.icon"), `sidebar item ${i + 1} has an icon`).toHaveCount(1);
+  const seals: [string, string, string][] = [
+    ["Clean up", "掃", "Free up space"],
+    ["Network", "網", "Network lag check"],
+    ["Changes", "改", "Changes"],
+    ["Books", "書", "Books"],
+    ["Dojo", "道", "Dojo"],
+    ["Chess", "棋", "Chess"],
+  ];
+  for (const [label, kanji, title] of seals) {
+    const item = nav.getByRole("button", { name: label, exact: true });
+    await item.click();
+    // The seal kanji is drawn, but it's no part of the page's title or the sidebar item's name.
+    await expect(item).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+    const head = page.locator("main > div:not([hidden]) .page-head").first();
+    expect(await head.evaluate((el) => getComputedStyle(el, "::before").content)).toContain(kanji);
+    expect(await item.evaluate((el) => getComputedStyle(el, "::after").content)).toContain(kanji);
+  }
+  // A page that isn't open has no seal in the sidebar.
+  expect(await nav.getByRole("button", { name: "Books", exact: true }).evaluate((el) => getComputedStyle(el, "::after").content)).toBe("none");
+});

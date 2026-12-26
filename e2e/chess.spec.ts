@@ -20,7 +20,7 @@ async function open(page: Page, view: "flat" | "3d" = "flat") {
   await page.evaluate((v) => localStorage.setItem("kakusei.chess.view", v), view);
   await page.addStyleTag({ content: ".preview-banner { display: none }" });
   await page.getByRole("navigation").getByRole("button", { name: "Chess", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Chess", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Chess", level: 1 })).toBeVisible();
 }
 const sq = (page: Page, name: string) => page.getByRole("grid", { name: /Chess board/ }).getByRole("button", { name: new RegExp(`^${name},`) });
 const moves = (page: Page) => page.getByRole("list", { name: "Moves" }).locator("li");
