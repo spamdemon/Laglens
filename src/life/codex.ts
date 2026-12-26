@@ -49,6 +49,7 @@ import { CHALLENGES, CRUEL } from "./challenges.ts";
 import { BIRTHS } from "./origins.ts";
 import { SEEKERS } from "./reckoning.ts";
 import { CAST } from "./threads-cast.ts";
+import { BECOMINGS, CHALLENGE_TIER, HEAD_EDGE, HEAD_MULT, MARKED_BORN, PRICE_FX, RANK_MULT, RISE_MERIT, RISE_TIER, rankName as kindRank } from "./becomings.ts";
 
 export type CodexCat =
   | "Worlds"
@@ -456,6 +457,35 @@ function waysEntries(): CodexEntry[] {
       ],
       related: ["ways:sense"],
     },
+    // Since 0.34: every world's kind to become, and its head.
+    {
+      id: "ways:becomings",
+      cat: "Ways",
+      title: "Becomings",
+      sub: "A world's own kind, and its head · 成 · since 0.34",
+      body: [
+        "Every world has a kind of its own to become, the way that world's story tells it, and a head who rules it: a person you can meet, serve, live beside, defy, or face. Each kind has four ranks under its head.",
+        `Ways in. The head calls you, in person (from 16 at tier 4, or from 12 if you were born Marked or are already of the kind): kneel, refuse (the kind tests you for five years), or ask for a year. The world's own turning (a Lantern demon's blood, the Black Lamp's dark motes) makes you the head's at once. Or you're born to it: the Marked birth does it ${Math.round(MARKED_BORN * 100)}% of the time, and now and then a life is born to it by chance.`,
+        `Living with them: summons (go and win for merit and favour; stay home and the head notices), an audience a year (favour, and once a gift of the head's own power), and three scenes of the head's own story. Stand by them for merit, or keep something for yourself: every secret you keep makes the head 5% weaker if you ever face them. Out of favour, the head sends someone; a head whose blood is in you can burn you from inside.`,
+        `Rising: a rank trial against the one whose seat you want, with merit ${RISE_MERIT.slice(1).join(", ")} and tier ${RISE_TIER.slice(1).join(", ")} for the second, third and fourth ranks. Growth by rank: ${RANK_MULT.map((m) => `×${m}`).join(", ")}; the head ×${HEAD_MULT}. Every rank has its price: ${PRICE_FX.join("; ")}.`,
+        `Facing the head: from the last rank, or from outside at tier ${CHALLENGE_TIER}. The head fights at your own strength and up to ${Math.round((HEAD_EDGE[1] - 1) * 100)}% more. Win and take the power (you're the head of your kind: tribute and hunters every year, and someone of the last rank may want your seat), or end it (karma; a world's kind whose head made every one of them dies with the head, you among them if you're one). Lose and you may die; one of them who loses is thrown down a rank.`,
+        "Or break with the head: keep what you became and your rank, but no more summons or ranks, and the head hunts you.",
+      ],
+      related: BECOMINGS.map((b) => `becoming:${b.world}`),
+    },
+    ...BECOMINGS.map((b) => ({
+      id: `becoming:${b.world}`,
+      cat: "Ways" as const,
+      title: b.kind[0].toUpperCase() + b.kind.slice(1),
+      sub: `${b.jp} · ${WORLDS.find((w) => w.id === b.world)!.name} · ${b.lord.name}, ${b.lord.title} (${b.lord.jp})`,
+      body: [
+        b.call,
+        `Ranks: ${b.ranks.join(", ")}; then ${kindRank(b, 4).replace(/^The /, "the ")}.`,
+        ...b.ranks.map((r, i) => `${r}: ${b.price[i]}`),
+        `${b.bound ? "Every one of the kind is the head's: the world's own turning makes you theirs at once. " : ""}${b.endsKind ? "When the head dies, every one of the kind dies with them." : ""}`.trim() || `Born to it: ${b.born}`,
+      ],
+      related: ["ways:becomings", `world:${b.world}`],
+    })),
     {
       id: "ways:sense",
       cat: "Ways",

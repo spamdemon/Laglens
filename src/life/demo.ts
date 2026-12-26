@@ -13,6 +13,7 @@ import { SCALE, soulMult } from "./universe.ts";
 import { bookById, placeOf, PLACES } from "./places.ts";
 import { fireThread } from "./threads.ts";
 import { THREADS } from "./threads-all.ts";
+import { becomeKind, becomingFor } from "./becomings.ts";
 
 /** The 0.25 roads, seals and pacts: the sample story stays out of them. */
 const UNDYING_IDS = ["road:", "vessel:", "hidden:", "pact:", "seal:", "spirit:", "form:f3-"];
@@ -139,6 +140,20 @@ function sealSpoilsLife(): Life {
   // A fixed roll: the grey wolf, beaten, that doesn't take her for its pack (it leaves spoils to seal).
   l.rng = 3;
   return run(l, (c) => startEncounter(c, "hunt")).life;
+}
+
+/**
+ * ?life=becoming (since 0.34): Kiku of the Lantern Era, 17 years played, who knelt to Sōen, the Twilight King,
+ * at 17 and rose to Greater Bell: a demon, the head a person she knows, favour and merit on the way to First Bell.
+ */
+function becomingLife(): Life {
+  const r = autoplay(newLife({ world: "lantern", seed: 20261226, year: 955, gender: "f", name: "Kiku" }), 17, 5);
+  let l = r.life.pending ? choose(r.life, r.life.pending.options[0].id).life : r.life;
+  l = run(l, (c) => becomeKind(c, becomingFor("lantern")!, "called", 2)).life;
+  l.becoming = { ...l.becoming!, merit: 2, favour: 42, scene: 1 };
+  l.flags = { ...l.flags, "kind:born": 1, manual: 1, turns: 1 };
+  l.ap = Math.max(l.ap, 4);
+  return l;
 }
 
 /** ?life=lasthour: the undying sample with all ten knots tied: the Pact road is walked, and the Last Hour waits (0.34). */
@@ -367,7 +382,7 @@ const wanted = () => (typeof location !== "undefined" ? new URLSearchParams(loca
 export async function lifeLoad(): Promise<Life | null> {
   if (saved === undefined) {
     const w = wanted();
-    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "lasthour" ? lastHourLife() : w === "sealspoils" ? sealSpoilsLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "threads" ? threadsLife() : w === "reckon" ? reckonLife() : sampleLife();
+    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "lasthour" ? lastHourLife() : w === "becoming" ? becomingLife() : w === "sealspoils" ? sealSpoilsLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "threads" ? threadsLife() : w === "reckon" ? reckonLife() : sampleLife();
   }
   return saved ? structuredClone(saved) : null;
 }

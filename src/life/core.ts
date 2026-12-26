@@ -13,7 +13,7 @@ export type WillId = "sense" | "iron" | "crown";
 import type { ElementId } from "./elements.ts";
 
 export type Tone = "plain" | "good" | "bad" | "power" | "death" | "era";
-export type Role = "mother" | "father" | "sibling" | "friend" | "mentor" | "rival" | "partner" | "spouse" | "child" | "follower";
+export type Role = "mother" | "father" | "sibling" | "friend" | "mentor" | "rival" | "partner" | "spouse" | "child" | "follower" | "lord";
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic" | "unique";
 export const RARITIES: Rarity[] = ["common", "uncommon", "rare", "epic", "legendary", "mythic", "unique"];
 export const RARITY_NAME: Record<Rarity, string> = { common: "Common", uncommon: "Uncommon", rare: "Rare", epic: "Epic", legendary: "Legendary", mythic: "Mythic", unique: "Unique" };
@@ -373,6 +373,8 @@ export interface Life {
   seals?: { art: number; talismans: string[]; opened: string[] };
   /** Those you beat and sealed (sealing.ts, since 0.34): into your grimoire as pages, or into yourself. */
   sealed?: Sealed[];
+  /** One of a world's kinds (becomings.ts, since 0.34): which world, the rank (4 is its head), how you came to it, merit, the head's favour, the head's scenes seen, broken away. */
+  becoming?: { world: WorldId; rank: number; how: "called" | "turned" | "born" | "took"; since: number; merit: number; favour: number; scene: number; rogue?: boolean };
   /** Moves (moves.ts): the ones you carry into a fight, the ones learned for good, uses of each (mastery), and whether you chose them yourself. Since 0.27. */
   moves?: { eq: string[]; learned: string[]; xp: Record<string, number>; picked?: boolean; sets?: { name: string; ids: string[] }[] };
   /** A turn-based fight under way (battle.ts). */

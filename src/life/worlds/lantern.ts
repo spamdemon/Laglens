@@ -242,6 +242,11 @@ export const lantern: World = {
   },
 };
 
+/** Made a demon (also by kneeling to the Twilight King: becomings.ts). */
+export function turnDemon(c: Ctx) {
+  turn(c);
+}
+
 function turn(c: Ctx) {
   c.addTrait("demon");
   c.l.affinity = [c.pick(BLOOD_ARTS)];

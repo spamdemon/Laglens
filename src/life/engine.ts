@@ -50,6 +50,7 @@ import { jobActions, jobYear } from "./jobs.ts";
 import { curseActions, curseAfterFight, cursedBarren, curseYear } from "./curses.ts";
 import { ageless, canLinger, deathDenied, ghost, keepsYouth, livedOutDays, noChildren, oldAgeJump, PACT_EVENT, PRISON_EVENT, riseAsSpirit, sealFoe, soulOwed, SPIRIT_KEEP, undyingActions, undyingMult, undyingYear } from "./undying.ts";
 import { sealActions, sealedYear, sealMult } from "./sealing.ts";
+import { BECOMING_EVENT, becomingActions, becomingMult, becomingYear } from "./becomings.ts";
 import { counselYear, DEVOUR_EVENT, omen, storyYear } from "./story.ts";
 import { SUBMIT_EVENT, teamYear } from "./team.ts";
 import { UNMAKE_EVENT } from "./unmake.ts";
@@ -185,7 +186,7 @@ export function rawRating(l: Life, w: World): number {
     const keep = home && home !== l.world ? SCALE[home] / SCALE[l.world] : 1;
     if (d && !(a.id === "calamity-core" && (l.flags.seal ?? 0) > 0)) abil += (rarityIndex(d.rarity) + 1) * a.lv * 0.4 * keep;
   }
-  const mult = l.potential * (w.hooks?.mult?.(l) ?? 1) * woundFactor(l) * undyingMult(l) * sealMult(l);
+  const mult = l.potential * (w.hooks?.mult?.(l) ?? 1) * woundFactor(l) * undyingMult(l) * sealMult(l) * becomingMult(l);
   return (base + tech + will + skill + abil) * mult * maturity(l, w) * decline(l, w);
 }
 
@@ -253,7 +254,7 @@ const pointsFor = (l: Life, a: { group: string }) => (isSocial(a) ? (l.sp ?? 0) 
 
 // ------------------------------------------------------------------ context
 
-const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, PACT_EVENT, MISSION_EVENT, ENCOUNTER_EVENT, EXAM_EVENT, ...w.events, ...SCENARIO_EVENTS, ...THREAD_EVENTS];
+const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, PACT_EVENT, BECOMING_EVENT, MISSION_EVENT, ENCOUNTER_EVENT, EXAM_EVENT, ...w.events, ...SCENARIO_EVENTS, ...THREAD_EVENTS];
 
 function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx {
   const w = world(l.world);
@@ -1457,6 +1458,7 @@ function year(c: Ctx) {
   undyingYear(c);
   // Those sealed inside you talk, and sometimes try to get out (sealing.ts, since 0.34).
   if (c.l.alive) sealedYear(c, () => universal(c.l));
+  if (c.l.alive && !spirit) becomingYear(c);
   if (!l.alive) return;
   // The game fights back (reckoning.ts, since 0.33): years lived, wrath, gods who strike first, what's sensed from
   // beyond, challengers. At most one a year.
@@ -1483,7 +1485,8 @@ function year(c: Ctx) {
     p.age++;
     p.bond = clamp(p.bond - 2);
     const old = p.age - 60;
-    if (old > 0 && c.chance(Math.min(0.5, (old / 30) ** 2) * careMult(l))) {
+    // A world's head (becomings.ts) doesn't die of age.
+    if (old > 0 && p.role !== "lord" && c.chance(Math.min(0.5, (old / 30) ** 2) * careMult(l))) {
       p.alive = false;
       c.log(`Your ${roleName(p)} ${p.name} died at ${p.age}.`, "bad");
       if (["mother", "father", "spouse", "partner", "child", "sibling", "mentor"].includes(p.role)) noteChron(l, `Your ${roleName(p)} ${p.name} died at ${p.age}.`, "deed");
@@ -1566,6 +1569,7 @@ export function roleName(p: Person): string {
     spouse: g ? "wife" : "husband",
     child: g ? "daughter" : "son",
     follower: "follower",
+    lord: g ? "head of her kind" : "head of his kind",
   };
   return names[p.role];
 }
@@ -1926,7 +1930,8 @@ function actionDefs(c: Ctx): ActionDef[] {
   list.push(...jobActions(c));
   // People.
   for (const p of l.people) {
-    if (!p.alive) continue;
+    // A world's head is met by audience (becomings.ts).
+    if (!p.alive || p.role === "lord") continue;
     list.push({
       id: `person:${p.id}:time`,
       group: "people",
@@ -2099,7 +2104,7 @@ function actionDefs(c: Ctx): ActionDef[] {
   for (const a of w.hooks?.actions?.(c) ?? []) list.push(a);
   for (const a of extraActions(c)) list.push(a);
   // The roads to the Undying, the seal arts and pacts; a Grudgebound has only these and a little training.
-  list.push(...undyingActions(c), ...sealActions(c));
+  list.push(...undyingActions(c), ...sealActions(c), ...becomingActions(c));
   // The map's wild places and the mission office (since 0.27).
   list.push(...mapActions(c), ...missionActions(c), ...farActions(c));
   // Breaking the curses on you (since 0.29).

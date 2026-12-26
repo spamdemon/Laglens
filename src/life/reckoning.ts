@@ -196,7 +196,11 @@ function wrath(c: Ctx): boolean {
     c.log(`${a.foe.name.replace(/^./, (x) => x.toUpperCase())} came down from ${PANTHEONS[p].realm} for you: ${pan} haven't forgotten whose blood is on your hands.`, "bad");
     const res = c.fight(a.foe, { lethal: 0.35, universal: true, ambush: true, rounds: 10, title: `Wrath of ${pan}: ${a.foe.name}` });
     w.heat++;
-    if (!l.alive) return true;
+    // A fight that kills you is a fight lost: Ask counts how each one went.
+    if (!l.alive) {
+      w.lost++;
+      return true;
+    }
     if (res.won) {
       w.won++;
       w.quiet = livedOf(l) + 6 + c.int(0, 4);
@@ -237,7 +241,10 @@ function strike(c: Ctx): boolean {
   const r = ownReckon(l);
   c.log(`${g.name} came down from ${PANTHEONS[g.pantheon].realm} unasked: you've grown too strong for a mortal, and ${g.name} means to put you down before you climb any higher.`, "bad");
   const res = c.fight(godFoe(l, g, 0.95 + c.rand() * 0.25), { lethal: 0.35, universal: true, ambush: true, rounds: 10, title: `${g.name} struck first` });
-  if (!l.alive) return true;
+  if (!l.alive) {
+    r.struck.lost++;
+    return true;
+  }
   if (res.won) {
     r.struck.won++;
     r.struck.quiet = livedOf(l) + 8 + c.int(0, 4);
@@ -339,7 +346,10 @@ function sensed(c: Ctx): boolean {
   }
   c.log(who, "bad");
   const res = c.fight(foe, { lethal: 0.4, universal: true, ambush: true, rounds: 10, title: `Sensed from beyond: ${foe.name}` });
-  if (!l.alive) return true;
+  if (!l.alive) {
+    r.sensed.lost++;
+    return true;
+  }
   if (res.won) {
     r.sensed.won++;
     r.sensed.quiet = livedOf(l) + 8 + 2 * Math.min(6, r.sensed.won) + c.int(0, 4);
@@ -374,7 +384,10 @@ function drawn(c: Ctx): boolean {
   const foe = riseTo(base, rating(l, w) * (0.95 + Math.min(0.25, streak * 0.01) + c.rand() * 0.15));
   c.log(`${foe.name.replace(/^./, (x) => x.toUpperCase())} came to your door: they'd heard of you${streak >= 10 ? `, and of your ${streak} wins in a row` : ""}, and wanted to see for themselves.`, "bad");
   const res = c.fight(foe, { lethal: 0.25, title: `Challenger: ${foe.name}` });
-  if (!l.alive) return true;
+  if (!l.alive) {
+    r.drawn.lost++;
+    return true;
+  }
   r.drawn.quiet = livedOf(l) + 2 + c.int(0, 3);
   if (res.won) r.drawn.won++;
   else r.drawn.lost++;

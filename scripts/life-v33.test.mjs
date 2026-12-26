@@ -293,9 +293,9 @@ test("Iron Soul: no time loop back to an earlier age", () => {
 
 // ------------------------------------------------------------------ where and how you're born
 
-test("twelve ways to be born, each doing what it says, in any open place of your world", () => {
-  assert.equal(BIRTHS.length, 12);
-  assert.equal(new Set(BIRTHS.map((b) => b.id)).size, 12);
+test("twelve ways to be born (thirteen since 0.34's Marked), each doing what it says, in any open place of your world", () => {
+  assert.equal(BIRTHS.length, 13);
+  assert.equal(new Set(BIRTHS.map((b) => b.id)).size, 13);
   for (const b of BIRTHS) assert.ok(b.name && b.jp && b.blurb && b.does, b.id);
   const places = birthPlaces("tenka");
   assert.ok(places.length >= 2 && places.every((p) => !p.hidden));

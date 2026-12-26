@@ -87,6 +87,7 @@ import { BattleView, FarReaches, MapTab, MovesPanel, playtestNotes, SpoilsView }
 import { Chronicle, EncounterView, PersonHeart } from "./LifeV28";
 import { BloodlineCard, OrderHall, WorldTree } from "./LifeV30";
 import { Broadsheet, DevPanel, GameMenu, ShelfList, SHELF_MAX } from "./LifeV31";
+import { BecomingHall } from "./LifeV34";
 import { useAdmin } from "../admin";
 import { ghost, SPIRIT_NAME } from "../life/undying";
 import { jobTitle } from "../life/jobs";
@@ -971,7 +972,7 @@ function People(props: { life: Life; onAct: (id: string) => void }) {
   const all = actions(life).filter((a) => a.group === "people");
   const forPerson = (id: string) => all.filter((a) => a.id.startsWith(`person:${id}:`));
   const general = all.filter((a) => !a.id.startsWith("person:"));
-  const order = ["mother", "father", "spouse", "partner", "child", "sibling", "mentor", "follower", "friend", "rival"];
+  const order = ["mother", "father", "spouse", "partner", "child", "sibling", "lord", "mentor", "follower", "friend", "rival"];
   const people = [...life.people].sort((a, b) => Number(b.alive) - Number(a.alive) || order.indexOf(a.role) - order.indexOf(b.role));
   return (
     <div className="life-people">
@@ -1035,6 +1036,7 @@ function PathTab(props: { life: Life; w: World; onAct: (id: string) => void }) {
         <p className="sub">No path yet. Join one to earn a rank and pay; each world has its own.</p>
       )}
       <OrderHall life={life} w={w} all={actions(life)} onAct={props.onAct} />
+      <BecomingHall life={life} w={w} all={actions(life)} onAct={props.onAct} />
       <JobsPanel life={life} onAct={props.onAct} />
       <p className="faint">Missions and rank trials are on the Map tab, at this world's mission office.</p>
       <ActionList life={life} group="path" filter={(a) => !a.id.startsWith("ambition:") && !a.id.startsWith("job:") && !a.id.startsWith("mission:") && !a.id.startsWith("order-") && a.id !== "knight-exam"} onAct={props.onAct} />

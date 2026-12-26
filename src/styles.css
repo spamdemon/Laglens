@@ -2394,6 +2394,35 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-own-jp::before { content: ""; position: absolute; top: 9px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: color-mix(in srgb, var(--shu) 70%, #000); }
 .life-own-kicker { display: block; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--shu); margin-bottom: 4px; }
 /* 0.30: the order hall (wooden rank plaques, a cord of merit knots, banners), the bloodline iris, the world's tree. */
+/* 0.34: the Becoming card, a string of paper lanterns on one cord, the head's big lacquered one at the end. */
+.life-becoming { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--shu) 40%, transparent); border-radius: 10px; background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--shu) 16%, transparent), transparent 70%), linear-gradient(180deg, color-mix(in srgb, #000 22%, transparent), transparent 85%); }
+.life-becoming h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
+.life-becoming-mon { display: grid; place-items: center; flex: 0 0 auto; width: 34px; height: 34px; border: 2px solid var(--shu); border-radius: 4px; color: var(--shu); font-size: 18px; font-weight: 700; transform: rotate(-4deg); }
+.life-becoming > p { margin: 4px 0; }
+.life-lanterns { position: relative; display: flex; align-items: flex-start; gap: 14px; margin: 10px 0 4px; padding: 14px 6px 2px; list-style: none; overflow-x: auto; }
+.life-lanterns::before { content: ""; position: absolute; top: 6px; left: 0; right: 0; height: 2px; border-radius: 2px; background: color-mix(in srgb, #8a6236 75%, transparent); }
+.life-lanterns li { position: relative; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.life-lanterns li::before { content: ""; width: 1px; height: 8px; background: color-mix(in srgb, #8a6236 75%, transparent); }
+.life-lantern { position: relative; display: grid; place-items: center; width: 40px; min-height: 104px; padding: 12px 2px; border-radius: 18px / 26px; background: repeating-linear-gradient(180deg, transparent 0 9px, rgba(0, 0, 0, 0.14) 9px 10px), linear-gradient(90deg, #6b5a49, #9b8771 50%, #6b5a49); color: #f3e9da; opacity: 0.6; }
+.life-lantern::before, .life-lantern::after { content: ""; position: absolute; left: 8px; right: 8px; height: 6px; border-radius: 2px; background: #2a1f18; }
+.life-lantern::before { top: -3px; }
+.life-lantern::after { bottom: -3px; }
+.life-lantern span { writing-mode: vertical-rl; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; }
+.life-lanterns li small { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.life-lanterns li.done .life-lantern { opacity: 0.9; background: repeating-linear-gradient(180deg, transparent 0 9px, rgba(0, 0, 0, 0.12) 9px 10px), linear-gradient(90deg, #a04a2c, #d9773f 50%, #a04a2c); }
+.life-lanterns li.on .life-lantern { opacity: 1; background: repeating-linear-gradient(180deg, transparent 0 9px, rgba(0, 0, 0, 0.1) 9px 10px), radial-gradient(circle at 50% 45%, #ffd79a, #e8803d 55%, var(--shu)); color: #2b1408; box-shadow: 0 0 18px color-mix(in srgb, #ff9a4a 55%, transparent); }
+.life-lanterns li.head .life-lantern { width: 54px; min-height: 120px; border-radius: 24px / 30px; background: repeating-linear-gradient(180deg, transparent 0 11px, rgba(255, 215, 140, 0.12) 11px 12px), linear-gradient(90deg, #120c0a, #33241c 50%, #120c0a); color: #e9c46a; }
+/* Found in a screenshot: the head's three kanji, as vertical writing, sat on top of each other. A column one
+   character wide stacks them the same in every engine (as the order banners do). */
+.life-lanterns li.head .life-lantern span { display: block; width: 1em; writing-mode: horizontal-tb; font-size: 16px; line-height: 1.15; text-align: center; word-break: break-all; }
+.life-lanterns li.head.on .life-lantern { box-shadow: 0 0 22px color-mix(in srgb, #e9c46a 55%, transparent); }
+.life-kin-favour { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; margin: 6px 0; }
+.life-kin-favour [role="meter"] { position: relative; height: 8px; border-radius: 6px; background: color-mix(in srgb, var(--muted) 18%, transparent); overflow: hidden; }
+.life-kin-favour [role="meter"]::after { content: ""; position: absolute; top: -2px; bottom: -2px; left: 50%; width: 1px; background: var(--muted); }
+.life-kin-favour [role="meter"] span { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: linear-gradient(90deg, #2b2320, var(--shu)); }
+.life-kin-favour [role="meter"] span.cold { background: linear-gradient(90deg, #5a7a9a, #20303f); }
+.life-becoming-prices { margin: 6px 0; padding-left: 18px; }
+.life-becoming-prices li { margin: 2px 0; }
 .life-hall { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, #8a6236 45%, transparent); border-radius: 10px; background: linear-gradient(180deg, color-mix(in srgb, #8a6236 14%, transparent), transparent 80%); }
 .life-hall h3 { margin: 0 0 8px; }
 .life-hall-head { display: grid; grid-template-columns: 56px 1fr; gap: 12px; align-items: start; }

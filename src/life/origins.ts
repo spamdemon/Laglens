@@ -152,6 +152,15 @@ export const BIRTHS: Birth[] = [
       gain(c, "mind", 6);
     },
   },
+  {
+    // Since 0.34: the kinds of a world (becomings.ts) know you.
+    id: "marked",
+    name: "Marked",
+    jp: "印",
+    blurb: "Something old marked you the night you were born. Every world has a kind of its own, and a head who rules it; yours knows your name already.",
+    does: "A third of the time you're born one of your world's kind; otherwise its head may call you from age 12, three times as often",
+    apply: (c) => c.setFlag("marked", 1),
+  },
 ];
 
 export const birthDef = (id: string | undefined) => BIRTHS.find((b) => b.id === id);

@@ -1626,3 +1626,35 @@ test("v0.34: seal the one you beat into your grimoire or yourself; the sealed pa
   await expect(sealed).toContainText("Page-Binding: 0 / 3");
   await expect(sealed).not.toContainText("the mountain bandit");
 });
+
+test("v0.34: becomings: the Twilight King's demons as a string of lanterns, the head a person you live with; from outside, the ways in", async ({ page }) => {
+  await open(page, "?life=becoming");
+  await page.getByRole("tab", { name: /^Path/ }).click();
+  const card = page.getByRole("region", { name: "Becoming" });
+  await expect(card.getByRole("heading", { name: /The Twilight King's demons/ })).toBeVisible();
+  await expect(card).toContainText("Called at 17. Sōen, the Twilight King, is your head.");
+  await expect(card.getByRole("list", { name: "Ranks of the Twilight King's demons" }).locator('li[aria-current="step"]')).toContainText("Greater Bell");
+  await expect(card.getByRole("meter", { name: "Sōen's favour" })).toHaveAttribute("aria-valuenow", "42");
+  await expect(card).toContainText("Merit 2 of 4 for First Bell (and tier 7)");
+  await expect(card).toContainText("Lesser Bell: You eat what demons eat. (karma −3)");
+  await expect(card.getByRole("button", { name: "Rise to First Bell" })).toBeDisabled();
+  await expect(card.getByRole("button", { name: "Face Sōen, the Twilight King" })).toBeDisabled();
+  await expect(card.getByRole("button", { name: "Break with Sōen" })).toBeEnabled();
+  // The head is a person: an audience, not "time with".
+  await page.getByRole("tab", { name: /^People/ }).click();
+  const row = page.locator(".life-person", { hasText: "Sōen" });
+  await expect(row).toContainText("head of his kind (the Twilight King)");
+  await expect(row.getByRole("button", { name: "Time" })).toHaveCount(0);
+  await row.getByRole("button", { name: "Audience" }).click();
+  await clearModals(page);
+  await page.getByRole("tab", { name: /^Path/ }).click();
+  await expect(card.getByRole("meter", { name: "Sōen's favour" })).toHaveAttribute("aria-valuenow", "48");
+  // From outside (the Tenka sample): who rules the kind, and every way in.
+  await open(page);
+  await page.getByRole("tab", { name: /^Path/ }).click();
+  const out = page.getByRole("region", { name: "Becoming" });
+  await expect(out.getByRole("heading", { name: /The heirs of Ending/ })).toBeVisible();
+  await expect(out).toContainText("Shūen, the God of Ending (終焉), rules them.");
+  await expect(out.getByRole("list", { name: "Ranks of the heirs of Ending" }).locator('li[aria-current="step"]')).toHaveCount(0);
+  await expect(out.getByRole("meter")).toHaveCount(0);
+});

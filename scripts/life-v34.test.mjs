@@ -239,3 +239,206 @@ test("the Blood road's price: body training gives 10% less", () => {
   assert.equal(Math.round((before - gainFx(l, "body")) * 100), 10);
   assert.equal(gainFx(l, "mind"), gainFx({ ...l, undying: undefined }, "mind"));
 });
+
+// ------------------------------------------------------------------ becomings
+
+import { BECOMINGS, becomeKind, becomingFor, becomingMult, HEAD, HEAD_MULT, lordOf, RANK_MULT, RISE_MERIT, CHALLENGE_TIER } from "../src/life/becomings.ts";
+import { BIRTHS } from "../src/life/origins.ts";
+import { choose as pick, rating, run as runLife, world as worldOf } from "../src/life/engine.ts";
+import { SAMPLE_LIFE } from "../src/life/sample-life.ts";
+
+/** Answers whatever else the year asks (the first option) until a becoming question waits, or gives up. */
+const toBecoming = (l, years = 8) => {
+  for (let i = 0; i < years * 6 && l.alive; i++) {
+    if (l.pending?.event === "becoming") return l;
+    if (l.battle || l.spoils) l = { ...l, battle: null, spoils: null };
+    else if (l.pending) l = pick(l, l.pending.options[0].id).life;
+    else l = ageUp(l).life;
+  }
+  return l;
+};
+const ask = (l, step, data = {}) => ({ ...structuredClone(l), pending: { event: "becoming", text: "", options: [], data: { step, ...data } } });
+const kin = (w, rank = 0, base = structuredClone(SAMPLE_LIFE)) => {
+  const l = w === base.world ? base : newLife({ world: w, seed: 3440 }).life;
+  return runLife(l, (c) => becomeKind(c, becomingFor(w), "called", rank)).life;
+};
+
+test("every world has a kind of its own with one head and four ranks, in Kakusei's own words", () => {
+  assert.equal(BECOMINGS.length, WORLDS.length);
+  assert.deepEqual(new Set(BECOMINGS.map((b) => b.world)), new Set(WORLDS.map((w) => w.id)));
+  assert.equal(new Set(BECOMINGS.map((b) => b.lord.name)).size, BECOMINGS.length);
+  for (const b of BECOMINGS) {
+    assert.equal(new Set(b.ranks).size, 4, b.world);
+    assert.equal(b.price.length, 4);
+    assert.equal(b.scenes.length, 3);
+    assert.ok(b.summons.length >= 3 && b.call && b.born && b.take && b.end && b.lord.jp && b.jp, b.world);
+    const all = JSON.stringify(b).toLowerCase();
+    for (const no of ["muzan", "kibutsuji", "upper moon", "lower moon", "hashira", "akatsuki", "sukuna", "ghoul", "kagune", "hollow", "aizen", "quirk", "jinchuriki", "chakra", "special grade", "one-eyed king", "chimera", "hakai", "beerus", "all for one"])
+      assert.ok(!all.includes(no), `${b.world} says "${no}"`);
+  }
+});
+
+test("the head calls you in person: kneel and you're one of them, the head a person you know; refuse and they remember", () => {
+  const l = newLife({ world: "lantern", seed: 3441 }).life;
+  l.age = 18;
+  l.flags["kind:born"] = 1;
+  l.flags["call:again:lantern"] = l.birthYear + 19;
+  const asked = toBecoming(l, 2);
+  assert.equal(asked.pending?.data?.step, "call", "Sōen came");
+  assert.match(asked.pending.text, /Sōen/);
+  const lord = lordOf(asked, becomingFor("lantern"));
+  assert.ok(lord && lord.role === "lord" && lord.alive, "met as a person");
+  const knelt = pick(asked, "kneel").life;
+  assert.equal(knelt.becoming.world, "lantern");
+  assert.equal(knelt.becoming.how, "called");
+  assert.ok(knelt.traits.includes("demon"), "kneeling to the Twilight King makes you a demon");
+  assert.ok(knelt.people.filter((p) => p.role === "lord").length === 1, "one head, met once");
+  const no = pick(asked, "refuse").life;
+  assert.equal(no.becoming, undefined);
+  assert.equal(no.flags["spurned:lantern"], asked.birthYear + asked.age);
+  assert.ok(lordOf(no, becomingFor("lantern")).bond < lord.bond);
+});
+
+test("the world's own turning binds you: a Lantern demon is the Twilight King's at once; the Marked are born to it a third of the time", () => {
+  let l = newLife({ world: "lantern", seed: 3442 }).life;
+  l.flags["kind:born"] = 1;
+  l.traits.push("demon");
+  for (let i = 0; i < 3 && !l.becoming; i++) l = l.pending ? pick(l, l.pending.options[0].id).life : ageUp(l).life;
+  assert.equal(l.becoming?.how, "turned");
+  assert.ok(BIRTHS.find((b) => b.id === "marked"));
+  let born = 0;
+  for (let s = 0; s < 30; s++) {
+    let m = newLife({ world: "grey", seed: 3500 + s, how: "marked" }).life;
+    assert.equal(m.flags.marked, 1);
+    for (let i = 0; i < 4 && !m.flags["kind:born"]; i++) m = m.pending ? pick(m, m.pending.options[0].id).life : ageUp(m).life;
+    if (m.becoming) {
+      born++;
+      assert.equal(m.becoming.how, "born");
+      assert.ok(m.origin === "half" || m.origin === "hungerborn", "born to the masked: hungry");
+    }
+  }
+  assert.ok(born >= 4 && born <= 18, `${born} of 30 born to it`);
+});
+
+test("growth by rank, inside the rating: ×1.05 to ×1.24, the head ×1.4", () => {
+  const plain = structuredClone(SAMPLE_LIFE);
+  const w = worldOf(plain.world);
+  const base = rating(plain, w);
+  for (const r of [0, 1, 2, 3]) {
+    const l = { ...structuredClone(plain), becoming: { world: "tenka", rank: r, how: "called", since: 17, merit: 0, favour: 0, scene: 0 } };
+    assert.ok(Math.abs(rating(l, w) / base - RANK_MULT[r]) < 1e-9, `rank ${r}`);
+  }
+  assert.equal(becomingMult({ becoming: { rank: HEAD } }), HEAD_MULT);
+  assert.ok(RANK_MULT.every((m, i) => i === 0 || m > RANK_MULT[i - 1]) && HEAD_MULT > RANK_MULT[3]);
+});
+
+test("serve and live with them: summons for merit, scenes for merit or a weakness, an audience a year", () => {
+  let l = kin("tenka");
+  assert.equal(l.becoming.rank, 0);
+  const lord = lordOf(l, becomingFor("tenka"));
+  assert.equal(lord.name, "Shūen");
+  // Don't go, and the head notices.
+  const stayed = pick(ask(l, "summons", { n: 0 }), "stay").life;
+  assert.equal(stayed.becoming.favour, l.becoming.favour - 15);
+  // A scene: loyal is merit and favour; defy keeps a weakness (the head 5% weaker if you ever face them).
+  const loyal = pick(ask(l, "scene", { n: 0 }), "loyal").life;
+  assert.deepEqual([loyal.becoming.merit, loyal.becoming.scene, loyal.becoming.favour], [1, 1, l.becoming.favour + 12]);
+  const defy = pick(ask(l, "scene", { n: 0 }), "defy").life;
+  assert.equal(defy.flags["weak:tenka"], 1);
+  // No "time with" the head: an audience, once a year.
+  assert.ok(!actions(l).some((a) => a.id === `person:${lord.id}:time`));
+  const aud = actions(l).find((a) => a.id === `person:${lord.id}:audience`);
+  assert.equal(aud?.can, true);
+  const after = act(l, aud.id).life;
+  assert.equal(after.becoming.favour, l.becoming.favour + 6);
+  assert.equal(actions(after).find((a) => a.id === aud.id).can, "Once a year");
+});
+
+test("rise a rank with merit and strength; every rank has its price", () => {
+  const l = kin("tenka");
+  const rise = () => actions(l).find((a) => a.id === "becoming:rise");
+  assert.equal(rise().can, `Merit 0 of ${RISE_MERIT[1]}`);
+  l.becoming.merit = RISE_MERIT[1];
+  assert.equal(rise().can, true);
+  let won;
+  for (let i = 0; i < 30 && !won; i++) {
+    const t = structuredClone(l);
+    t.rng = 9400 + i;
+    t.stats.health = 100;
+    const r = act(t, "becoming:rise").life;
+    if (r.becoming?.rank === 1) won = r;
+  }
+  assert.ok(won, "rose");
+  assert.equal(won.becoming.merit, 0);
+  assert.equal(won.karma, (l.karma ?? 0) - 3, "the price of the second rank: karma −3");
+});
+
+test("face the head: take the power and be the head of your kind, or end it (the Twilight King's demons die with him)", () => {
+  // From outside, tier 8; from inside, the last rank.
+  const out = structuredClone(SAMPLE_LIFE);
+  const face = actions(out).find((a) => a.id === "becoming:challenge");
+  assert.ok(face && (face.can === true || face.can === `Tier ${CHALLENGE_TIER} needed`));
+  const low = kin("tenka", 1);
+  assert.equal(actions(low).find((a) => a.id === "becoming:challenge").can, "From Successor");
+  // Take it.
+  const took = pick(ask(kin("tenka", 3), "crown", { world: "tenka" }), "take").life;
+  assert.equal(took.becoming.rank, HEAD);
+  assert.equal(becomingMult(took), HEAD_MULT);
+  assert.equal(lordOf(took, becomingFor("tenka")).alive, false);
+  assert.equal(took.flags["lord:gone:tenka"], 1);
+  assert.ok(!actions(took).some((a) => a.id === "becoming:challenge" || a.id === "becoming:rise"));
+  // An outsider who takes it becomes the kind (a Lantern hunter who drinks the Twilight King's blood is a demon).
+  const hunter = newLife({ world: "lantern", seed: 3443 }).life;
+  const crowned = pick(ask(hunter, "crown", { world: "lantern" }), "take").life;
+  assert.ok(crowned.traits.includes("demon"));
+  assert.equal(crowned.becoming.how, "took");
+  // End it: from outside, karma; one of his demons dies with him.
+  const ended = pick(ask(hunter, "crown", { world: "lantern" }), "end").life;
+  assert.equal(ended.alive, true);
+  assert.equal(ended.karma, (hunter.karma ?? 0) + 10);
+  assert.equal(ended.flags["lord:ended:lantern"], 1);
+  const demon = pick(ask(kin("lantern", 3), "crown", { world: "lantern" }), "end").life;
+  assert.equal(demon.alive, false, "every demon he made dies with him");
+  // Another world's head: you're free of them, and still what you became.
+  const free = pick(ask(kin("tenka", 3), "crown", { world: "tenka" }), "end").life;
+  assert.equal(free.alive, true);
+  assert.equal(free.becoming, undefined);
+});
+
+test("break with the head: keep your rank, no more summons or ranks, hunted; the head doesn't die of age", () => {
+  const l = kin("tenka", 1);
+  const br = actions(l).find((a) => a.id === "becoming:break");
+  assert.equal(br.can, true);
+  const r = act(l, br.id).life;
+  assert.equal(r.becoming.rogue, true);
+  assert.equal(r.becoming.rank, 1);
+  assert.ok(!actions(r).some((a) => a.id === "becoming:rise"));
+  // The Twilight King's blood is in his demons: tier 5 to break it, and it burns on the way out.
+  const d = kin("lantern", 0);
+  assert.match(actions(d).find((a) => a.id === "becoming:break").blurb, /health −30/);
+  // A thousand-year head never dies of age.
+  let old = kin("tenka");
+  old.becoming.favour = 100;
+  for (let i = 0; i < 6; i++) old = old.pending ? pick(old, old.pending.options[0].id).life : old.battle || old.spoils ? { ...old, battle: null, spoils: null } : ageUp(old).life;
+  assert.equal(lordOf(old, becomingFor("tenka")).alive, true);
+});
+
+// ------------------------------------------------------------------ fixes found on the way
+
+test("a reckoning fight that kills you is counted as lost (it was counted as neither)", async () => {
+  const { newLife: nl, ageUp: up } = await import("../src/life/engine.ts");
+  // The 0.33 hero who killed four Greek gods: on this seed Poseidon comes at 31 and kills them.
+  let l = nl({ world: "grimoire", seed: 3301, year: 960 }).life;
+  Object.assign(l, { age: 30, lived: 30, ap: 40, sp: 3, pending: null, foreign: 60000, karma: 50 });
+  l.best.tier = 8;
+  l.skills.fightiq = 60;
+  for (const g of ["zeus", "hades", "athena", "hermes"]) l.flags[`slain:${g}`] = 1;
+  for (let i = 0; i < 40 && l.alive; i++) {
+    Object.assign(l, { pending: null, battle: null, spoils: null, wounds: [], conditions: [] });
+    l.stats.health = 100;
+    l = up(l).life;
+  }
+  const w = l.reckon.wrath.greek;
+  assert.equal(w.won + w.lost, w.heat);
+  if (!l.alive && /Poseidon/.test(l.cause ?? "")) assert.ok(w.lost >= 1);
+});

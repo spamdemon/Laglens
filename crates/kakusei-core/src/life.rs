@@ -552,6 +552,13 @@ pub fn for_claude() -> serde_json::Value {
             "lastHourWaiting": flags.and_then(|f| f.keys().find_map(|k| k.strip_prefix("cross:").map(|r| r.to_string()))),
             // Since 0.34: those you sealed, as counts only: never who they were.
             "sealed": sealed,
+            // Since 0.34: one of a world's kinds (which world, the rank, how you came to it); never the head's name.
+            "becoming": l.get("becoming").filter(|b| b.is_object()).map(|b| {
+                let rank = b["rank"].as_u64().unwrap_or(0);
+                serde_json::json!({ "world": b["world"], "rank": rank.min(4), "of": 4, "head": rank >= 4, "how": b["how"], "broke": b["rogue"] == true })
+            }),
+            "headsEnded": flags.map_or(0, |f| f.keys().filter(|k| k.starts_with("lord:ended:")).count()),
+            "headsTaken": flags.map_or(0, |f| f.keys().filter(|k| k.starts_with("lord:taken:")).count()),
             "seals": l.get("seals").filter(|s| s.is_object()).map(|s| {
                 serde_json::json!({
                     "mastery": s["art"],
@@ -1337,6 +1344,21 @@ mod tests {
             assert_eq!(p["sealed"]["people"], 1);
             assert_eq!(p["sealed"]["beings"], 1);
             assert!(!v.to_string().contains("Haruto"), "who you sealed stays out");
+            assert!(p["becoming"].is_null());
+            assert_eq!(p["headsEnded"], 0);
+            // Since 0.34: a world's kind, by rank and how; never the head's name.
+            l["becoming"] = serde_json::json!({ "world": "lantern", "rank": 2, "how": "called", "since": 17, "merit": 2, "favour": 42, "scene": 1 });
+            l["people"] = serde_json::json!([{ "id": "p9", "name": "Sōen", "role": "lord", "alive": true, "age": 1000, "bond": 45, "note": "the Twilight King" }]);
+            l["flags"]["lord:ended:grey"] = serde_json::json!(1);
+            save(&l).unwrap();
+            let v = for_claude();
+            let p = &v["playing"];
+            assert_eq!(p["becoming"]["world"], "lantern");
+            assert_eq!(p["becoming"]["rank"], 2);
+            assert_eq!(p["becoming"]["how"], "called");
+            assert_eq!(p["becoming"]["head"], false);
+            assert_eq!(p["headsEnded"], 1);
+            assert!(!v.to_string().contains("Sōen") && !v.to_string().contains("Twilight King"), "the head's name stays out");
             assert!(!v.to_string().contains("grey wolf"));
             // A spirit that was exorcised or let go is no longer a Grudgebound.
             l["spirit"] = serde_json::json!({ "since": 41, "dread": 55, "ended": 50 });
