@@ -139,15 +139,22 @@ test("powers, people, path and graveyard tabs show this world's rules", async ({
 test("skills have a rarity, a fighting use, an everyday use and a catch, and practice grows them", async ({ page }) => {
   await open(page);
   await page.getByRole("tab", { name: "Skills", exact: true }).click();
+  // Since 0.34 a skill is one row with Practise beside it; what it does is folded until you open it.
   const card = page.locator(".life-skill", { hasText: "Green Thumb" });
   await expect(card).toContainText("Common");
-  await expect(card).toContainText("level 1/10");
+  await expect(card).toContainText("lv 1/10");
+  await expect(card).not.toContainText("Fight:");
+  const toggle = card.locator(".life-skill-toggle");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(card).toContainText("Fight:");
   await expect(card).toContainText("Life:");
   await expect(card).toContainText("Catch:");
   // A pace skill says what it does for your time.
   const door = page.locator(".life-skill.rar-uncommon", { hasText: "Open Door" });
   await expect(door).toBeVisible();
+  await door.locator(".life-skill-toggle").click();
   await expect(door.locator(".life-skill-line.pace")).toHaveText("Pace: +1 social point a year");
   // Fusions it's halfway to, and the gift of its people.
   await expect(page.locator(".life-leads")).toContainText("Good Memory + Battle Focus → Living Library");
@@ -156,12 +163,12 @@ test("skills have a rarity, a fighting use, an everyday use and a catch, and pra
   // The family name's gift, there from birth.
   await expect(page.locator(".life-skill", { hasText: "Strong Backs" })).toContainText("Common");
 
-  // The sample is close to the next level: one practice gets there and starts the bar again.
+  // The sample is close to the next level: one practice, from the skill's own row, gets there and starts the bar again.
   await expect(card.getByRole("meter")).toHaveAttribute("aria-valuenow", "33");
-  await page.locator(".life-action", { hasText: "Practise Green Thumb (lv 1)" }).click();
+  await card.getByRole("button", { name: "Practise Green Thumb (lv 1)" }).click();
   await expect(page.locator(".life-latest")).toContainText("Green Thumb");
-  await expect(card).toContainText("level 2/10");
-  await expect(page.locator(".life-action", { hasText: "Practise Green Thumb (lv 2)" })).toBeVisible();
+  await expect(card).toContainText("lv 2/10");
+  await expect(card.getByRole("button", { name: "Practise Green Thumb (lv 2)" })).toBeVisible();
 
   // A real fight reports both ranks on the one ladder.
   await page.getByRole("tab", { name: "Fight", exact: true }).click();
@@ -1544,4 +1551,40 @@ test("v0.33: Copy playtest notes tells nearly everything about the run, with ids
   expect(notes).toContain("  50/9: 2,460 B,");
   // No names: not the life's people, not the watchers from beyond.
   for (const who of ["Tallyman", "Hush-Warden", "Seam-Mender", "Lamplighter", "Grey Assessor"]) expect(notes).not.toContain(who);
+});
+
+test("v0.34: the Skills tab is compact: folded rows, Show all descriptions kept on this PC, find and filter by kind", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Skills", exact: true }).click();
+  const list = page.getByRole("list", { name: "Your skills" });
+  const rows = list.getByRole("listitem");
+  const total = await rows.count();
+  expect(total).toBeGreaterThan(5);
+  // Folded: no row shows what it does until opened.
+  await expect(list.locator(".life-skill-more")).toHaveCount(0);
+  const all = page.getByRole("button", { name: "Show all descriptions" });
+  await all.click();
+  await expect(list.locator(".life-skill-more")).toHaveCount(total);
+  await expect(page.getByRole("button", { name: "Fold all descriptions" })).toHaveAttribute("aria-pressed", "true");
+  // One row can still be folded on its own.
+  const thumb = rows.filter({ hasText: "Green Thumb" });
+  await thumb.locator(".life-skill-toggle").click();
+  await expect(list.locator(".life-skill-more")).toHaveCount(total - 1);
+  // Kept on this PC: open again after a reload.
+  await page.reload();
+  await page.getByRole("navigation").getByRole("button", { name: "Life", exact: true }).click();
+  await page.getByRole("tab", { name: "Skills", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Your skills" }).locator(".life-skill-more")).toHaveCount(total);
+  await page.getByRole("button", { name: "Fold all descriptions" }).click();
+  await expect(page.getByRole("list", { name: "Your skills" }).locator(".life-skill-more")).toHaveCount(0);
+  // Find by name, or by what it does; filter by kind.
+  await page.getByRole("searchbox", { name: "Find a skill" }).fill("green thumb");
+  await expect(page.getByRole("list", { name: "Your skills" }).getByRole("listitem")).toHaveCount(1);
+  await page.getByRole("searchbox", { name: "Find a skill" }).fill("zzzz");
+  await expect(page.getByText("No skill matches.")).toBeVisible();
+  await page.getByRole("searchbox", { name: "Find a skill" }).fill("");
+  await page.getByRole("combobox", { name: "Kind" }).selectOption({ label: "Race gift" });
+  const gifts = page.getByRole("list", { name: "Your skills" }).getByRole("listitem");
+  await expect(gifts.first()).toContainText("Race gift");
+  for (const t of await gifts.allTextContents()) expect(t).toContain("Race gift");
 });

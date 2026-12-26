@@ -137,42 +137,6 @@ export function BodyPanel(props: { life: Life }) {
 
 // ------------------------------------------------------------------ skills
 
-export function SkillCard(props: { id: string; lv: number; xp?: number; dormant?: boolean; solo?: number }) {
-  const d = abilityDef(props.id);
-  if (!d) return null;
-  const pct = props.lv >= 10 ? 100 : Math.round(((props.xp ?? 0) / xpNeed(props.id, props.lv)) * 100);
-  const pace = paceOf(props.id, props.lv);
-  return (
-    <div className={`life-skill rar-${d.rarity}`}>
-      <div className="life-skill-head">
-        <strong>{d.name}</strong>
-        <span className="life-rarity">{RARITY_NAME[d.rarity]}</span>
-      </div>
-      <div className="faint">
-        {KIND_NAME[d.kind]} · level {props.lv}/10 · {Math.round(scaleOf(props.lv) * 100)}% strength{props.dormant ? " · sealed" : ""}
-        {props.solo !== undefined && props.lv < 10 && props.lv >= props.solo && <span className="life-needs-teacher"> · needs a teacher</span>}
-      </div>
-      <div className="life-skill-xp" role="meter" aria-label={`${d.name} level ${props.lv}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-        <i style={{ width: `${pct}%` }} />
-      </div>
-      <p className="life-skill-line">
-        <b>Fight:</b> {d.combat}
-      </p>
-      <p className="life-skill-line">
-        <b>Life:</b> {d.life}
-      </p>
-      <p className="life-skill-line limit">
-        <b>Catch:</b> {d.limit}
-      </p>
-      {pace.length > 0 && (
-        <p className="life-skill-line pace">
-          <b>Pace:</b> {pace.join(" · ")}
-        </p>
-      )}
-    </div>
-  );
-}
-
 /** Actions you can take now first; past `fold`, the ones you can't yet go in a fold. */
 export function Actions(props: { list: ActionView[]; onAct: (id: string) => void; fold?: number; foldLabel?: string }) {
   const { list, fold = Infinity } = props;
@@ -243,33 +207,185 @@ function StoryMarks(props: { life: Life }) {
   );
 }
 
+/** Since 0.34: whether skill descriptions start open (kept on this PC). Folded by default: one row a skill. */
+const SKILLS_OPEN_KEY = "kakusei.life.skillsOpen";
+type SkillSort = "rarity" | "level" | "name" | "practise";
+const SKILL_SORTS: { id: SkillSort; label: string }[] = [
+  { id: "rarity", label: "Rarity" },
+  { id: "level", label: "Level" },
+  { id: "name", label: "Name" },
+  { id: "practise", label: "Can practise first" },
+];
+
+/** One skill as a row: name, level and Practise in reach; what it does folds open. */
+function SkillRow(props: { life: Life; id: string; lv: number; xp: number; open: boolean; onToggle: () => void; practise?: ActionView; onAct: (id: string) => void }) {
+  const { life, id, lv, practise } = props;
+  const d = abilityDef(id);
+  if (!d) return null;
+  const pct = lv >= 10 ? 100 : Math.round((props.xp / xpNeed(id, lv)) * 100);
+  const pace = paceOf(id, lv);
+  const solo = soloCap(life, id);
+  const sealed = id === "calamity-core" && (life.flags.seal ?? 0) > 0;
+  const more = `skill-more-${id}`;
+  const ok = practise?.can === true;
+  return (
+    <li className={`life-skill life-skill-row rar-${d.rarity} ${props.open ? "open" : ""}`} data-skill={id}>
+      <div className="life-skill-top">
+        <button type="button" className="life-skill-toggle" aria-expanded={props.open} aria-controls={more} onClick={props.onToggle}>
+          <span className="life-skill-caret" aria-hidden="true">{props.open ? "▾" : "▸"}</span>
+          <strong>{d.name}</strong>
+          <span className="life-rarity">{RARITY_NAME[d.rarity]}</span>
+          <span className="faint life-skill-meta">
+            {KIND_NAME[d.kind]} · lv {lv}/10{sealed ? " · sealed" : ""}
+            {lv < 10 && lv >= solo && <span className="life-needs-teacher"> · needs a teacher</span>}
+          </span>
+        </button>
+        <div className="life-skill-xp" role="meter" aria-label={`${d.name} level ${lv}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+          <i style={{ width: `${pct}%` }} />
+        </div>
+        {practise && (
+          <button
+            type="button"
+            className="life-skill-practise"
+            data-action={practise.id}
+            disabled={!ok}
+            aria-label={practise.label}
+            title={ok ? practise.blurb : String(practise.can)}
+            onClick={() => props.onAct(practise.id)}
+          >
+            Practise <span className="faint">· {practise.cost === 0 ? "free" : `${practise.cost} time`}</span>
+          </button>
+        )}
+      </div>
+      {props.open && (
+        <div className="life-skill-more" id={more}>
+          <p className="life-skill-line">
+            <b>Fight:</b> {d.combat}
+          </p>
+          <p className="life-skill-line">
+            <b>Life:</b> {d.life}
+          </p>
+          <p className="life-skill-line limit">
+            <b>Catch:</b> {d.limit}
+          </p>
+          {pace.length > 0 && (
+            <p className="life-skill-line pace">
+              <b>Pace:</b> {pace.join(" · ")}
+            </p>
+          )}
+          <p className="life-skill-line faint">
+            {Math.round(scaleOf(lv) * 100)}% strength
+            {practise ? ` · practise: ${ok ? practise.blurb : practise.can}` : ""}
+          </p>
+        </div>
+      )}
+    </li>
+  );
+}
+
 export function SkillsTab(props: { life: Life; onAct: (id: string) => void }) {
   const { life } = props;
   const all = actions(life).filter((a) => a.group === "skills");
-  const mine = [...life.abilities].sort((a, b) => {
-    const ra = RARITY_ORDER.indexOf(abilityDef(a.id)!.rarity);
-    const rb = RARITY_ORDER.indexOf(abilityDef(b.id)!.rarity);
-    return rb - ra || b.lv - a.lv;
-  });
   const owned = new Set(life.abilities.map((a) => a.id));
   const leads = RECIPES.filter((r) => (owned.has(r.a) || owned.has(r.b)) && !(owned.has(r.a) && owned.has(r.b)) && !owned.has(r.into));
   const runes = activeRunes(life);
-  const practise = all.filter((a) => a.id.startsWith("ab:"));
+  const practiseOf = new Map(all.filter((a) => a.id.startsWith("ab:")).map((a) => [a.id.slice(3), a]));
   const taught = all.filter((a) => /^(lesson|learnfrom|master):/.test(a.id));
   const breach = all.filter((a) => a.id.startsWith("breach:"));
   const special = all.filter((a) => !a.id.startsWith("ab:") && !a.id.startsWith("title:") && !taught.includes(a) && !breach.includes(a));
   const titles = all.filter((a) => a.id.startsWith("title:"));
+  // Since 0.34 the list is compact: a row a skill, its Practise beside it, the descriptions folded unless you open them.
+  const [openAll, setOpenAllState] = useState(() => {
+    try {
+      return localStorage.getItem(SKILLS_OPEN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());
+  const [closed, setClosed] = useState<Set<string>>(() => new Set());
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<string>("all");
+  const [sort, setSort] = useState<SkillSort>("rarity");
+  const setOpenAll = (on: boolean) => {
+    setOpenAllState(on);
+    setOpened(new Set());
+    setClosed(new Set());
+    try {
+      localStorage.setItem(SKILLS_OPEN_KEY, on ? "1" : "0");
+    } catch {
+      // Storage can be off.
+    }
+  };
+  const isOpen = (id: string) => (openAll ? !closed.has(id) : opened.has(id));
+  const toggle = (id: string) => {
+    const flip = (set: Set<string>) => {
+      const next = new Set(set);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    };
+    if (openAll) setClosed(flip);
+    else setOpened(flip);
+  };
+  const kinds = [...new Set(life.abilities.map((a) => abilityDef(a.id)?.kind).filter((k): k is NonNullable<typeof k> => !!k))];
+  const q = query.trim().toLowerCase();
+  const canPractise = (id: string) => (practiseOf.get(id)?.can === true ? 1 : 0);
+  const mine = life.abilities
+    .filter((a) => {
+      const d = abilityDef(a.id);
+      if (!d) return false;
+      if (kind !== "all" && d.kind !== kind) return false;
+      return !q || `${d.name} ${d.combat} ${d.life} ${d.limit}`.toLowerCase().includes(q);
+    })
+    .sort((a, b) => {
+      const da = abilityDef(a.id)!;
+      const db = abilityDef(b.id)!;
+      const byRarity = RARITY_ORDER.indexOf(db.rarity) - RARITY_ORDER.indexOf(da.rarity);
+      if (sort === "level") return b.lv - a.lv || byRarity;
+      if (sort === "name") return da.name.localeCompare(db.name);
+      if (sort === "practise") return canPractise(b.id) - canPractise(a.id) || byRarity || b.lv - a.lv;
+      return byRarity || b.lv - a.lv;
+    });
+  const practisable = [...practiseOf.values()].filter((a) => a.can === true).length;
+  // A Practise whose skill isn't on the list (it shouldn't happen) still shows, below.
+  const stray = [...practiseOf.entries()].filter(([id]) => !owned.has(id)).map(([, a]) => a);
   return (
     <div className="life-skills">
       <p className="sub">
-        {life.abilities.length} skills, traits, blessings and gifts. Each works in a fight and in everyday life, and has a catch. They grow with use and practice to level
-        10. Your soul can carry {soulSlots(life)} of them into your next life.
+        {life.abilities.length} skills, traits, blessings and gifts{practisable ? `, ${practisable} you can practise now` : ""}. Each works in a fight and in everyday life, and
+        has a catch. They grow with use and practice to level 10. Your soul can carry {soulSlots(life)} of them into your next life.
       </p>
-      <div className="life-skill-grid">
-        {mine.map((a) => (
-          <SkillCard key={a.id} id={a.id} lv={a.lv} xp={a.xp} dormant={a.id === "calamity-core" && (life.flags.seal ?? 0) > 0} solo={soloCap(life, a.id)} />
-        ))}
+      <div className="life-skill-tools" role="group" aria-label="Skill list">
+        <input type="search" className="life-skill-search" placeholder="Find a skill" aria-label="Find a skill" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="all">Every kind</option>
+          {kinds.map((k) => (
+            <option key={k} value={k}>
+              {KIND_NAME[k]}
+            </option>
+          ))}
+        </select>
+        <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as SkillSort)}>
+          {SKILL_SORTS.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.label}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="secondary" aria-pressed={openAll} onClick={() => setOpenAll(!openAll)}>
+          {openAll ? "Fold all descriptions" : "Show all descriptions"}
+        </button>
       </div>
+      {mine.length ? (
+        <ul className="life-skill-list" aria-label="Your skills">
+          {mine.map((a) => (
+            <SkillRow key={a.id} life={life} id={a.id} lv={a.lv} xp={a.xp} open={isOpen(a.id)} onToggle={() => toggle(a.id)} practise={practiseOf.get(a.id)} onAct={props.onAct} />
+          ))}
+        </ul>
+      ) : (
+        <p className="faint">{life.abilities.length ? "No skill matches." : "No skills yet."}</p>
+      )}
       {special.length > 0 && (
         <>
           <h3>Fuse, evolve and awaken</h3>
@@ -284,10 +400,10 @@ export function SkillsTab(props: { life: Life; onAct: (id: string) => void }) {
             .join(" · ")}
         </p>
       )}
-      {practise.length > 0 && (
+      {stray.length > 0 && (
         <>
           <h3>Practise</h3>
-          <Actions list={practise} onAct={props.onAct} />
+          <Actions list={stray} onAct={props.onAct} />
         </>
       )}
       {breach.length > 0 && (
