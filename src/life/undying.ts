@@ -15,6 +15,13 @@
 //
 // Or vow to live out your days: no road, a calmer life, and more legacy for it.
 //
+// Since 0.34: one road at a time, and every road ends in the Last Hour (終刻),
+// a fight at your own strength when death comes to see if you're ready. Win
+// and you cross; lose and you face it again next year. Crossing onto a new
+// road lets the one you were on go. A pact's terms are yours to choose (more
+// power, your death kept, or the being fighting at your side), its power tops
+// out at +30%, and the power and blade terms take a tithe every year.
+//
 // The seal arts sit under the Hidden road and help the others: seal part of a
 // foe's power in a fight, bind a beaten demon or angel into a talisman, and
 // break open the old prisons in each world. Nothing here learns itself: the
@@ -33,6 +40,8 @@ import { canVisit, PLACES, placeOf } from "./places.ts";
 import { seedOf } from "./elements.ts";
 import { universal } from "./engine.ts";
 import { hasChallenge } from "./challenges.ts";
+import { sealedOf } from "./sealing.ts";
+import type { PactTerms } from "./core.ts";
 
 export type RoadId = "blood" | "spirit" | "vessel" | "hidden" | "pact";
 
@@ -134,6 +143,11 @@ export const gradeOf = (dread: number) => [...SPIRIT_GRADES].reverse().find((g) 
 
 /** Pact duels to tie the whole cord. */
 export const KNOTS = 10;
+/** The most a pact or contract adds to your power, whatever its terms (since 0.34). */
+export const PACT_CAP = 0.3;
+/** The Hidden road since 0.34: harder than it was (seal arts 60, Mind 50). */
+export const HIDE_ART = 75;
+export const HIDE_MIND = 60;
 
 export const ROADS: Road[] = [
   {
@@ -142,14 +156,15 @@ export const ROADS: Road[] = [
     jp: "血",
     blurb: "Every people has a last shape its oldest stories tell of. Grow into it.",
     gift: "Old age can't take you, and the years stop wearing your body down.",
-    price: "Your blood no longer quickens: no more children are born to you. And reaching for the shape is a trial every three years that can tear you apart.",
+    price: "Your blood no longer quickens: no more children are born to you, and body training gives 10% less. And reaching for the shape is a trial every three years that can tear you apart.",
     steps: [
       { label: "Take your people's second form", done: (l) => formsOf(l).some((f) => f.stage >= 2) },
       { label: "Live to 40", done: (l) => l.age >= 40 || onRoad(l, "blood") },
       { label: "Stand at rank SS (2,000) on the one ladder", done: (l) => (l.best?.universal ?? 0) >= 2000 },
-      { label: "Take the deathless form", done: (l) => onRoad(l, "blood") },
+      { label: "Take the deathless form", done: (l) => formsOf(l).some((f) => f.stage >= 3) || onRoad(l, "blood") },
+      { label: "Face the Last Hour", done: (l) => onRoad(l, "blood") },
     ],
-    acts: ["form:f3-"],
+    acts: ["form:f3-", "cross:blood"],
   },
   {
     id: "spirit",
@@ -162,9 +177,10 @@ export const ROADS: Road[] = [
       { label: "Carry a grudge: karma −25 or worse, ten fights lost, or someone you loved gone", done: (l) => grudged(l) || !!l.flags["vow:grudge"] || !!l.spirit },
       { label: "Swear the grudge-vow", done: (l) => !!l.flags["vow:grudge"] || !!l.spirit },
       { label: "Die, and linger as a Grudgebound", done: (l) => !!l.spirit },
-      { label: `Dread ${UNENDING_AT}: become the Unending Grudge`, done: (l) => onRoad(l, "spirit") },
+      { label: `Dread ${UNENDING_AT}`, done: (l) => (l.spirit?.dread ?? 0) >= UNENDING_AT || onRoad(l, "spirit") },
+      { label: "Face the Last Hour: become the Unending Grudge", done: (l) => onRoad(l, "spirit") },
     ],
-    acts: ["road:vow-grudge", "spirit:"],
+    acts: ["road:vow-grudge", "spirit:", "cross:spirit"],
   },
   {
     id: "vessel",
@@ -175,10 +191,10 @@ export const ROADS: Road[] = [
     price: "Karma: −30 for a rival's body, −20 for a follower's, −5 for one you grew. A stolen body fights you for years, and every body taken brings the world's wardens closer.",
     steps: [
       { label: "Learn to move your soul: from a beaten demon of the third floor, or the forbidden pages in your world's hidden library (seal arts 50, Mind 60)", done: (l) => !!l.flags["art:vessel"] },
-      { label: "Take a first body", done: (l) => (l.vessel?.bodies ?? 0) >= 1 },
-      { label: "Take a second", done: (l) => (l.vessel?.bodies ?? 0) >= 2 },
+      { label: "Take a body", done: (l) => (l.vessel?.bodies ?? 0) >= 1 },
+      { label: "Face the Last Hour", done: (l) => onRoad(l, "vessel") },
     ],
-    acts: ["vessel:"],
+    acts: ["vessel:", "cross:vessel"],
   },
   {
     id: "hidden",
@@ -189,24 +205,26 @@ export const ROADS: Road[] = [
     price: "You still wither with age. You never rest easy (mood falls each year), and heroes who know the old story come looking for it: lose to one and it breaks.",
     steps: [
       { label: "Learn the seal arts from a seal master or a library's books", done: (l) => !!l.flags["seal:taught"] || !!l.hidden },
-      { label: "Seal arts 60 and Mind 50", done: (l) => (art(l) >= 60 && l.stats.mind >= 50) || !!l.hidden },
+      { label: `Seal arts ${HIDE_ART} and Mind ${HIDE_MIND}`, done: (l) => (art(l) >= HIDE_ART && l.stats.mind >= HIDE_MIND) || !!l.hidden },
       { label: "Hide your death", done: (l) => !!l.hidden || onRoad(l, "hidden") },
+      { label: "Face the Last Hour", done: (l) => onRoad(l, "hidden") },
     ],
-    acts: ["seal:master", "seal:books", "seal:study", "hidden:"],
+    acts: ["seal:master", "seal:books", "seal:study", "hidden:", "cross:hidden"],
   },
   {
     id: "pact",
     name: "The Pact road",
     jp: "契",
-    blurb: "A demon you beat on the ascent will offer a pact. Tie its red cord, one knot a duel.",
-    gift: "Power +7.5% to +15% (more from a demon on a higher floor), +3% a knot; with all ten knots the demon holds your death: old age can't take you and you stop withering.",
+    blurb: "A demon you beat on the ascent, or one sealed inside you, will offer a pact. Take it on the terms of years and tie its red cord, one knot a duel.",
+    gift: `Power +7.5% to +15% (more from a demon on a higher floor), +3% a knot, never more than +${Math.round(PACT_CAP * 100)}%; with all ten knots the demon holds your death: old age can't take you and you stop withering.`,
     price: "10% less health while it holds. At your death your soul goes straight down to the hells, deeper for every four knots.",
     steps: [
-      { label: "Beat a demon on the ascent (the Gods tab)", done: (l) => beatAny(l, "demon") },
-      { label: "Take its pact", done: (l) => l.pact?.kind === "pact" || onRoad(l, "pact") },
-      { label: `Win ${KNOTS} pact duels`, done: (l) => onRoad(l, "pact") },
+      { label: "Beat a demon on the ascent (the Gods tab), or seal one inside you", done: (l) => beatAny(l, "demon") || sealedOf(l, "self").some((s) => s.tags.includes("demon")) || !!l.pact },
+      { label: "Take its pact on the terms of years", done: (l) => (l.pact?.kind === "pact" && termsOf(l) === "years") || onRoad(l, "pact") },
+      { label: `Win ${KNOTS} pact duels`, done: (l) => (l.pact?.kind === "pact" && l.pact.knots >= KNOTS) || onRoad(l, "pact") },
+      { label: "Face the Last Hour", done: (l) => onRoad(l, "pact") },
     ],
-    acts: ["pact:"],
+    acts: ["pact:", "cross:pact"],
   },
 ];
 
@@ -221,7 +239,8 @@ export const DAYS = {
 export const HIDE_IN = [
   { id: "needle", name: "a needle, in an egg, in a duck, in an iron chest", safe: 70, blurb: "The way of the old Slavic story. Hard to find, if you know where to dig." },
   { id: "lake", name: "a stone at the bottom of a cold lake", safe: 55, blurb: "Quick to hide; divers have found stranger things." },
-  { id: "bell", name: "a bell sealed under a mountain shrine", safe: 85, blurb: "Costs 300 to have the shrine built. Hardest of all to reach." },
+  { id: "bell", name: "a bell sealed under a mountain shrine", safe: 85, blurb: "Costs 300 to have the shrine built. Hard to reach." },
+  { id: "prison", name: "the old prison you broke open", safe: 92, blurb: "Where something was sealed for a thousand years, and nobody goes. Needs a prison you opened. Since 0.34." },
 ] as const;
 export const HIDDEN_BROKEN = "your hidden death was found and broken.";
 
@@ -293,13 +312,35 @@ export const noChildren = (l: Life) => onRoad(l, "blood");
 /** Power from a pact or a contract, and a spirit's dread. */
 /** What a pact or contract adds to your power before its knots: more from a being on a higher floor. */
 export const pactBase = (l: Pick<Life, "pact">) => {
-  const tier = LADDER.find((b) => b.id === l.pact?.with)?.tier ?? 1;
+  const tier = pactTier(l);
   return l.pact?.kind === "pact" ? 0.05 + 0.025 * tier : 0.02 + 0.01 * tier;
 };
+/** The being's floor on the ascent, or the tier it was sealed at. */
+export const pactTier = (l: Pick<Life, "pact">) => LADDER.find((b) => b.id === l.pact?.with)?.tier ?? l.pact?.tier ?? 1;
+/** A pact's terms; one from before 0.34 was always on the terms of years. */
+export const termsOf = (l: Pick<Life, "pact">): PactTerms => l.pact?.terms ?? "years";
+
+/** What the pact adds to your power, by its terms: years grow knot by knot, power gives twice the base at once, a blade nothing. */
+export function pactPower(l: Pick<Life, "pact">): number {
+  if (!l.pact) return 0;
+  const t = termsOf(l);
+  const add = t === "blade" ? 0 : t === "power" ? 2 * pactBase(l) : pactBase(l) + (l.pact.kind === "pact" ? 0.03 : 0.01) * l.pact.knots;
+  return Math.min(PACT_CAP, add);
+}
+
+/** A pact on the blade terms: the being fights beside you in every fight that matters. */
+export function pactBlade(l: Pick<Life, "pact">): { dealt: number; taken: number } | null {
+  if (!l.pact || termsOf(l) !== "blade") return null;
+  const t = pactTier(l);
+  return l.pact.kind === "pact" ? { dealt: 0.15 + 0.03 * t, taken: 0.1 } : { dealt: 0.08, taken: 0.15 + 0.02 * t };
+}
+
+/** The name of the being you made the pact with. */
+export const pactName = (l: Pick<Life, "pact">) => l.pact?.name ?? LADDER.find((b) => b.id === l.pact?.with)?.name ?? (l.pact?.kind === "contract" ? "angel" : "demon");
 
 export function undyingMult(l: Life): number {
   let m = 1;
-  if (l.pact) m *= 1 + pactBase(l) + (l.pact.kind === "pact" ? 0.03 : 0.01) * l.pact.knots;
+  if (l.pact) m *= 1 + pactPower(l);
   if (ghost(l)) m *= 0.85 + Math.min(100, l.spirit!.dread) / 250;
   return m;
 }
@@ -371,6 +412,84 @@ export function becomeUndying(c: Ctx, road: RoadId, why: string) {
   c.log(`${why} You walked ${r.name.replace(/^The/, "the")} to its end: you are one of the Undying.`, "power");
 }
 
+// ------------------------------------------------------------------ the Last Hour (since 0.34)
+
+export const LAST_HOUR = { name: "the Last Hour", jp: "終刻" } as const;
+
+/** A road walked to its end, waiting for its Last Hour. */
+export const crossing = (l: Pick<Life, "flags">): RoadId | undefined => (["blood", "spirit", "vessel", "hidden", "pact"] as RoadId[]).find((r) => l.flags[`cross:${r}`] !== undefined);
+
+/**
+ * The end of a road (since 0.34): not the Undying yet, but the Last Hour. Death comes to see if you're ready, a
+ * fight at your own strength you face from the Undying tab, once a year until you win.
+ */
+export function roadEnds(c: Ctx, road: RoadId, why: string) {
+  const { l } = c;
+  if (onRoad(l, road)) return;
+  if (hasChallenge(l, "mortal")) {
+    c.log(`${why} But you swore this life would end, and the road's last door stayed shut.`, "bad");
+    return;
+  }
+  for (const r of ROADS) if (r.id !== road) delete l.flags[`cross:${r.id}`];
+  l.flags[`cross:${road}`] = l.age;
+  const r = ROADS.find((x) => x.id === road)!;
+  const other = roadsOf(l)[0];
+  c.log(
+    `${why} ${r.name} is walked to its end. One thing is left: ${LAST_HOUR.name} (${LAST_HOUR.jp}), when death comes to see if you're ready. Face it from the Undying tab.${other ? ` Crossing will let ${ROADS.find((x) => x.id === other)!.name.replace(/^The/, "the")} go: one road at a time.` : ""}`,
+    "power",
+  );
+}
+
+/** What crossing onto a road costs you of the one you're on: one road at a time (old saves keep theirs). */
+export function letGoText(l: Life, road: RoadId): string {
+  const was = roadsOf(l).filter((r) => r !== road);
+  const parts = was.map((r) => ROADS.find((x) => x.id === r)!.name.replace(/^The/, "the"));
+  if (l.hidden && road !== "hidden" && !was.includes("hidden")) parts.push("your hidden death (it goes back into your body)");
+  return parts.length ? ` Crossing lets ${parts.join(" and ")} go.` : "";
+}
+
+function letGo(c: Ctx, road: RoadId) {
+  const { l } = c;
+  if (l.undying) l.undying.roads = l.undying.roads.filter((r) => r === road);
+  if (l.hidden && road !== "hidden") {
+    delete l.hidden;
+    c.log("Your hidden death went back into your body: one road at a time.");
+  }
+}
+
+/** The Last Hour: at least as strong as you, up to 15% more. */
+export const lastHourPower = (l: Life, roll: number) => universal(l) * (1 + 0.15 * roll);
+
+function crossAction(c: Ctx): ActionDef[] {
+  const { l } = c;
+  const road = crossing(l);
+  if (!road) return [];
+  const r = ROADS.find((x) => x.id === road)!;
+  return [
+    {
+      id: `cross:${road}`,
+      group: "undying",
+      label: `Face ${LAST_HOUR.name} (${LAST_HOUR.jp}): ${r.name.replace(/^The/, "the")}`,
+      blurb: `Death comes to see if you're ready: a fight at your own strength, up to 15% more. Win and you cross: ${r.gift}${letGoText(l, road)} Lose and you face it again next year.`,
+      cost: 2,
+      can: () => (hasChallenge(l, "mortal") ? "You swore this life would end" : c.flag("lastHour") === c.year ? "Once a year" : true),
+      run: (c) => {
+        c.setFlag("lastHour", c.year);
+        const foe: Foe = { name: LAST_HOUR.name, rating: lastHourPower(l, c.rand()), tags: ["spirit"], kind: "being", rose: true };
+        const res = c.fight(foe, { lethal: 0.1, universal: true, title: `${LAST_HOUR.name}: ${r.name.replace(/^The/, "the")}` });
+        if (!l.alive) return;
+        if (!res.won) {
+          l.stats.mood = clamp(l.stats.mood - 8);
+          return c.log(`${LAST_HOUR.name} passed you by: not yet. It will come again next year.`, "bad");
+        }
+        delete l.flags[`cross:${road}`];
+        letGo(c, road);
+        becomeUndying(c, road, `You stood up to ${LAST_HOUR.name}, and it bowed.`);
+      },
+    },
+  ];
+}
+
 /** Seal arts from a lesson, books or practice, never past what that way of learning can reach. */
 function raiseSeal(c: Ctx, k: number, cap: number, how: string) {
   const { l } = c;
@@ -398,7 +517,8 @@ function takeBody(c: Ctx, o: { age: number; body: number; karma: number; how: st
   l.stats.mood = clamp(l.stats.mood - 8);
   c.log(`${o.how} You keep your mind, your skills and your techniques; the body is ${o.age} years old.`, "power");
   taboo(c, 2, "Taking a body is the oldest taboo there is.");
-  if (l.vessel.bodies >= 2) becomeUndying(c, "vessel", "Two bodies worn, and your soul still yours.");
+  // Since 0.34 the road ends at the first body (it was two), then the Last Hour.
+  if (l.vessel.bodies >= 1 && l.flags["art:vessel"]) roadEnds(c, "vessel", "A body taken, and your soul still yours.");
 }
 
 /** Rising as a Grudgebound instead of facing the judge. */
@@ -480,6 +600,19 @@ export function undyingYear(c: Ctx) {
     }
   }
   if (l.alive && l.pact?.kind === "contract") karma(c, 1);
+  // The power and blade terms take a tithe every year (since 0.34).
+  if (l.alive && l.pact && termsOf(l) !== "years") {
+    if (l.pact.kind === "pact") {
+      const fee = Math.floor(l.money * 0.05);
+      l.money -= fee;
+      l.stats.health = clamp(l.stats.health - 3);
+      c.log(`The ${pactName(l)} took its tithe: ${fee} money, and a little of your blood (health −3).`, "bad");
+    } else {
+      const gift = Math.floor(l.money * 0.1);
+      l.money -= gift;
+      c.log(`You gave a tenth of what you have to the poor, as the ${pactName(l)}'s contract asks (${gift} money).`);
+    }
+  }
   if (l.alive && l.flags["vow:days"]) l.stats.mood = clamp(l.stats.mood + 3);
 }
 
@@ -491,7 +624,7 @@ function spiritYear(c: Ctx) {
   karma(c, -1);
   const now = gradeOf(s.dread);
   if (now.name !== before) c.log(`Your grudge deepened: you became a ${now.name}. ${now.blurb}`, "power");
-  if (s.dread >= UNENDING_AT) becomeUndying(c, "spirit", "Your grudge outgrew every rite meant to end it.");
+  if (s.dread >= UNENDING_AT && !onRoad(l, "spirit") && !crossing(l)) roadEnds(c, "spirit", "Your grudge outgrew every rite meant to end it.");
   if (!l.pending && c.chance(0.12 + s.dread / 500)) {
     const who = c.pick(["an exorcist with a bell and a bag of salt", "a shrine-keeper with a bow of peach wood", "a monk who reads without stopping for breath"]);
     const r = c.fight(c.foe(Math.min(10, c.tier() + (s.dread >= 50 ? 1 : 0)), "human", who), { lethal: 0, title: `Exorcist: ${who}` });
@@ -706,7 +839,18 @@ export function undyingActions(c: Ctx): ActionDef[] {
         label: `Hide your death: ${h.name}`,
         blurb: `${h.blurb} Hidden ${h.safe}/100. Chance ${pct(odds(l, "hide"))}.`,
         cost: 2,
-        can: () => (vowed() !== true ? vowed() : art(l) < 60 ? "Needs seal arts 60" : l.stats.mind < 50 ? "Needs Mind 50" : h.id === "bell" && l.money < 300 ? "Needs 300 money" : true),
+        can: () =>
+          vowed() !== true
+            ? vowed()
+            : art(l) < HIDE_ART
+              ? `Needs seal arts ${HIDE_ART}`
+              : l.stats.mind < HIDE_MIND
+                ? `Needs Mind ${HIDE_MIND}`
+                : h.id === "bell" && l.money < 300
+                  ? "Needs 300 money"
+                  : h.id === "prison" && !(l.seals?.opened ?? []).length
+                    ? "Needs an old prison you broke open"
+                    : true,
         run: (c) => {
           if (h.id === "bell") l.money -= 300;
           if (!attempt(c, "hide")) {
@@ -714,7 +858,7 @@ export function undyingActions(c: Ctx): ActionDef[] {
             return c.log(`The seal didn't hold, and your death slid back into your body. Health −5. (next try ${pct(odds(l, "hide"))})`, "bad");
           }
           l.hidden = { in: h.id, safe: h.safe, since: l.age };
-          becomeUndying(c, "hidden", `You sealed your death into ${h.name}, and hid it.`);
+          roadEnds(c, "hidden", `You sealed your death into ${h.name}, and hid it.`);
           taboo(c, 1, "A death kept out of a body is against every world's order.");
         },
       });
@@ -755,8 +899,8 @@ export function undyingActions(c: Ctx): ActionDef[] {
         label: b.kind === "demon" ? `Take the ${b.name}'s pact` : `Take the ${b.name}'s contract`,
         blurb:
           b.kind === "demon"
-            ? `Power +${Math.round((0.05 + 0.025 * b.tier) * 1000) / 10}%, +3% a knot; 10% less health. Ten pact duels tie its cord and it holds your death; your soul is its own when you fall.`
-            : `Power +${2 + b.tier}%, +1% a knot; karma +1 a year. No price. Ten errands and it keeps you sixty more years. Needs karma +10.`,
+            ? `You choose the terms: power (+${Math.round(2 * (0.05 + 0.025 * b.tier) * 1000) / 10}% now, and a tithe each year), years (+${Math.round((0.05 + 0.025 * b.tier) * 1000) / 10}%, +3% a knot; ten duels and it holds your death) or a blade (it fights beside you). 10% less health; your soul is its own when you fall.`
+            : `You choose the terms: power (+${2 * (2 + b.tier)}% now, a tenth of your money to the poor each year), years (+${2 + b.tier}%, +1% a knot; ten errands for sixty more years) or a blade (it guards you in every fight that matters). Karma +1 a year. Needs karma +10.`,
         cost: 1,
         can: () =>
           vowed() !== true
@@ -766,43 +910,36 @@ export function undyingActions(c: Ctx): ActionDef[] {
               : b.kind === "angel" && (l.karma ?? 0) < 10
                 ? "Needs karma +10"
                 : true,
-        run: (c) => {
-          l.pact = { with: b.id, kind: b.kind === "demon" ? "pact" : "contract", knots: 0, since: l.age };
-          c.log(
-            b.kind === "demon" ? `The ${b.name} named its price, and you took its pact. A red cord with ten loose loops tied itself round your wrist.` : `The ${b.name} wrote your name in its book. A white cord tied itself round your wrist.`,
-            "power",
-          );
-          if (b.kind === "demon") taboo(c, 1, "A pact with a demon is a taboo.");
-        },
+        run: (c) => askTerms(c, { with: b.id, kind: b.kind === "demon" ? "pact" : "contract", name: b.name, tier: b.tier }),
       });
   }
   if (l.pact) {
     const p = l.pact;
     const b = LADDER.find((x) => x.id === p.with);
-    if (p.kind === "pact" && p.knots < KNOTS)
+    if (p.kind === "pact" && p.knots < KNOTS && termsOf(l) === "years")
       list.push({
         id: "pact:duel",
         group: "undying",
         label: `Pact duel (${p.knots}/${KNOTS} knots)`,
-        blurb: `The ${b?.name ?? "demon"} sends a champion a little stronger than you. Win and a knot ties itself.`,
+        blurb: `The ${pactName(l)} sends a champion a little stronger than you. Win and a knot ties itself.`,
         cost: 1,
         can: () => (c.flag("pactDuel") === c.year ? "Once a year" : true),
         run: (c) => {
           c.setFlag("pactDuel", c.year);
-          const foe = { name: `the ${b?.name ?? "demon"}'s champion`, rating: universal(l) * (0.85 + p.knots * 0.03 + c.rand() * 0.2), tags: ["demon"] };
+          const foe = { name: `the ${pactName(l)}'s champion`, rating: universal(l) * (0.85 + p.knots * 0.03 + c.rand() * 0.2), tags: ["demon"] };
           const r = c.fight(foe, { lethal: 0.15, universal: true, title: `Pact duel ${p.knots + 1}/${KNOTS}` });
           if (!l.alive) return;
           if (r.won) {
             l.pact!.knots++;
             c.log(`A knot tied itself in the red cord. (${l.pact!.knots}/${KNOTS})`, "power");
-            if (l.pact!.knots >= KNOTS) becomeUndying(c, "pact", `The ${b?.name ?? "demon"} took your death into its keeping.`);
+            if (l.pact!.knots >= KNOTS) roadEnds(c, "pact", `The ${pactName(l)} will take your death into its keeping.`);
           } else {
             l.stats.mood = clamp(l.stats.mood - 10);
             c.log("The loop slipped loose again. The demon laughed.", "bad");
           }
         },
       });
-    if (p.kind === "contract" && p.knots < KNOTS)
+    if (p.kind === "contract" && p.knots < KNOTS && termsOf(l) === "years")
       list.push({
         id: "pact:errand",
         group: "undying",
@@ -832,17 +969,32 @@ export function undyingActions(c: Ctx): ActionDef[] {
         delete l.pact;
         l.flags.pactBroken = l.age;
         if (l.undying && kind === "pact") l.undying.roads = l.undying.roads.filter((r) => r !== "pact");
+        delete l.flags["cross:pact"];
         if (kind === "contract") {
           karma(c, -10);
           c.log("You cut the white cord. It fell away like ash.", "bad");
           return;
         }
         karma(c, 5);
-        c.log(`You cut the red cord. The ${b?.name ?? "demon"} came for you itself.`, "bad");
-        c.fight({ name: `the ${b?.name ?? "demon"}`, rating: (b?.power ?? 1000) * 0.8, tags: b?.tags ?? ["demon"], spells: b?.spells }, { lethal: 0.4, universal: true, title: `The ${b?.name ?? "demon"} collects` });
+        const nm = p.name ?? b?.name ?? "demon";
+        c.log(`You cut the red cord. The ${nm} came for you itself.`, "bad");
+        c.fight({ name: `the ${nm}`, rating: (b?.power ?? universal(l)) * 0.8, tags: b?.tags ?? ["demon"], spells: b?.spells }, { lethal: 0.4, universal: true, title: `The ${nm} collects` });
       },
     });
   }
+  // A demon or angel sealed inside you bargains (since 0.34, sealing.ts).
+  if (!l.pact)
+    for (const s of sealedOf(l, "self").filter((x) => x.kind === "being" && (x.tags.includes("demon") || x.tags.includes("spirit"))))
+      list.push({
+        id: `pact:sealed:${s.id}`,
+        group: "undying",
+        label: `Hear out ${s.name}, sealed inside you`,
+        blurb: `It's been bargaining since the seal closed. A pact on terms you choose: power, years or a blade. ${s.tags.includes("demon") ? "A demon's pact: 10% less health, and your soul is its own when you fall." : "A contract: karma +1 a year."}`,
+        cost: 1,
+        can: () => (vowed() !== true ? vowed() : l.flags.pactBroken !== undefined && l.age - l.flags.pactBroken < 10 ? `No being trusts an oath-breaker yet (${10 - (l.age - l.flags.pactBroken)} more years)` : true),
+        run: (c) => askTerms(c, { with: `sealed:${s.id}`, kind: s.tags.includes("demon") ? "pact" : "contract", name: s.name.replace(/^the /i, ""), tier: Math.max(1, Math.min(5, Math.round(s.power * 3))) }),
+      });
+  list.push(...crossAction(c));
   // The old prisons.
   for (const p of PRISONS.filter((x) => x.world === l.world && !(l.seals?.opened ?? []).includes(x.id)))
     list.push({
@@ -886,7 +1038,7 @@ function spiritActions(c: Ctx): ActionDef[] {
         karma(c, -2);
         l.renown += 1;
         c.log(`${c.pick(["Lamps went out all down one street.", "A whole village heard you knocking.", "Someone saw you in a mirror and fled the house."])} (dread +${g})`);
-        if (s.dread >= UNENDING_AT) becomeUndying(c, "spirit", "Your grudge outgrew every rite meant to end it.");
+        if (s.dread >= UNENDING_AT && !onRoad(l, "spirit") && !crossing(l)) roadEnds(c, "spirit", "Your grudge outgrew every rite meant to end it.");
       },
     },
     {
@@ -927,6 +1079,7 @@ function spiritActions(c: Ctx): ActionDef[] {
       },
     },
   ];
+  list.push(...crossAction(c));
   for (const p of l.people.filter((x) => x.alive && x.bond >= 40).slice(0, 3))
     list.push({
       id: `spirit:watch:${p.id}`,
@@ -951,6 +1104,52 @@ function spiritActions(c: Ctx): ActionDef[] {
 export const SPIRIT_KEEP = new Set(["train-energy", "train-control", "study", "rest", "senses"]);
 
 /** What you do with whatever was sealed in an old prison. */
+/** Asks which terms to take a pact or contract on (since 0.34). */
+function askTerms(c: Ctx, d: { with: string; kind: "pact" | "contract"; name: string; tier: number }) {
+  const base = d.kind === "pact" ? 0.05 + 0.025 * d.tier : 0.02 + 0.01 * d.tier;
+  const pc = (x: number) => `${Math.round(Math.min(PACT_CAP, x) * 1000) / 10}%`;
+  c.ask(
+    "pact-terms",
+    d.kind === "pact"
+      ? `The ${d.name} names three prices for three things. Power: +${pc(2 * base)} now, and a tithe every year. Years: +${pc(base)} and +3% a knot, and with ten knots it holds your death (the Pact road). A blade: it fights beside you in every fight that matters, for a tithe. Whatever you choose, your soul is its own when you fall.`
+      : `The ${d.name} opens its book at a blank page. Power: +${pc(2 * base)} now, and a tenth of your money to the poor every year. Years: +${pc(base)} and +1% a knot, and ten errands write sixty more years into your life. A blade: it guards you in every fight that matters, for the same tenth.`,
+    [
+      { id: "power", label: "Power" },
+      { id: "years", label: "Years" },
+      { id: "blade", label: "A blade at my side" },
+      { id: "no", label: "Refuse" },
+    ],
+    d,
+  );
+}
+
+function sealPact(c: Ctx, terms: PactTerms) {
+  const d = c.data as { with: string; kind: "pact" | "contract"; name: string; tier: number };
+  const { l } = c;
+  if (l.pact) return;
+  l.pact = { with: d.with, kind: d.kind, knots: 0, since: l.age, terms, ...(d.with.startsWith("sealed:") ? { name: d.name, tier: d.tier } : {}) };
+  const what = terms === "power" ? "for power" : terms === "years" ? "for years" : "for a blade at your side";
+  c.log(
+    d.kind === "pact" ? `The ${d.name} named its price, and you took its pact ${what}. A red cord with ten loose loops tied itself round your wrist.` : `The ${d.name} wrote your name in its book, ${what}. A white cord tied itself round your wrist.`,
+    "power",
+  );
+  if (d.kind === "pact") taboo(c, 1, "A pact with a demon is a taboo.");
+}
+
+export const PACT_EVENT: LifeEvent = {
+  id: "pact-terms",
+  ages: [0, 9999],
+  weight: 0,
+  when: () => false,
+  text: () => "",
+  choices: [
+    { id: "power", label: "Power", run: (c) => sealPact(c, "power") },
+    { id: "years", label: "Years", run: (c) => sealPact(c, "years") },
+    { id: "blade", label: "A blade at my side", run: (c) => sealPact(c, "blade") },
+    { id: "no", label: "Refuse", run: (c) => c.log("You refused. It shrugged, as if it had all the time in the world.") },
+  ],
+};
+
 export const PRISON_EVENT: LifeEvent = {
   id: "prison",
   ages: [0, 9999],

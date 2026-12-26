@@ -10,15 +10,21 @@ import { LADDER } from "../life/ascent";
 import {
   affinity,
   canLinger,
+  crossing,
   DAYS,
   ghost,
   gradeOf,
   HIDE_IN,
   isUndying,
+  HIDE_ART,
   KNOTS,
+  LAST_HOUR,
   odds,
   onRoad,
-  pactBase,
+  PACT_CAP,
+  pactBlade,
+  pactName,
+  pactPower,
   pct as chance,
   PRISONS,
   ROADS,
@@ -26,6 +32,7 @@ import {
   SEAL_MASTERS,
   SPIRIT_GRADES,
   SPIRIT_NAME,
+  termsOf,
   UNENDING_AT,
   WARDENS,
   wardenOdds,
@@ -33,6 +40,7 @@ import {
   type Road,
   type RoadId,
 } from "../life/undying";
+import { HOW, PAGE_ART, PAGE_CAP, roomFor, SELF_ART, SELF_CAP, sealedOf, shareOf } from "../life/sealing";
 import { Actions } from "./LifeExtras";
 import { PLACES } from "../life/places";
 
@@ -139,7 +147,7 @@ function Mountain(props: { life: Life; sel: RoadId; onSel: (r: RoadId) => void }
 
 function RoadCard(props: { life: Life; road: Road; all: ActionView[]; onAct: (id: string) => void }) {
   const { life, road } = props;
-  const list = props.all.filter((a) => road.acts.some((p) => a.id.startsWith(p)));
+  const list = props.all.filter((a) => road.acts.some((p) => a.id.startsWith(p)) && !a.id.startsWith("cross:"));
   const end = onRoad(life, road.id);
   return (
     <section className={`card life-road-card ${end ? "end" : ""}`} aria-label={road.name}>
@@ -173,9 +181,11 @@ function RoadCard(props: { life: Life; road: Road; all: ActionView[]; onAct: (id
 export function PactCord(props: { life: Life }) {
   const p = props.life.pact;
   if (!p) return null;
-  const b = LADDER.find((x) => x.id === p.with);
   const demon = p.kind === "pact";
-  const bonus = pactBase(props.life) + (demon ? 0.03 : 0.01) * p.knots;
+  const terms = termsOf(props.life);
+  const bonus = pactPower(props.life);
+  const blade = pactBlade(props.life);
+  const name = pactName(props.life);
   const xs = Array.from({ length: KNOTS }, (_, i) => 24 + i * 34);
   return (
     <section className={`card life-pact ${demon ? "red" : "white"}`} aria-label={demon ? "Pact" : "Contract"}>
@@ -183,7 +193,8 @@ export function PactCord(props: { life: Life }) {
         <span lang="ja" aria-hidden className="life-pact-jp">
           {demon ? "契" : "誓"}
         </span>
-        {demon ? `Pact with the ${b?.name}` : `Contract with the ${b?.name}`}
+        {demon ? `Pact with the ${name}` : `Contract with the ${name}`}
+        <span className="life-chip">{terms === "power" ? "Terms of power" : terms === "blade" ? "A blade" : "Terms of years"}</span>
       </h3>
       <svg viewBox="0 0 352 44" className="life-cord" role="img" aria-label={`${p.knots} of ${KNOTS} knots tied`}>
         <path d={`M4 22 ${xs.map((x, i) => `Q${x - 17} ${i % 2 ? 14 : 30} ${x} 22`).join(" ")} Q${xs[KNOTS - 1] + 17} 14 348 22`} className="life-cord-line" />
@@ -202,9 +213,10 @@ export function PactCord(props: { life: Life }) {
         <strong>
           {p.knots} / {KNOTS} knots
         </strong>{" "}
-        · power +{pct(bonus)}
+        {blade ? ` · fights beside you: ${pct(blade.dealt)} harder hits, ${pct(blade.taken)} less taken` : ` · power +${pct(bonus)}${bonus >= PACT_CAP ? " (the most a pact gives)" : ""}`}
         {demon ? " · health 10% lower while it holds" : " · karma +1 a year"}
-        {p.knots >= KNOTS ? (demon ? " · it holds your death" : " · sixty more years") : ""}
+        {terms !== "years" ? (demon ? " · a tithe of money and health each year" : " · a tenth of your money to the poor each year") : ""}
+        {crossing(props.life) === "pact" ? " · the Last Hour waits" : p.knots >= KNOTS ? (demon ? " · it holds your death" : " · sixty more years") : ""}
       </p>
     </section>
   );
@@ -213,7 +225,7 @@ export function PactCord(props: { life: Life }) {
 function SealPanel(props: { life: Life; all: ActionView[]; onAct: (id: string) => void }) {
   const { life } = props;
   const s = life.seals ?? { art: 0, talismans: [], opened: [] };
-  const marks = [20, 40, 50, 60];
+  const marks = [20, PAGE_ART, 40, SELF_ART, HIDE_ART];
   const here = PRISONS.filter((p) => p.world === life.world);
   const list = props.all.filter((a) => a.id.startsWith("seal:"));
   return (
@@ -227,11 +239,11 @@ function SealPanel(props: { life: Life; all: ActionView[]; onAct: (id: string) =
       <div className="life-seal-bar" role="meter" aria-label="Seal arts" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(s.art)}>
         <span style={{ width: `${Math.min(100, s.art)}%` }} />
         {marks.map((m) => (
-          <i key={m} style={{ left: `${m}%` }} className={s.art >= m ? "on" : ""} title={m === 20 ? "Seal foes in fights" : m === 40 ? "Talismans and prisons" : m === 50 ? "Move your soul" : "Hide your death"} />
+          <i key={m} style={{ left: `${m}%` }} className={s.art >= m ? "on" : ""} title={m === 20 ? "Seal foes in fights" : m === PAGE_ART ? "Seal the beaten into your grimoire" : m === 40 ? "Talismans and prisons" : m === SELF_ART ? "Seal the beaten into yourself; move your soul" : "Hide your death"} />
         ))}
       </div>
       <p className="faint">
-        {Math.floor(s.art)} / 100 · 20 seal a foe in a fight · 40 talismans and prisons · 50 move your soul · 60 hide your death
+        {Math.floor(s.art)} / 100 · 20 seal a foe in a fight · {PAGE_ART} into your grimoire · 40 talismans and prisons · {SELF_ART} into yourself, move your soul · {HIDE_ART} hide your death
       </p>
       <SealTeacher life={life} />
       {s.talismans.length > 0 && (
@@ -332,6 +344,7 @@ export function UndyingTab(props: { life: Life; onAct: (id: string) => void }) {
           ? `You are one of the Undying (${roads.map((r) => ROADS.find((x) => x.id === r)?.name.replace(/^The /, "")).join(", ")}). Old age has no hold on you; a blade still might.`
           : "Five roads go up to the gate: none of them is free. Pick one to see its steps and its price, or vow to live out your days."}
       </p>
+      <LastHourCard life={life} all={all} onAct={props.onAct} />
       <WardenWatch life={life} />
       <Mountain life={life} sel={sel} onSel={setSel} />
       <div className="life-road-names" role="list">
@@ -346,9 +359,75 @@ export function UndyingTab(props: { life: Life; onAct: (id: string) => void }) {
         {!ghost(life) && <DaysCard life={life} all={all} onAct={props.onAct} />}
         <PactCord life={life} />
         {!ghost(life) && <SealPanel life={life} all={all} onAct={props.onAct} />}
+        {!ghost(life) && <SealedPanel life={life} all={all} onAct={props.onAct} />}
         {!ghost(life) && <SoulPanel life={life} />}
       </div>
     </div>
+  );
+}
+
+/** Since 0.34: a road walked to its end waits for the Last Hour, drawn as a bell at dusk. */
+function LastHourCard(props: { life: Life; all: ActionView[]; onAct: (id: string) => void }) {
+  const road = crossing(props.life);
+  if (!road) return null;
+  const r = ROADS.find((x) => x.id === road)!;
+  const list = props.all.filter((a) => a.id === `cross:${road}`);
+  return (
+    <section className="card life-last-hour" aria-label={LAST_HOUR.name}>
+      <span className="life-last-hour-jp" lang="ja" aria-hidden>
+        {LAST_HOUR.jp}
+      </span>
+      <div>
+        <h3>{r.name} is walked. {LAST_HOUR.name.charAt(0).toUpperCase() + LAST_HOUR.name.slice(1)} waits.</h3>
+        <p className="sub">One road at a time: no road makes you undying until you stand up to Death at your own strength, up to 15% more. Once a year; it can kill you.</p>
+        <Actions list={list} onAct={props.onAct} />
+      </div>
+    </section>
+  );
+}
+
+/** Since 0.34: those you sealed, as pages of your grimoire and as seals in your own body. */
+function SealedPanel(props: { life: Life; all: ActionView[]; onAct: (id: string) => void }) {
+  const { life } = props;
+  const pages = sealedOf(life, "page");
+  const self = sealedOf(life, "self");
+  if (!pages.length && !self.length && (life.seals?.art ?? 0) < PAGE_ART) return null;
+  const row = (how: "page" | "self", list: typeof pages, cap: number) => (
+    <div className={`life-sealed-${how}`}>
+      <h4>
+        <span lang="ja" aria-hidden>
+          {HOW[how].jp}
+        </span>
+        {HOW[how].name}: {list.length} / {roomFor(life, how)} · +{pct(Math.min(cap, list.reduce((n, s) => n + shareOf(s), 0)))} of +{pct(cap)}
+      </h4>
+      {list.length === 0 ? (
+        <p className="faint">{how === "page" ? (life.seals!.art < PAGE_ART ? `Seal arts ${PAGE_ART} and a grimoire.` : "No pages yet. Beat someone, then seal them in.") : life.seals!.art < SELF_ART ? `Seal arts ${SELF_ART}.` : "No one is sealed in you."}</p>
+      ) : (
+        <ul className="life-sealed-list">
+          {list.map((s) => (
+            <li key={s.id}>
+              <b>{s.name}</b>
+              <small>
+                {s.kind === "person" ? "a person" : s.kind === "beast" ? "a beast" : s.kind === "god" ? "a god" : "a higher being"} · sealed at {s.at} · +{pct(shareOf(s))}
+              </small>
+              <Actions list={props.all.filter((a) => a.id === `sealed:free:${s.id}` || a.id === `pact:sealed:${s.id}`)} onAct={props.onAct} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+  return (
+    <section className="card life-sealed" aria-label="Sealed">
+      <h3>
+        <span lang="ja" aria-hidden className="life-seal-jp">
+          封印
+        </span>
+        Those you sealed
+      </h3>
+      {row("page", pages, PAGE_CAP)}
+      {row("self", self, SELF_CAP)}
+    </section>
   );
 }
 

@@ -19,7 +19,8 @@ import { JOB_RANKS, JOBS } from "./jobs.ts";
 import { folkByKey } from "./folk.ts";
 import { ACCEPT_AT, WILLS } from "./intrude.ts";
 import { GODS } from "./skills-divine.ts";
-import { AFF_GRADES, DAYS, HIDE_IN, KNOTS, PRISONS, ROADS, SEAL_CAP, SEAL_MASTERS, SPIRIT_GRADES, SPIRIT_NAME, UNENDING_AT, WARDENS } from "./undying.ts";
+import { AFF_GRADES, DAYS, HIDE_ART, HIDE_IN, HIDE_MIND, KNOTS, LAST_HOUR, PACT_CAP, PRISONS, ROADS, SEAL_CAP, SEAL_MASTERS, SPIRIT_GRADES, SPIRIT_NAME, UNENDING_AT, WARDENS } from "./undying.ts";
+import { BEING_ART, GOD_ART, HOW, PAGE_ART, PAGE_CAP, SELF_ART, SELF_CAP } from "./sealing.ts";
 import { DEATHLESS_AT } from "./deathless.ts";
 import { BREAK_MULT, BREAK_NAME, breakNeed, FORM_MULT, PEOPLE_GROWTH, POINT_CAP, SURGE_MAX, times } from "./mult.ts";
 import { BUDGET, BUDGET_SLACK, spends } from "./budget.ts";
@@ -899,8 +900,47 @@ function undyingEntries(): CodexEntry[] {
     title: r.name,
     sub: `Road to the Undying · ${r.jp}`,
     body: [r.blurb, ...r.steps.map((s, i) => `Step ${i + 1}: ${s.label}.`), `Once you reach its end: ${r.gift}`, `Price: ${r.price}`],
-    related: ["road:days", "faq:undying", ...(r.id === "spirit" ? ["undying:spirit"] : r.id === "hidden" || r.id === "vessel" ? ["undying:seals"] : r.id === "pact" ? ["undying:pacts"] : [])],
+    related: ["undying:last-hour", "undying:side", "road:days", ...(r.id === "spirit" ? ["undying:spirit"] : r.id === "hidden" || r.id === "vessel" ? ["undying:seals"] : r.id === "pact" ? ["undying:pacts"] : [])],
   }));
+  // Since 0.34: the Last Hour, the roads side by side, and sealing anyone you beat.
+  out.push(
+    {
+      id: "undying:last-hour",
+      cat: "Undying",
+      title: `${LAST_HOUR.name.charAt(0).toUpperCase()}${LAST_HOUR.name.slice(1)}`,
+      sub: `Where every road ends · ${LAST_HOUR.jp}`,
+      body: [
+        "Since 0.34 no road makes you one of the Undying the moment its last step is done. Death comes to see if you're ready: a fight at your own strength, up to 15% more. Face it from the Undying tab, once a year. Win and you cross; lose and it passes you by until next year. It can kill you (one time in ten).",
+        "One road at a time. Crossing onto a new road lets the one you were on go, and a death you hid goes back into your body. Lives that walked several roads before 0.34 keep them.",
+        "Mortal lives (a challenge) never cross.",
+      ],
+      related: ["undying:side", "faq:undying"],
+    },
+    {
+      id: "undying:side",
+      cat: "Undying",
+      title: "The roads side by side",
+      sub: "What each gives, what each costs · 比",
+      body: [
+        ...ROADS.map((r) => `${r.name} (${r.jp}): ${r.steps.length} steps. Gives: ${r.gift} Costs: ${r.price}`),
+        "Since 0.34: the Hidden road asks seal arts " + HIDE_ART + " and Mind " + HIDE_MIND + " (it was 60 and 50), the Vessel road ends at your first body (it was two), the Blood road takes a tenth of your body training, and a pact never adds more than +" + Math.round(PACT_CAP * 100) + "% power.",
+      ],
+      related: ["undying:last-hour", "undying:pacts", "undying:sealing"],
+    },
+    {
+      id: "undying:sealing",
+      cat: "Undying",
+      title: "Sealing anyone you beat",
+      sub: `${HOW.page.name} ${HOW.page.jp} · ${HOW.self.name} ${HOW.self.jp}`,
+      body: [
+        "Since 0.34, after any fight you win, you can seal the one you beat: a person, a beast, a demon, an angel, even a god. Which technique you use decides where they go.",
+        `${HOW.page.name} (${HOW.page.jp}): into your grimoire or tome, as a page. Needs a grimoire (a god's, one you bound, or a Tome Kingdom tome) and seal arts ${PAGE_ART}. Each page adds 2% to 5% to your power (more for one who was stronger than you), at most +${Math.round(PAGE_CAP * 100)}% from all your pages, and in a fight against its own kind it tells you how they move (5% harder hits a page). A page never gets out. Room: one page, and one more for every 25 seal arts (five at most).`,
+        `${HOW.self.name} (${HOW.self.jp}): into yourself. Needs seal arts ${SELF_ART}. Each one adds 3% to 10% to your power, at most +${Math.round(SELF_CAP * 100)}%, and you hear it. A demon or angel sealed in you offers you a pact on terms you choose. But each year one may throw itself at the seal (more often the stronger it is, less the better your seals): beat it back and your seals grow; lose and it's out, and a person you sealed comes back as a rival. Room: one, and one more for every 50 seal arts (three at most).`,
+        `Higher beings need ${BEING_ART} more seal arts; a god needs ${GOD_ART} either way, and sealing one is a taboo (+2). Sealing a person is a prison: karma −10. The seal is a chance (seal arts against how strong they were; better if they gave up), and every miss makes the next likelier. Free anyone you sealed from the Undying tab: karma +5 for a person, +2 for anything else.`,
+      ],
+      related: ["undying:seals", "undying:pacts"],
+    },
+  );
   out.push(
     { id: "road:days", cat: "Undying", title: DAYS.name, sub: `A vow · ${DAYS.jp}`, body: [DAYS.blurb, DAYS.gift, "While the vow holds, no road to the Undying opens and no pact or contract can be taken. You can break it (karma −5)."], related: ["faq:undying"] },
     {
@@ -925,7 +965,8 @@ function undyingEntries(): CodexEntry[] {
         ...Object.entries(SEAL_MASTERS).map(([w, m]) => `${WORLDS.find((x) => x.id === w)?.name ?? w}: ${m.name}, in ${PLACES[w as keyof typeof PLACES].find((p) => p.id === m.place)?.name ?? m.place}.`),
         "From 20, a seal can lock 10% to 18% of a foe's power away at the start of a fight, more often against demons and spirits.",
         "From 40, bind a demon or angel you beat on the ascent into a talisman: each one you carry (six at most) adds 3% harder hits and a ward of 2. And break open the old prisons: one in every world.",
-        "From 50 (with Mind 60), learn to move your soul: from a demon of the third floor or deeper you've beaten, or from the forbidden pages in your world's hidden library. From 60 (with Mind 50), hide your death outside your body.",
+        `From 50 (with Mind 60), learn to move your soul: from a demon of the third floor or deeper you've beaten, or from the forbidden pages in your world's hidden library. From ${HIDE_ART} (with Mind ${HIDE_MIND}), hide your death outside your body.`,
+        `From ${PAGE_ART}, with a grimoire, seal anyone you beat into it as a page; from ${SELF_ART}, into yourself (see Sealing anyone you beat).`,
         "None of it is sure. Binding a being, hiding your death, moving your soul, and learning to: each has a chance from your soul affinity and seal arts, shown on the action, and every failed try makes the next a little likelier.",
         ...HIDE_IN.map((h) => `Hide it in ${h.name}: hidden ${h.safe}/100. ${h.blurb}`),
       ],
@@ -962,11 +1003,13 @@ function undyingEntries(): CodexEntry[] {
       title: "Pacts and contracts",
       sub: `A red cord or a white one, ${KNOTS} knots`,
       body: [
-        "Beat a demon or an angel on the ascent and it offers you a bond. One at a time; breaking one keeps every being away for ten years.",
-        `A demon's pact: power +7.5% (first floor) to +15% (fourth), +3% a knot; 10% less health while it holds. Win a pact duel a year to tie a knot; with all ${KNOTS} the demon holds your death. When you finally fall, your soul skips the judge and goes down to the hells, a level deeper for every four knots.`,
-        `An angel's contract (karma +10): power +3% to +6%, +1% a knot, karma +1 a year, and no price. Do its errand once a year to tie a knot; with all ${KNOTS} it keeps you sixty more years.`,
+        "Beat a demon or an angel on the ascent, or seal one inside yourself, and it offers you a bond. One at a time; breaking one keeps every being away for ten years.",
+        "Since 0.34 you choose the terms. Power: twice its base power at once, and a tithe every year (a demon takes 5% of your money and 3 health; an angel asks a tenth of your money for the poor). Years: its base power, more with every knot, and the knots lead to your death kept (the Pact road) or sixty more years. A blade: no power of its own, but it fights beside you in every fight that matters (a higher being, a god, a Legend, the Last Hour, anyone who came for you), for the same tithe.",
+        `A demon's pact: base power +7.5% (first floor) to +15% (fourth), +3% a knot; 10% less health while it holds. On the terms of years, win a pact duel a year to tie a knot; with all ${KNOTS}, face the Last Hour and the demon holds your death. However you take it, when you finally fall your soul skips the judge and goes down to the hells, a level deeper for every four knots.`,
+        `An angel's contract (karma +10): base power +3% to +6%, +1% a knot, karma +1 a year. On the terms of years, do its errand once a year to tie a knot; with all ${KNOTS} it keeps you sixty more years.`,
+        `Whatever the terms, a pact or contract never adds more than +${Math.round(PACT_CAP * 100)}% to your power.`,
       ],
-      related: ["road:pact", "faq:pact"],
+      related: ["road:pact", "faq:pact", "undying:sealing"],
     },
   );
   for (const p of PRISONS)

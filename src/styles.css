@@ -2936,7 +2936,9 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-road.sel .life-road-foot, .life-road:focus-visible .life-road-foot { stroke: var(--shu); stroke-width: 2.5; }
 .life-road-jp { font-size: 16px; fill: var(--text); pointer-events: none; }
 .life-road-names { display: flex; flex-wrap: wrap; gap: 6px; }
-.life-road-card h3, .life-pact h3, .life-seals h3, .life-days h3, .life-spirit h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.life-road-card h3, .life-pact h3, .life-seals h3, .life-sealed h3, .life-days h3, .life-spirit h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.life-pact h3 { flex-wrap: wrap; }
+.life-pact h3 .life-chip { flex-basis: 100%; width: max-content; max-width: max-content; }
 .life-road-card-jp, .life-pact-jp, .life-seal-jp, .life-days-jp, .life-spirit-jp {
   display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 4px; box-sizing: border-box; border-radius: 6px; font-size: 19px; flex: none; white-space: nowrap;
   border: 1.5px solid color-mix(in srgb, var(--shu) 60%, var(--border)); color: color-mix(in srgb, var(--shu) 70%, var(--text));
@@ -2971,6 +2973,24 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-ofuda li span { font-size: 22px; line-height: 1; font-weight: 700; color: #8f1f14; margin-top: 4px; }
 .life-ofuda li small { font-size: 9px; line-height: 1.15; margin-top: auto; }
 .life-hidden-note { border-left: 3px solid var(--warning); padding-left: 8px; }
+/* Since 0.34: the Last Hour, a bell at dusk; and those you sealed, as pages and as seals on the skin. */
+.life-last-hour {
+  display: flex; gap: 14px; align-items: flex-start; border-color: color-mix(in srgb, var(--warning) 55%, var(--border));
+  background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--warning) 16%, var(--panel)) 0%, var(--panel) 55%, color-mix(in srgb, #000 22%, var(--panel)) 100%);
+}
+.life-last-hour h3 { margin: 0 0 4px; }
+.life-last-hour-jp {
+  flex: none; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; font-size: 21px; letter-spacing: 1px;
+  color: color-mix(in srgb, var(--warning) 80%, var(--text)); border: 2px solid color-mix(in srgb, var(--warning) 60%, var(--border));
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--warning) 12%, transparent), inset 0 0 14px color-mix(in srgb, var(--warning) 25%, transparent);
+}
+.life-sealed h4 { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; font-size: 13px; }
+.life-sealed h4 span { font-size: 15px; white-space: nowrap; flex: none; color: color-mix(in srgb, var(--shu) 70%, var(--text)); }
+.life-sealed-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.life-sealed-list li { display: grid; gap: 2px; padding: 6px 8px; border-radius: 4px; border: 1px solid var(--border); }
+.life-sealed-page .life-sealed-list li { background: color-mix(in srgb, #f4e9d0 9%, var(--panel-2)); border-left: 3px solid color-mix(in srgb, #f4e9d0 55%, var(--border)); }
+.life-sealed-self .life-sealed-list li { background: color-mix(in srgb, var(--shu) 7%, var(--panel-2)); border-left: 3px solid var(--shu); }
+.life-sealed-list small { color: var(--muted); }
 .life-days.vowed { border-color: color-mix(in srgb, var(--good) 50%, var(--border)); }
 .life-spirit { position: relative; overflow: hidden; border-color: color-mix(in srgb, var(--info) 45%, var(--border)); background: linear-gradient(160deg, color-mix(in srgb, var(--info) 10%, var(--panel)), var(--panel)); }
 .life-spirit .life-spirit-jp { border-color: color-mix(in srgb, var(--info) 60%, var(--border)); color: color-mix(in srgb, var(--info) 70%, var(--text)); }

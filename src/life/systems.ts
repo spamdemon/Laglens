@@ -56,7 +56,8 @@ import { healYear, healthCap, hasCond, newWound, woundFight, woundName, CONDITIO
 import { ALL_CHAMPIONS, champions, CROSSROADS_STOCK, FOE_EXTRA, rankIndex, rankOf, SCALE, soulMult, TRAVELLERS, WORLD_TAGS } from "./universe.ts";
 import { bloodOf, childRace, halves, isHybrid, raceGifts } from "./races.ts";
 import { FORM_AGE, nextForms } from "./forms.ts";
-import { affinity, becomeUndying, talismanFx } from "./undying.ts";
+import { affinity, pactBlade, pactName, roadEnds, talismanFx } from "./undying.ts";
+import { sealedFx } from "./sealing.ts";
 import { askDevour } from "./story.ts";
 import { teachActions, TRAINER_TO } from "./teach.ts";
 import { breachActions } from "./breach.ts";
@@ -437,6 +438,19 @@ export function kitFor(l: Life, foe: Foe, opts: Pick<FightOpts, "ambush" | "spar
   // Beings bound into talismans by the seal arts (undying.ts).
   const tal = talismanFx(l);
   if (tal) add(tal, 1, "talismans", "rune");
+  // Pages of your grimoire know how their own kind moves (sealing.ts, since 0.34).
+  const pages = sealedFx(l, tags);
+  if (pages.dealt) {
+    k.dealt += pages.dealt;
+    if (pages.note) k.notes.push(pages.note);
+  }
+  // A pact on the blade terms: the being fights beside you in every fight that matters (undying.ts, since 0.34).
+  const blade = pactBlade(l);
+  if (blade && !opts.spar && (foe.rose || foe.kind === "being" || tags.some((t) => t === "demon" || t === "divine" || t === "spirit" || t === "legend"))) {
+    k.dealt += blade.dealt;
+    k.taken += blade.taken;
+    k.notes.push(`The ${pactName(l)} fights beside you, as your ${l.pact!.kind} says.`);
+  }
   // Curses on you (curses.ts, since 0.29).
   const cu = curseFx(l);
   if (cu) add(cu, 1, "curses", "rune");
@@ -907,7 +921,8 @@ export function extraActions(c: Ctx): ActionDef[] {
           }
         }
         gainAb(c, f.id, f.stage === 1 ? `Your people's blood changed shape in you: you became ${f.name}.` : f.stage === 2 ? `You evolved again, into ${f.name}.` : `You grew into your people's last shape: ${f.name}.`);
-        if (f.stage === 3) becomeUndying(c, "blood", "Old age has no hold on you now.");
+        // Since 0.34 the road ends in the Last Hour (undying.ts).
+        if (f.stage === 3) roadEnds(c, "blood", "Your people's last shape is yours.");
       },
     });
   }

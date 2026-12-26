@@ -10,6 +10,9 @@ import { act, actions, ageUp, choose, decline, judge, linger, newLife, rawRating
 import {
   affinity,
   AFF_GRADES,
+  crossing,
+  HIDE_ART,
+  HIDE_MIND,
   bornAffinity,
   canLinger,
   DAYS,
@@ -72,6 +75,22 @@ const until = (l, id, done, prep = () => {}) => {
   assert.ok(done(l), `${id} never took`);
   return l;
 };
+/** Since 0.34 a road ends in the Last Hour: face it until it bows (it's a fight at your own strength). */
+const cross = (l, road) => {
+  assert.equal(crossing(l), road, `the ${road} road waits for its Last Hour`);
+  assert.ok(!onRoad(l, road), "not Undying before the Last Hour");
+  for (let i = 0; i < 80; i++) {
+    const t = structuredClone(l);
+    t.flags.lastHour = undefined;
+    t.stats.health = 100;
+    t.ap = 40;
+    t.pending = null;
+    t.rng = 7000 + i;
+    const r = act(t, `cross:${road}`).life;
+    if (r.alive && onRoad(r, road)) return r;
+  }
+  assert.fail(`never crossed the ${road} road`);
+};
 const withPerson = (l, role, over) => {
   let id = "";
   const r = run(l, (c) => (id = c.addPerson(role, over).id)).life;
@@ -133,6 +152,9 @@ test("the deathless form waits for the second form, age 40 and rank SS, then end
   assert.equal(can(l, "form:f3-undimmed"), true);
   const before = structuredClone(l);
   l = act(l, "form:f3-undimmed").life;
+  // Since 0.34 the form ends the road, and the Last Hour crosses it.
+  assert.ok(!isUndying(l) && has(l, "cross:blood"));
+  l = cross(l, "blood");
   assert.ok(onRoad(l, "blood") && isUndying(l));
   assert.ok(l.abilities.some((a) => a.id === "f3-undimmed"));
   assert.equal(nextForms(l).length, 0, "nothing after the deathless form");
@@ -164,10 +186,13 @@ test("old age can't take one of the Undying", () => {
 
 test("a hidden death turns killing blows aside until it's found and broken", () => {
   let l = grown();
-  l.stats.mind = 55;
-  l.seals = { art: 59, talismans: [], opened: [] };
-  assert.equal(can(l, "hidden:needle"), "Needs seal arts 60");
-  l.seals.art = 60;
+  l.stats.mind = HIDE_MIND;
+  // Since 0.34 the Hidden road asks more (it was seal arts 60, Mind 50).
+  l.seals = { art: HIDE_ART - 1, talismans: [], opened: [] };
+  assert.equal(can(l, "hidden:needle"), `Needs seal arts ${HIDE_ART}`);
+  assert.equal(can(l, "hidden:prison"), `Needs seal arts ${HIDE_ART}`);
+  l.seals.art = HIDE_ART;
+  assert.equal(can(l, "hidden:prison"), "Needs an old prison you broke open");
   l.money = 0;
   assert.equal(can(l, "hidden:bell"), "Needs 300 money");
   assert.equal(can(l, "hidden:needle"), true);
@@ -176,7 +201,8 @@ test("a hidden death turns killing blows aside until it's found and broken", () 
   assert.equal(l.flags["try:hide"], undefined);
   assert.equal(l.flags.taboo, 1);
   assert.equal(l.hidden.safe, HIDE_IN.find((h) => h.id === "needle").safe);
-  assert.ok(onRoad(l, "hidden"));
+  // The death is hidden at once; the road is crossed at the Last Hour.
+  assert.ok(!onRoad(l, "hidden") && crossing(l) === "hidden");
   assert.ok(has(l, "hidden:move") && !has(l, "hidden:lake"));
   const r = run(l, (c) => c.die("killed by a bandit."));
   assert.equal(r.life.alive, true);
@@ -185,6 +211,7 @@ test("a hidden death turns killing blows aside until it's found and broken", () 
   assert.ok(r.lines.some((x) => /your death isn't in your body/.test(x.text)));
   const broken = run(l, (c) => c.die(HIDDEN_BROKEN)).life;
   assert.equal(broken.alive, false);
+  l = cross(l, "hidden");
   // The Hidden road still withers.
   const w = world("tenka");
   l.age = 90;
@@ -249,6 +276,7 @@ test("dread 90 is the Unending Grudge, the end of the Spirit road", () => {
   let s = linger(dead(l)).life;
   s.spirit.dread = UNENDING_AT - 5;
   s = act(s, "spirit:haunt").life;
+  s = cross(s, "spirit");
   assert.ok(onRoad(s, "spirit"));
   assert.equal(gradeOf(s.spirit.dread).name, "The Unending Grudge");
 });
@@ -268,7 +296,7 @@ test("a spirit with dread 30 can possess a stranger and live again", () => {
 
 // ------------------------------------------------------------------ the Vessel road
 
-test("taking a rival's body: younger, karma −30, the rival gone; a second body ends the Vessel road", () => {
+test("taking a rival's body: younger, karma −30, the rival gone; since 0.34 the first body ends the Vessel road", () => {
   let l = grown({}, 25);
   l.stats.mind = 60;
   l.seals = { art: 49, talismans: [], opened: [] };
@@ -302,6 +330,7 @@ test("taking a rival's body: younger, karma −30, the rival gone; a second body
   assert.equal(l.people.find((p) => p.id === rid).alive, false);
   assert.equal(l.vessel.bodies, 1);
   assert.ok(!onRoad(l, "vessel"));
+  assert.equal(crossing(l), "vessel");
   // A grown body: 800 money and Mind 70.
   l.age = 35;
   l.money = 800;
@@ -310,8 +339,9 @@ test("taking a rival's body: younger, karma −30, the rival gone; a second body
   assert.equal(l.age, 18);
   assert.equal(l.money, 0);
   assert.equal(l.vessel.bodies, 2);
-  assert.ok(onRoad(l, "vessel"));
   assert.equal(l.flags.firstBorn, year - 45);
+  l = cross(l, "vessel");
+  assert.ok(onRoad(l, "vessel"));
 });
 
 // ------------------------------------------------------------------ pacts and contracts
@@ -323,8 +353,11 @@ test("a demon's pact: power up, health capped, one duel a year, and the soul owe
   const w = world("tenka");
   const r0 = rawRating(l, w);
   assert.equal(can(l, "pact:take:brand-fiend"), true);
+  // Since 0.34 you choose the terms; years is the Pact road.
   l = act(l, "pact:take:brand-fiend").life;
-  assert.deepEqual([l.pact.kind, l.pact.with, l.pact.knots], ["pact", "brand-fiend", 0]);
+  assert.equal(l.pending?.event, "pact-terms");
+  l = choose(l, "years").life;
+  assert.deepEqual([l.pact.kind, l.pact.with, l.pact.knots, l.pact.terms], ["pact", "brand-fiend", 0, "years"]);
   const tier = LADDER.find((b) => b.id === "brand-fiend").tier;
   assert.ok(Math.abs(rawRating(l, w) / r0 - (1 + 0.05 + 0.025 * tier)) < 1e-9);
   assert.equal(healthCap(l), 90);
@@ -348,8 +381,9 @@ test("the tenth knot gives the demon your death: the Pact road", () => {
     const r = act(l, "pact:duel").life;
     if (r.alive && r.pact.knots === KNOTS) {
       tied++;
-      assert.ok(onRoad(r, "pact"));
+      assert.equal(crossing(r), "pact");
       assert.ok(!has(r, "pact:duel"));
+      assert.ok(onRoad(cross(r, "pact"), "pact"));
     }
   }
   assert.ok(tied, "won the tenth duel in one of 30 tries");
@@ -361,7 +395,7 @@ test("an angel's contract: karma +10 to sign, ten errands for sixty years; break
   l.karma = 5;
   assert.equal(can(l, "pact:contract:lamp-herald"), "Needs karma +10");
   l.karma = 12;
-  l = act(l, "pact:contract:lamp-herald").life;
+  l = choose(act(l, "pact:contract:lamp-herald").life, "years").life;
   assert.equal(l.pact.kind, "contract");
   assert.equal(healthCap(l), 100, "a contract has no health price");
   l.pact.knots = KNOTS - 1;
@@ -468,7 +502,7 @@ test("one old prison in each world; break its seal and choose what to do with wh
 test("vowing to live out your days closes the roads; keeping it pays karma and legacy points", () => {
   let l = grown();
   l.stats.mind = 70;
-  l.seals = { art: 70, talismans: [], opened: [] };
+  l.seals = { art: HIDE_ART, talismans: [], opened: [] };
   l.flags["beat:cinder-imp"] = 1;
   l.place = "hermit-isle";
   assert.equal(can(l, "road:days"), true);

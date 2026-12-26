@@ -363,10 +363,16 @@ export interface Life {
   vessel?: { bodies: number; since: number };
   /** A death hidden outside the body: where, how safe (0 to 100), since when. */
   hidden?: { in: string; safe: number; since: number };
-  /** A demon's pact or an angel's contract, and the knots tied in its cord (10 is all). */
-  pact?: { with: string; kind: "pact" | "contract"; knots: number; since: number };
+  /**
+   * A demon's pact or an angel's contract, and the knots tied in its cord (10 is all). Since 0.34 you choose its
+   * terms: power, years (the Pact road) or a blade at your side; "years" when a save has none. A pact with a being
+   * sealed inside you keeps its name and tier here (with is "sealed:" and its id).
+   */
+  pact?: { with: string; kind: "pact" | "contract"; knots: number; since: number; terms?: PactTerms; name?: string; tier?: number };
   /** The seal arts: mastery (0 to 100), beings bound into talismans, old prisons opened. */
   seals?: { art: number; talismans: string[]; opened: string[] };
+  /** Those you beat and sealed (sealing.ts, since 0.34): into your grimoire as pages, or into yourself. */
+  sealed?: Sealed[];
   /** Moves (moves.ts): the ones you carry into a fight, the ones learned for good, uses of each (mastery), and whether you chose them yourself. Since 0.27. */
   moves?: { eq: string[]; learned: string[]; xp: Record<string, number>; picked?: boolean; sets?: { name: string; ids: string[] }[] };
   /** A turn-based fight under way (battle.ts). */
@@ -435,6 +441,23 @@ export interface Snapshot {
 }
 
 /** After a turn-based win (since 0.27): what you could take from the one you beat. */
+/** What a pact gives (since 0.34): more power, your death kept (the Pact road), or the being fighting beside you. */
+export type PactTerms = "power" | "years" | "blade";
+
+/** One you beat and sealed (sealing.ts). */
+export interface Sealed {
+  id: string;
+  name: string;
+  how: "page" | "self";
+  kind: "person" | "beast" | "being" | "god";
+  /** How strong they were next to you when you sealed them. */
+  power: number;
+  tags: string[];
+  at: number;
+  /** The higher being it is, when it's one of the ascent's (ascent.ts LADDER). */
+  being?: string;
+}
+
 export interface Spoils {
   foe: string;
   power: number;
@@ -449,6 +472,9 @@ export interface Spoils {
   who?: string;
   yielded?: boolean;
   animal?: boolean;
+  /** What kind of power they used, and whether they were a higher being (since 0.34, for sealing). */
+  tags?: string[];
+  kind?: string;
 }
 
 /** What one action or year changed, in numbers. */

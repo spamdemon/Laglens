@@ -8,6 +8,7 @@ import { act, actions, ageUp, choose, linger, newLife, rating, run, startBattle,
 import { makeRival } from "./rivals.ts";
 import { layCurse } from "./curses.ts";
 import { startEncounter } from "./encounters.ts";
+import { SAMPLE_LIFE, SAMPLE_THREADS_LIFE } from "./sample-life.ts";
 import { SCALE, soulMult } from "./universe.ts";
 import { bookById, placeOf, PLACES } from "./places.ts";
 import { fireThread } from "./threads.ts";
@@ -80,7 +81,13 @@ export function autoplay(start: Result, years: number, variety = 0, pace = 0): R
 }
 
 function sampleLife(): Life {
-  const r = autoplay(newLife({ world: "tenka", seed: 20261222, year: 962, gender: "f", name: "Aoi" }), 17, 5);
+  // Since 0.34 the sample is frozen (sample-life.ts): her first 17 years as the 0.33 engine lived them.
+  return structuredClone(SAMPLE_LIFE);
+}
+
+/** How the frozen samples were made (pace 2 for the one with scenes): scripts/freeze-sample.mjs runs this to make them again, on purpose. */
+export function autoplaySample(pace = 0): Life {
+  const r = autoplay(newLife({ world: "tenka", seed: 20261222, year: 962, gender: "f", name: "Aoi" }), 17, 5, pace);
   return r.life.pending ? choose(r.life, r.life.pending.options[0].id).life : r.life;
 }
 
@@ -112,7 +119,34 @@ function undyingLife(): Life {
   l.seals = { art: 64, talismans: ["cinder-imp", "lamp-herald"], opened: [] };
   l.flags["seal:taught"] = 1;
   l.flags.taboo = 4;
-  l.pact = { with: "brand-fiend", kind: "pact", knots: 4, since: l.age - 1 };
+  l.pact = { with: "brand-fiend", kind: "pact", knots: 4, since: l.age - 1, terms: "years" };
+  // Since 0.34: a grimoire (Thoth's, from the Egyptian myths), one beaten foe bound into it as a page, and a demon sealed in the body.
+  if (!l.abilities.some((a) => a.id === "g-thoth")) l.abilities.push({ id: "g-thoth", lv: 1, xp: 0 });
+  l.sealed = [
+    { id: "page-1", name: "the mountain bandit", how: "page", kind: "person", power: 0.7, tags: [], at: l.age - 1 },
+    { id: "self-1", name: "the Cinder Imp", how: "self", kind: "being", power: 0.9, tags: ["demon", "flame"], at: l.age, being: "cinder-imp" },
+  ];
+  return l;
+}
+
+/** ?life=sealspoils: the strong sample with seal arts 64 and Thoth's scroll, turn by turn, with the livestock thief waiting: beat it, then seal it into the grimoire or into yourself (0.34). */
+function sealSpoilsLife(): Life {
+  const l = climbLife();
+  l.seals = { art: 64, talismans: [], opened: [] };
+  l.flags = { ...l.flags, "seal:taught": 1, manual: 1, turns: 1 };
+  l.abilities.push({ id: "g-thoth", lv: 1, xp: 0 });
+  l.ap = Math.max(l.ap, 2);
+  // A fixed roll: the grey wolf, beaten, that doesn't take her for its pack (it leaves spoils to seal).
+  l.rng = 3;
+  return run(l, (c) => startEncounter(c, "hunt")).life;
+}
+
+/** ?life=lasthour: the undying sample with all ten knots tied: the Pact road is walked, and the Last Hour waits (0.34). */
+function lastHourLife(): Life {
+  const l = undyingLife();
+  l.pact = { ...l.pact!, knots: 10 };
+  l.flags = { ...l.flags, "cross:pact": l.age, manual: 1, turns: 1 };
+  l.ap = Math.max(l.ap, 4);
   return l;
 }
 
@@ -220,8 +254,8 @@ function curseLife(): Life {
 /** ?life=threads (since 0.32): the sample life two scenes in, Lan Shui met on the farm road years ago, her second scene waiting. */
 function threadsLife(): Life {
   const at = (id: string) => THREADS.find((t) => t.id === id)!;
-  const r = autoplay(newLife({ world: "tenka", seed: 20261222, year: 962, gender: "f", name: "Aoi" }), 17, 5, 2);
-  let l = r.life.pending ? choose(r.life, r.life.pending.options[0].id).life : r.life;
+  // Since 0.34 her 17 years with scenes on are frozen too (sample-life.ts).
+  let l = structuredClone(SAMPLE_THREADS_LIFE);
   for (const id of ["tenka:falling-star", "tenka:cast-lanshui-1"]) {
     l = run(l, (c) => fireThread(c, at(id))).life;
     l = choose(l, "0").life;
@@ -333,7 +367,7 @@ const wanted = () => (typeof location !== "undefined" ? new URLSearchParams(loca
 export async function lifeLoad(): Promise<Life | null> {
   if (saved === undefined) {
     const w = wanted();
-    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "threads" ? threadsLife() : w === "reckon" ? reckonLife() : sampleLife();
+    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "lasthour" ? lastHourLife() : w === "sealspoils" ? sealSpoilsLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "threads" ? threadsLife() : w === "reckon" ? reckonLife() : sampleLife();
   }
   return saved ? structuredClone(saved) : null;
 }

@@ -524,6 +524,18 @@ pub fn for_claude() -> serde_json::Value {
         }
         // Since 0.25: the roads to the Undying. Where a death is hidden stays out: only how safe it is.
         let spirit = l.get("spirit").filter(|s| s.is_object() && s.get("ended").is_none_or(|e| e.is_null()));
+        let sealed = {
+            let all = l.get("sealed").and_then(|s| s.as_array()).map(|a| a.as_slice()).unwrap_or_default();
+            let count = |key: &str, val: &str| all.iter().filter(|s| s.get(key).and_then(|x| x.as_str()) == Some(val)).count();
+            serde_json::json!({
+                "inGrimoire": count("how", "page"),
+                "inYou": count("how", "self"),
+                "people": count("kind", "person"),
+                "beasts": count("kind", "beast"),
+                "beings": count("kind", "being"),
+                "gods": count("kind", "god"),
+            })
+        };
         let undying = serde_json::json!({
             "undyingRoads": l.pointer("/undying/roads").cloned().unwrap_or_else(|| serde_json::json!([])),
             "grudgebound": spirit.map(|s| {
@@ -532,7 +544,14 @@ pub fn for_claude() -> serde_json::Value {
             }),
             "bodiesWorn": l.pointer("/vessel/bodies").cloned().unwrap_or_else(|| serde_json::json!(0)),
             "hiddenDeath": l.get("hidden").filter(|h| h.is_object()).map(|h| serde_json::json!({ "safe": h["safe"] })),
-            "pact": l.get("pact").filter(|p| p.is_object()).map(|p| serde_json::json!({ "kind": p["kind"], "with": p["with"], "knots": p["knots"], "of": 10 })),
+            // Since 0.34 a pact has terms (power, years or a blade); one from before 0.34 is on the terms of years.
+            "pact": l.get("pact").filter(|p| p.is_object()).map(|p| {
+                serde_json::json!({ "kind": p["kind"], "with": p["with"], "knots": p["knots"], "of": 10, "terms": p.get("terms").filter(|t| t.is_string()).cloned().unwrap_or_else(|| serde_json::json!("years")) })
+            }),
+            // Since 0.34: a road walked to its end waits for the Last Hour (which road only).
+            "lastHourWaiting": flags.and_then(|f| f.keys().find_map(|k| k.strip_prefix("cross:").map(|r| r.to_string()))),
+            // Since 0.34: those you sealed, as counts only: never who they were.
+            "sealed": sealed,
             "seals": l.get("seals").filter(|s| s.is_object()).map(|s| {
                 serde_json::json!({
                     "mastery": s["art"],
@@ -1297,6 +1316,28 @@ mod tests {
             assert_eq!(p["grudgeVow"], true);
             assert_eq!(p["vowToLiveOutDays"], false);
             assert!(!v.to_string().contains("needle"), "where a death is hidden stays out");
+            assert_eq!(p["pact"]["terms"], "years", "a pact from before 0.34 is on the terms of years");
+            assert!(p["lastHourWaiting"].is_null());
+            assert_eq!(p["sealed"]["inYou"], 0);
+            // Since 0.34: sealed counts, the pact's terms and the Last Hour; never who was sealed.
+            l["pact"] = serde_json::json!({ "with": "sealed:self-1", "kind": "pact", "knots": 0, "since": 35, "terms": "blade", "name": "Brand Fiend", "tier": 3 });
+            l["flags"]["cross:pact"] = serde_json::json!(41);
+            l["sealed"] = serde_json::json!([
+                { "id": "self-1", "name": "the Brand Fiend", "how": "self", "kind": "being", "power": 1.1, "tags": ["demon"], "at": 30 },
+                { "id": "page-1", "name": "Haruto Ise", "how": "page", "kind": "person", "power": 0.8, "tags": [], "at": 31 },
+                { "id": "page-2", "name": "a grey wolf", "how": "page", "kind": "beast", "power": 0.4, "tags": [], "at": 32 }
+            ]);
+            save(&l).unwrap();
+            let v = for_claude();
+            let p = &v["playing"];
+            assert_eq!(p["pact"]["terms"], "blade");
+            assert_eq!(p["lastHourWaiting"], "pact");
+            assert_eq!(p["sealed"]["inGrimoire"], 2);
+            assert_eq!(p["sealed"]["inYou"], 1);
+            assert_eq!(p["sealed"]["people"], 1);
+            assert_eq!(p["sealed"]["beings"], 1);
+            assert!(!v.to_string().contains("Haruto"), "who you sealed stays out");
+            assert!(!v.to_string().contains("grey wolf"));
             // A spirit that was exorcised or let go is no longer a Grudgebound.
             l["spirit"] = serde_json::json!({ "since": 41, "dread": 55, "ended": 50 });
             save(&l).unwrap();

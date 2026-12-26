@@ -15,6 +15,8 @@
 // - Spare them: they remember it; some come back later as friends, the
 //   proud and cruel as rivals with a grudge.
 // - Finish them: their family or friends may come looking for you.
+// - Seal them (since 0.34, sealing.ts): into your grimoire as a page, or into
+//   yourself.
 import { clamp, isAnimal, type Ctx, type Life, type Person, type Spoils } from "./core.ts";
 import { abilityDef } from "./skills.ts";
 import { learnMove, moveDef } from "./moves.ts";
@@ -23,6 +25,7 @@ import { NATURES, natureOf, remember, type NatureId } from "./natures.ts";
 import { noteChron } from "./chronicle.ts";
 import { hasChallenge } from "./challenges.ts";
 import { teamMax, teamOf } from "./team.ts";
+import { sealFromSpoils } from "./sealing.ts";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -66,6 +69,7 @@ export function bindBlock(l: Life, sp: Pick<Spoils, "foe" | "animal">): string |
   if (hasChallenge(l, "solo")) return "Alone: no followers this life";
   if (teamOf(l).length >= teamMax(l)) return `Your team is full (${teamMax(l)})`;
   if (/'s champion$/i.test(sp.foe)) return "A pact's champion belongs to the demon, not to you";
+  if (/^the Last Hour$/i.test(sp.foe)) return "Death serves no one";
   if (named(sp.foe) && l.flags[bindKey(sp.foe)]) return `${sp.foe.replace(/^the /, "The ")} has served you once already this life`;
   return undefined;
 }
@@ -158,6 +162,9 @@ export function takeSpoilsIn(c: Ctx, sp: Spoils, choice: string) {
     const p = c.addPerson("follower", { age: c.int(17, 50), bond: 30, tier: Math.max(1, c.tier() - 1), note: `bound after a fight (once ${sp.foe})`, ...(nat ? { nature: nat } : {}) });
     remember(l, p, "You beat them and made them serve you.", { fear: 60, grudge: nat === "proud" || nat === "cruel" ? 30 : 5 });
     c.log(`${sp.foe} kneels. They'll serve you as ${p.name}, out of fear more than loyalty: keep them close, or they'll go.`, "power");
+  } else if (kind === "seal" && (id === "page" || id === "self")) {
+    // Since 0.34: seal them into your grimoire or into yourself (sealing.ts).
+    sealFromSpoils(c, sp, id);
   } else if (kind === "ask" && !sp.animal) {
     const unseen = mapOf(c.w.id).filter((s) => !l.found.includes(`spot:${s.id}`));
     if (unseen.length && c.chance(0.85)) {
@@ -211,9 +218,11 @@ export function takeSpoilsIn(c: Ctx, sp: Spoils, choice: string) {
 }
 
 /** What a beaten foe can still give, given who they were. */
-export function spoilsExtras(foe: { nature?: string; who?: string; name: string; kind?: string }, yielded: boolean): Pick<Spoils, "nature" | "who" | "yielded" | "animal"> {
+export function spoilsExtras(foe: { nature?: string; who?: string; name: string; kind?: string; tags?: string[] }, yielded: boolean): Pick<Spoils, "nature" | "who" | "yielded" | "animal" | "tags" | "kind"> {
   return {
     ...(foe.nature ? { nature: foe.nature } : {}),
+    ...(foe.tags?.length ? { tags: foe.tags.slice(0, 6) } : {}),
+    ...(foe.kind ? { kind: foe.kind } : {}),
     ...(foe.who ? { who: foe.who } : {}),
     ...(yielded ? { yielded: true } : {}),
     ...(isAnimal(foe) ? { animal: true } : {}),

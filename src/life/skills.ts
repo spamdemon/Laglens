@@ -2125,7 +2125,9 @@ export function gainFx(l: Life, stat: "body" | "spirit" | "control" | "mind" | "
     if (v !== undefined && !dormant(l, o.id)) n += v * scaleOf(o.lv) * stageOf(l).life;
   }
   for (const r of activeRunes(l)) n += r.def.lx?.gain?.[stat] ?? 0;
-  return n + branchGain(l, stat) + curseGain(l) + (STAGE_GAIN[stat]?.[STAGES.indexOf(stageOf(l))] ?? 0);
+  // The Blood road's price since 0.34 (undying.ts): body training gives 10% less.
+  const blood = stat === "body" && l.undying?.roads.includes("blood") ? -0.1 : 0;
+  return n + blood + branchGain(l, stat) + curseGain(l) + (STAGE_GAIN[stat]?.[STAGES.indexOf(stageOf(l))] ?? 0);
 }
 
 /** Mood limits from skills: the highest floor and the lowest cap. */

@@ -48,7 +48,8 @@ import { favourFor, favourYear } from "./divine.ts";
 import { INTRUDER_MULT, intrudeYear } from "./intrude.ts";
 import { jobActions, jobYear } from "./jobs.ts";
 import { curseActions, curseAfterFight, cursedBarren, curseYear } from "./curses.ts";
-import { ageless, canLinger, deathDenied, ghost, keepsYouth, livedOutDays, noChildren, oldAgeJump, PRISON_EVENT, riseAsSpirit, sealFoe, soulOwed, SPIRIT_KEEP, undyingActions, undyingMult, undyingYear } from "./undying.ts";
+import { ageless, canLinger, deathDenied, ghost, keepsYouth, livedOutDays, noChildren, oldAgeJump, PACT_EVENT, PRISON_EVENT, riseAsSpirit, sealFoe, soulOwed, SPIRIT_KEEP, undyingActions, undyingMult, undyingYear } from "./undying.ts";
+import { sealActions, sealedYear, sealMult } from "./sealing.ts";
 import { counselYear, DEVOUR_EVENT, omen, storyYear } from "./story.ts";
 import { SUBMIT_EVENT, teamYear } from "./team.ts";
 import { UNMAKE_EVENT } from "./unmake.ts";
@@ -184,7 +185,7 @@ export function rawRating(l: Life, w: World): number {
     const keep = home && home !== l.world ? SCALE[home] / SCALE[l.world] : 1;
     if (d && !(a.id === "calamity-core" && (l.flags.seal ?? 0) > 0)) abil += (rarityIndex(d.rarity) + 1) * a.lv * 0.4 * keep;
   }
-  const mult = l.potential * (w.hooks?.mult?.(l) ?? 1) * woundFactor(l) * undyingMult(l);
+  const mult = l.potential * (w.hooks?.mult?.(l) ?? 1) * woundFactor(l) * undyingMult(l) * sealMult(l);
   return (base + tech + will + skill + abil) * mult * maturity(l, w) * decline(l, w);
 }
 
@@ -252,7 +253,7 @@ const pointsFor = (l: Life, a: { group: string }) => (isSocial(a) ? (l.sp ?? 0) 
 
 // ------------------------------------------------------------------ context
 
-const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, MISSION_EVENT, ENCOUNTER_EVENT, EXAM_EVENT, ...w.events, ...SCENARIO_EVENTS, ...THREAD_EVENTS];
+const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, PACT_EVENT, MISSION_EVENT, ENCOUNTER_EVENT, EXAM_EVENT, ...w.events, ...SCENARIO_EVENTS, ...THREAD_EVENTS];
 
 function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx {
   const w = world(l.world);
@@ -1454,6 +1455,8 @@ function year(c: Ctx) {
   if (!l.alive) return;
   // Pacts, hidden deaths, stolen bodies, the vows, and a spirit's year.
   undyingYear(c);
+  // Those sealed inside you talk, and sometimes try to get out (sealing.ts, since 0.34).
+  if (c.l.alive) sealedYear(c, () => universal(c.l));
   if (!l.alive) return;
   // The game fights back (reckoning.ts, since 0.33): years lived, wrath, gods who strike first, what's sensed from
   // beyond, challengers. At most one a year.
@@ -2096,7 +2099,7 @@ function actionDefs(c: Ctx): ActionDef[] {
   for (const a of w.hooks?.actions?.(c) ?? []) list.push(a);
   for (const a of extraActions(c)) list.push(a);
   // The roads to the Undying, the seal arts and pacts; a Grudgebound has only these and a little training.
-  list.push(...undyingActions(c));
+  list.push(...undyingActions(c), ...sealActions(c));
   // The map's wild places and the mission office (since 0.27).
   list.push(...mapActions(c), ...missionActions(c), ...farActions(c));
   // Breaking the curses on you (since 0.29).

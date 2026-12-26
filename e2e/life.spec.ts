@@ -997,8 +997,9 @@ test("v0.28: after a win, the report comes first, then what you can do with the 
   const after = page.getByRole("dialog", { name: "After the fight" });
   await expect(after.getByRole("heading", { level: 2 })).toHaveText("A grey wolf the size of a horse is beaten");
   // Its moves by their names in the fight ("Iron hide", not "Iron Hide").
-  await expect(after.getByRole("button", { name: "Copy the move Iron hide" })).toBeVisible();
-  await expect(after.getByRole("button", { name: "Copy the move Maul" })).toBeVisible();
+  // (Copy, or Take when the sample owns a skill that absorbs: the autoplayed sample changes with the engine.)
+  await expect(after.getByRole("button", { name: /^(Copy|Take) the move Iron hide$/ })).toBeVisible();
+  await expect(after.getByRole("button", { name: /^(Copy|Take) the move Maul$/ })).toBeVisible();
   // A wolf knows nothing of the map.
   await expect(after.getByRole("button", { name: "Ask what they know" })).toHaveCount(0);
   await after.getByRole("button", { name: "Spare them" }).click();
@@ -1587,4 +1588,41 @@ test("v0.34: the Skills tab is compact: folded rows, Show all descriptions kept 
   const gifts = page.getByRole("list", { name: "Your skills" }).getByRole("listitem");
   await expect(gifts.first()).toContainText("Race gift");
   for (const t of await gifts.allTextContents()) expect(t).toContain("Race gift");
+});
+
+test("v0.34: seal the one you beat into your grimoire or yourself; the sealed panel; the Last Hour ends a road", async ({ page }) => {
+  await open(page, "?life=sealspoils");
+  await goIn(page);
+  await page.locator(".life-battle:has(.life-bt-moves)").getByRole("button", { name: /^Auto/ }).click();
+  const report = page.getByRole("dialog").filter({ hasText: /your rank/ });
+  if (await report.isVisible()) await report.getByRole("button", { name: "OK" }).click();
+  const after = page.getByRole("dialog", { name: "After the fight" });
+  // Seal arts 64 and Thoth's scroll: Page-Binding opens; Body-Binding too (50).
+  const intoBook = after.getByRole("button", { name: "Seal them into your grimoire" });
+  const intoSelf = after.getByRole("button", { name: "Seal them inside yourself" });
+  await expect(intoBook).toBeEnabled();
+  await expect(intoSelf).toBeEnabled();
+  await expect(after).toContainText(/Page-Binding \(頁封\): a page, power \+\d+%/);
+  await expect(after).toContainText(/Body-Binding \(身封\): its strength in your blood, power \+\d+%.*It will try to get out\. Chance \d+%/);
+
+  // The undying sample with all ten knots tied: the Last Hour waits on the Undying tab.
+  await open(page, "?life=lasthour");
+  await page.getByRole("tab", { name: "Undying", exact: true }).click();
+  const hour = page.getByRole("region", { name: "the Last Hour" });
+  await expect(hour).toContainText("The Pact road is walked. The Last Hour waits.");
+  await expect(hour.getByRole("button", { name: /Face the Last Hour \(終刻\): the Pact road/ })).toBeVisible();
+  // The cord says the road waits, not that the demon holds your death yet; and the terms.
+  const pact = page.getByRole("region", { name: "Pact", exact: true });
+  await expect(pact).toContainText("Terms of years");
+  await expect(pact).toContainText("power +30% (the most a pact gives)");
+  await expect(pact).toContainText("the Last Hour waits");
+  await expect(pact).not.toContainText("it holds your death");
+  // Those you sealed: a page and a demon in you, each with a way to free them.
+  const sealed = page.getByRole("region", { name: "Sealed" });
+  await expect(sealed).toContainText("Page-Binding: 1 / 3");
+  await expect(sealed).toContainText("Body-Binding: 1 / 2");
+  await sealed.getByRole("button", { name: /Free the mountain bandit from your grimoire/ }).click();
+  await clearModals(page);
+  await expect(sealed).toContainText("Page-Binding: 0 / 3");
+  await expect(sealed).not.toContainText("the mountain bandit");
 });

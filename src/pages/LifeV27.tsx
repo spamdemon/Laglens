@@ -18,6 +18,7 @@ import { abilityDef } from "../life/skills";
 import { GODS } from "../life/skills-divine";
 import { NATURES, type NatureId } from "../life/natures";
 import { absorbLevel, absorbOdds, bindBlock, canBind, digesting, TASTES } from "../life/spoils";
+import { canSeal, HOW, sealKind, sealOdds, shareOf, type SealHow } from "../life/sealing";
 import type { Ctx } from "../life/core";
 
 export const KIND: Record<Battle["kind"], [string, string]> = {
@@ -278,6 +279,26 @@ export function SpoilsView(props: { life: Life; onResult: (r: Result) => void })
               <span className="faint">A follower who serves out of fear. Neglect them and they'll go{nat?.id === "proud" || nat?.id === "cruel" ? ", and they'll hate you for it" : ""}.</span>
             </li>
           )}
+          {(["page", "self"] as SealHow[]).map((how) => {
+            // Since 0.34: seal anyone you beat, into your grimoire or into yourself (sealing.ts).
+            const ok = canSeal(life, sp, how);
+            const share = Math.round(shareOf({ how, power: sp.power }) * 100);
+            const kind = sealKind(sp);
+            return (
+              <li key={how}>
+                <button className="btn" disabled={ok !== true} onClick={() => pick(`seal:${how}`)}>
+                  {how === "page" ? "Seal them into your grimoire" : "Seal them inside yourself"}
+                </button>
+                <span className="faint">
+                  {ok !== true
+                    ? `${HOW[how].name} (${HOW[how].jp}): ${ok}.`
+                    : how === "page"
+                      ? `${HOW[how].name} (${HOW[how].jp}): a page, power +${share}%, and it knows how its kind fights. Quiet: it never gets out. Chance ${Math.round(sealOdds(life, sp, how) * 100)}%.${kind === "person" ? " Karma −10." : ""}`
+                      : `${HOW[how].name} (${HOW[how].jp}): its strength in your blood, power +${share}%, and its voice in your head${kind === "being" ? ", and its bargains" : ""}. It will try to get out. Chance ${Math.round(sealOdds(life, sp, how) * 100)}%.${kind === "person" ? " Karma −10." : ""}`}
+                </span>
+              </li>
+            );
+          })}
           {!sp.animal && (
             <li>
               <button className="btn" onClick={() => pick("ask")}>
