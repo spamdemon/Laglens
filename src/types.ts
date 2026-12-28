@@ -2119,8 +2119,71 @@ export interface ClickHotkeys {
   record: ClickHotkey;
   play: ClickHotkey;
   stop: ClickHotkey;
+  /** Since 0.35.1. */
+  spin: ClickHotkey;
 }
 export type RobloxNudge = "move" | "jump";
+/** Auto-spin (since 0.35.1): how the spin button is pressed. */
+export type SpinHow = "click" | "key" | "recording";
+export type RarityBy = "text" | "colour";
+export type Rgb = [number, number, number];
+export interface ClickSpin {
+  how: SpinHow;
+  /** The spin button, for "click". */
+  at: ClickPoint | null;
+  /** A letter, a number, Space or Enter, for "key". */
+  key: string;
+  recording: string | null;
+  /** How long after spinning the result can be read. */
+  settleMs: number;
+  /** Where the game shows what you got. */
+  nameBox: ClickRect | null;
+  keep: string[];
+  rarityBox: ClickRect | null;
+  rarityBy: RarityBy;
+  rarities: string[];
+  colour: Rgb | null;
+  maxSpins: number;
+  stuckStop: boolean;
+  sound: boolean;
+  notify: boolean;
+}
+/** One spin: what the boxes read. */
+export interface SpinSeen {
+  n: number;
+  name: string | null;
+  /** The rarity read, or for a colour: "Your colour" / "Another colour". */
+  rarity: string | null;
+  hit: string | null;
+  changed: boolean;
+}
+export interface SpinStatus {
+  spins: number;
+  max: number;
+  last: SpinSeen | null;
+  history: SpinSeen[];
+  tally: [string, number][];
+  found: SpinSeen | null;
+}
+/** A box as it looks now. */
+export interface BoxSeeing {
+  text: string | null;
+  colour: Rgb | null;
+  share: number | null;
+  /** A PNG data URL. */
+  picture: string;
+}
+export interface SpinPeek {
+  name: BoxSeeing | null;
+  rarity: BoxSeeing | null;
+}
+/** The boxes and the spot, in the see-through window's own pixels. */
+export interface BoxView {
+  name: ClickRect | null;
+  rarity: ClickRect | null;
+  spot: ClickRect | null;
+}
+export type BoxPickWhat = "name" | "rarity" | "spot" | "show";
 export interface ClickerSettings {
   intervalMs: number;
   button: ClickButton;
@@ -2149,6 +2212,8 @@ export interface ClickerSettings {
   robloxNudge: RobloxNudge;
   robloxSwitch: boolean;
   robloxNoSleep: boolean;
+  spin: ClickSpin;
+  version: number;
 }
 /** One thing a recording does, `wait` ms after the last. */
 export type ClickStep =
@@ -2175,7 +2240,7 @@ export interface ClickMacroSummary {
   ms: number;
   plays: number;
 }
-export type ClickerMode = "idle" | "clicking" | "recording" | "playing";
+export type ClickerMode = "idle" | "clicking" | "recording" | "playing" | "spinning";
 export interface RobloxAwakeStatus {
   on: boolean;
   open: number;
@@ -2200,6 +2265,7 @@ export interface ClickerStatus {
   saved: ClickMacroSummary | null;
   hotkeyProblems: string[];
   roblox: RobloxAwakeStatus;
+  spin: SpinStatus;
 }
 export interface ClickerAll {
   settings: ClickerSettings;

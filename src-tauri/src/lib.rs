@@ -1609,6 +1609,129 @@ async fn clicker_bar(app: tauri::AppHandle, show: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Starts auto-spin.
+#[tauri::command]
+async fn clicker_spin() -> Result<ClickerStatus, String> {
+    blocking(|| clicker_engine::global().spin(true)).await
+}
+
+/// What the auto-spin boxes show now.
+#[tauri::command]
+async fn clicker_peek() -> Result<clicker_engine::Peek, String> {
+    blocking(|| clicker_engine::global().peek()).await
+}
+
+const BOXPICK: &str = "boxpick";
+
+/// A box on the see-through window, in its own (CSS) pixels.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+struct CssRect {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+/// What the see-through window shows: the boxes and the spot as they are now.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BoxView {
+    name: Option<CssRect>,
+    rarity: Option<CssRect>,
+    spot: Option<CssRect>,
+}
+
+/// Puts a see-through window over every screen (Kakusei's own window steps
+/// aside) to drag a box over the game, click its spin button, or see both.
+#[tauri::command]
+async fn clicker_box_pick(app: tauri::AppHandle, what: String) -> Result<(), String> {
+    if !["name", "rarity", "spot", "show"].contains(&what.as_str()) {
+        return Err("Nothing to pick there.".into());
+    }
+    if clicker::blocked() {
+        return Err("Family controls turned the auto clicker off on this PC.".into());
+    }
+    if !clicker_engine::global().status().works_here {
+        return Err("The auto clicker works on Windows.".into());
+    }
+    if let Some(w) = app.get_webview_window(BOXPICK) {
+        let _ = w.destroy();
+    }
+    let screen = clicker_engine::global().screen();
+    // Windows deadlocks building a webview on the thread that answers the page.
+    std::thread::spawn(move || {
+        let url = tauri::WebviewUrl::App(format!("index.html?pick={what}").into());
+        let built = tauri::WebviewWindowBuilder::new(&app, BOXPICK, url)
+            .title("Kakusei: draw the box")
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .resizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .visible(false)
+            .build();
+        let Ok(w) = built else { return };
+        let _ = w.set_position(tauri::PhysicalPosition::new(screen.x, screen.y));
+        let _ = w.set_size(tauri::PhysicalSize::new(screen.w.max(1) as u32, screen.h.max(1) as u32));
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.minimize();
+        }
+        let _ = w.show();
+        let _ = w.set_focus();
+    });
+    Ok(())
+}
+
+/// Where the see-through window's (0, 0) is, and its scale.
+fn box_frame(w: &tauri::WebviewWindow) -> Result<(f64, f64, f64), String> {
+    let at = w.inner_position().map_err(|e| e.to_string())?;
+    let scale = w.scale_factor().map_err(|e| e.to_string())?;
+    Ok((at.x as f64, at.y as f64, scale))
+}
+
+#[tauri::command]
+async fn clicker_box_view(window: tauri::WebviewWindow) -> Result<BoxView, String> {
+    let (ox, oy, k) = box_frame(&window)?;
+    let css = |r: clicker::Rect| CssRect { x: (r.x as f64 - ox) / k, y: (r.y as f64 - oy) / k, w: r.w as f64 / k, h: r.h as f64 / k };
+    let s = clicker::settings().spin;
+    Ok(BoxView { name: s.name_box.map(css), rarity: s.rarity_box.map(css), spot: s.at.map(|p| css(clicker::Rect { x: p.x, y: p.y, w: 0, h: 0 })) })
+}
+
+/// The box drawn (or the spot clicked) on the see-through window, or None
+/// when it was let go. Saved to the auto-spin settings.
+#[tauri::command]
+async fn clicker_box_set(app: tauri::AppHandle, window: tauri::WebviewWindow, what: String, rect: Option<CssRect>) -> Result<(), String> {
+    let frame = box_frame(&window);
+    let _ = window.destroy();
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.unminimize();
+        let _ = main.set_focus();
+    }
+    let (Some(r), Ok((ox, oy, k))) = (rect, frame) else { return Ok(()) };
+    let phys = |v: f64| v.round() as i32;
+    let at = clicker::Point { x: phys(ox + r.x * k), y: phys(oy + r.y * k) };
+    let result = blocking(move || {
+        let mut s = clicker::settings();
+        let rect = clicker::Rect { x: at.x, y: at.y, w: phys(r.w * k), h: phys(r.h * k) };
+        match what.as_str() {
+            "name" => s.spin.name_box = Some(rect),
+            "rarity" => s.spin.rarity_box = Some(rect),
+            "spot" => s.spin.at = Some(at),
+            _ => return Ok(clicker_all()),
+        }
+        clicker::save_settings(&s)?;
+        Ok(clicker_all())
+    })
+    .await;
+    use tauri::Emitter;
+    let _ = match result {
+        Ok(all) => app.emit("clicker-picked", serde_json::json!({ "all": all })),
+        Err(e) => app.emit("clicker-picked", serde_json::json!({ "error": e })),
+    };
+    Ok(())
+}
+
 // ---------------------------------------------------------------- life
 
 use kakusei_core::life::{self, GraveEntry};
@@ -2340,12 +2463,21 @@ pub fn run() {
             // The auto clicker tells every window when something starts or
             // stops, and the tiny bar comes up while it runs (always while recording).
             let handle = app.handle().clone();
+            let was = std::sync::Mutex::new(ClickerMode::Idle);
             clicker_engine::global().set_notify(std::sync::Arc::new(move |st: &ClickerStatus| {
                 use tauri::Emitter;
                 let _ = handle.emit("clicker", st);
                 if st.mode == ClickerMode::Recording || (st.mode != ClickerMode::Idle && clicker::settings().bar) {
                     show_bar(&handle);
                 }
+                // Auto-spin got one: a Windows notification, if they want one.
+                let mut was = was.lock().unwrap_or_else(|p| p.into_inner());
+                if *was == ClickerMode::Spinning && st.mode == ClickerMode::Idle && st.spin.found.is_some() && clicker::settings().spin.notify {
+                    use tauri_plugin_notification::NotificationExt;
+                    let body = st.message.clone().unwrap_or_else(|| "Auto-spin got one on your list.".into());
+                    let _ = handle.notification().builder().title("Kakusei auto-spin").body(body).show();
+                }
+                *was = st.mode;
             }));
             Ok(())
         })
@@ -2442,6 +2574,11 @@ pub fn run() {
             clicker_export,
             clicker_import,
             clicker_bar,
+            clicker_spin,
+            clicker_peek,
+            clicker_box_pick,
+            clicker_box_view,
+            clicker_box_set,
             life_load,
             life_save,
             life_shelf,
@@ -2633,6 +2770,9 @@ pub fn run() {
                     clicker_engine::global().stop();
                     if let Some(bar) = window.app_handle().get_webview_window(BAR) {
                         let _ = bar.destroy();
+                    }
+                    if let Some(pick) = window.app_handle().get_webview_window(BOXPICK) {
+                        let _ = pick.destroy();
                     }
                 }
             }

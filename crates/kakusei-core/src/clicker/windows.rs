@@ -38,8 +38,19 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN,
 };
 
+use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
+use windows::Media::Ocr::OcrEngine;
+use windows::Storage::Streams::DataWriter;
+use windows::Win32::Graphics::Gdi::{
+    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject, BITMAPINFO,
+    BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, SRCCOPY,
+};
+use windows::Win32::System::Diagnostics::Debug::MessageBeep;
+use windows::Win32::UI::WindowsAndMessaging::MB_ICONASTERISK;
+
 use super::awake::{Nudge, Win};
 use super::engine::{Input, Out, Platform};
+use super::spin::{Eyes, Frame};
 use super::{absolute, vk_of, Button, Hotkeys, Point, Raw, Rect, STEPS_MAX};
 
 /// Marks the input Kakusei sends.
@@ -560,5 +571,101 @@ impl Platform for Pc {
         unsafe {
             SetThreadExecutionState(if on { ES_CONTINUOUS | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS });
         }
+    }
+}
+
+// ---------------------------------------------------------------- auto-spin's eyes
+
+const NO_OCR: &str = "Windows can't read text on this PC yet: add a language with text recognition in Settings, Time & language, Language & region (English has it).";
+
+/// Copies a box of the screen (every screen, as you see it).
+fn grab(r: Rect) -> Result<Frame, String> {
+    let (w, h) = (r.w.max(1), r.h.max(1));
+    let mut px = vec![0u8; (w as usize) * (h as usize) * 4];
+    let mut info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w,
+            // Negative: top row first.
+            biHeight: -h,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: every handle made here is let go here; px holds w × h 32-bit
+    // pixels, which is what GetDIBits writes for this header; the bitmap is
+    // out of the DC when it's read, as GetDIBits needs.
+    let ok = unsafe {
+        let screen = GetDC(None);
+        if screen.is_invalid() {
+            return Err("Couldn't look at the screen.".into());
+        }
+        let mem = CreateCompatibleDC(Some(screen));
+        let bmp = CreateCompatibleBitmap(screen, w, h);
+        let old = SelectObject(mem, bmp.into());
+        let copied = BitBlt(mem, 0, 0, w, h, Some(screen), r.x, r.y, SRCCOPY | CAPTUREBLT).is_ok();
+        SelectObject(mem, old);
+        let lines = GetDIBits(mem, bmp, 0, h as u32, Some(px.as_mut_ptr().cast::<c_void>()), &mut info, DIB_RGB_COLORS);
+        let _ = DeleteObject(bmp.into());
+        let _ = DeleteDC(mem);
+        ReleaseDC(None, screen);
+        copied && lines == h
+    };
+    if !ok {
+        return Err("Couldn't look at the screen: the PC may be locked.".into());
+    }
+    for p in px.chunks_exact_mut(4) {
+        p[3] = 255;
+    }
+    Ok(Frame { w: w as u32, h: h as u32, px })
+}
+
+/// Bigger, for small game text: reading works best on letters 20 to 40 pixels high.
+fn enlarged(f: &Frame) -> (u32, u32, Vec<u8>) {
+    let k = 40u32.div_ceil(f.h.max(1)).clamp(1, 4).min((8000 / f.w.max(1)).max(1));
+    if k == 1 {
+        return (f.w, f.h, f.px.clone());
+    }
+    let (w, h) = (f.w * k, f.h * k);
+    let mut out = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        let row = ((y / k) * f.w * 4) as usize;
+        for x in 0..w {
+            let i = row + ((x / k) * 4) as usize;
+            out.extend_from_slice(&f.px[i..i + 4]);
+        }
+    }
+    (w, h, out)
+}
+
+/// Windows' own text recognition, on this PC.
+fn ocr(f: &Frame) -> Result<String, String> {
+    if f.w == 0 || f.h == 0 || f.px.len() < (f.w * f.h * 4) as usize {
+        return Ok(String::new());
+    }
+    let bad = |e: windows::core::Error| format!("Windows couldn't read the box: {}", e.message());
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|_| NO_OCR.to_string())?;
+    let (w, h, px) = enlarged(f);
+    let writer = DataWriter::new().map_err(bad)?;
+    writer.WriteBytes(&px).map_err(bad)?;
+    let buf = writer.DetachBuffer().map_err(bad)?;
+    let bmp = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(&buf, BitmapPixelFormat::Bgra8, w as i32, h as i32, BitmapAlphaMode::Premultiplied).map_err(bad)?;
+    let result = engine.RecognizeAsync(&bmp).map_err(bad)?.get().map_err(bad)?;
+    Ok(result.Text().map_err(bad)?.to_string())
+}
+
+impl Eyes for Pc {
+    fn grab(&self, r: Rect) -> Result<Frame, String> {
+        grab(r)
+    }
+    fn read(&self, f: &Frame) -> Result<String, String> {
+        ocr(f)
+    }
+    fn chime(&self) {
+        // SAFETY: takes a plain flag.
+        let _ = unsafe { MessageBeep(MB_ICONASTERISK) };
     }
 }

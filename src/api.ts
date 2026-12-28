@@ -121,7 +121,11 @@ import type {
   FixRequest,
   ScanReport,
   ShortcutId,
+  BoxPickWhat,
+  BoxView,
   ClickerAll,
+  ClickRect,
+  SpinPeek,
   ClickerSettings,
   ClickerStatus,
   ClickMacro,
@@ -899,6 +903,29 @@ export async function onClicker(f: (s: ClickerStatus) => void): Promise<() => vo
   const { listen } = await import("@tauri-apps/api/event");
   return listen<ClickerStatus>("clicker", (e) => f(e.payload));
 }
+/** Starts auto-spin (since 0.35.1). */
+export const clickerSpin = (): Promise<ClickerStatus> => (isDesktop ? call("clicker_spin") : demo().then((d) => d.clickerSpin()));
+/** What the auto-spin boxes show now: what they read, their colour and a picture. */
+export const clickerPeek = (): Promise<SpinPeek> => (isDesktop ? call("clicker_peek") : demo().then((d) => d.clickerPeek()));
+/** Opens the see-through window over every screen, to draw a box, click the spin button, or see both. */
+export const clickerBoxPick = (what: BoxPickWhat): Promise<void> => (isDesktop ? call("clicker_box_pick", { what }) : demo().then((d) => d.clickerBoxPick(what)));
+/** In the see-through window: the boxes and spot as saved, in its pixels. */
+export const clickerBoxView = (): Promise<BoxView> => (isDesktop ? call("clicker_box_view") : demo().then((d) => d.clickerBoxView()));
+/** In the see-through window: the box drawn (or spot clicked), or null to let it go. Closes the window. */
+export const clickerBoxSet = (what: BoxPickWhat, rect: ClickRect | null): Promise<void> =>
+  isDesktop ? call("clicker_box_set", { what, rect }) : demo().then((d) => d.clickerBoxSet(what, rect));
+/** When a box was drawn: the clicker as it is now, or what went wrong. */
+export async function onClickerPicked(f: (r: { all?: ClickerAll; error?: string }) => void): Promise<() => void> {
+  if (!isDesktop) return demo().then((d) => d.clickerPickedListen(f));
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<{ all?: ClickerAll; error?: string }>("clicker-picked", (e) => f(e.payload));
+}
+/** In the see-through window: what it's for. */
+export const boxPickWhat = (): BoxPickWhat | null => {
+  if (typeof location === "undefined") return null;
+  const w = new URLSearchParams(location.search).get("pick");
+  return w === "name" || w === "rarity" || w === "spot" || w === "show" ? w : null;
+};
 /** True in the tiny bar's window. */
 export const inClickBar = (): boolean => {
   if (typeof location !== "undefined" && new URLSearchParams(location.search).has("bar")) return true;

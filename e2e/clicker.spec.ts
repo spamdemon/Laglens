@@ -35,7 +35,7 @@ test("the sample: two recordings, the chosen one, and the hotkeys on the buttons
   await open(page);
   await expect(now(page)).toContainText("Ready.");
   await expect(page.getByRole("button", { name: "Start clicking (F6)" })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "Record (F8)" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Record (F3)" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Play “Mine and sell” (F9)" })).toBeEnabled();
   await expect(page.getByRole("list", { name: "Recordings" }).getByRole("listitem")).toHaveCount(2);
   // Newest first.
@@ -89,7 +89,7 @@ test("clicking: a wait to get to the game, then clicks until stopped, or a count
   await expect(now(page)).toContainText(/Starting in [1-3] s: get to your game\./);
   await expect(now(page)).toContainText(/Clicking: \d+ clicks so far\./, { timeout: 6000 });
   // While it runs, nothing else starts and the settings are locked.
-  await expect(page.getByRole("button", { name: "Record (F8)" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Record (F3)" })).toBeDisabled();
   await expect(page.getByRole("spinbutton", { name: "Milliseconds", exact: true })).toBeDisabled();
   await now(page).getByRole("button", { name: "Stop (F10)" }).click();
   await expect(now(page)).toHaveText("Ready.");
@@ -103,7 +103,7 @@ test("clicking: a wait to get to the game, then clicks until stopped, or a count
 
 test("recording: the new one is saved, listed and becomes the one the Play hotkey plays", async ({ page }) => {
   await open(page);
-  await page.getByRole("button", { name: "Record (F8)" }).click();
+  await page.getByRole("button", { name: "Record (F3)" }).click();
   await expect(now(page)).toContainText(/Recording: \d+ things kept\. Kakusei's own windows aren't recorded\./);
   await page.waitForTimeout(600);
   await now(page).getByRole("button", { name: /^Stop/ }).click();
@@ -117,7 +117,7 @@ test("recording: the new one is saved, listed and becomes the one the Play hotke
   // Keys off: the next one keeps only the mouse.
   await page.getByRole("switch", { name: /Record keys/ }).uncheck();
   await page.waitForTimeout(500);
-  await page.getByRole("button", { name: "Record (F8)" }).click();
+  await page.getByRole("button", { name: "Record (F3)" }).click();
   await page.waitForTimeout(600);
   await now(page).getByRole("button", { name: /^Stop/ }).click();
   await expect(now(page)).toContainText("Saved “Recording 2”: 21 steps.");
@@ -223,13 +223,13 @@ test("Family controls can turn the auto clicker off on this PC", async ({ page }
   await page.getByRole("navigation").getByRole("button", { name: "Auto clicker", exact: true }).click();
   await expect(page.getByText("Family controls turned the auto clicker off on this PC.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Start clicking (F6)" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Record (F8)" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Record (F3)" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Show the tiny bar" })).toBeDisabled();
 });
 
 test("stopping a recording before anything happened says so and saves nothing", async ({ page }) => {
   await open(page);
-  await page.getByRole("button", { name: "Record (F8)" }).click();
+  await page.getByRole("button", { name: "Record (F3)" }).click();
   await now(page).getByRole("button", { name: /^Stop/ }).click();
   await expect(now(page)).toContainText("Nothing was recorded. Kakusei's own windows aren't recorded: do it in another app or game.");
   await expect(page.getByRole("list", { name: "Recordings" }).getByRole("listitem")).toHaveCount(2);

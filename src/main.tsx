@@ -1,7 +1,8 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import { inClickBar, termsStatus } from "./api";
+import { boxPickWhat, inClickBar, termsStatus } from "./api";
+import { BoxPick } from "./clicker/BoxPick";
 import { ClickBar } from "./clicker/ClickBar";
 import { TermsGate } from "./components/TermsGate";
 import type { TermsStatus } from "./types";
@@ -53,5 +54,7 @@ function Root() {
   return <App />;
 }
 
-// The auto clicker's tiny bar is a window of its own, opened only after the Terms are agreed to.
-createRoot(document.getElementById("root")!).render(<StrictMode>{inClickBar() ? <ClickBar /> : <Root />}</StrictMode>);
+// The auto clicker's tiny bar and auto-spin's see-through window are windows of
+// their own, opened only after the Terms are agreed to.
+const pick = boxPickWhat();
+createRoot(document.getElementById("root")!).render(<StrictMode>{pick ? <BoxPick what={pick} /> : inClickBar() ? <ClickBar /> : <Root />}</StrictMode>);

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { clickerBar, clickerClick, clickerLoad, clickerPlay, clickerRecord, clickerStop, onClicker } from "../api";
+import { clickerBar, clickerClick, clickerLoad, clickerPlay, clickerRecord, clickerSpin, clickerStop, onClicker } from "../api";
 import { errMsg } from "../format";
 import type { ClickerSettings, ClickerStatus } from "../types";
-import { hotkeyLabel, nowLine } from "./rules";
+import { hotkeyLabel, nowLine, spinReady } from "./rules";
 
 // The tiny bar (小窓): a strip that stays on top of the game, showing what runs
 // with a Stop button. Drag it by its seal. It can't be hidden while recording.
@@ -41,7 +41,7 @@ export function ClickBar() {
 
   if (!st) return <div className="clickbar" />;
   const idle = st.mode === "idle";
-  const key = (k: "click" | "record" | "play" | "stop") => (s?.hotkeysOn ? hotkeyLabel(s.hotkeys[k]) : "");
+  const key = (k: "click" | "record" | "play" | "spin" | "stop") => (s?.hotkeysOn ? hotkeyLabel(s.hotkeys[k]) : "");
   return (
     <div className={`clickbar mode-${st.mode}`}>
       <span className="clickbar-seal" data-tauri-drag-region lang="ja" title="Drag to move">
@@ -61,6 +61,9 @@ export function ClickBar() {
           </button>
           <button className="clickbar-btn" onClick={() => go(() => clickerPlay())} disabled={!s?.current} title={`Play ${key("play")}`}>
             ▶
+          </button>
+          <button className="clickbar-btn spin" lang="ja" onClick={() => go(clickerSpin)} disabled={!s || !!spinReady(s.spin)} title={`Auto-spin ${key("spin")}`} aria-label="Start auto-spin">
+            回
           </button>
           <button className="clickbar-btn ghost" onClick={() => clickerBar(false).catch((e) => setErr(errMsg(e)))} title="Hide the bar" aria-label="Hide the bar">
             ✕

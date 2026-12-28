@@ -3466,6 +3466,12 @@ export {
   clickerExport,
   clickerImport,
   clickerListen,
+  clickerSpin,
+  clickerPeek,
+  clickerBoxPick,
+  clickerBoxView,
+  clickerBoxSet,
+  clickerPickedListen,
 } from "./clicker/demo";
 export { lifeLoad, lifeSave, lifeAbandon, lifeGraveyard, lifeBury, lifeClearGraveyard, lifeLegacyLoad, lifeLegacySave, lifeLegacyClear, lifeShelf, lifeSetAside, lifeTakeUp, lifeShelfRemove, lifeExport, lifeImport } from "./life/demo";
 

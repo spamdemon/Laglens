@@ -64,7 +64,9 @@ core (see "The built-in emulator" below).
 - **The auto clicker and Roblox stay-awake press keys and click for you in other apps and games.** Many online games, Roblox
   among them, don't allow auto clickers, macros or software that keeps you in a server while you're away, and some can warn or ban
   an account for it. Kakusei can't tell what a game allows: check its rules, and the choice and the risk to the account are yours.
-  Kakusei doesn't hide what it does from anti-cheat, read other programs' memory, or change any game.
+  Kakusei doesn't hide what it does from anti-cheat, read other programs' memory, or change any game. Auto-spin reads only
+  what's on your screen inside the boxes you draw, with Windows' own text recognition on your PC, and never clicks a spot
+  that reads Buy, Robux or Purchase; what you spend in a game is still yours to watch.
 
 ## The Dojo's texts, Kakusei Life and Kakusei's fonts
 

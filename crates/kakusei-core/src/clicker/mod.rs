@@ -13,6 +13,7 @@
 
 pub mod awake;
 pub mod engine;
+pub mod spin;
 #[cfg(windows)]
 pub mod windows;
 
@@ -87,7 +88,7 @@ pub struct Hotkey {
 }
 
 impl Hotkey {
-    fn plain(key: &str) -> Self {
+    pub(crate) fn plain(key: &str) -> Self {
         Hotkey { key: key.into(), ctrl: false, alt: false, shift: false }
     }
     /// As people write it: "Ctrl+Shift+F8".
@@ -151,17 +152,25 @@ pub struct Hotkeys {
     pub play: Hotkey,
     /// Stops whatever is running.
     pub stop: Hotkey,
+    /// Starts and stops auto-spin.
+    #[serde(default = "spin_key")]
+    pub spin: Hotkey,
+}
+
+fn spin_key() -> Hotkey {
+    Hotkey::plain("F4")
 }
 
 impl Default for Hotkeys {
     fn default() -> Self {
-        Hotkeys { click: Hotkey::plain("F6"), record: Hotkey::plain("F8"), play: Hotkey::plain("F9"), stop: Hotkey::plain("F10") }
+        // Not F5, F7, F8, F11 or F12: Kakusei's own game window uses them.
+        Hotkeys { click: Hotkey::plain("F6"), record: Hotkey::plain("F3"), play: Hotkey::plain("F9"), stop: Hotkey::plain("F10"), spin: spin_key() }
     }
 }
 
 impl Hotkeys {
-    pub fn all(&self) -> [(&'static str, &Hotkey); 4] {
-        [("click", &self.click), ("record", &self.record), ("play", &self.play), ("stop", &self.stop)]
+    pub fn all(&self) -> [(&'static str, &Hotkey); 5] {
+        [("click", &self.click), ("record", &self.record), ("play", &self.play), ("spin", &self.spin), ("stop", &self.stop)]
     }
 }
 
@@ -216,6 +225,12 @@ pub struct Settings {
     /// Keep the PC from going to sleep while Roblox is open.
     #[serde(default = "yes")]
     pub roblox_no_sleep: bool,
+    /// Auto-spin: spin until a box on the screen reads what you're after.
+    #[serde(default)]
+    pub spin: spin::Spin,
+    /// 0: made by 0.35.0, whose Record hotkey (F8) was the game window's quick load.
+    #[serde(default)]
+    pub version: u32,
 }
 
 impl Default for Settings {
@@ -243,6 +258,8 @@ impl Default for Settings {
             roblox_nudge: awake::Nudge::Move,
             roblox_switch: true,
             roblox_no_sleep: true,
+            spin: spin::Spin::default(),
+            version: SETTINGS_VERSION,
         }
     }
 }
@@ -257,6 +274,28 @@ fn fifteen() -> u64 {
 
 fn yes() -> bool {
     true
+}
+
+pub const SETTINGS_VERSION: u32 = 1;
+
+/// Settings from 0.35.0: Record moves off F8 (quick load in Kakusei's own game
+/// window), and the new Spin hotkey takes a key nothing else has.
+pub fn migrate(s: &mut Settings) {
+    if s.version >= SETTINGS_VERSION {
+        return;
+    }
+    s.version = SETTINGS_VERSION;
+    let others = |s: &Settings, me: &str| s.hotkeys.all().iter().filter(|(w, _)| *w != me).map(|(_, h)| (*h).clone()).collect::<Vec<Hotkey>>();
+    if s.hotkeys.record == Hotkey::plain("F8") {
+        if let Some(k) = ["F3", "F2", "Pause"].iter().map(|k| Hotkey::plain(k)).find(|k| !others(s, "record").contains(k)) {
+            s.hotkeys.record = k;
+        }
+    }
+    if others(s, "spin").contains(&s.hotkeys.spin) {
+        if let Some(k) = ["F4", "F2", "F3", "Pause", "ScrollLock", "Insert"].iter().map(|k| Hotkey::plain(k)).find(|k| !others(s, "spin").contains(k)) {
+            s.hotkeys.spin = k;
+        }
+    }
 }
 
 pub const HOLD_MAX_MS: u64 = 1000;
@@ -310,7 +349,7 @@ pub fn check_settings(s: &Settings) -> Result<(), String> {
             return Err("That recording doesn't exist.".into());
         }
     }
-    Ok(())
+    spin::check(&s.spin)
 }
 
 // ---------------------------------------------------------------- recordings
@@ -589,11 +628,18 @@ fn macro_path(id: &str) -> Result<PathBuf, String> {
 }
 
 pub fn settings() -> Settings {
-    fs::read_to_string(settings_path())
-        .ok()
-        .and_then(|t| serde_json::from_str::<Settings>(&t).ok())
-        .filter(|s| check_settings(s).is_ok())
-        .unwrap_or_default()
+    let Some(mut s) = fs::read_to_string(settings_path()).ok().and_then(|t| serde_json::from_str::<Settings>(&t).ok()) else {
+        return Settings::default();
+    };
+    if s.version < SETTINGS_VERSION {
+        migrate(&mut s);
+        let _ = save_settings(&s);
+    }
+    if check_settings(&s).is_ok() {
+        s
+    } else {
+        Settings::default()
+    }
 }
 
 pub fn save_settings(s: &Settings) -> Result<(), String> {
@@ -771,6 +817,22 @@ pub fn for_claude() -> serde_json::Value {
             "keepsPcAwake": s.roblox_no_sleep,
             "robloxWindowsOpen": st.roblox.open,
             "nudgesSinceKakuseiStarted": st.roblox.nudges,
+        },
+        "autoSpin": {
+            "spinsBy": s.spin.how,
+            "spinButtonPicked": s.spin.at.is_some(),
+            "resultBoxDrawn": s.spin.name_box.is_some(),
+            "rarityBoxDrawn": s.spin.rarity_box.is_some(),
+            "rarityBy": s.spin.rarity_by,
+            "namesOnList": s.spin.keep.len(),
+            "raritiesOnList": s.spin.rarities.len(),
+            "rarityColourPicked": s.spin.colour.is_some(),
+            "waitForResultMs": s.spin.settle_ms,
+            "mostSpins": s.spin.max_spins,
+            "stopsWhenSpinsChangeNothing": s.spin.stuck_stop,
+            "sound": s.spin.sound,
+            "notification": s.spin.notify,
+            "lastRun": { "spins": st.spin.spins, "gotOne": st.spin.found.is_some() },
         },
         "recordings": all.len(),
         "stepsInAll": all.iter().map(|m| m.steps).sum::<usize>(),

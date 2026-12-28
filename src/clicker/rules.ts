@@ -1,11 +1,42 @@
 // The auto clicker's rules, the same as the Rust core's (crates/kakusei-core/src/clicker/mod.rs),
 // so the page can say what's wrong before saving.
-import type { ClickerSettings, ClickerStatus, ClickHotkey, ClickStep } from "../types";
+import type { ClickerSettings, ClickerStatus, ClickHotkey, ClickSpin, ClickStep, SpinSeen } from "../types";
 
 export const HOTKEY_KEYS = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Pause", "ScrollLock", "Insert", "Home", "End", "PageUp", "PageDown"];
 export const NAME_MAX = 60;
 
 const hk = (key: string): ClickHotkey => ({ key, ctrl: false, alt: false, shift: false });
+
+// Auto-spin (crates/kakusei-core/src/clicker/spin.rs).
+export const SETTLE_MIN_MS = 200;
+export const SETTLE_MAX_MS = 60_000;
+export const SPINS_MAX = 10_000;
+export const LIST_MAX = 50;
+export const ENTRY_MAX = 60;
+export const BOX_MIN = 8;
+export const BOX_MAX = 4000;
+export const STUCK_SPINS = 3;
+export const HISTORY_MAX = 50;
+const COORD_MAX = 100_000;
+export const SPIN_KEYS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", ..."1234567890", "Space", "Enter"];
+export const DEFAULT_SPIN: ClickSpin = {
+  how: "click",
+  at: null,
+  key: "E",
+  recording: null,
+  settleMs: 3000,
+  nameBox: null,
+  keep: [],
+  rarityBox: null,
+  rarityBy: "text",
+  rarities: [],
+  colour: null,
+  maxSpins: 100,
+  stuckStop: true,
+  sound: true,
+  notify: true,
+};
+
 export const DEFAULT_SETTINGS: ClickerSettings = {
   intervalMs: 100,
   button: "left",
@@ -16,7 +47,8 @@ export const DEFAULT_SETTINGS: ClickerSettings = {
   holdMs: 0,
   delayS: 3,
   hotkeysOn: true,
-  hotkeys: { click: hk("F6"), record: hk("F8"), play: hk("F9"), stop: hk("F10") },
+  // Not F5, F7, F8, F11 or F12: Kakusei's own game window uses them.
+  hotkeys: { click: hk("F6"), record: hk("F3"), play: hk("F9"), stop: hk("F10"), spin: hk("F4") },
   cornerStop: true,
   speed: 1,
   loops: 1,
@@ -29,6 +61,8 @@ export const DEFAULT_SETTINGS: ClickerSettings = {
   robloxNudge: "move",
   robloxSwitch: true,
   robloxNoSleep: true,
+  spin: DEFAULT_SPIN,
+  version: 1,
 };
 
 export function hotkeyLabel(h: ClickHotkey): string {
@@ -45,14 +79,112 @@ export function checkSettings(s: ClickerSettings): string | null {
   if (s.times > 10_000_000) return "At most 10000000 clicks at a time.";
   if (!(s.speed >= 0.1 && s.speed <= 100)) return "Play speed must be from 0.1× to 100×.";
   if (s.loops > 100_000) return "At most 100000 times in a row.";
-  const keys = [s.hotkeys.click, s.hotkeys.record, s.hotkeys.play, s.hotkeys.stop];
+  const keys = [s.hotkeys.click, s.hotkeys.record, s.hotkeys.play, s.hotkeys.spin, s.hotkeys.stop];
   for (const h of keys) {
     if (!HOTKEY_KEYS.includes(h.key)) return `${h.key} can't be a hotkey: pick F1 to F12, Pause, Scroll Lock, Insert, Home, End, Page Up or Page Down.`;
   }
   for (let i = 0; i < keys.length; i++) {
     if (keys.slice(i + 1).some((b) => hotkeyLabel(b) === hotkeyLabel(keys[i]))) return `${hotkeyLabel(keys[i])} is used twice: each hotkey needs its own key.`;
   }
+  return checkSpin(s.spin);
+}
+
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+function listBad(list: string[], what: string): string | null {
+  if (list.length > LIST_MAX) return `At most ${LIST_MAX} ${what} on the list.`;
+  if (list.some((e) => !e.trim() || [...e].length > ENTRY_MAX || CONTROL.test(e))) return `Each of the ${what} on the list must be 1 to ${ENTRY_MAX} characters.`;
   return null;
+}
+const boxOk = (r: { x: number; y: number; w: number; h: number }) =>
+  r.w >= BOX_MIN && r.w <= BOX_MAX && r.h >= BOX_MIN && r.h <= BOX_MAX && Math.abs(r.x) <= COORD_MAX && Math.abs(r.y) <= COORD_MAX;
+
+/** The same checks and words as spin::check. */
+export function checkSpin(s: ClickSpin): string | null {
+  if (!(s.settleMs >= SETTLE_MIN_MS && s.settleMs <= SETTLE_MAX_MS)) return "Wait from 0.2 to 60 seconds for the result.";
+  if (!(s.maxSpins >= 1 && s.maxSpins <= SPINS_MAX) || !Number.isInteger(s.maxSpins)) return `Spin from 1 to ${SPINS_MAX} times at most.`;
+  if (!SPIN_KEYS.includes(s.key)) return `${s.key} can't spin: pick a letter, a number, Space or Enter.`;
+  if (s.at && (Math.abs(s.at.x) > COORD_MAX || Math.abs(s.at.y) > COORD_MAX)) return "That spot isn't on any screen.";
+  if ([s.nameBox, s.rarityBox].some((r) => r && !boxOk(r))) return `A box must be ${BOX_MIN} to ${BOX_MAX} pixels each way: draw it again.`;
+  return listBad(s.keep, "names") ?? listBad(s.rarities, "rarities");
+}
+
+const wantsName = (s: ClickSpin) => !!s.nameBox && s.keep.length > 0;
+const wantsRarity = (s: ClickSpin) => !!s.rarityBox && (s.rarityBy === "text" ? s.rarities.length > 0 : !!s.colour);
+
+/** What's still needed before it can spin (spin::ready), or null. */
+export function spinReady(s: ClickSpin): string | null {
+  if (s.how === "click" && !s.at) return "Pick where the spin button is first.";
+  if (s.how === "recording" && !s.recording) return "Choose the recording that spins first.";
+  if (!s.nameBox && !s.rarityBox) return "Draw the box where the game shows what you got first.";
+  if (!wantsName(s) && !wantsRarity(s)) return s.nameBox ? "Add what you're after to the list first." : "Add the rarity you're after first.";
+  return null;
+}
+
+/** One entry a line, blanks dropped: the keep and rarity lists as typed. */
+export const listOf = (text: string): string[] =>
+  text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+// ---------------------------------------------------------------- reading (spin.rs)
+
+/** Lower case, letters and numbers only, in words. */
+export function words(s: string): string[] {
+  return s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .split(" ")
+    .filter(Boolean);
+}
+
+function distance(a: string[], b: string[]): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 0; i < a.length; i++) {
+    const cur = [i + 1];
+    for (let j = 0; j < b.length; j++) cur.push(Math.min(prev[j] + (a[i] === b[j] ? 0 : 1), prev[j + 1] + 1, cur[j] + 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** Whether text read off the screen has `want` in it, as whole words, letting the reading get a letter wrong in six. */
+export function matches(read: string, want: string): boolean {
+  const w = words(want);
+  if (!w.length) return false;
+  const target = [...w.join("")];
+  const allowed = Math.floor(target.length / 6);
+  const t = words(read);
+  for (const len of [Math.max(w.length - 1, 1), w.length, w.length + 1]) {
+    for (let start = 0; start + len <= t.length; start++) {
+      const cand = [...t.slice(start, start + len).join("")];
+      if (Math.abs(cand.length - target.length) <= allowed && distance(cand, target) <= allowed) return true;
+    }
+  }
+  return false;
+}
+
+export const foundIn = (read: string, list: string[]): string | null => list.find((e) => matches(read, e))?.trim() ?? null;
+
+/** A word that means clicking would buy something. */
+export function buyWord(read: string): string | null {
+  if (read.toLowerCase().includes("r$")) return "R$";
+  const w = words(read);
+  return ["robux", "buy", "purchase", "purchases"].find((b) => w.includes(b)) ?? null;
+}
+
+/** What auto-spin says when it stops by itself (spin::ended). */
+export function spinEnded(spins: number, found: SpinSeen | null, reason: string | null): string {
+  if (found) {
+    const what = found.hit ?? "";
+    const byName = !!found.name && matches(found.name, what);
+    if (!byName && found.rarity === "Your colour") return `Got your rarity colour on spin ${found.n}${found.name ? `: “${found.name}”` : ""}.`;
+    const read = (byName ? found.name : found.rarity) ?? "";
+    const same = words(read).join(" ") === words(what).join(" ");
+    return `Got “${what}” on spin ${found.n}${same ? "" : ` (read “${read}”)`}.`;
+  }
+  return reason ?? `Spun ${spins} ${spins === 1 ? "time" : "times"} without getting one on your list.`;
 }
 
 
@@ -117,6 +249,11 @@ export function nowLine(st: ClickerStatus): string {
         `Playing “${st.playing}”: step ${Math.min(st.step + 1, st.steps).toLocaleString()} of ${st.steps.toLocaleString()}` +
           (st.loops === 1 ? "." : st.loops ? `, time ${st.loopsDone + 1} of ${st.loops}.` : `, time ${st.loopsDone + 1} (on a loop).`)
       );
+    case "spinning": {
+      const last = st.spin.last;
+      const got = last ? `, last “${last.name ?? last.rarity ?? "nothing read"}”` : "";
+      return wait || `Auto-spin: spin ${st.spin.spins.toLocaleString()} of ${st.spin.max.toLocaleString()}${got}.`;
+    }
     default:
       return "Ready.";
   }

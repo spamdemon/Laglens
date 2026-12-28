@@ -18,7 +18,8 @@ import {
 import { Modal } from "../components/Modal";
 import { Toggle } from "../components/Toggle";
 import { TrademarkNote } from "../components/TrademarkNote";
-import { checkSettings, HOTKEY_KEYS, hotkeyLabel, nowLine, plural, span, stepWords } from "../clicker/rules";
+import { SpinCard } from "../clicker/SpinCard";
+import { checkSettings, checkSpin, HOTKEY_KEYS, hotkeyLabel, nowLine, plural, span, stepWords } from "../clicker/rules";
 import { ago, errMsg } from "../format";
 import type { ClickButton, ClickerAll, ClickerSettings, ClickerStatus, ClickHotkey, ClickHotkeys, ClickMacro, ClickMacroSummary, ClickStep } from "../types";
 
@@ -33,6 +34,7 @@ const HOTKEY_WHAT: { id: keyof ClickHotkeys; label: string; jp: string }[] = [
   { id: "click", label: "Start or stop clicking", jp: "連" },
   { id: "record", label: "Start or stop recording", jp: "録" },
   { id: "play", label: "Play or stop the chosen recording", jp: "再" },
+  { id: "spin", label: "Start or stop auto-spin", jp: "回" },
   { id: "stop", label: "Stop anything", jp: "止" },
 ];
 
@@ -119,6 +121,14 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
         .catch((e) => setErr(errMsg(e)));
     }, 350);
   };
+
+  // A box drawn (or the spin button picked) on the see-through window: take just those.
+  const onPicked = useCallback((a: ClickerAll) => {
+    setAll(a);
+    setSt(a.status);
+    const { at, nameBox, rarityBox } = a.settings.spin;
+    setDraft((d) => (d ? { ...d, spin: { ...d.spin, at, nameBox, rarityBox } } : d));
+  }, []);
 
   const run = async (op: () => Promise<ClickerStatus>) => {
     setBusy(true);
@@ -305,7 +315,7 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
               </label>
             </div>
           </fieldset>
-          {err && (
+          {err && err !== checkSpin(draft.spin) && (
             <p className="clicker-err" role="alert">
               {err}
             </p>
@@ -401,6 +411,9 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
           )}
           <p className="fineprint">Recordings are kept on this PC, encrypted so only your Windows account can open them. The ● marks the one the Play hotkey plays.</p>
         </section>
+
+        {/* ---------------------------------------------------------------- 回 */}
+        <SpinCard draft={draft} st={st} all={all} off={off} busy={busy} hotkey={hk("spin")} set={set} run={run} onPicked={onPicked} notify={notify} />
 
         {/* ---------------------------------------------------------------- 醒 */}
         <RobloxCard draft={draft} st={st} off={off} set={set} />

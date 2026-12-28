@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use super::awake::{self, Act, Nudge, Watch, Win};
+use super::spin::{self, Eyes};
 use super::{fit, Button, Hotkeys, Macro, Point, Raw, Rect, Settings, Step, Summary};
 
 /// One thing to send to Windows.
@@ -39,8 +40,8 @@ pub trait Input: Send + Sync {
     fn screen(&self) -> Rect;
 }
 
-/// The PC's mouse, keyboard, hotkeys and recording hooks.
-pub trait Platform: Input {
+/// The PC's mouse, keyboard, screen, hotkeys and recording hooks.
+pub trait Platform: Input + Eyes {
     fn works(&self) -> bool;
     fn record_start(&self) -> Result<(), String>;
     /// Stops recording: what was recorded, and whether it filled up.
@@ -122,6 +123,9 @@ pub struct Run<'a> {
     screen: Rect,
     /// Where this run last put the mouse: the corner there isn't the user's.
     last: Cell<Option<Point>>,
+    /// Looked at before every click: an Err stops the run instead (auto-spin
+    /// never clicks a buy button).
+    guard: Option<&'a dyn Fn(Point) -> Result<(), String>>,
 }
 
 macro_rules! tri {
@@ -135,7 +139,17 @@ macro_rules! tri {
 
 impl<'a> Run<'a> {
     pub fn new(input: &'a dyn Input, clock: &'a dyn Clock, stop: &'a AtomicBool, skipped: &'a AtomicU64, corner: bool) -> Self {
-        Run { input, clock, stop, skipped, corner, screen: input.screen(), last: Cell::new(None) }
+        Run { input, clock, stop, skipped, corner, screen: input.screen(), last: Cell::new(None), guard: None }
+    }
+
+    /// Looks at every spot before clicking it.
+    pub fn guarded(mut self, guard: &'a dyn Fn(Point) -> Result<(), String>) -> Self {
+        self.guard = Some(guard);
+        self
+    }
+
+    pub fn screen(&self) -> Rect {
+        self.screen
     }
 
     fn cornered(&self) -> bool {
@@ -168,7 +182,13 @@ impl<'a> Run<'a> {
     }
 
     /// Sends, remembering where the mouse was put. Ok(false): not sent (over Kakusei).
-    fn send(&self, out: &[Out]) -> Result<bool, End> {
+    pub(crate) fn send(&self, out: &[Out]) -> Result<bool, End> {
+        if let Some(guard) = self.guard {
+            if out.iter().any(|o| matches!(o, Out::Button { down: true, .. })) {
+                let at = out.iter().rev().find_map(|o| if let Out::Move(p) = o { Some(*p) } else { None }).unwrap_or_else(|| self.input.cursor());
+                guard(at).map_err(End::Failed)?;
+            }
+        }
         let sent = self.input.send(out).map_err(End::Failed)?;
         if sent {
             if let Some(p) = out.iter().rev().find_map(|o| if let Out::Move(p) = o { Some(*p) } else { None }) {
@@ -296,6 +316,7 @@ pub enum Mode {
     Clicking,
     Recording,
     Playing,
+    Spinning,
 }
 
 /// What the page and the tiny bar show.
@@ -325,6 +346,8 @@ pub struct Status {
     /// Hotkeys another app already has.
     pub hotkey_problems: Vec<String>,
     pub roblox: RobloxStatus,
+    /// Auto-spin: this run's spins, or the last run's.
+    pub spin: spin::Status,
 }
 
 /// Roblox stay-awake, for the page.
@@ -369,6 +392,26 @@ struct State {
 
 pub type Notify = Arc<dyn Fn(&Status) + Send + Sync>;
 
+/// A box as it looks now.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Seeing {
+    /// What it reads (the rarity box by colour isn't read).
+    pub text: Option<String>,
+    pub colour: Option<spin::Rgb>,
+    /// How much of it is the rarity colour picked, 0 to 1.
+    pub share: Option<f64>,
+    /// A PNG, as a data URL.
+    pub picture: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Peek {
+    pub name: Option<Seeing>,
+    pub rarity: Option<Seeing>,
+}
+
 pub struct Engine {
     platform: Arc<dyn Platform>,
     clock: Arc<dyn Clock>,
@@ -377,6 +420,8 @@ pub struct Engine {
     watch: Mutex<Watch>,
     awake: Mutex<Option<AwakeCfg>>,
     watching: AtomicBool,
+    spins: Mutex<spin::Log>,
+    spin_max: AtomicU64,
 }
 
 fn rng() -> impl FnMut() -> u64 {
@@ -394,7 +439,7 @@ const BLOCKED: &str = "Family controls turned the auto clicker off on this PC.";
 impl Engine {
     pub fn new(platform: Arc<dyn Platform>, clock: Arc<dyn Clock>) -> Self {
         let state = State { mode: Mode::Idle, run: Arc::default(), starts_at: 0, playing: None, message: None, saved: None, problems: vec![] };
-        Engine { platform, clock, state: Mutex::new(state), notify: Mutex::new(None), watch: Mutex::default(), awake: Mutex::new(None), watching: AtomicBool::new(false) }
+        Engine { platform, clock, state: Mutex::new(state), notify: Mutex::new(None), watch: Mutex::default(), awake: Mutex::new(None), watching: AtomicBool::new(false), spins: Mutex::default(), spin_max: AtomicU64::new(0) }
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -438,6 +483,7 @@ impl Engine {
             saved: s.saved.clone(),
             hotkey_problems: s.problems.clone(),
             roblox: self.roblox_status(),
+            spin: self.spins.lock().unwrap_or_else(|p| p.into_inner()).status(self.spin_max.load(Ordering::SeqCst) as u32),
         }
     }
 
@@ -468,6 +514,7 @@ impl Engine {
             return Err(match s.mode {
                 Mode::Recording => "Stop the recording first.",
                 Mode::Playing => "Stop the recording that's playing first.",
+                Mode::Spinning => "Stop auto-spin first.",
                 _ => "Stop the clicker first.",
             }
             .into());
@@ -604,6 +651,65 @@ impl Engine {
         Ok(st)
     }
 
+    /// Spins until a box reads what's on the list. `delay`: started from
+    /// Kakusei's window, so wait first.
+    pub fn spin(&'static self, delay: bool) -> Result<Status, String> {
+        let s = super::settings();
+        let cfg = s.spin.clone();
+        spin::ready(&cfg)?;
+        let m = match (cfg.how, &cfg.recording) {
+            (spin::How::Recording, Some(id)) => Some(super::load(id).ok_or("The recording that spins doesn't exist anymore: choose another.")?),
+            _ => None,
+        };
+        let run = self.begin(Mode::Spinning, if delay { s.delay_s } else { 0 }, None)?;
+        *self.spins.lock().unwrap_or_else(|p| p.into_inner()) = spin::Log::default();
+        self.spin_max.store(cfg.max_spins as u64, Ordering::SeqCst);
+        let wait = if delay { s.delay_s * 1000 } else { 0 };
+        let st = self.status();
+        std::thread::spawn(move || {
+            let eyes: &dyn Eyes = self.platform.as_ref();
+            let screen = self.platform.screen();
+            let look = |p: Point| spin::guard(eyes, p, screen);
+            let r = Run::new(self.platform.as_ref(), self.clock.as_ref(), &run.stop, &run.skipped, s.corner_stop).guarded(&look);
+            let told = || self.tell();
+            let end = match r.wait(wait) {
+                Err(e) => e,
+                Ok(()) => spin::run_spin(&cfg, m.as_ref(), &r, eyes, &self.spins, &run.step, &told),
+            };
+            self.finish(&run, end, |_| spin::ended(&self.spins.lock().unwrap_or_else(|p| p.into_inner())));
+        });
+        self.tell();
+        Ok(st)
+    }
+
+    /// What the auto-spin boxes show now: what they read, their main colour,
+    /// and a small picture of each.
+    pub fn peek(&self) -> Result<Peek, String> {
+        if super::blocked() {
+            return Err(BLOCKED.into());
+        }
+        if !self.platform.works() {
+            return Err("The auto clicker works on Windows.".into());
+        }
+        let s = super::settings().spin;
+        let look = |r: Option<Rect>, text: bool| -> Result<Option<Seeing>, String> {
+            let Some(r) = r else { return Ok(None) };
+            let f = self.platform.grab(r)?;
+            Ok(Some(Seeing {
+                text: if text { Some(self.platform.read(&f)?.split_whitespace().collect::<Vec<_>>().join(" ")) } else { None },
+                colour: spin::main_colour(&f),
+                share: s.colour.map(|c| spin::share(&f, c)),
+                picture: spin::picture(&f),
+            }))
+        };
+        Ok(Peek { name: look(s.name_box, true)?, rarity: look(s.rarity_box, s.rarity_by == spin::RarityBy::Text)? })
+    }
+
+    /// Every screen, as one box in physical pixels.
+    pub fn screen(&self) -> Rect {
+        self.platform.screen()
+    }
+
     /// Where the mouse is: the spot the clicker should click.
     pub fn spot(&self) -> Result<Point, String> {
         if !self.platform.works() {
@@ -630,6 +736,7 @@ impl Engine {
             ("click", Mode::Idle) => self.click(false).map(drop),
             ("record", Mode::Idle) => self.record().map(drop),
             ("play", Mode::Idle) => self.play(None, false).map(drop),
+            ("spin", Mode::Idle) => self.spin(false).map(drop),
             ("stop", Mode::Idle) => Ok(()),
             // Any hotkey stops what runs; press it again to start.
             _ => {
@@ -760,6 +867,17 @@ impl Platform for Elsewhere {
     fn no_sleep(&self, _: bool) {}
 }
 
+#[cfg(not(windows))]
+impl Eyes for Elsewhere {
+    fn grab(&self, _: Rect) -> Result<spin::Frame, String> {
+        Err("The auto clicker works on Windows.".into())
+    }
+    fn read(&self, _: &spin::Frame) -> Result<String, String> {
+        Err("The auto clicker works on Windows.".into())
+    }
+    fn chime(&self) {}
+}
+
 static GLOBAL: OnceLock<Engine> = OnceLock::new();
 
 /// The one engine of this Kakusei.
@@ -771,6 +889,7 @@ pub fn global() -> &'static Engine {
 mod tests {
     use super::*;
     use crate::changes::tests::with_temp_data_dir;
+    use super::super::Hotkey;
 
     #[derive(Default)]
     struct FakeClock(AtomicU64);
@@ -798,14 +917,53 @@ mod tests {
         wins: Vec<Win>,
         nudges: Mutex<Vec<(u64, isize, Nudge, bool)>>,
         awake: Mutex<Vec<bool>>,
+        /// Auto-spin: what each spin shows in the name and rarity boxes ("=": nothing changes).
+        rolls: Vec<(&'static str, &'static str)>,
+        boxes: (Rect, Rect),
+        /// What's under a spot about to be clicked, and around the boxes.
+        under: &'static str,
+        around: &'static str,
+        chimes: AtomicU64,
     }
+
+    const NAME_BOX: Rect = Rect { x: 700, y: 300, w: 400, h: 60 };
+    const RARITY_BOX: Rect = Rect { x: 700, y: 370, w: 200, h: 30 };
 
     impl Fake {
         fn new(clock: Arc<FakeClock>) -> Self {
-            Fake { clock, sent: Mutex::default(), at: Mutex::new(Point { x: 500, y: 500 }), corner_at: None, stop_after: None, raw: vec![], recording: AtomicBool::new(false), wins: vec![], nudges: Mutex::default(), awake: Mutex::default() }
+            Fake { clock, sent: Mutex::default(), at: Mutex::new(Point { x: 500, y: 500 }), corner_at: None, stop_after: None, raw: vec![], recording: AtomicBool::new(false), wins: vec![], nudges: Mutex::default(), awake: Mutex::default(), rolls: vec![], boxes: (NAME_BOX, RARITY_BOX), under: "SPIN", around: "", chimes: AtomicU64::new(0) }
         }
         fn sent(&self) -> Vec<(u64, Out)> {
             self.sent.lock().unwrap().clone()
+        }
+        fn presses(&self) -> usize {
+            self.sent().iter().filter(|(_, o)| matches!(o, Out::Button { down: true, .. } | Out::Key { down: true, .. })).count()
+        }
+        /// The rolls shown so far, those that changed something.
+        fn shown(&self) -> Vec<(&'static str, &'static str)> {
+            self.rolls.iter().take(self.presses()).filter(|r| r.0 != "=").copied().collect()
+        }
+    }
+
+    impl Eyes for Fake {
+        fn grab(&self, r: Rect) -> Result<spin::Frame, String> {
+            let kind = if r == self.boxes.0 { 0 } else if r == self.boxes.1 { 1 } else if r.w == spin::GUARD_W { 2 } else { 3 };
+            let v = (self.shown().len() * 40 % 250) as u8;
+            Ok(spin::Frame { w: 2, h: 2, px: [v, kind, 0, 255].repeat(4) })
+        }
+        fn read(&self, f: &spin::Frame) -> Result<String, String> {
+            let shown = self.shown();
+            let last = shown.last().copied().unwrap_or(("", ""));
+            Ok(match f.px[1] {
+                0 => last.0,
+                1 => last.1,
+                2 => self.under,
+                _ => self.around,
+            }
+            .to_string())
+        }
+        fn chime(&self) {
+            self.chimes.fetch_add(1, Ordering::SeqCst);
         }
     }
 
@@ -1051,7 +1209,7 @@ mod tests {
             super::super::save_settings(&s).unwrap();
             let mut f = Fake::new(Arc::default());
             f.raw = vec![
-                Raw::Key { vk: 0x77, scan: 66, ext: false, down: true, t: 5 },
+                Raw::Key { vk: 0x72, scan: 61, ext: false, down: true, t: 5 },
                 Raw::Down { b: Button::Left, x: 640, y: 360, t: 900 },
                 Raw::Up { b: Button::Left, x: 640, y: 360, t: 950 },
             ];
@@ -1080,7 +1238,7 @@ mod tests {
             assert_eq!(e.status().recorded, 3);
             let st = e.stop();
             let saved = st.saved.clone().unwrap();
-            assert_eq!((saved.name.as_str(), saved.steps, saved.clicks), ("Recording 1", 2, 1), "the F8 hotkey isn't part of it");
+            assert_eq!((saved.name.as_str(), saved.steps, saved.clicks), ("Recording 1", 2, 1), "the F3 hotkey isn't part of it");
             assert_eq!(st.message.as_deref(), Some("Saved \u{201c}Recording 1\u{201d}: 2 steps."));
             assert_eq!(super::super::settings().current.as_deref(), Some(saved.id.as_str()));
 
@@ -1156,6 +1314,154 @@ mod tests {
             assert_eq!(fake.awake.lock().unwrap().last(), Some(&false), "and may sleep again after");
             assert_eq!(e.status().roblox.open, 0);
         });
+    }
+
+    fn spinner(f: &Fake, s: &spin::Spin) -> (End, spin::Log) {
+        let stop = AtomicBool::new(false);
+        let skipped = AtomicU64::new(0);
+        let screen = Rect { x: 0, y: 0, w: 1920, h: 1080 };
+        let look = |p: Point| spin::guard(f, p, screen);
+        let run = Run::new(f, f.clock.as_ref(), &stop, &skipped, true).guarded(&look);
+        let log = Mutex::new(spin::Log::default());
+        let step = AtomicU64::new(0);
+        let end = spin::run_spin(s, None, &run, f, &log, &step, &|| {});
+        (end, log.into_inner().unwrap())
+    }
+
+    fn spin_cfg() -> spin::Spin {
+        spin::Spin { at: Some(Point { x: 960, y: 800 }), name_box: Some(NAME_BOX), keep: vec!["Kitsune".into(), "Dragon".into()], settle_ms: 1000, ..spin::Spin::default() }
+    }
+
+    #[test]
+    fn auto_spin_spins_until_one_on_the_list_and_chimes() {
+        let mut f = Fake::new(Arc::default());
+        f.rolls = vec![("Stone", ""), ("Rock Clan", ""), ("KITSUNE CLAN", ""), ("Dragon", "")];
+        let (end, log) = spinner(&f, &spin_cfg());
+        assert_eq!(end, End::Done);
+        assert_eq!(f.presses(), 3, "stops at the third spin");
+        assert_eq!(spin::ended(&log), "Got \u{201c}Kitsune\u{201d} on spin 3 (read \u{201c}KITSUNE CLAN\u{201d}).");
+        assert_eq!(f.chimes.load(Ordering::SeqCst), 1);
+        assert_eq!(log.history.len(), 3);
+        assert!(log.history.iter().all(|s| s.changed));
+        let spot = f.sent().iter().find_map(|(_, o)| if let Out::Move(p) = o { Some(*p) } else { None });
+        assert_eq!(spot, Some(Point { x: 960, y: 800 }));
+        // Waits for each result to settle before reading it.
+        let downs: Vec<u64> = f.sent().iter().filter(|(_, o)| matches!(o, Out::Button { down: true, .. })).map(|(t, _)| *t).collect();
+        assert!(downs[1] - downs[0] >= 1000, "{downs:?}");
+    }
+
+    #[test]
+    fn auto_spin_stops_at_the_most_spins_and_by_rarity() {
+        let mut f = Fake::new(Arc::default());
+        f.rolls = vec![("Stone", "Common"); 10];
+        let s = spin::Spin { max_spins: 4, sound: false, ..spin_cfg() };
+        let (end, log) = spinner(&f, &s);
+        assert_eq!(end, End::Done);
+        assert_eq!(f.presses(), 4);
+        assert_eq!(spin::ended(&log), "Spun 4 times without getting one on your list.");
+        assert_eq!(log.tally, vec![("Stone".to_string(), 4)]);
+        assert_eq!(f.chimes.load(Ordering::SeqCst), 0);
+
+        let mut f = Fake::new(Arc::default());
+        f.rolls = vec![("Stone", "Common"), ("Ember", "Rare"), ("Moss", "Legendery"), ("Kitsune", "Common")];
+        let s = spin::Spin { rarity_box: Some(RARITY_BOX), rarities: vec!["Legendary".into(), "Mythic".into()], ..spin_cfg() };
+        let (_, log) = spinner(&f, &s);
+        assert_eq!(f.presses(), 3, "the rarity hit first");
+        assert_eq!(spin::ended(&log), "Got \u{201c}Legendary\u{201d} on spin 3 (read \u{201c}Legendery\u{201d}).");
+    }
+
+    #[test]
+    fn auto_spin_never_clicks_a_buy_button() {
+        let mut f = Fake::new(Arc::default());
+        f.rolls = vec![("Stone", ""); 5];
+        f.under = "Buy 10 Spins";
+        let (end, _) = spinner(&f, &spin_cfg());
+        assert_eq!(end, End::Failed("Stopped before clicking: the spot says \u{201c}buy\u{201d}. Kakusei never clicks where it might buy something.".into()));
+        assert_eq!(f.presses(), 0);
+    }
+
+    #[test]
+    fn auto_spin_stops_when_spins_change_nothing() {
+        let mut f = Fake::new(Arc::default());
+        f.rolls = vec![("Stone", ""), ("=", ""), ("=", ""), ("=", ""), ("Kitsune", "")];
+        let (end, log) = spinner(&f, &spin_cfg());
+        assert_eq!(end, End::Done);
+        assert_eq!(f.presses(), 4, "three spins that changed nothing");
+        assert!(spin::ended(&log).starts_with("Stopped: 3 spins in a row changed nothing in the box."));
+        assert!(!log.history[0].changed);
+
+        // A buy prompt appeared: stops after the first spin that changed nothing.
+        let mut f = Fake::new(Arc::default());
+        f.rolls = vec![("Stone", ""), ("=", ""), ("Kitsune", "")];
+        f.around = "Buy item  Would you like to buy 10 spins for 99 Robux?";
+        let (_, log) = spinner(&f, &spin_cfg());
+        assert_eq!(f.presses(), 2);
+        assert_eq!(spin::ended(&log), "Stopped: the spin changed nothing and the screen says \u{201c}robux\u{201d}, so a buy prompt may be open. Kakusei never clicks to buy.");
+
+        // Turned off, it keeps going.
+        let mut f = Fake::new(Arc::default());
+        f.rolls = vec![("Stone", ""), ("=", ""), ("=", ""), ("=", ""), ("Kitsune", "")];
+        let (_, log) = spinner(&f, &spin::Spin { stuck_stop: false, ..spin_cfg() });
+        assert_eq!(log.found.as_ref().map(|s| s.n), Some(5));
+    }
+
+    #[test]
+    fn auto_spin_can_press_a_key_and_be_stopped_by_the_corner() {
+        let mut f = Fake::new(Arc::default());
+        f.rolls = vec![("Stone", ""), ("Kitsune", "")];
+        let (_, log) = spinner(&f, &spin::Spin { how: spin::How::Key, key: "E".into(), ..spin_cfg() });
+        assert_eq!(log.found.as_ref().map(|s| s.n), Some(2));
+        assert!(f.sent().iter().any(|(_, o)| *o == Out::Key { vk: 0x45, scan: 0x12, ext: false, down: true }));
+        assert!(f.sent().iter().all(|(_, o)| !matches!(o, Out::Button { .. })));
+
+        let mut f = Fake::new(Arc::default());
+        f.rolls = vec![("Stone", ""); 50];
+        f.corner_at = Some(2500);
+        let (end, _) = spinner(&f, &spin_cfg());
+        assert_eq!(end, End::Corner);
+    }
+
+    #[test]
+    fn the_engine_spins_from_the_hotkey_and_family_controls_can_stop_it() {
+        with_temp_data_dir(|| {
+            let s = Settings { spin: spin_cfg(), ..Settings::default() };
+            super::super::save_settings(&s).unwrap();
+            let mut f = Fake::new(Arc::default());
+            f.rolls = vec![("Stone", ""), ("Dragon", "")];
+            let e = engine(f);
+            e.hotkey("spin");
+            let st = settle(e);
+            assert_eq!(st.message.as_deref(), Some("Got \u{201c}Dragon\u{201d} on spin 2."));
+            assert_eq!(st.spin.spins, 2);
+            assert_eq!(st.spin.max, 100);
+            assert_eq!(st.spin.found.as_ref().map(|s| s.n), Some(2));
+            // Not ready: says what's missing.
+            super::super::save_settings(&Settings::default()).unwrap();
+            assert_eq!(e.spin(false).unwrap_err(), "Pick where the spin button is first.");
+        });
+    }
+
+    #[test]
+    fn settings_from_0_35_0_move_record_off_f8() {
+        let mut old = Settings { version: 0, ..Settings::default() };
+        old.hotkeys.record = Hotkey::plain("F8");
+        super::super::migrate(&mut old);
+        assert_eq!(old.hotkeys.record.key, "F3");
+        assert_eq!(old.hotkeys.spin.key, "F4");
+        assert_eq!(old.version, super::super::SETTINGS_VERSION);
+        // Someone who already had F3 and F4: other free keys.
+        let mut taken = Settings { version: 0, ..Settings::default() };
+        taken.hotkeys.record = Hotkey::plain("F8");
+        taken.hotkeys.click = Hotkey::plain("F3");
+        taken.hotkeys.play = Hotkey::plain("F4");
+        super::super::migrate(&mut taken);
+        assert_eq!(taken.hotkeys.record.key, "F2");
+        assert!(super::super::check_settings(&taken).is_ok(), "{:?}", super::super::check_settings(&taken));
+        // A record key they chose themselves stays.
+        let mut mine = Settings { version: 0, ..Settings::default() };
+        mine.hotkeys.record = Hotkey::plain("Home");
+        super::super::migrate(&mut mine);
+        assert_eq!(mine.hotkeys.record.key, "Home");
     }
 
     #[test]

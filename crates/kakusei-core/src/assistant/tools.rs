@@ -269,8 +269,11 @@ const DEFS: &[Def] = &[
                       play speed and times for recordings, what recordings keep (mouse moves, keys), how many recordings there are \
                       and how many steps, clicks and key presses they hold in all, how often they've been played, what's running \
                       now, and Roblox stay-awake (on or off, how often it nudges Roblox, how, how many Roblox windows are open and \
-                      how many nudges since Kakusei started). Never the keys pressed, where anything was clicked, or recording \
-                      names. Use for questions about setting up the clicker, recordings or keeping Roblox from kicking them.",
+                      how many nudges since Kakusei started), and auto-spin (how it spins, whether the spin button and the boxes \
+                      are set, how many names and rarities are on its lists, the wait, the most spins, its stops and alerts, and \
+                      how many spins its last run took and whether it got one). Never the keys pressed, where anything was \
+                      clicked, recording names, what's on the auto-spin lists or what the boxes read. Use for questions about \
+                      setting up the clicker, recordings, auto-spin or keeping Roblox from kicking them.",
         schema: no_input,
     },
     Def {

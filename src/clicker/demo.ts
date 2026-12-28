@@ -2,8 +2,23 @@
 // count up on a timer, a recording fills with sample steps, playing walks the
 // steps at the chosen speed, and Roblox stay-awake pretends one Roblox window is
 // open. Checked the way the Rust core checks (crates/kakusei-core/src/clicker/).
-import type { ClickerAll, ClickerSettings, ClickerStatus, ClickMacro, ClickMacroSummary, ClickPoint, ClickStep } from "../types";
-import { checkSettings, DEFAULT_SETTINGS, NAME_MAX } from "./rules";
+import type {
+  BoxPickWhat,
+  BoxView,
+  ClickerAll,
+  ClickerSettings,
+  ClickerStatus,
+  ClickMacro,
+  ClickMacroSummary,
+  ClickPoint,
+  ClickRect,
+  ClickStep,
+  Rgb,
+  SpinPeek,
+  SpinSeen,
+  SpinStatus,
+} from "../types";
+import { checkSettings, DEFAULT_SETTINGS, foundIn, HISTORY_MAX, NAME_MAX, spinEnded, spinReady } from "./rules";
 
 const SCREEN = { x: 0, y: 0, w: 1920, h: 1080 };
 
@@ -100,6 +115,7 @@ let status: ClickerStatus = {
   saved: null,
   hotkeyProblems: [],
   roblox: idleRoblox(),
+  spin: { spins: 0, max: 0, last: null, history: [], tally: [], found: null },
 };
 const listeners = new Set<(s: ClickerStatus) => void>();
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -110,7 +126,7 @@ function tell() {
   listeners.forEach((f) => f(s));
 }
 function snapshot(): ClickerStatus {
-  return { ...status, startsInMs: status.mode === "idle" ? 0 : Math.max(0, startAt - Date.now()), roblox: { ...status.roblox } };
+  return { ...status, startsInMs: status.mode === "idle" ? 0 : Math.max(0, startAt - Date.now()), roblox: { ...status.roblox }, spin: structuredClone(status.spin) };
 }
 function stopTimer() {
   if (timer) clearInterval(timer);
@@ -121,6 +137,7 @@ function begin(mode: ClickerStatus["mode"], delayS: number) {
   if (status.mode === "recording") throw new Error("Stop the recording first.");
   if (status.mode === "playing") throw new Error("Stop the recording that's playing first.");
   if (status.mode === "clicking") throw new Error("Stop the clicker first.");
+  if (status.mode === "spinning") throw new Error("Stop auto-spin first.");
   status = { ...status, mode, clicks: 0, skipped: 0, playing: null, step: 0, steps: 0, loopsDone: 0, loops: 0, recorded: 0, message: null, saved: null };
   startAt = Date.now() + delayS * 1000;
 }
@@ -291,6 +308,143 @@ export async function clickerImport(): Promise<ClickerAll | null> {
   macros.push({ id: newId(), name, made: now(), screen: SCREEN, steps, plays: 0 });
   return clickerLoad();
 }
+
+// ---------------------------------------------------------------- auto-spin (since 0.35.1)
+
+/** What the pretend game gives, spin after spin: Kakusei's own sample names. */
+const ROLLS: [string, string][] = [
+  ["Stone", "Common"],
+  ["Moss", "Common"],
+  ["Ember", "Uncommon"],
+  ["Stone", "Common"],
+  ["Tide", "Rare"],
+  ["Moss", "Common"],
+  ["Raiju", "Epic"],
+  ["Stone", "Common"],
+  ["Ember", "Uncommon"],
+  ["Kitsune", "Legendary"],
+  ["Moss", "Common"],
+  ["Ryū", "Mythic"],
+];
+const RARITY_COLOUR: Record<string, Rgb> = {
+  Common: [150, 150, 160],
+  Uncommon: [80, 200, 120],
+  Rare: [70, 140, 240],
+  Epic: [170, 90, 230],
+  Legendary: [240, 190, 60],
+  Mythic: [230, 60, 80],
+};
+const near = (a: Rgb, b: Rgb) => a.every((v, i) => Math.abs(v - b[i]) <= 40);
+/** The pretend game's place on the screen. */
+const SAMPLE_BOX: Record<"name" | "rarity", ClickRect> = { name: { x: 760, y: 236, w: 400, h: 56 }, rarity: { x: 860, y: 300, w: 200, h: 30 } };
+const SAMPLE_SPOT: ClickPoint = { x: 960, y: 860 };
+let rollAt = 0;
+
+function addSeen(st: SpinStatus, seen: SpinSeen) {
+  st.spins = seen.n;
+  const key = [...(seen.name ?? seen.rarity ?? "(nothing read)")].slice(0, 40).join("");
+  const had = st.tally.find(([k]) => k.toLowerCase() === key.toLowerCase());
+  if (had) had[1] += 1;
+  else st.tally.push([key, 1]);
+  st.tally.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  st.tally = st.tally.slice(0, 12);
+  if (seen.hit) st.found = seen;
+  st.history = [seen, ...st.history].slice(0, HISTORY_MAX);
+  st.last = seen;
+}
+
+export async function clickerSpin(): Promise<ClickerStatus> {
+  const s = settings.spin;
+  const bad = spinReady(s);
+  if (bad) throw new Error(bad);
+  if (s.how === "recording" && !macros.some((m) => m.id === s.recording)) throw new Error("The recording that spins doesn't exist anymore: choose another.");
+  begin("spinning", settings.delayS);
+  status.spin = { spins: 0, max: s.maxSpins, last: null, history: [], tally: [], found: null };
+  const tick = Math.min(Math.max(Math.round(s.settleMs / 6), 150), 500);
+  timer = setInterval(() => {
+    if (Date.now() < startAt) return tell();
+    const [name, rarity] = ROLLS[rollAt++ % ROLLS.length];
+    const n = status.spin.spins + 1;
+    const nameRead = s.nameBox ? name : null;
+    let rarityRead: string | null = null;
+    let rarityHit: string | null = null;
+    if (s.rarityBox && s.rarityBy === "text") {
+      rarityRead = rarity;
+      rarityHit = foundIn(rarity, s.rarities);
+    } else if (s.rarityBox) {
+      const yes = !!s.colour && near(RARITY_COLOUR[rarity], s.colour);
+      rarityRead = yes ? "Your colour" : "Another colour";
+      rarityHit = yes ? "your rarity colour" : null;
+    }
+    const seen: SpinSeen = { n, name: nameRead, rarity: rarityRead, hit: (nameRead && foundIn(nameRead, s.keep)) || rarityHit, changed: true };
+    addSeen(status.spin, seen);
+    if (seen.hit || n >= s.maxSpins) return end(spinEnded(n, status.spin.found, null));
+    tell();
+  }, tick);
+  tell();
+  return snapshot();
+}
+
+/** A pretend look at a box: the last roll, drawn. */
+function picture(text: string, colour: Rgb, w: number, h: number): string {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+    `<rect width="${w}" height="${h}" fill="#140a0c"/>` +
+    `<text x="${w / 2}" y="${h * 0.68}" font-family="sans-serif" font-weight="700" font-size="${Math.round(h * 0.55)}" text-anchor="middle" fill="rgb(${colour.join(",")})">${text}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+export async function clickerPeek(): Promise<SpinPeek> {
+  if (blockedBy()) throw new Error("Family controls turned the auto clicker off on this PC.");
+  const s = settings.spin;
+  const [name, rarity] = ROLLS[(rollAt + ROLLS.length - 1) % ROLLS.length];
+  const colour = RARITY_COLOUR[rarity];
+  const share = s.colour ? (near(colour, s.colour) ? 0.34 : 0) : null;
+  return {
+    name: s.nameBox ? { text: name, colour: [235, 228, 214], share: null, picture: picture(name, [235, 228, 214], 320, 45) } : null,
+    rarity: s.rarityBox ? { text: s.rarityBy === "text" ? rarity : null, colour, share, picture: picture(rarity, colour, 200, 30) } : null,
+  };
+}
+
+const picked = new Set<(r: { all?: ClickerAll; error?: string }) => void>();
+export function clickerPickedListen(f: (r: { all?: ClickerAll; error?: string }) => void): () => void {
+  picked.add(f);
+  return () => picked.delete(f);
+}
+
+/** The preview has no see-through window: it puts the boxes where the pretend game shows them. */
+export async function clickerBoxPick(what: BoxPickWhat): Promise<void> {
+  if (blockedBy()) throw new Error("Family controls turned the auto clicker off on this PC.");
+  if (what === "show") return;
+  setTimeout(() => {
+    const next = structuredClone(settings);
+    if (what === "spot") next.spin.at = { ...SAMPLE_SPOT };
+    else if (what === "name") next.spin.nameBox = { ...SAMPLE_BOX.name };
+    else next.spin.rarityBox = { ...SAMPLE_BOX.rarity };
+    settings = next;
+    clickerLoad().then((all) => picked.forEach((f) => f({ all })));
+  }, 400);
+}
+
+/** In the see-through window (opened as /?pick=… in the preview): the boxes on a 1920 × 1080 screen, shown at the page's size. */
+export async function clickerBoxView(): Promise<BoxView> {
+  const k = typeof window === "undefined" ? 1 : window.innerWidth / SCREEN.w;
+  const css = (r: ClickRect | null) => (r ? { x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k } : null);
+  const s = settings.spin;
+  return { name: css(s.nameBox), rarity: css(s.rarityBox), spot: s.at ? css({ ...s.at, w: 0, h: 0 }) : null };
+}
+
+export async function clickerBoxSet(what: BoxPickWhat, rect: ClickRect | null): Promise<void> {
+  lastBoxSet = { what, rect };
+  if (!rect || what === "show") return;
+  const k = typeof window === "undefined" ? 1 : SCREEN.w / window.innerWidth;
+  const phys = { x: Math.round(rect.x * k), y: Math.round(rect.y * k), w: Math.round(rect.w * k), h: Math.round(rect.h * k) };
+  if (what === "spot") settings.spin.at = { x: phys.x, y: phys.y };
+  else if (what === "name") settings.spin.nameBox = phys;
+  else settings.spin.rarityBox = phys;
+}
+/** For the e2e tests: what the see-through window sent last. */
+export let lastBoxSet: { what: BoxPickWhat; rect: ClickRect | null } | null = null;
 
 // ---------------------------------------------------------------- Roblox stay-awake
 
