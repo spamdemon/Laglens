@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
+use super::awake::{self, Act, Nudge, Watch, Win};
 use super::{fit, Button, Hotkeys, Macro, Point, Raw, Rect, Settings, Step, Summary};
 
 /// One thing to send to Windows.
@@ -48,6 +49,15 @@ pub trait Platform: Input {
     /// Uses these hotkeys (or none) in place of any before. Returns the ones
     /// another app already has.
     fn hotkeys(&self, keys: Option<&Hotkeys>) -> Vec<String>;
+    /// Roblox's windows open now.
+    fn roblox(&self) -> Vec<Win>;
+    /// How long since the user last touched the mouse or keyboard, anywhere.
+    fn idle_ms(&self) -> u64;
+    /// Gives a Roblox window a tiny input; `switch`: it's behind, so bring it
+    /// forward first and put the user's window back after.
+    fn nudge(&self, id: isize, how: Nudge, switch: bool) -> Result<(), String>;
+    /// Keeps the PC from sleeping, or lets it again.
+    fn no_sleep(&self, on: bool);
 }
 
 pub trait Clock: Send + Sync {
@@ -314,6 +324,28 @@ pub struct Status {
     pub saved: Option<Summary>,
     /// Hotkeys another app already has.
     pub hotkey_problems: Vec<String>,
+    pub roblox: RobloxStatus,
+}
+
+/// Roblox stay-awake, for the page.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RobloxStatus {
+    pub on: bool,
+    /// Roblox windows open.
+    pub open: usize,
+    pub nudges: u64,
+    pub last_nudge_ago_ms: Option<u64>,
+    pub next_in_ms: Option<u64>,
+    pub note: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+struct AwakeCfg {
+    every_ms: u64,
+    how: Nudge,
+    switch: bool,
+    no_sleep: bool,
 }
 
 #[derive(Default)]
@@ -342,6 +374,9 @@ pub struct Engine {
     clock: Arc<dyn Clock>,
     state: Mutex<State>,
     notify: Mutex<Option<Notify>>,
+    watch: Mutex<Watch>,
+    awake: Mutex<Option<AwakeCfg>>,
+    watching: AtomicBool,
 }
 
 fn rng() -> impl FnMut() -> u64 {
@@ -359,7 +394,7 @@ const BLOCKED: &str = "Family controls turned the auto clicker off on this PC.";
 impl Engine {
     pub fn new(platform: Arc<dyn Platform>, clock: Arc<dyn Clock>) -> Self {
         let state = State { mode: Mode::Idle, run: Arc::default(), starts_at: 0, playing: None, message: None, saved: None, problems: vec![] };
-        Engine { platform, clock, state: Mutex::new(state), notify: Mutex::new(None) }
+        Engine { platform, clock, state: Mutex::new(state), notify: Mutex::new(None), watch: Mutex::default(), awake: Mutex::new(None), watching: AtomicBool::new(false) }
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -402,6 +437,21 @@ impl Engine {
             message: s.message.clone(),
             saved: s.saved.clone(),
             hotkey_problems: s.problems.clone(),
+            roblox: self.roblox_status(),
+        }
+    }
+
+    fn roblox_status(&self) -> RobloxStatus {
+        let cfg = *self.awake.lock().unwrap_or_else(|p| p.into_inner());
+        let w = self.watch.lock().unwrap_or_else(|p| p.into_inner());
+        let now = self.clock.now();
+        RobloxStatus {
+            on: cfg.is_some(),
+            open: if cfg.is_some() { w.open } else { 0 },
+            nudges: w.nudges,
+            last_nudge_ago_ms: w.last_nudge.map(|t| now.saturating_sub(t)),
+            next_in_ms: cfg.and_then(|_| w.next_in(now)),
+            note: cfg.and_then(|_| w.note.clone()),
         }
     }
 
@@ -584,13 +634,65 @@ impl Engine {
         }
     }
 
-    /// Turns the hotkeys on or off as the settings and Family controls say.
-    pub fn apply_hotkeys(&self) -> Vec<String> {
+    /// Turns the hotkeys and Roblox stay-awake on or off as the settings and
+    /// Family controls say. Returns the hotkeys another app already has.
+    pub fn apply(&'static self) -> Vec<String> {
         let s = super::settings();
-        let on = s.hotkeys_on && !super::blocked() && self.platform.works();
-        let problems = self.platform.hotkeys(on.then_some(&s.hotkeys));
+        let allowed = !super::blocked() && self.platform.works();
+        let problems = self.platform.hotkeys((s.hotkeys_on && allowed).then_some(&s.hotkeys));
         self.lock().problems = problems.clone();
+        let cfg = (s.roblox_awake && allowed).then_some(AwakeCfg { every_ms: s.roblox_every_min * 60_000, how: s.roblox_nudge, switch: s.roblox_switch, no_sleep: s.roblox_no_sleep });
+        *self.awake.lock().unwrap_or_else(|p| p.into_inner()) = cfg;
+        if cfg.is_some() && !self.watching.swap(true, Ordering::SeqCst) {
+            std::thread::spawn(move || self.watch_roblox());
+        }
         problems
+    }
+
+    /// Once a second, while stay-awake is on: looks at Roblox's windows and
+    /// nudges any that has gone quiet.
+    fn watch_roblox(&'static self) {
+        let mut looks: u64 = 0;
+        loop {
+            let cfg = *self.awake.lock().unwrap_or_else(|p| p.into_inner());
+            // Family controls can turn it off at any time: looked at twice a minute.
+            if looks % 30 == 29 && super::blocked() {
+                *self.awake.lock().unwrap_or_else(|p| p.into_inner()) = None;
+                continue;
+            }
+            looks += 1;
+            let Some(cfg) = cfg else {
+                self.platform.no_sleep(false);
+                self.watching.store(false, Ordering::SeqCst);
+                // Turned back on in the meantime: keep going.
+                if self.awake.lock().unwrap_or_else(|p| p.into_inner()).is_some() && !self.watching.swap(true, Ordering::SeqCst) {
+                    continue;
+                }
+                return;
+            };
+            let wins = self.platform.roblox();
+            self.platform.no_sleep(cfg.no_sleep && !wins.is_empty());
+            let busy = self.lock().mode != Mode::Idle;
+            let now = self.clock.now();
+            let (act, was_open) = {
+                let mut w = self.watch.lock().unwrap_or_else(|p| p.into_inner());
+                let was = w.open;
+                (w.tick(now, &wins, self.platform.idle_ms(), cfg.every_ms, cfg.switch, busy), was)
+            };
+            if let Act::Nudge { id, switch } = act {
+                let done = self.platform.nudge(id, cfg.how, switch);
+                let mut w = self.watch.lock().unwrap_or_else(|p| p.into_inner());
+                match done {
+                    Ok(()) => w.nudged(id, self.clock.now(), cfg.every_ms),
+                    Err(e) => w.failed(id, self.clock.now(), e),
+                }
+                drop(w);
+                self.tell();
+            } else if was_open != wins.len() {
+                self.tell();
+            }
+            self.clock.sleep(awake::TICK_MS);
+        }
     }
 }
 
@@ -638,6 +740,16 @@ impl Platform for Elsewhere {
     fn hotkeys(&self, _: Option<&Hotkeys>) -> Vec<String> {
         vec![]
     }
+    fn roblox(&self) -> Vec<Win> {
+        vec![]
+    }
+    fn idle_ms(&self) -> u64 {
+        0
+    }
+    fn nudge(&self, _: isize, _: Nudge, _: bool) -> Result<(), String> {
+        Err("Roblox stay-awake works on Windows.".into())
+    }
+    fn no_sleep(&self, _: bool) {}
 }
 
 static GLOBAL: OnceLock<Engine> = OnceLock::new();
@@ -675,11 +787,14 @@ mod tests {
         stop_after: Option<(usize, Arc<AtomicBool>)>,
         raw: Vec<Raw>,
         recording: AtomicBool,
+        wins: Vec<Win>,
+        nudges: Mutex<Vec<(u64, isize, Nudge, bool)>>,
+        awake: Mutex<Vec<bool>>,
     }
 
     impl Fake {
         fn new(clock: Arc<FakeClock>) -> Self {
-            Fake { clock, sent: Mutex::default(), at: Mutex::new(Point { x: 500, y: 500 }), corner_at: None, stop_after: None, raw: vec![], recording: AtomicBool::new(false) }
+            Fake { clock, sent: Mutex::default(), at: Mutex::new(Point { x: 500, y: 500 }), corner_at: None, stop_after: None, raw: vec![], recording: AtomicBool::new(false), wins: vec![], nudges: Mutex::default(), awake: Mutex::default() }
         }
         fn sent(&self) -> Vec<(u64, Out)> {
             self.sent.lock().unwrap().clone()
@@ -735,6 +850,22 @@ mod tests {
         }
         fn hotkeys(&self, keys: Option<&Hotkeys>) -> Vec<String> {
             keys.map(|k| vec![k.play.label()]).unwrap_or_default()
+        }
+        fn roblox(&self) -> Vec<Win> {
+            self.wins.clone()
+        }
+        fn idle_ms(&self) -> u64 {
+            3_600_000
+        }
+        fn nudge(&self, id: isize, how: Nudge, switch: bool) -> Result<(), String> {
+            self.nudges.lock().unwrap().push((self.clock.now(), id, how, switch));
+            Ok(())
+        }
+        fn no_sleep(&self, on: bool) {
+            let mut a = self.awake.lock().unwrap();
+            if a.last() != Some(&on) {
+                a.push(on);
+            }
         }
     }
 
@@ -952,9 +1083,10 @@ mod tests {
             assert!(told.load(Ordering::SeqCst) >= 6, "the page hears every start and stop");
 
             assert_eq!(e.play(Some("nope"), false).unwrap_err(), "That recording doesn't exist.");
-            assert_eq!(e.apply_hotkeys(), ["F9"], "the fake says F9 is taken");
+            assert_eq!(e.apply(), ["F9"], "the fake says F9 is taken");
+            assert_eq!(e.status().hotkey_problems, ["F9"]);
             super::super::save_settings(&Settings { hotkeys_on: false, ..super::super::settings() }).unwrap();
-            assert!(e.apply_hotkeys().is_empty());
+            assert!(e.apply().is_empty());
         });
     }
 
@@ -976,6 +1108,45 @@ mod tests {
             let st = e.status();
             assert_eq!(st.mode, Mode::Idle);
             assert!(st.message.unwrap().starts_with("Nothing was recorded"));
+        });
+    }
+
+    fn until(what: &str, f: impl Fn() -> bool) {
+        for _ in 0..2000 {
+            if f() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        panic!("never: {what}");
+    }
+
+    #[test]
+    fn roblox_stay_awake_notices_roblox_nudges_it_and_stops_when_turned_off() {
+        with_temp_data_dir(|| {
+            let mut f = Fake::new(Arc::default());
+            f.wins = vec![Win { id: 42, front: false, minimized: true }];
+            let fake = Arc::new(f);
+            let e: &'static Engine = Box::leak(Box::new(Engine::new(fake.clone(), fake.clock.clone())));
+            assert!(!e.status().roblox.on, "off until turned on");
+            e.apply();
+            assert!(fake.nudges.lock().unwrap().is_empty());
+
+            super::super::save_settings(&Settings { roblox_awake: true, roblox_every_min: 2, roblox_nudge: Nudge::Jump, ..Settings::default() }).unwrap();
+            e.apply();
+            until("two nudges", || fake.nudges.lock().unwrap().len() >= 2);
+            let n = fake.nudges.lock().unwrap().clone();
+            assert_eq!((n[0].1, n[0].2, n[0].3), (42, Nudge::Jump, true), "behind, so brought forward");
+            assert_eq!(n[1].0 - n[0].0, 2 * 60_000, "then every 2 minutes");
+            let st = e.status().roblox;
+            assert!(st.on && st.open == 1 && st.nudges >= 2);
+            assert_eq!(fake.awake.lock().unwrap().first(), Some(&true), "the PC stays awake while Roblox is open");
+
+            super::super::save_settings(&Settings { roblox_awake: false, ..Settings::default() }).unwrap();
+            e.apply();
+            until("the watch to end", || !e.watching.load(Ordering::SeqCst));
+            assert_eq!(fake.awake.lock().unwrap().last(), Some(&false), "and may sleep again after");
+            assert_eq!(e.status().roblox.open, 0);
         });
     }
 

@@ -11,6 +11,7 @@
 //! sends itself. Recordings are encrypted on this PC (DPAPI, as the saved keys
 //! are), and Ask Kakusei only ever sees counts.
 
+pub mod awake;
 pub mod engine;
 #[cfg(windows)]
 pub mod windows;
@@ -201,6 +202,20 @@ pub struct Settings {
     pub bar: bool,
     /// The recording the Play hotkey plays.
     pub current: Option<String>,
+    /// Roblox stay-awake: keeps Roblox from disconnecting you after 20 idle minutes.
+    #[serde(default)]
+    pub roblox_awake: bool,
+    /// Nudge Roblox when it has heard nothing for this many minutes.
+    #[serde(default = "fifteen")]
+    pub roblox_every_min: u64,
+    #[serde(default)]
+    pub roblox_nudge: awake::Nudge,
+    /// Bring Roblox to the front for a moment when it's behind another window.
+    #[serde(default = "yes")]
+    pub roblox_switch: bool,
+    /// Keep the PC from going to sleep while Roblox is open.
+    #[serde(default = "yes")]
+    pub roblox_no_sleep: bool,
 }
 
 impl Default for Settings {
@@ -223,12 +238,25 @@ impl Default for Settings {
             record_keys: true,
             bar: true,
             current: None,
+            roblox_awake: false,
+            roblox_every_min: 15,
+            roblox_nudge: awake::Nudge::Move,
+            roblox_switch: true,
+            roblox_no_sleep: true,
         }
     }
 }
 
 fn three() -> u64 {
     3
+}
+
+fn fifteen() -> u64 {
+    15
+}
+
+fn yes() -> bool {
+    true
 }
 
 pub const HOLD_MAX_MS: u64 = 1000;
@@ -250,6 +278,9 @@ pub fn check_settings(s: &Settings) -> Result<(), String> {
     }
     if s.delay_s > DELAY_MAX_S {
         return Err(format!("Wait at most {DELAY_MAX_S} seconds before starting."));
+    }
+    if !(awake::EVERY_MIN_MIN..=awake::EVERY_MIN_MAX).contains(&s.roblox_every_min) {
+        return Err("Nudge Roblox every 1 to 19 minutes: it disconnects after 20.".into());
     }
     if s.times > TIMES_MAX {
         return Err(format!("At most {TIMES_MAX} clicks at a time."));
@@ -707,6 +738,15 @@ pub fn for_claude() -> serde_json::Value {
         "cornerStop": s.corner_stop,
         "play": { "speed": s.speed, "times": if s.loops == 0 { serde_json::json!("until stopped") } else { serde_json::json!(s.loops) } },
         "records": { "mouseMoves": s.record_moves, "keys": s.record_keys },
+        "robloxStayAwake": {
+            "on": s.roblox_awake,
+            "everyMinutes": s.roblox_every_min,
+            "nudge": s.roblox_nudge,
+            "bringsRobloxToFront": s.roblox_switch,
+            "keepsPcAwake": s.roblox_no_sleep,
+            "robloxWindowsOpen": st.roblox.open,
+            "nudgesSinceKakuseiStarted": st.roblox.nudges,
+        },
         "recordings": all.len(),
         "stepsInAll": all.iter().map(|m| m.steps).sum::<usize>(),
         "keysPressedInAll": all.iter().map(|m| m.keys).sum::<usize>(),
@@ -751,6 +791,8 @@ mod tests {
         })
         .contains("shorter"));
         assert!(bad(&|s| s.delay_s = 11).contains("10 seconds"));
+        assert!(bad(&|s| s.roblox_every_min = 20).contains("after 20"));
+        assert!(bad(&|s| s.roblox_every_min = 0).contains("1 to 19"));
         assert!(bad(&|s| s.speed = 0.0).contains("0.1×"));
         assert!(bad(&|s| s.speed = f64::NAN).contains("0.1×"));
         assert!(bad(&|s| s.loops = LOOPS_MAX + 1).contains("in a row"));
