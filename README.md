@@ -165,7 +165,7 @@ What it can't do: Windows doesn't let an app press into apps running as administ
 
 ![Auto clicker (sample data)](docs/clicker.png)
 
-![Auto-spin: a hit on spin 10, every spin and the tally (sample data)](docs/clicker-spin.png)
+![Auto-spin: a hit on spin 7, every spin and the tally (sample data)](docs/clicker-spin.png)
 
 ![Roblox stay-awake and the hotkeys (sample data)](docs/clicker-roblox.png)
 
