@@ -460,6 +460,16 @@ pub fn fit(p: Point, from: Rect, to: Rect) -> Point {
     Point { x: sx(p.x) as i32, y: sy(p.y) as i32 }
 }
 
+/// A desktop spot as Windows' SendInput reads it: 0 to 65535 across the
+/// whole desktop, every screen together.
+pub fn absolute(p: Point, r: Rect) -> (i32, i32) {
+    let n = |v: i32, o: i32, len: i32| {
+        let span = (len as i64 - 1).max(1);
+        (((v as i64 - o as i64) * 65535 + span / 2) / span).clamp(0, 65535) as i32
+    };
+    (n(p.x, r.x, r.w), n(p.y, r.y, r.h))
+}
+
 /// What the recording hooks hand over, with the time in milliseconds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Raw {
@@ -471,6 +481,13 @@ pub enum Raw {
 }
 
 impl Raw {
+    /// The same, at another time.
+    pub fn at(mut self, at: u64) -> Raw {
+        match &mut self {
+            Raw::Move { t, .. } | Raw::Down { t, .. } | Raw::Up { t, .. } | Raw::Scroll { t, .. } | Raw::Key { t, .. } => *t = at,
+        }
+        self
+    }
     fn t(&self) -> u64 {
         match self {
             Raw::Move { t, .. } | Raw::Down { t, .. } | Raw::Up { t, .. } | Raw::Scroll { t, .. } | Raw::Key { t, .. } => *t,
@@ -900,6 +917,15 @@ mod tests {
     }
 
     #[test]
+    fn spots_become_what_windows_reads() {
+        let r = Rect { x: -1920, y: 0, w: 3840, h: 1080 };
+        assert_eq!(absolute(Point { x: -1920, y: 0 }, r), (0, 0));
+        assert_eq!(absolute(Point { x: 1919, y: 1079 }, r), (65535, 65535));
+        assert_eq!(absolute(Point { x: 0, y: 540 }, r), (32776, 32798));
+        assert_eq!(absolute(Point { x: 99_999, y: -5 }, r), (65535, 0), "off the desktop is its edge");
+    }
+
+    #[test]
     fn files_go_out_and_come_back_checked() {
         let m = mac(vec![Step::Move { x: 1, y: 2, wait: 3 }, Step::Key { vk: 0x20, scan: 57, ext: false, down: true, wait: 4 }]);
         let text = to_file(&m);
@@ -959,9 +985,7 @@ mod tests {
     fn settings_are_kept_and_bad_ones_fall_back() {
         with_temp_data_dir(|| {
             assert_eq!(settings(), Settings::default());
-            let mut s = Settings::default();
-            s.interval_ms = 250;
-            s.at = Some(Point { x: 100, y: 200 });
+            let s = Settings { interval_ms: 250, at: Some(Point { x: 100, y: 200 }), ..Settings::default() };
             save_settings(&s).unwrap();
             assert_eq!(settings(), s);
             fs::write(settings_path(), r#"{"intervalMs":0}"#).unwrap();
@@ -972,9 +996,7 @@ mod tests {
     #[test]
     fn ask_sees_counts_never_keys_spots_or_names() {
         with_temp_data_dir(|| {
-            let mut s = Settings::default();
-            s.at = Some(Point { x: 1234, y: 567 });
-            save_settings(&s).unwrap();
+            save_settings(&Settings { at: Some(Point { x: 1234, y: 567 }), ..Settings::default() }).unwrap();
             let mut m = mac(vec![
                 Step::Down { b: Button::Left, x: 4321, y: 765, wait: 0 },
                 Step::Key { vk: 0x51, scan: 16, ext: false, down: true, wait: 5 },
