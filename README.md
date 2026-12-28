@@ -164,6 +164,8 @@ What it can't do: Windows doesn't let an app press into apps running as administ
 
 ![Auto clicker (sample data)](docs/clicker.png)
 
+![Roblox stay-awake and the hotkeys (sample data)](docs/clicker-roblox.png)
+
 **iPhone.** Plug an iPhone into the PC, tap **Trust** on the phone, and Kakusei reads its storage, battery health and charge cycles, biggest apps (and how much data each keeps), crash reports from the last 30 days, and optionally how much space photos and videos use. It's read-only: nothing on the phone is changed, deleted or uploaded, and it only works with a phone that's unlocked and has trusted this PC. Turn on **Wi-Fi sync** to scan it over your home Wi-Fi without the cable. Away from home, an Apple Shortcut you build from the steps in the app saves a tiny check-in (battery, charging, Wi-Fi) to your own iCloud Drive, and Kakusei shows it. Needs Apple's free **Apple Devices** app (or iTunes) for the USB driver; Kakusei links to it if it's missing.
 
 ![iPhone check-up (sample data)](docs/iphone.png)
