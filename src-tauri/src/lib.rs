@@ -925,12 +925,18 @@ async fn family_unlock(password: String) -> Result<(), String> {
 /// Each change below asks Windows for administrator approval.
 #[tauri::command]
 async fn family_turn_on(password: String, settings: FamilySettings) -> Result<FamilyStatus, String> {
-    blocking(move || family::turn_on(&password, &settings)).await
+    // The auto clicker follows Family's rule at once (its hotkeys are let go when it's off).
+    let r = blocking(move || family::turn_on(&password, &settings)).await;
+    let _ = blocking(|| Ok(clicker_engine::global().apply())).await;
+    r
 }
 
 #[tauri::command]
 async fn family_update(password: String, settings: FamilySettings) -> Result<FamilyStatus, String> {
-    blocking(move || family::update(&password, &settings)).await
+    // The auto clicker follows Family's rule at once (its hotkeys are let go when it's off).
+    let r = blocking(move || family::update(&password, &settings)).await;
+    let _ = blocking(|| Ok(clicker_engine::global().apply())).await;
+    r
 }
 
 #[tauri::command]
@@ -945,7 +951,10 @@ async fn family_reset_password(new: String) -> Result<FamilyStatus, String> {
 
 #[tauri::command]
 async fn family_turn_off(password: String) -> Result<FamilyStatus, String> {
-    blocking(move || family::turn_off(&password)).await
+    // The auto clicker follows Family's rule at once (its hotkeys are let go when it's off).
+    let r = blocking(move || family::turn_off(&password)).await;
+    let _ = blocking(|| Ok(clicker_engine::global().apply())).await;
+    r
 }
 
 #[tauri::command]
@@ -1404,6 +1413,200 @@ async fn chess_finish(result: chess::Finished) -> Result<Vec<chess::Finished>, S
 #[tauri::command]
 async fn chess_clear_record() -> Result<(), String> {
     blocking(chess::clear_record).await
+}
+
+// ---------------------------------------------------------------- auto clicker
+
+use kakusei_core::clicker;
+use kakusei_core::clicker::engine::{self as clicker_engine, Mode as ClickerMode, Status as ClickerStatus};
+
+/// The tiny always-on-top bar.
+const BAR: &str = "clickbar";
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClickerAll {
+    settings: clicker::Settings,
+    status: ClickerStatus,
+    macros: Vec<clicker::Summary>,
+    /// Family controls turned it off on this PC.
+    blocked: bool,
+}
+
+fn clicker_all() -> ClickerAll {
+    ClickerAll { settings: clicker::settings(), status: clicker_engine::global().status(), macros: clicker::list(), blocked: clicker::blocked() }
+}
+
+/// Opens the tiny bar (or shows it), at the top of the main screen, without
+/// taking the game's place in front.
+fn show_bar(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window(BAR) {
+        let _ = w.show();
+        return;
+    }
+    let app = app.clone();
+    // Windows deadlocks building a webview on the thread that answers the page.
+    std::thread::spawn(move || {
+        let (w, h) = (420.0, 60.0);
+        let mut b = tauri::WebviewWindowBuilder::new(&app, BAR, tauri::WebviewUrl::App("index.html".into()))
+            .title("Kakusei bar")
+            .inner_size(w, h)
+            .resizable(false)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false);
+        if let Ok(Some(m)) = app.primary_monitor() {
+            let width = m.size().width as f64 / m.scale_factor();
+            b = b.position(((width - w) / 2.0).max(0.0), 10.0);
+        }
+        let _ = b.build();
+    });
+}
+
+/// Everything the Auto clicker page shows.
+#[tauri::command]
+async fn clicker_load() -> Result<ClickerAll, String> {
+    blocking(|| Ok(clicker_all())).await
+}
+
+#[tauri::command]
+async fn clicker_status() -> Result<ClickerStatus, String> {
+    Ok(clicker_engine::global().status())
+}
+
+/// Turns the hotkeys and Roblox stay-awake on as the settings say, once the
+/// page is up (so not before the Terms are agreed to).
+#[tauri::command]
+async fn clicker_wake() -> Result<Vec<String>, String> {
+    blocking(|| Ok(clicker_engine::global().apply())).await
+}
+
+/// Saves the settings and puts the hotkeys and Roblox stay-awake in step.
+#[tauri::command]
+async fn clicker_save_settings(settings: clicker::Settings) -> Result<ClickerAll, String> {
+    blocking(move || {
+        clicker::save_settings(&settings)?;
+        clicker_engine::global().apply();
+        Ok(clicker_all())
+    })
+    .await
+}
+
+/// Starts clicking, after the wait for getting to the game.
+#[tauri::command]
+async fn clicker_click() -> Result<ClickerStatus, String> {
+    blocking(|| clicker_engine::global().click(true)).await
+}
+
+#[tauri::command]
+async fn clicker_record() -> Result<ClickerStatus, String> {
+    blocking(|| clicker_engine::global().record()).await
+}
+
+/// Plays a recording (the chosen one if none), after the wait.
+#[tauri::command]
+async fn clicker_play(id: Option<String>) -> Result<ClickerStatus, String> {
+    blocking(move || clicker_engine::global().play(id.as_deref(), true)).await
+}
+
+/// Stops whatever runs; a recording is kept.
+#[tauri::command]
+async fn clicker_stop() -> Result<ClickerStatus, String> {
+    blocking(|| Ok(clicker_engine::global().stop())).await
+}
+
+/// Where the mouse is three seconds from now: the spot to click.
+#[tauri::command]
+async fn clicker_pick_spot() -> Result<clicker::Point, String> {
+    blocking(|| {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        clicker_engine::global().spot()
+    })
+    .await
+}
+
+/// A recording with its steps, to edit.
+#[tauri::command]
+async fn clicker_macro(id: String) -> Result<clicker::Macro, String> {
+    blocking(move || clicker::load(&id).ok_or_else(|| "That recording doesn't exist.".to_string())).await
+}
+
+/// Saves an edited recording over the old one.
+#[tauri::command]
+async fn clicker_save_macro(recording: clicker::Macro) -> Result<Vec<clicker::Summary>, String> {
+    blocking(move || {
+        clicker::replace(&recording)?;
+        Ok(clicker::list())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn clicker_rename(id: String, name: String) -> Result<Vec<clicker::Summary>, String> {
+    blocking(move || {
+        clicker::rename(&id, &name)?;
+        Ok(clicker::list())
+    })
+    .await
+}
+
+/// Deletes a recording for good: the page asks first.
+#[tauri::command]
+async fn clicker_delete(id: String) -> Result<ClickerAll, String> {
+    blocking(move || {
+        clicker::delete(&id)?;
+        Ok(clicker_all())
+    })
+    .await
+}
+
+/// Saves a recording as a .kakusei-macro file. Returns its name, or None if cancelled.
+#[tauri::command]
+async fn clicker_export(app: tauri::AppHandle, id: String, name: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let file_name = format!("{}.kakusei-macro", name.trim().replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-"));
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Save the recording to a file").set_file_name(&file_name).add_filter("Kakusei recordings", &["kakusei-macro"]).blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    let shown = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    blocking(move || clicker::export(&id, &path)).await.map(|_| Some(shown))
+}
+
+/// Opens a .kakusei-macro file as a new recording, checked first. None if cancelled.
+#[tauri::command]
+async fn clicker_import(app: tauri::AppHandle) -> Result<Option<ClickerAll>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Open a recording").add_filter("Kakusei recordings", &["kakusei-macro"]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Internal error: {e}"))?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("Couldn't use that file: {e}"))?;
+    blocking(move || {
+        clicker::import(&path)?;
+        Ok(Some(clicker_all()))
+    })
+    .await
+}
+
+/// Shows or hides the tiny bar. It stays while recording.
+#[tauri::command]
+async fn clicker_bar(app: tauri::AppHandle, show: bool) -> Result<(), String> {
+    if show {
+        show_bar(&app);
+    } else if let Some(w) = app.get_webview_window(BAR) {
+        if clicker_engine::global().status().mode == ClickerMode::Recording {
+            return Err("The bar stays while recording, so you can always see it's on.".into());
+        }
+        let _ = w.hide();
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------- life
@@ -2134,6 +2337,16 @@ pub fn run() {
             allow_music(app.handle());
             // Cleaned files kept for undo are deleted for good once their days are up.
             std::thread::spawn(cleanup::purge_expired);
+            // The auto clicker tells every window when something starts or
+            // stops, and the tiny bar comes up while it runs (always while recording).
+            let handle = app.handle().clone();
+            clicker_engine::global().set_notify(std::sync::Arc::new(move |st: &ClickerStatus| {
+                use tauri::Emitter;
+                let _ = handle.emit("clicker", st);
+                if st.mode == ClickerMode::Recording || (st.mode != ClickerMode::Idle && clicker::settings().bar) {
+                    show_bar(&handle);
+                }
+            }));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -2213,6 +2426,22 @@ pub fn run() {
             chess_clear_game,
             chess_finish,
             chess_clear_record,
+            clicker_load,
+            clicker_status,
+            clicker_wake,
+            clicker_save_settings,
+            clicker_click,
+            clicker_record,
+            clicker_play,
+            clicker_stop,
+            clicker_pick_spot,
+            clicker_macro,
+            clicker_save_macro,
+            clicker_rename,
+            clicker_delete,
+            clicker_export,
+            clicker_import,
+            clicker_bar,
             life_load,
             life_save,
             life_shelf,
@@ -2392,6 +2621,21 @@ pub fn run() {
         // Minimizing Kakusei locks the journal (unless the user turned that off).
         .on_window_event(|window, event| {
             use tauri::Emitter;
+            // The tiny bar can't be closed while recording: the recording light stays in sight.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == BAR && clicker_engine::global().status().mode == ClickerMode::Recording {
+                    api.prevent_close();
+                }
+            }
+            // Kakusei closing: stop what runs (letting go of anything held) and close the bar too.
+            if let tauri::WindowEvent::Destroyed = event {
+                if window.label() == "main" {
+                    clicker_engine::global().stop();
+                    if let Some(bar) = window.app_handle().get_webview_window(BAR) {
+                        let _ = bar.destroy();
+                    }
+                }
+            }
             if let tauri::WindowEvent::Resized(_) = event {
                 if window.label() == "main" && window.is_minimized().unwrap_or(false) && journal::hidden() {
                     let _ = window.emit("journal-locked", ());

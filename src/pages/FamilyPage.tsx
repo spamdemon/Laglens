@@ -30,6 +30,7 @@ export const DEFAULT_SETTINGS: FamilySettings = {
   blockExtensions: false,
   blockInAllApps: true,
   retroWindowOnly: false,
+  blockAutoClicker: false,
 };
 
 const APPROVAL_NOTE = "Windows will ask an administrator to approve. The prompt says “Windows PowerShell”: that's Kakusei applying the rules.";
@@ -478,6 +479,7 @@ function RuleSummary({ s }: { s: FamilySettings }) {
   if (perms.length) items.push(["Sites can't use", perms.join(", ")]);
   if (s.blockExtensions) items.push(["Browser extensions", "Turned off"]);
   if (s.retroWindowOnly) items.push(["Retro games", "Only in Kakusei's window, with the cheats and mods you add"]);
+  if (s.blockAutoClicker) items.push(["Auto clicker", "Off: no clicking, recording or playing back on this PC"]);
   if (items.length === 0) return <p className="panel-text muted">No rules are switched on.</p>;
   return (
     <dl className="kv wide rule-summary">
@@ -709,6 +711,12 @@ function RulesForm(props: { value: FamilySettings; onChange: (s: FamilySettings)
           onChange={(c) => set("retroWindowOnly", c)}
           label="Retro games only in Kakusei's window"
           help="Games Kakusei's window plays (Game Boy, GBA, NES, SNES, Sega) don't open in other emulators from the Retro games page, so only the cheats and mods you add are used. An emulator opened on its own still has its own cheat menu: Kakusei can't change other apps."
+        />
+        <Toggle
+          checked={v.blockAutoClicker}
+          onChange={(c) => set("blockAutoClicker", c)}
+          label="Turn off the auto clicker"
+          help="Kakusei's auto clicker, recorder and Roblox stay-awake don't run on this PC, and their hotkeys are let go. This is Kakusei's own rule: other auto clickers aren't stopped."
         />
       </fieldset>
       {!props.status.firefoxInstalled && <p className="fineprint">Firefox isn't installed. If it's added later, Save again so it gets the rules too.</p>}

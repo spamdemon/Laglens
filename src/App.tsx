@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { applyFix, familyStatus, isDesktop, openShortcut, runScan, saveReport, undoChange } from "./api";
+import { applyFix, familyStatus, isDesktop, openShortcut, runScan, saveReport, undoChange, clickerWake } from "./api";
 import type { Action, ChangeRecord, FamilyStatus, Finding, FixRequest, JournalRequest, ScanReport, Severity } from "./types";
 import { ScoreRing } from "./components/ScoreRing";
 import { FindingCard } from "./components/FindingCard";
@@ -26,6 +26,7 @@ import { RobloxPage } from "./pages/RobloxPage";
 import { PlayStationPage } from "./pages/PlayStationPage";
 import { GameSettingsPage } from "./pages/GameSettingsPage";
 import { RetroPage } from "./pages/RetroPage";
+import { ClickerPage } from "./pages/ClickerPage";
 import { LooksPage } from "./pages/LooksPage";
 import { Icon } from "./components/Icons";
 import { Wallpaper, useStill } from "./components/Wallpaper";
@@ -51,7 +52,7 @@ type State =
   | { kind: "done"; report: ScanReport }
   | { kind: "error"; message: string };
 
-type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks" | "music" | "journal" | "calendar" | "books" | "dojo" | "life" | "chess";
+type Page = "ask" | "scan" | "clean" | "network" | "admin" | "playstation" | "games" | "retro" | "roblox" | "devices" | "phone" | "family" | "changes" | "looks" | "music" | "journal" | "calendar" | "books" | "dojo" | "life" | "chess" | "clicker";
 
 const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
   { group: null, items: [{ id: "ask", label: "Ask Kakusei" }] },
@@ -70,6 +71,7 @@ const NAV: { group: string | null; items: { id: Page; label: string }[] }[] = [
       { id: "games", label: "Game settings" },
       { id: "playstation", label: "PlayStation" },
       { id: "retro", label: "Retro games" },
+      { id: "clicker", label: "Auto clicker" },
     ],
   },
   { group: "Roblox", items: [{ id: "roblox", label: "My game" }] },
@@ -186,6 +188,12 @@ export default function App() {
     setToast(msg);
     toastTimer.current = window.setTimeout(() => setToast(null), toastMs(msg));
   }, []);
+  // The auto clicker's hotkeys and Roblox stay-awake start once Kakusei is up (after the Terms).
+  useEffect(() => {
+    clickerWake()
+      .then((taken) => taken.length && notify(`Another app already uses ${taken.join(", ")}: pick other auto clicker hotkeys on the Auto clicker page.`))
+      .catch(() => {});
+  }, [notify]);
   const look = useLook(notify);
   const still = useStill(look.status.look);
   const player = usePlayerState(notify);
@@ -478,6 +486,11 @@ export default function App() {
         {visited.has("retro") && (
           <div hidden={page !== "retro"} data-page="retro">
             <RetroPage notify={notify} active={page === "retro"} onLogged={logged} />
+          </div>
+        )}
+        {visited.has("clicker") && (
+          <div hidden={page !== "clicker"} data-page="clicker">
+            <ClickerPage notify={notify} active={page === "clicker"} />
           </div>
         )}
         {visited.has("playstation") && (

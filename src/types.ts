@@ -612,6 +612,8 @@ export interface FamilySettings {
   blockInAllApps: boolean;
   /** Retro games Kakusei's window can play open only there (Kakusei's own rule). */
   retroWindowOnly: boolean;
+  /** The auto clicker and recorder are off on this PC (Kakusei's own rule). */
+  blockAutoClicker: boolean;
 }
 
 /** Admin mode: whether this copy has the owner's admin password built in. */
@@ -2090,4 +2092,119 @@ export interface ChessFinished {
 export interface ChessSaved {
   game: ChessGame | null;
   record: ChessFinished[];
+}
+
+// ---------------------------------------------------------------- auto clicker (v0.35)
+
+export type ClickButton = "left" | "right" | "middle";
+export interface ClickPoint {
+  x: number;
+  y: number;
+}
+export interface ClickRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** F1–F12, Pause, ScrollLock, Insert, Home, End, PageUp, PageDown, with Ctrl, Alt or Shift. */
+export interface ClickHotkey {
+  key: string;
+  ctrl?: boolean;
+  alt?: boolean;
+  shift?: boolean;
+}
+export interface ClickHotkeys {
+  click: ClickHotkey;
+  record: ClickHotkey;
+  play: ClickHotkey;
+  stop: ClickHotkey;
+}
+export type RobloxNudge = "move" | "jump";
+export interface ClickerSettings {
+  intervalMs: number;
+  button: ClickButton;
+  double: boolean;
+  /** 0 = until stopped. */
+  times: number;
+  /** null = wherever the mouse is. */
+  at: ClickPoint | null;
+  jitterMs: number;
+  holdMs: number;
+  /** Seconds to wait after Start in Kakusei, to get to the game (hotkeys start at once). */
+  delayS: number;
+  hotkeysOn: boolean;
+  hotkeys: ClickHotkeys;
+  cornerStop: boolean;
+  speed: number;
+  /** 0 = on a loop until stopped. */
+  loops: number;
+  recordMoves: boolean;
+  recordKeys: boolean;
+  bar: boolean;
+  /** The recording the Play hotkey plays. */
+  current: string | null;
+  robloxAwake: boolean;
+  robloxEveryMin: number;
+  robloxNudge: RobloxNudge;
+  robloxSwitch: boolean;
+  robloxNoSleep: boolean;
+}
+/** One thing a recording does, `wait` ms after the last. */
+export type ClickStep =
+  | { t: "move"; x: number; y: number; wait: number }
+  | { t: "down"; b: ClickButton; x: number; y: number; wait: number }
+  | { t: "up"; b: ClickButton; x: number; y: number; wait: number }
+  | { t: "scroll"; d: number; h: boolean; wait: number }
+  | { t: "key"; vk: number; scan: number; ext: boolean; down: boolean; wait: number };
+export interface ClickMacro {
+  id: string;
+  name: string;
+  made: number;
+  screen: ClickRect;
+  steps: ClickStep[];
+  plays: number;
+}
+export interface ClickMacroSummary {
+  id: string;
+  name: string;
+  made: number;
+  steps: number;
+  clicks: number;
+  keys: number;
+  ms: number;
+  plays: number;
+}
+export type ClickerMode = "idle" | "clicking" | "recording" | "playing";
+export interface RobloxAwakeStatus {
+  on: boolean;
+  open: number;
+  nudges: number;
+  lastNudgeAgoMs: number | null;
+  nextInMs: number | null;
+  note: string | null;
+}
+export interface ClickerStatus {
+  worksHere: boolean;
+  mode: ClickerMode;
+  startsInMs: number;
+  clicks: number;
+  skipped: number;
+  playing: string | null;
+  step: number;
+  steps: number;
+  loopsDone: number;
+  loops: number;
+  recorded: number;
+  message: string | null;
+  saved: ClickMacroSummary | null;
+  hotkeyProblems: string[];
+  roblox: RobloxAwakeStatus;
+}
+export interface ClickerAll {
+  settings: ClickerSettings;
+  status: ClickerStatus;
+  macros: ClickMacroSummary[];
+  /** Family controls turned it off on this PC. */
+  blocked: boolean;
 }

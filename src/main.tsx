@@ -1,7 +1,8 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import { termsStatus } from "./api";
+import { inClickBar, termsStatus } from "./api";
+import { ClickBar } from "./clicker/ClickBar";
 import { TermsGate } from "./components/TermsGate";
 import type { TermsStatus } from "./types";
 import { applyCachedLook } from "./useLook";
@@ -52,8 +53,5 @@ function Root() {
   return <App />;
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Root />
-  </StrictMode>,
-);
+// The auto clicker's tiny bar is a window of its own, opened only after the Terms are agreed to.
+createRoot(document.getElementById("root")!).render(<StrictMode>{inClickBar() ? <ClickBar /> : <Root />}</StrictMode>);

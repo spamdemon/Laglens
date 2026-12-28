@@ -3565,6 +3565,7 @@ svg .life-atlas-spot circle.life-atlas-hit { fill: transparent; stroke: none; po
 [data-page="dojo"] { --seal: "道"; }
 [data-page="life"] { --seal: "生"; }
 [data-page="chess"] { --seal: "棋"; }
+[data-page="clicker"] { --seal: "連"; }
 
 div[data-page] .page-head { position: relative; isolation: isolate; padding-left: 60px; min-height: 46px; }
 div[data-page] .page-head::before {
@@ -3607,3 +3608,91 @@ div[data-page] .page-head ~ .page-head::before, div[data-page] .page-head ~ .pag
 @media (forced-colors: active) {
   div[data-page] .page-head::after { content: none; }
 }
+
+/* ---------------------------------------------------------------- Auto clicker (v0.35)
+   Seal headings (連打 clicker, 型 recordings, 醒 Roblox, 鍵 hotkeys), a lacquer
+   strip with a lamp for what runs now, a kata strip for each recording (red marks
+   for clicks, purple for keys), and a lantern ring counting to Roblox's next nudge. */
+.clicker-page { --kata-red: #ff2b3d; --kata-purple: #a64dff; --kata-jp: "Shippori Mincho", "Yu Mincho", serif; }
+.clicker-note { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid var(--warning); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--warning) 9%, var(--panel)); }
+.clicker-now { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding: 10px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--shu) 30%, var(--border)); background: linear-gradient(90deg, color-mix(in srgb, var(--shu) 10%, var(--panel)), var(--panel)); }
+.clicker-now-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.clicker-now .btn { flex: none; }
+.clicker-lamp { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--faint); box-shadow: 0 0 0 3px color-mix(in srgb, var(--faint) 18%, transparent); }
+.clicker-now.mode-clicking .clicker-lamp, .clickbar.mode-clicking .clickbar-lamp { background: var(--kata-red, #ff2b3d); box-shadow: 0 0 10px var(--kata-red, #ff2b3d); }
+.clicker-now.mode-playing .clicker-lamp, .clickbar.mode-playing .clickbar-lamp { background: var(--kata-purple, #a64dff); box-shadow: 0 0 10px var(--kata-purple, #a64dff); }
+.clicker-now.mode-recording .clicker-lamp, .clickbar.mode-recording .clickbar-lamp { background: #ff2b3d; animation: clicker-rec 1.1s ease-in-out infinite; }
+@keyframes clicker-rec { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .clicker-now.mode-recording .clicker-lamp, .clickbar.mode-recording .clickbar-lamp { animation: none; } }
+.clicker-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; align-items: start; }
+@media (max-width: 1100px) { .clicker-grid { grid-template-columns: 1fr; } }
+.clicker-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.clicker-h { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 17px; }
+.clicker-kanji { display: inline-grid; place-items: center; min-width: 34px; height: 34px; padding: 0 5px; border-radius: 6px; font-family: var(--kata-jp); font-size: 17px; font-weight: 700; color: #fff4f0; background: var(--shu); box-shadow: inset 0 0 0 2px color-mix(in srgb, #fff 18%, transparent); letter-spacing: 0; }
+.clicker-fields { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.clicker-fields:disabled { opacity: 0.6; }
+.clicker-row { display: flex; flex-wrap: wrap; gap: 12px 22px; }
+.clicker-time { display: flex; gap: 6px; flex-wrap: wrap; }
+.clicker-time label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12.5px; }
+.clicker-time input, .clicker-inline input { width: 82px; }
+.clicker-inline { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.segs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--bg); border: 1px solid var(--border); border-radius: 9px; width: fit-content; }
+.clicker-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.clicker-go, .clicker-rec { min-width: 150px; }
+.clicker-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: currentColor; margin-right: 4px; vertical-align: 0; }
+.clicker-err { margin: 0; color: var(--critical); font-size: 13px; }
+.clicker-empty { margin: 4px 0; }
+.clicker-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.clicker-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); }
+.clicker-list li.chosen { border-color: color-mix(in srgb, var(--shu) 55%, var(--border)); }
+.clicker-choose { width: 16px; height: 16px; margin-top: 3px; border-radius: 50%; border: 2px solid var(--muted); background: transparent; cursor: pointer; padding: 0; }
+.clicker-choose[aria-checked="true"] { border-color: var(--shu); background: radial-gradient(circle, var(--shu) 0 45%, transparent 50%); }
+.clicker-item { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.clicker-item strong { overflow-wrap: anywhere; }
+.clicker-item-actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; }
+.kata-strip { position: relative; display: block; height: 10px; margin: 4px 0 2px; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--text) 9%, transparent), color-mix(in srgb, var(--text) 4%, transparent)); overflow: hidden; }
+.kata-strip i { position: absolute; top: 1px; bottom: 1px; width: 2px; margin-left: -1px; border-radius: 1px; }
+.kata-strip i.click { background: var(--kata-red); }
+.kata-strip i.key { background: var(--kata-purple); }
+.kata-strip i.scroll { background: var(--muted); }
+.clicker-hotkeys { display: flex; flex-direction: column; gap: 6px; }
+.clicker-hotkey { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--panel-2); }
+.clicker-hotkey-jp { font-family: var(--kata-jp); color: var(--shu); font-weight: 700; width: 18px; text-align: center; }
+.clicker-hotkey-label { flex: 1; min-width: 160px; font-size: 13px; }
+.clicker-mod { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.clicker-limits { margin-top: 14px; }
+.clicker-limits h2 { margin: 0 0 6px; font-size: 15px; }
+.clicker-limits ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+.awake-lantern { display: flex; align-items: center; gap: 14px; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); }
+.awake-lantern svg { flex: none; }
+.awake-ring { fill: color-mix(in srgb, var(--bg) 70%, transparent); stroke: color-mix(in srgb, var(--text) 14%, transparent); stroke-width: 4; }
+.awake-arc { fill: none; stroke: #e6a23a; stroke-width: 4; stroke-linecap: round; transition: stroke-dasharray 0.6s; }
+.awake-lantern text { font-family: var(--kata-jp); font-size: 20px; font-weight: 700; fill: var(--muted); }
+.roblox-awake.lit .awake-lantern text { fill: #ffd27a; }
+.roblox-awake.lit .awake-ring { fill: color-mix(in srgb, #e6a23a 18%, var(--bg)); filter: drop-shadow(0 0 6px rgba(230, 162, 58, 0.45)); }
+.awake-status { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+.clicker-edit .field input { max-width: 440px; }
+.clicker-steps { margin: 6px 0; padding-left: 52px; max-height: 46vh; overflow: auto; display: flex; flex-direction: column; gap: 3px; font-variant-numeric: tabular-nums; }
+.clicker-steps li { display: flex; align-items: center; gap: 10px; padding: 3px 6px; border-radius: 6px; }
+.clicker-steps li:nth-child(odd) { background: var(--panel-2); }
+.clicker-steps li::marker { color: var(--faint); font-size: 12px; }
+.clicker-steps li.step-down .clicker-step-what { color: color-mix(in srgb, var(--kata-red) 60%, var(--text)); }
+.clicker-steps li.step-key .clicker-step-what { color: color-mix(in srgb, var(--kata-purple) 55%, var(--text)); }
+.clicker-step-what { flex: 1; min-width: 0; }
+.clicker-step-wait { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12.5px; }
+.clicker-step-wait input { width: 84px; }
+
+/* The tiny bar: its own window, always on top. */
+.clickbar-doc, .clickbar-doc body { background: transparent; margin: 0; overflow: hidden; }
+.clickbar-doc #root { height: 100vh; }
+.clickbar { --kata-red: #ff2b3d; --kata-purple: #a64dff; box-sizing: border-box; height: 100vh; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 0; border-radius: 10px; border: 1px solid #5a1d25; background: linear-gradient(180deg, #1b0a0e, #0c0406); color: #f7e9ea; font-size: 12.5px; overflow: hidden; user-select: none; }
+.clickbar-seal { align-self: stretch; display: grid; place-items: center; width: 44px; font-family: "Shippori Mincho", "Yu Mincho", serif; font-weight: 700; font-size: 20px; color: #fff4f0; background: #d2452f; cursor: grab; }
+.clickbar-lamp { width: 9px; height: 9px; border-radius: 50%; background: #8a6a6e; flex: none; }
+.clickbar-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clickbar-btn { flex: none; border: 1px solid #4a1a21; background: #24100f; color: inherit; border-radius: 7px; padding: 4px 9px; font: inherit; font-weight: 600; cursor: pointer; }
+.clickbar-btn:hover { background: #351417; }
+.clickbar-btn:disabled { opacity: 0.45; cursor: default; }
+.clickbar-btn.rec { color: #ff5a68; }
+.clickbar-btn.stop { background: #ff2b3d; border-color: transparent; color: #1a0505; }
+.clickbar-btn.ghost { border-color: transparent; background: transparent; color: #b8959a; }
+.clickbar-btn:focus-visible { outline: 2px solid #ffb0b8; outline-offset: 1px; }

@@ -72,6 +72,7 @@ const GROUPS: &[(&str, &str, &str, &[&str])] = &[
     ("looks", "Looks and music", "Themes, wallpapers and look files, your music library list (not the songs themselves) and the Spotify link.", &["looks", "music", "spotify"]),
     ("dojo", "Dojo", "Typing and mind-training scores and your own practice texts.", &["dojo"]),
     ("chess", "Chess", "Your chess game in progress and the record of games you finished.", &["chess"]),
+    ("clicker", "Auto clicker", "The auto clicker's settings and your recordings of mouse and keys (encrypted so only your Windows account can read them).", &["clicker"]),
     ("life", "Life game", "The life you're playing in Kakusei Life, its graveyard of lives that ended, and your soul's legacy (worlds opened, points and perks).", &["life"]),
     ("devices", "My devices", "This PC's My devices settings. The device key is with the saved keys.", &["devices.json"]),
     ("keys", "Saved keys", "API keys, the device key and the Spotify sign-in, encrypted so only your Windows account can read them.", &["secrets"]),

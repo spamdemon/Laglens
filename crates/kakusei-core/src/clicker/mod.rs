@@ -642,12 +642,20 @@ pub fn list() -> Vec<Summary> {
     out
 }
 
+/// Deletes a recording for good (the page asks first). If the Play hotkey
+/// played it, it plays nothing until another is chosen.
 pub fn delete(id: &str) -> Result<(), String> {
     match fs::remove_file(macro_path(id)?) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("Couldn't delete the recording: {e}")),
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("Couldn't delete the recording: {e}")),
     }
+    let mut s = settings();
+    if s.current.as_deref() == Some(id) {
+        s.current = None;
+        save_settings(&s)?;
+    }
+    Ok(())
 }
 
 pub fn rename(id: &str, name: &str) -> Result<(), String> {
@@ -973,8 +981,10 @@ mod tests {
             replace(&edited).unwrap();
             let back = load(&a.id).unwrap();
             assert_eq!((back.steps.len(), back.plays, back.made), (1, 2, 5), "plays and when it was made are kept");
+            save_settings(&Settings { current: Some(a.id.clone()), ..Settings::default() }).unwrap();
             delete(&a.id).unwrap();
             delete(&a.id).unwrap();
+            assert_eq!(settings().current, None, "the Play hotkey no longer plays it");
             assert_eq!(list().len(), 1);
             assert!(load("../../etc").is_none());
             assert!(delete("../x").is_err());

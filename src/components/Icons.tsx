@@ -156,6 +156,15 @@ const PATHS: Record<string, ReactNode> = {
       <circle cx="12.4" cy="7.9" r=".7" />
     </>
   ),
+  clicker: (
+    <>
+      <path d="M9 4.5l10 5.2-4.4 1.3 3.1 4.7-2.2 1.4-3.1-4.7-3.3 3.1z" />
+      <path d="M4.5 4.5l1.6 1.6" />
+      <path d="M3.5 9.5h2.2" />
+      <path d="M9.5 3.5v-1" />
+      <path d="M4 15.5l1.8-1.4" />
+    </>
+  ),
   life: (
     <>
       <circle cx="12" cy="12" r="9" />

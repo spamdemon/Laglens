@@ -262,6 +262,18 @@ const DEFS: &[Def] = &[
         schema: no_input,
     },
     Def {
+        name: "auto_clicker",
+        label: "Looking at your auto clicker",
+        description: "The Auto clicker page: the clicker's settings (time between clicks, which button, single or double, how many \
+                      clicks, at the mouse or a picked spot, random variation), the hotkeys, whether the stop corner is on, the \
+                      play speed and times for recordings, what recordings keep (mouse moves, keys), how many recordings there are \
+                      and how many steps, clicks and key presses they hold in all, how often they've been played, what's running \
+                      now, and Roblox stay-awake (on or off, how often it nudges Roblox, how, how many Roblox windows are open and \
+                      how many nudges since Kakusei started). Never the keys pressed, where anything was clicked, or recording \
+                      names. Use for questions about setting up the clicker, recordings or keeping Roblox from kicking them.",
+        schema: no_input,
+    },
+    Def {
         name: "life_game",
         label: "Looking at your Kakusei Life game",
         description: "Kakusei Life, the life game on the Life page: the life being played (world, name and family name, age, \
@@ -395,6 +407,7 @@ impl ToolRunner for KakuseiTools {
             "app_look" => look_for_claude(&crate::looks::status().look),
             "dojo" => crate::dojo::for_claude(),
             "chess" => crate::chess::for_claude(),
+            "auto_clicker" => crate::clicker::for_claude(),
             "life_game" => crate::life::for_claude(),
             "calendar" => crate::calendar::for_claude(crate::calendar::date::local_now()),
             "books" => json!({

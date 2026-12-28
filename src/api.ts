@@ -121,6 +121,12 @@ import type {
   FixRequest,
   ScanReport,
   ShortcutId,
+  ClickerAll,
+  ClickerSettings,
+  ClickerStatus,
+  ClickMacro,
+  ClickMacroSummary,
+  ClickPoint,
 } from "./types";
 
 /** True inside the desktop app; false in a plain browser (`npm run dev`). */
@@ -858,3 +864,44 @@ export const yourDataDelete = (confirm: string): Promise<DataDeleted> =>
   isDesktop ? call("your_data_delete", { confirm }) : demo().then((d) => d.yourDataDelete(confirm));
 /** After deleting: the app quits; the preview starts over. */
 export const yourDataQuit = (): Promise<void> => (isDesktop ? call("your_data_quit") : Promise.resolve(location.reload()));
+
+// ---------------------------------------------------------------- auto clicker (v0.35)
+
+export const clickerLoad = (): Promise<ClickerAll> => (isDesktop ? call("clicker_load") : demo().then((d) => d.clickerLoad()));
+export const clickerStatus = (): Promise<ClickerStatus> => (isDesktop ? call("clicker_status") : demo().then((d) => d.clickerStatus()));
+/** Turns the hotkeys and Roblox stay-awake on as saved; returns hotkey problems. */
+export const clickerWake = (): Promise<string[]> => (isDesktop ? call("clicker_wake") : Promise.resolve([]));
+export const clickerSaveSettings = (settings: ClickerSettings): Promise<ClickerAll> =>
+  isDesktop ? call("clicker_save_settings", { settings }) : demo().then((d) => d.clickerSaveSettings(settings));
+export const clickerClick = (): Promise<ClickerStatus> => (isDesktop ? call("clicker_click") : demo().then((d) => d.clickerClick()));
+export const clickerRecord = (): Promise<ClickerStatus> => (isDesktop ? call("clicker_record") : demo().then((d) => d.clickerRecord()));
+/** Plays a recording (the chosen one when none is given). */
+export const clickerPlay = (id?: string): Promise<ClickerStatus> => (isDesktop ? call("clicker_play", { id: id ?? null }) : demo().then((d) => d.clickerPlay(id)));
+export const clickerStop = (): Promise<ClickerStatus> => (isDesktop ? call("clicker_stop") : demo().then((d) => d.clickerStop()));
+/** Where the mouse is three seconds from now. */
+export const clickerPickSpot = (): Promise<ClickPoint> => (isDesktop ? call("clicker_pick_spot") : demo().then((d) => d.clickerPickSpot()));
+export const clickerMacro = (id: string): Promise<ClickMacro> => (isDesktop ? call("clicker_macro", { id }) : demo().then((d) => d.clickerMacro(id)));
+export const clickerSaveMacro = (recording: ClickMacro): Promise<ClickMacroSummary[]> =>
+  isDesktop ? call("clicker_save_macro", { recording }) : demo().then((d) => d.clickerSaveMacro(recording));
+export const clickerRename = (id: string, name: string): Promise<ClickMacroSummary[]> =>
+  isDesktop ? call("clicker_rename", { id, name }) : demo().then((d) => d.clickerRename(id, name));
+/** Deletes for good: ask first. */
+export const clickerDelete = (id: string): Promise<ClickerAll> => (isDesktop ? call("clicker_delete", { id }) : demo().then((d) => d.clickerDelete(id)));
+/** Saves a .kakusei-macro file; the file's name, or null if cancelled. */
+export const clickerExport = (id: string, name: string): Promise<string | null> =>
+  isDesktop ? call("clicker_export", { id, name }) : demo().then((d) => d.clickerExport(id, name));
+export const clickerImport = (): Promise<ClickerAll | null> => (isDesktop ? call("clicker_import") : demo().then((d) => d.clickerImport()));
+/** Shows or hides the tiny always-on-top bar (the preview has none). */
+export const clickerBar = (show: boolean): Promise<void> => (isDesktop ? call("clicker_bar", { show }) : Promise.resolve());
+/** Every change in what the clicker is doing, in every window. */
+export async function onClicker(f: (s: ClickerStatus) => void): Promise<() => void> {
+  if (!isDesktop) return demo().then((d) => d.clickerListen(f));
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<ClickerStatus>("clicker", (e) => f(e.payload));
+}
+/** True in the tiny bar's window. */
+export const inClickBar = (): boolean => {
+  if (typeof location !== "undefined" && new URLSearchParams(location.search).has("bar")) return true;
+  const w = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__;
+  return w?.metadata?.currentWindow?.label === "clickbar";
+};

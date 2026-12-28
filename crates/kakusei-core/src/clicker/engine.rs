@@ -604,6 +604,14 @@ impl Engine {
         Ok(st)
     }
 
+    /// Where the mouse is: the spot the clicker should click.
+    pub fn spot(&self) -> Result<Point, String> {
+        if !self.platform.works() {
+            return Err("The auto clicker works on Windows.".into());
+        }
+        Ok(self.platform.cursor())
+    }
+
     /// Stops whatever runs. A recording is kept.
     pub fn stop(&self) -> Status {
         let mode = self.lock().mode;

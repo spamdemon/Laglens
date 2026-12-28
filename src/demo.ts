@@ -2,6 +2,7 @@
 // a real PC; it only lets the UI be developed and demoed without Windows.
 
 import { makeCalendarDemo } from "./calendar/demo";
+import { clickerBlockedBy } from "./clicker/demo";
 import demoReport from "./demo-report.json";
 import demoPhone from "./demo-phone.json";
 import demoNetwork from "./demo-network.json";
@@ -1757,11 +1758,12 @@ let family: { password: string; settings: FamilySettings; updatedAtUnix: number 
         password: "family-demo",
         settings: {
           blockedSites: [], blockPrivateBrowsing: true, keepHistory: true, safeSearch: true, youtube: "moderate", blockLocation: true,
-          blockNotifications: true, blockCameraMic: false, blockPopups: true, blockExtensions: false, blockInAllApps: true, retroWindowOnly: false,
+          blockNotifications: true, blockCameraMic: false, blockPopups: true, blockExtensions: false, blockInAllApps: true, retroWindowOnly: false, blockAutoClicker: false,
         },
         updatedAtUnix: Math.floor(Date.now() / 1000) - 86_400,
       }
     : null;
+clickerBlockedBy(() => !!family?.settings.blockAutoClicker);
 let failures = 0;
 
 const SITE_GROUPS = [
@@ -3448,6 +3450,23 @@ export const {
 export { dojoStatus, dojoRecord, dojoReset, dojoTexts, dojoSaveText, dojoDeleteText } from "./dojo/demo";
 // Chess (v0.34): a sample record and a game under way, in its own file.
 export { chessLoad, chessSaveGame, chessClearGame, chessFinish, chessClearRecord } from "./chess/demo";
+export {
+  clickerLoad,
+  clickerStatus,
+  clickerSaveSettings,
+  clickerClick,
+  clickerRecord,
+  clickerPlay,
+  clickerStop,
+  clickerPickSpot,
+  clickerMacro,
+  clickerSaveMacro,
+  clickerRename,
+  clickerDelete,
+  clickerExport,
+  clickerImport,
+  clickerListen,
+} from "./clicker/demo";
 export { lifeLoad, lifeSave, lifeAbandon, lifeGraveyard, lifeBury, lifeClearGraveyard, lifeLegacyLoad, lifeLegacySave, lifeLegacyClear, lifeShelf, lifeSetAside, lifeTakeUp, lifeShelfRemove, lifeExport, lifeImport } from "./life/demo";
 
 // Books and co-writing (v0.16): sample books and a pretend co-writer, in their own files.
@@ -3498,6 +3517,7 @@ export async function yourData(): Promise<YourData> {
     { id: "calendar", label: "Calendar", about: "Your events, repeats, reminders and their backups.", bytes: 96_000, files: 9 },
     { id: "dojo", label: "Dojo", about: "Typing and mind-training scores and your own practice texts.", bytes: 41_000, files: 3 },
     { id: "chess", label: "Chess", about: "Your chess game in progress and the record of games you finished.", bytes: 6_200, files: 2 },
+    { id: "clicker", label: "Auto clicker", about: "The auto clicker's settings and your recordings of mouse and keys (encrypted so only your Windows account can read them).", bytes: 9_800, files: 3 },
     { id: "life", label: "Life game", about: "The life you're playing in Kakusei Life, its graveyard of lives that ended, and your soul's legacy (worlds opened, points and perks).", bytes: 98_000, files: 3 },
     { id: "settings", label: "Settings", about: "Your settings, the Terms you agreed to, network check history and what Kakusei last showed you.", bytes: 22_000, files: 4 },
     { id: "keys", label: "Saved keys", about: "API keys, the device key and the Spotify sign-in, encrypted so only your Windows account can read them.", bytes: 3_100, files: 3 },
