@@ -11,6 +11,7 @@ pub mod books;
 pub mod calendar;
 pub mod changes;
 pub mod chess;
+pub mod clicker;
 pub mod cleanup;
 pub mod collect;
 pub mod devices;

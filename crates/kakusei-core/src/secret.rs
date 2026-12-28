@@ -41,6 +41,22 @@ pub fn delete(name: &str) -> Result<(), String> {
     delete_in(&default_dir()?, name)
 }
 
+/// Encrypts bytes the way the saved keys are (DPAPI on Windows), for other
+/// private files Kakusei keeps, like the auto clicker's recordings.
+pub(crate) fn seal(data: &[u8]) -> Result<Vec<u8>, String> {
+    protect(data)
+}
+
+/// Decrypts what [`seal`] made, on this PC and Windows account only.
+pub(crate) fn unseal(data: &[u8]) -> Result<Vec<u8>, String> {
+    unprotect(data)
+}
+
+/// Writes a file only its owner can read (where the system allows it).
+pub(crate) fn write_owner_only(p: &Path, bytes: &[u8]) -> Result<(), String> {
+    write_private(p, bytes)
+}
+
 pub(crate) fn save_in(dir: &Path, name: &str, value: &str) -> Result<(), String> {
     let p = path_in(dir, name)?;
     if let Some(parent) = p.parent() {

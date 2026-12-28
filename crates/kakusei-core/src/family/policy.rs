@@ -325,6 +325,7 @@ mod tests {
             block_in_all_apps: false,
             // Kakusei's own rule: no browser policy for it.
             retro_window_only: true,
+            block_auto_clicker: true,
         };
         assert!(values(&s).is_empty());
     }

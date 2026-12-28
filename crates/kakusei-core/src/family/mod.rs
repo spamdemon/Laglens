@@ -60,6 +60,10 @@ pub struct FamilySettings {
     /// added are used. Kakusei's own rule: nothing outside it changes.
     #[serde(default)]
     pub retro_window_only: bool,
+    /// The auto clicker and recorder are off on this PC (no clicking, no
+    /// recording, no hotkeys). Kakusei's own rule: nothing outside it changes.
+    #[serde(default)]
+    pub block_auto_clicker: bool,
 }
 
 impl Default for FamilySettings {
@@ -78,6 +82,7 @@ impl Default for FamilySettings {
             block_extensions: false,
             block_in_all_apps: true,
             retro_window_only: false,
+            block_auto_clicker: false,
         }
     }
 }
