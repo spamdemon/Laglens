@@ -3615,7 +3615,7 @@ div[data-page] .page-head ~ .page-head::before, div[data-page] .page-head ~ .pag
    for clicks, purple for keys), and a lantern ring counting to Roblox's next nudge. */
 .clicker-page { --kata-red: #ff2b3d; --kata-purple: #a64dff; --kata-jp: "Shippori Mincho", "Yu Mincho", serif; }
 .clicker-note { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid var(--warning); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--warning) 9%, var(--panel)); }
-.clicker-now { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding: 10px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--shu) 30%, var(--border)); background: linear-gradient(90deg, color-mix(in srgb, var(--shu) 10%, var(--panel)), var(--panel)); }
+.clicker-now { position: sticky; top: 8px; z-index: 5; display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding: 10px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--shu) 30%, var(--border)); background: linear-gradient(90deg, color-mix(in srgb, var(--shu) 14%, var(--surface)), var(--surface)); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
 .clicker-now-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .clicker-now .btn { flex: none; }
 .clicker-lamp { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--faint); box-shadow: 0 0 0 3px color-mix(in srgb, var(--faint) 18%, transparent); }
@@ -3626,7 +3626,7 @@ div[data-page] .page-head ~ .page-head::before, div[data-page] .page-head ~ .pag
 @media (prefers-reduced-motion: reduce) { .clicker-now.mode-recording .clicker-lamp, .clickbar.mode-recording .clickbar-lamp { animation: none; } }
 .clicker-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; align-items: start; }
 @media (max-width: 1100px) { .clicker-grid { grid-template-columns: 1fr; } }
-.clicker-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.clicker-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px 20px; }
 .clicker-h { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 17px; }
 .clicker-kanji { display: inline-grid; place-items: center; min-width: 34px; height: 34px; padding: 0 5px; border-radius: 6px; font-family: var(--kata-jp); font-size: 17px; font-weight: 700; color: #fff4f0; background: var(--shu); box-shadow: inset 0 0 0 2px color-mix(in srgb, #fff 18%, transparent); letter-spacing: 0; }
 .clicker-fields { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -3656,11 +3656,12 @@ div[data-page] .page-head ~ .page-head::before, div[data-page] .page-head ~ .pag
 .kata-strip i.key { background: var(--kata-purple); }
 .kata-strip i.scroll { background: var(--muted); }
 .clicker-hotkeys { display: flex; flex-direction: column; gap: 6px; }
-.clicker-hotkey { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--panel-2); }
+.clicker-hotkey { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto auto 108px; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--panel-2); }
+.clicker-hotkey select { width: 100%; }
 .clicker-hotkey-jp { font-family: var(--kata-jp); color: var(--shu); font-weight: 700; width: 18px; text-align: center; }
-.clicker-hotkey-label { flex: 1; min-width: 160px; font-size: 13px; }
+.clicker-hotkey-label { min-width: 0; font-size: 13px; }
 .clicker-mod { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); }
-.clicker-limits { margin-top: 14px; }
+.clicker-limits { margin-top: 14px; padding: 16px 20px; }
 .clicker-limits h2 { margin: 0 0 6px; font-size: 15px; }
 .clicker-limits ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
 .awake-lantern { display: flex; align-items: center; gap: 14px; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); }
@@ -3672,10 +3673,10 @@ div[data-page] .page-head ~ .page-head::before, div[data-page] .page-head ~ .pag
 .roblox-awake.lit .awake-ring { fill: color-mix(in srgb, #e6a23a 18%, var(--bg)); filter: drop-shadow(0 0 6px rgba(230, 162, 58, 0.45)); }
 .awake-status { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
 .clicker-edit .field input { max-width: 440px; }
-.clicker-steps { margin: 6px 0; padding-left: 52px; max-height: 46vh; overflow: auto; display: flex; flex-direction: column; gap: 3px; font-variant-numeric: tabular-nums; }
+.clicker-steps { list-style: none; margin: 6px 0; padding-left: 0; max-height: 46vh; overflow: auto; display: flex; flex-direction: column; gap: 3px; font-variant-numeric: tabular-nums; }
 .clicker-steps li { display: flex; align-items: center; gap: 10px; padding: 3px 6px; border-radius: 6px; }
 .clicker-steps li:nth-child(odd) { background: var(--panel-2); }
-.clicker-steps li::marker { color: var(--faint); font-size: 12px; }
+.clicker-step-n { width: 44px; flex: none; text-align: right; color: var(--faint); font-size: 12px; }
 .clicker-steps li.step-down .clicker-step-what { color: color-mix(in srgb, var(--kata-red) 60%, var(--text)); }
 .clicker-steps li.step-key .clicker-step-what { color: color-mix(in srgb, var(--kata-purple) 55%, var(--text)); }
 .clicker-step-what { flex: 1; min-width: 0; }

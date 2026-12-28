@@ -178,8 +178,8 @@ test("v0.34: every page wears its own seal, the open page's seal shows in the si
   await page.addStyleTag({ content: ".preview-banner { display: none }" });
   const nav = page.getByRole("navigation", { name: "Sections" });
   const items = nav.getByRole("button");
-  await expect(items).toHaveCount(21);
-  for (let i = 0; i < 21; i++) await expect(items.nth(i).locator("svg.icon"), `sidebar item ${i + 1} has an icon`).toHaveCount(1);
+  await expect(items).toHaveCount(22);
+  for (let i = 0; i < 22; i++) await expect(items.nth(i).locator("svg.icon"), `sidebar item ${i + 1} has an icon`).toHaveCount(1);
   const seals: [string, string, string][] = [
     ["Clean up", "掃", "Free up space"],
     ["Network", "網", "Network lag check"],
@@ -187,6 +187,7 @@ test("v0.34: every page wears its own seal, the open page's seal shows in the si
     ["Books", "書", "Books"],
     ["Dojo", "道", "Dojo"],
     ["Chess", "棋", "Chess"],
+    ["Auto clicker", "連", "Auto clicker"],
   ];
   for (const [label, kanji, title] of seals) {
     const item = nav.getByRole("button", { name: label, exact: true });

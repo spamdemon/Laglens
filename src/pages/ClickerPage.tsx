@@ -73,9 +73,20 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
   useEffect(() => {
     let off: (() => void) | undefined;
     let gone = false;
+    let was = "";
     onClicker((s) => {
       setSt(s);
-      if (s.mode === "idle" && s.saved) clickerLoad().then((a) => setAll((old) => (old ? { ...old, macros: a.macros, settings: { ...old.settings, current: a.settings.current } } : a)));
+      // A saved recording, or one that starts playing, becomes the one the Play hotkey plays,
+      // and its play count moves: take those (only those, so a setting being typed isn't lost).
+      if (s.mode !== was && (s.mode === "playing" || (s.mode === "idle" && (s.saved || was === "playing")))) {
+        clickerLoad()
+          .then((a) => {
+            setAll((old) => (old ? { ...old, macros: a.macros, settings: { ...old.settings, current: a.settings.current } } : a));
+            setDraft((d) => (d ? { ...d, current: a.settings.current } : d));
+          })
+          .catch(() => {});
+      }
+      was = s.mode;
     }).then((f) => (gone ? f() : (off = f)));
     return () => {
       gone = true;
@@ -593,8 +604,8 @@ function RobloxCard(props: { draft: ClickerSettings; st: ClickerStatus; off: boo
       <p className="sub">
         Roblox disconnects you after 20 minutes without input. With this on, Kakusei notices Roblox and gives it a tiny input every few minutes, so you stay in the server while you're away from the keys.
       </p>
-      <div className="awake-lantern" aria-hidden>
-        <svg viewBox="0 0 60 60" width="60" height="60">
+      <div className="awake-lantern">
+        <svg viewBox="0 0 60 60" width="60" height="60" aria-hidden>
           <circle cx="30" cy="30" r="26" className="awake-ring" />
           <circle cx="30" cy="30" r="26" className="awake-arc" strokeDasharray={`${lit ? (1 - left / every) * 163.4 : 0} 163.4`} transform="rotate(-90 30 30)" />
           <text x="30" y="37" textAnchor="middle" lang="ja">
@@ -722,11 +733,12 @@ function EditDialog(props: { macro: ClickMacro; onClose: () => void; onSaved: (l
           {err}
         </p>
       )}
-      <ol className="clicker-steps" start={page * STEP_PAGE + 1} aria-label="Steps">
+      <ol className="clicker-steps" aria-label="Steps">
         {shown.map((s, i) => {
           const n = page * STEP_PAGE + i;
           return (
             <li key={n} className={`step-${s.t}`}>
+              <span className="clicker-step-n">{(n + 1).toLocaleString()}</span>
               <span className="clicker-step-what">{stepWords(s)}</span>
               <label className="clicker-step-wait">
                 after
