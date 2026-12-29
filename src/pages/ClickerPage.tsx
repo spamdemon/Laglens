@@ -110,9 +110,14 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
   }, [active, ticking]);
 
   /** Changes a setting; it's saved a moment later if it's allowed. */
+  // The latest draft, so a change made after a wait (picking a spot takes 3 s) doesn't undo what changed meanwhile.
+  const latest = useRef(draft);
+  latest.current = draft;
   const set = (patch: Partial<ClickerSettings>) => {
-    if (!draft) return;
-    const next = { ...draft, ...patch };
+    const d = latest.current;
+    if (!d) return;
+    const next = { ...d, ...patch };
+    latest.current = next;
     setDraft(next);
     const bad = checkSettings(next);
     setErr(bad ?? "");
@@ -183,7 +188,7 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
     setPicking(true);
     try {
       const p = await clickerPickSpot();
-      const spots = [...draft.spots];
+      const spots = [...(latest.current ?? draft).spots];
       if (i === null) spots.push({ x: p.x, y: p.y, button: draft.button, waitMs: null });
       else spots[i] = { ...spots[i], x: p.x, y: p.y };
       set({ spots, inTurn: true });
@@ -700,7 +705,11 @@ function Spots(props: { draft: ClickerSettings; picking: boolean; onPick: (i: nu
     <div className="clicker-spots">
       <Toggle
         checked={draft.inTurn}
-        onChange={(c) => (c && !spots.length ? props.onPick(null) : set({ inTurn: c }))}
+        onChange={(c) => {
+          set({ inTurn: c });
+          // Turned on with no spots yet: point at the first one.
+          if (c && !spots.length) props.onPick(null);
+        }}
         label="Click spots in turn"
         help={`Up to ${SPOTS_MAX} spots, one after another, each with its own button and wait. "How many" then counts rounds.`}
       />

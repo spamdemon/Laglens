@@ -1008,7 +1008,7 @@ pub fn for_claude() -> serde_json::Value {
             "button": s.button,
             "doubleClick": s.double,
             "clicks": if s.times == 0 { serde_json::json!("until stopped") } else { serde_json::json!(s.times) },
-            "where": if s.press == Press::Key { "keys go to the window in front" } else if s.in_turn { "spots in turn" } else if s.at.is_some() { "a spot they picked" } else { "wherever the mouse is" },
+            "where": if s.press == Press::Key { "keys go to the window in front" } else if s.in_turn && !s.spots.is_empty() { "spots in turn" } else if s.at.is_some() { "a spot they picked" } else { "wherever the mouse is" },
             "randomMs": s.jitter_ms,
             "presses": if s.press == Press::Key { "a key" } else { "a mouse button" },
             "holdsItDown": s.hold_down,

@@ -44,7 +44,7 @@ test("the sample: two recordings, the chosen one, and the hotkeys on the buttons
   await expect(item(page, "Cast and reel")).toContainText("20 s · 20 steps · 4 clicks · 4 key presses");
   await expect(page.getByRole("radio", { name: "Play hotkey plays “Mine and sell”" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("radio", { name: "Play hotkey plays “Cast and reel”" })).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByText("About 10 clicks a second.")).toBeVisible();
+  await expect(page.getByText(/About 10 clicks a second/)).toBeVisible();
   // Its honest limits are on the page.
   await expect(page.getByText(/Many online games forbid auto clickers and macros/)).toBeVisible();
   await expect(page.getByText(/Roblox's rules don't allow software that gives an unfair advantage/)).toBeVisible();
@@ -58,7 +58,7 @@ test("the clicker's settings are checked before they're saved", async ({ page })
   await expect(page.getByRole("button", { name: /^Start clicking/ })).toBeDisabled();
   await ms.fill("40");
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(page.getByText("About 25 clicks a second.")).toBeVisible();
+  await expect(page.getByText(/About 25 clicks a second/)).toBeVisible();
   await page.getByRole("spinbutton", { name: "Random variation in milliseconds" }).fill("30");
   await expect(page.getByRole("alert")).toHaveText("The random bit can be at most half the time between clicks.");
   await page.getByRole("spinbutton", { name: "Random variation in milliseconds" }).fill("20");
@@ -67,7 +67,8 @@ test("the clicker's settings are checked before they're saved", async ({ page })
   await expect(page.getByRole("alert")).toHaveText("Holding each click must be shorter than the time between clicks, and at most a second.");
   await page.getByRole("spinbutton", { name: "Hold each click in milliseconds" }).fill("10");
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(page.getByText("About 50 clicks a second.")).toBeVisible();
+  // A double click counts as one click, as the engine counts it.
+  await expect(page.getByText(/About 25 double clicks a second/)).toBeVisible();
   // Two hotkeys on one key.
   await page.getByRole("combobox", { name: "Key: Stop anything" }).selectOption("F6");
   await expect(page.getByRole("alert")).toHaveText("F6 is used twice: each hotkey needs its own key.");
@@ -87,7 +88,7 @@ test("clicking: a wait to get to the game, then clicks until stopped, or a count
   await open(page);
   await page.getByRole("button", { name: "Start clicking (F6)" }).click();
   await expect(now(page)).toContainText(/Starting in [1-3] s: get to your game\./);
-  await expect(now(page)).toContainText(/Clicking: \d+ clicks so far\./, { timeout: 6000 });
+  await expect(now(page)).toContainText(/Clicking: \d+ clicks? so far/, { timeout: 6000 });
   // While it runs, nothing else starts and the settings are locked.
   await expect(page.getByRole("button", { name: "Record (F3)" })).toBeDisabled();
   await expect(page.getByRole("spinbutton", { name: "Milliseconds", exact: true })).toBeDisabled();
@@ -98,7 +99,7 @@ test("clicking: a wait to get to the game, then clicks until stopped, or a count
   await page.getByRole("spinbutton", { name: "How many clicks" }).fill("5");
   await page.waitForTimeout(500);
   await page.getByRole("button", { name: "Start clicking (F6)" }).click();
-  await expect(now(page)).toContainText("Done: 5 clicks.", { timeout: 6000 });
+  await expect(now(page)).toContainText(/Done: 5 clicks, [\d.]+ a second\./, { timeout: 6000 });
 });
 
 test("recording: the new one is saved, listed and becomes the one the Play hotkey plays", async ({ page }) => {
@@ -246,7 +247,130 @@ test("the tiny bar: what runs, and Stop always in reach", async ({ page }) => {
   // It can't be hidden while recording.
   await expect(bar.getByRole("button", { name: "Hide the bar" })).toHaveCount(0);
   await bar.getByRole("button", { name: "■ Stop" }).click();
-  await expect(bar.getByRole("status")).toHaveText("Saved “Recording 1”: 27 steps.");
+  await expect(bar.getByRole("status")).toHaveText("Saved “Recording 1”: 27 steps. It follows the MinerGame window.");
   await expect(bar.getByRole("button", { name: "Hide the bar" })).toBeVisible();
   await expect(bar.getByRole("button", { name: "▶" })).toBeEnabled();
+});
+
+// ---- v0.35.3: true speed, spots in turn, keys and holding, recordings that follow their window, colour waits.
+
+test("clicks a second: typed as a rate, kept to the clock, shown live, with a time limit", async ({ page }) => {
+  await open(page);
+  await noWait(page);
+  await page.getByRole("spinbutton", { name: "Clicks a second" }).fill("25");
+  await expect(page.getByRole("spinbutton", { name: "Milliseconds", exact: true })).toHaveValue("40");
+  await expect(page.getByText(/About 25 clicks a second, kept to the clock/)).toBeVisible();
+  await page.getByRole("combobox", { name: "Stop after" }).selectOption("10");
+  await page.waitForTimeout(500);
+  await page.getByRole("button", { name: "Start clicking (F6)" }).click();
+  // The rate it really makes, and the time left.
+  await expect(now(page)).toContainText(/Clicking: \d+ clicks so far, 25 a second, [\d.]+ s left\./, { timeout: 4000 });
+  await expect(now(page)).toContainText(/Time's up: \d+ clicks in 10 seconds, 25 a second\./, { timeout: 15_000 });
+});
+
+test("a key instead of a button, or held down; a key that's a hotkey is refused", async ({ page }) => {
+  await open(page);
+  await noWait(page);
+  await page.getByRole("radio", { name: "A key", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Key to press" })).toHaveValue("E");
+  // The mouse-only parts go away.
+  await expect(page.getByRole("radiogroup", { name: "Button" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pick a spot" })).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Key to press" }).selectOption("F6");
+  await expect(page.getByRole("alert")).toHaveText("F6 is one of Kakusei's hotkeys: pressing it would stop the clicker. Pick another key, or give that hotkey another key.");
+  await page.getByRole("combobox", { name: "Key to press" }).selectOption("Space");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("spinbutton", { name: "How many clicks" }).fill("3");
+  await page.waitForTimeout(500);
+  await page.getByRole("button", { name: "Start pressing (F6)" }).click();
+  await expect(now(page)).toContainText(/Done: 3 presses, [\d.]+ a second\./, { timeout: 4000 });
+
+  await page.getByRole("switch", { name: /Hold Space down instead/ }).check();
+  await expect(page.getByRole("spinbutton", { name: "Milliseconds", exact: true })).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await page.getByRole("button", { name: "Start holding (F6)" }).click();
+  await expect(now(page)).toContainText("Holding Space down.", { timeout: 3000 });
+  await now(page).getByRole("button", { name: "Stop (F10)" }).click();
+  await expect(now(page)).toHaveText("Ready.");
+});
+
+test("spots in turn: add, wait, reorder, remove, and rounds of them", async ({ page }) => {
+  await open(page);
+  await noWait(page);
+  const spots = page.getByRole("list", { name: "Spots in turn" });
+  // Turning it on with no spots picks the first one.
+  await page.getByRole("switch", { name: /Click spots in turn/ }).check();
+  await expect(toast(page)).toContainText("Spot 1 is at 1312, 704.", { timeout: 5000 });
+  await page.getByRole("button", { name: "Add a spot" }).click();
+  await expect(toast(page)).toContainText("Spot 2 is at 1312, 704.", { timeout: 5000 });
+  await expect(spots.getByRole("listitem")).toHaveCount(2);
+  await page.getByRole("combobox", { name: "Button for spot 2" }).selectOption("right");
+  await page.getByRole("spinbutton", { name: "Wait after spot 1 in milliseconds" }).fill("0");
+  await expect(page.getByRole("alert")).toHaveText("The wait after spot 1 must be from 1 millisecond to 24 hours.");
+  await page.getByRole("spinbutton", { name: "Wait after spot 1 in milliseconds" }).fill("50");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  // Reorder: the right-click spot goes first, with spot 1's wait staying with spot 1.
+  await page.getByRole("button", { name: "Move spot 2 up" }).click();
+  await expect(page.getByRole("combobox", { name: "Button for spot 1" })).toHaveValue("right");
+  await expect(page.getByRole("spinbutton", { name: "Wait after spot 2 in milliseconds" })).toHaveValue("50");
+  await expect(page.getByRole("switch", { name: /Put the mouse back/ })).toBeVisible();
+  // "How many" counts rounds: 2 rounds of 2 spots is 4 clicks.
+  await page.getByRole("spinbutton", { name: "How many clicks" }).fill("2");
+  await expect(page.getByText("rounds of the spots")).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.getByRole("button", { name: "Start clicking (F6)" }).click();
+  await expect(now(page)).toContainText(/Done: 4 clicks, [\d.]+ a second\./, { timeout: 4000 });
+  await page.getByRole("button", { name: "Remove spot 2" }).click();
+  await expect(spots.getByRole("listitem")).toHaveCount(1);
+});
+
+test("a recording follows the window it was made in, or says to open it", async ({ page }) => {
+  await open(page, "?nogame");
+  await noWait(page);
+  const follow = item(page, "Mine and sell").getByRole("checkbox", { name: "Follow its window (MinerGame)" });
+  await expect(follow).toBeChecked();
+  // An imported or old recording knows no window, so it has no such switch.
+  await expect(item(page, "Cast and reel").getByRole("checkbox")).toHaveCount(0);
+  await item(page, "Mine and sell").getByRole("button", { name: "Play" }).click();
+  await expect(toast(page)).toContainText("Open MinerGame first: this recording follows its window. Or turn off “Follow its window” to play it on the whole screen.");
+  await expect(now(page)).toContainText("Ready.");
+  // It changes once it's saved.
+  await follow.click();
+  await expect(follow).not.toBeChecked();
+  await expect(toast(page).last()).toContainText("“Mine and sell” plays on the whole screen.");
+  await item(page, "Mine and sell").getByRole("button", { name: "Play" }).click();
+  await expect(now(page)).toContainText(/Playing “Mine and sell”/, { timeout: 4000 });
+  await now(page).getByRole("button", { name: "Stop (F10)" }).click();
+  // Every press can be made to last a little, for games that miss quick ones.
+  await page.getByRole("combobox", { name: "Every press lasts at least" }).selectOption("30");
+  await page.waitForTimeout(500);
+  await page.getByRole("navigation").getByRole("button", { name: "Chess", exact: true }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Auto clicker", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Every press lasts at least" })).toHaveValue("30");
+  await expect(item(page, "Mine and sell").getByRole("checkbox", { name: "Follow its window (MinerGame)" })).not.toBeChecked();
+});
+
+test("a colour wait: pointed at in the game, put after a step, edited and checked", async ({ page }) => {
+  await open(page);
+  await item(page, "Mine and sell").getByRole("button", { name: "Edit" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("spinbutton", { name: "Put the colour wait after step" }).fill("3");
+  await dialog.getByRole("button", { name: /Wait for a colour/ }).click();
+  await expect(dialog.getByRole("button", { name: /Point at the spot in your game/ })).toBeVisible();
+  await expect(toast(page)).toContainText("Step 4 waits for the colour at 1640, 96.", { timeout: 8000 });
+  await expect(dialog.getByRole("textbox", { name: "Colour for step 4" })).toHaveValue("#d62634");
+  await dialog.getByRole("combobox", { name: "What step 4 waits for" }).selectOption("gone");
+  await dialog.getByRole("combobox", { name: "If step 4 never sees it" }).selectOption("go");
+  await dialog.getByRole("spinbutton", { name: "Most seconds step 4 waits" }).fill("0.05");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Step 4 must wait for its colour from a tenth of a second to an hour.");
+  await dialog.getByRole("spinbutton", { name: "Most seconds step 4 waits" }).fill("2.5");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(toast(page).last()).toContainText("Saved “Mine and sell”: 28 steps.");
+  await expect(item(page, "Mine and sell")).toContainText("1 colour wait");
+  // It reads back as it was set.
+  await item(page, "Mine and sell").getByRole("button", { name: "Edit" }).click();
+  await expect(dialog.getByRole("combobox", { name: "What step 4 waits for" })).toHaveValue("gone");
+  await expect(dialog.getByRole("combobox", { name: "If step 4 never sees it" })).toHaveValue("go");
+  await expect(dialog.getByRole("spinbutton", { name: "Most seconds step 4 waits" })).toHaveValue("2.5");
 });

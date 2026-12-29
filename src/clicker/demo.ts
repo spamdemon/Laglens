@@ -248,11 +248,8 @@ export async function clickerRecord(): Promise<ClickerStatus> {
   return snapshot();
 }
 
-/** Whether the pretend game is open: it is, unless a test says otherwise. */
-export let gameOpen = true;
-export function setGameOpen(open: boolean) {
-  gameOpen = open;
-}
+/** Whether the pretend game is open: it is, unless the preview's address has ?nogame. */
+const gameOpen = !(typeof location !== "undefined" && new URLSearchParams(location.search).has("nogame"));
 
 export async function clickerPlay(id?: string): Promise<ClickerStatus> {
   const m = macros.find((x) => x.id === (id ?? settings.current));
