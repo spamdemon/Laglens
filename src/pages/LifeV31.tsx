@@ -104,6 +104,8 @@ export interface MenuProps {
   onExport: () => void;
   onImport: () => void;
   onNotes: () => void;
+  /** Copies this life's birth code (since 0.35.2). */
+  onCode: () => void;
   onNew: () => void;
   onBroadsheet: () => void;
 }
@@ -152,6 +154,9 @@ export function GameMenu(props: MenuProps) {
                 </button>
                 <button className="btn" onClick={props.onNotes}>
                   Copy playtest notes
+                </button>
+                <button className="btn" title="A short code for this world, year, history and challenges, for a friend to be born into the same world with their own spin" onClick={props.onCode}>
+                  <span lang="ja">縁</span> Birth code
                 </button>
                 <button className="btn danger" disabled={props.busy} onClick={props.onNew}>
                   New life
@@ -222,6 +227,10 @@ export function GameMenu(props: MenuProps) {
 
 /** Where each update's news can be found on the Life page (tab ids), newest first. */
 const WHERE: Record<string, { tab: string; label: string }[]> = {
+  "new:0.35.2": [
+    { tab: "menu", label: "Menu (Birth code)" },
+    { tab: "skills", label: "Skills tab" },
+  ],
   "new:0.34": [
     { tab: "undying", label: "Undying tab (Seals, the Last Hour)" },
     { tab: "path", label: "Path tab (Becomings)" },

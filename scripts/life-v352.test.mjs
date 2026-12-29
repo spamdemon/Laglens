@@ -143,3 +143,19 @@ test("fixes the bots found: names filled in, 'an' before a vowel, quieter tithes
   assert.equal(fill(fake, "the one {p} owes", { name: "Aiko Mori" }), "the one Aiko owes");
   assert.equal(fill(fake, "{P}, for the top place", { name: "Aiko Mori" }), "Aiko Mori, for the top place");
 });
+
+test("the Codex and the broadsheet lead with 0.35.2, and every link in it goes somewhere", async () => {
+  const { codex, NEWS } = await import("../src/life/codex.ts");
+  const { PRICE } = await import("../src/life/skills-price.ts");
+  const all = codex();
+  const ids = new Set(all.map((e) => e.id));
+  assert.equal(NEWS[0].id, "new:0.35.2");
+  assert.equal(NEWS[0].sub, "Newest");
+  assert.equal(all.find((e) => e.sub === "Newest").id, "new:0.35.2");
+  for (const r of NEWS[0].related) assert.ok(ids.has(r), `new:0.35.2 links to ${r}`);
+  const body = NEWS[0].body.join(" ");
+  assert.ok(body.includes(`${PRICE.length} skills`), "counts the price skills");
+  assert.match(body, /Birth code/);
+  assert.match(body, /never carries a spin/);
+  assert.doesNotMatch(body, /\{p\}|\{P\}/, "no placeholder left in the text");
+});

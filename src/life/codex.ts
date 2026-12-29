@@ -30,6 +30,7 @@ import { RIVAL_TRAITS } from "./rivals.ts";
 import { SCENARIOS, TIME_FLOW, WORLD_JOBS } from "./worldways.ts";
 import { CHAIN_STEPS, LEAD_ODDS, MISSION_RANKS, MISSION_RISE, OFFICES, RANK_NEED, RANK_PERKS, STIPEND } from "./missions.ts";
 import { CURSES, isGodCurse } from "./curse-defs.ts";
+import { PRICE } from "./skills-price.ts";
 import { READ_CAP, READ_ODDS, READ_SOFT, RISE_EDGE } from "./battle.ts";
 import { BLOW_CAP, BLOW_FLOOR, DODGE_CAP, MEND_CAP, WARD_CAP } from "./core.ts";
 import { FAR_REALMS, LEGEND_AGE, LEGENDS, REACH_AGE } from "./legends.ts";
@@ -1116,10 +1117,24 @@ function v33Entries(): CodexEntry[] {
 /** What's new in each update, newest first (the Codex's "What's new", and the broadsheet since 0.31). */
 export const NEWS: CodexEntry[] = [
   {
+    id: "new:0.35.2",
+    cat: "What's new",
+    title: "0.35.2: livelier early years, powers with a price, and birth codes",
+    sub: "Newest",
+    body: [
+      "A critic bot played many lives the way a curious player does and counted what makes a life-sim dull: years where nothing new happens, the same line over and over, choices that change nothing, a list that jumps by dozens at once, things that tease and never open. What it found was fixed, and a test now holds the game to its numbers.",
+      "Livelier early years: a baby can play, explore, hear stories and copy the grown-ups, and three small questions come once in the first years (a first gift, lost at the market, the night sky). No life goes past 6 without a question of its own.",
+      "Less of the same: robberies, hunger, thieves, lost children, rank-ups, close calls and old masters' hunters are told several ways; a pact's yearly tithe is still paid every year but told only now and then; Light and Shadow marks no longer swap places every year; and what's locked for a long while folds under Not yet.",
+      `Powers with a price (価): ${PRICE.length} skills where the cost is the point, from Empty Bowl and Ground Ear to the Ember Pledge, Kindled Past and the Unkept Promise. Each works in a fight and in life, has a catch you feel, and says what beats it: every skill that knows its counter shows "Beaten by" on its card.`,
+      "Birth codes (縁): Birth code on the life sheet copies a short code for this world, year, what-if history and challenges. A friend enters it on the start screen and is born into the same version of that world, with their own spin, their own dice and their own legacy. Nothing goes online, and a code never carries a spin.",
+      "Fixes the bots found: a scene's foe is named (a blank stood where the name goes), rank names take \"an\" (\"an Ember\"), and beating an echo again teaches like a spar.",
+    ],
+    related: ["skill:ember-pledge", "life:challenges", "new:0.34"],
+  },
+  {
     id: "new:0.34",
     cat: "What's new",
     title: "0.34: every people on one budget, seal anyone you beat, and becoming a world's own kind",
-    sub: "Newest",
     body: [
       `One budget: every people spends the same ${BUDGET} points its own way (growth, surges, years, gifts and the choice of forms), so none grows twice as fast as another. Humans grow ×1.15, every people has a third road of forms and a second deathless form, and humans a fourth road.`,
       `Seal anyone you beat, a person, a beast, a demon, an angel, even a god: into your grimoire as a page, or into yourself, where it may fight to get out. A demon or angel sealed in you offers a pact on terms you choose, and a pact never adds more than +${Math.round(PACT_CAP * 100)}%.`,

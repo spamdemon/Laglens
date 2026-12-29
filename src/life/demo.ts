@@ -88,7 +88,10 @@ function sampleLife(): Life {
 
 /** How the frozen samples were made (pace 2 for the one with scenes): scripts/freeze-sample.mjs runs this to make them again, on purpose. */
 export function autoplaySample(pace = 0): Life {
-  const r = autoplay(newLife({ world: "tenka", seed: 20261222, year: 962, gender: "f", name: "Aoi" }), 17, 5, pace);
+  return settled(autoplay(newLife({ world: "tenka", seed: 20261222, year: 962, gender: "f", name: "Aoi" }), 17, 5, pace));
+}
+/** A grown life with no question left open, so a preview never opens on one it didn't ask for. */
+function settled(r: Result): Life {
   return r.life.pending ? choose(r.life, r.life.pending.options[0].id).life : r.life;
 }
 
@@ -402,9 +405,9 @@ function theShelf() {
     // ?life=reckon fills the shelf too, so the preview shows Iron Soul closing Swap in.
     if (wanted() === "shelf" || wanted() === "reckon") {
       const day = Math.floor(Date.now() / 1000);
-      const valleys = autoplay(newLife({ world: "valleys", seed: 31017, year: 1210, gender: "f", name: "Hana" }), 14).life;
+      const valleys = settled(autoplay(newLife({ world: "valleys", seed: 31017, year: 1210, gender: "f", name: "Hana" }), 14));
       shelfed.set(1, { life: valleys, kept: day - 3 * 86400 });
-      const grey = autoplay(newLife({ world: "grey", seed: 31031, year: 980, gender: "m", name: "Ren" }), 9).life;
+      const grey = settled(autoplay(newLife({ world: "grey", seed: 31031, year: 980, gender: "m", name: "Ren" }), 9));
       shelfed.set(2, { life: grey, kept: day - 3600 });
     }
   }
@@ -447,7 +450,8 @@ export async function lifeExport(_name: string): Promise<string | null> {
 }
 /** As if a life file had been picked: a Tome Kingdom life of twelve years, set on the shelf. */
 export async function lifeImport(): Promise<ShelfEntry[] | null> {
-  const l = autoplay(newLife({ world: "grimoire", seed: 30031, year: 940, gender: "f", name: "Lys" }), 12).life;
+  // Left on its open question: a life file comes back exactly as it was saved, a question waiting included.
+  const l = autoplay(newLife({ world: "grimoire", seed: 30034, year: 940, gender: "f", name: "Lys" }), 12).life;
   theShelf().set(freePlace(), { life: l, kept: Math.floor(Date.now() / 1000) });
   return shelfList();
 }

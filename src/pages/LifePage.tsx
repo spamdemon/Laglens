@@ -389,6 +389,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
       onExport={exportLife}
       onImport={importLife}
       onNotes={copyNotes}
+      onCode={copyCode}
       onNew={() => {
         setMenu(false);
         if (life?.alive) setConfirm("new");
