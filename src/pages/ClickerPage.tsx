@@ -46,6 +46,8 @@ function splitMs(ms: number) {
 const cps = (s: ClickerSettings) => 1000 / s.intervalMs;
 const rateText = (r: number) => (r >= 10 ? Math.round(r).toLocaleString() : r.toFixed(r < 1 ? 2 : 1));
 const FOR_CHOICES = [0, 10, 30, 60, 300, 600, 1800, 3600];
+/** "10 seconds", "5 minutes", "1 hour": a time limit in words. */
+const forWords = (s: number) => (s % 3600 === 0 ? plural(s / 3600, "hour") : s % 60 === 0 ? plural(s / 60, "minute") : plural(s, "second"));
 const BUTTON_WORD: Record<ClickButton, string> = { left: "Left", right: "Right", middle: "Middle" };
 
 export function ClickerPage(props: { notify: (msg: string) => void; active: boolean }) {
@@ -355,10 +357,10 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
                 <select value={FOR_CHOICES.includes(draft.forS) ? draft.forS : "custom"} onChange={(e) => set({ forS: Number(e.target.value) })} aria-label="Stop after">
                   {FOR_CHOICES.map((v) => (
                     <option key={v} value={v}>
-                      {v === 0 ? (draft.holdDown ? "Until I stop it" : "No time limit") : span(v * 1000)}
+                      {v === 0 ? (draft.holdDown ? "Until I stop it" : "No time limit") : forWords(v)}
                     </option>
                   ))}
-                  {!FOR_CHOICES.includes(draft.forS) && <option value="custom">{span(draft.forS * 1000)}</option>}
+                  {!FOR_CHOICES.includes(draft.forS) && <option value="custom">{forWords(draft.forS)}</option>}
                 </select>
               </label>
             </div>
