@@ -91,6 +91,7 @@ import { BloodlineCard, OrderHall, WorldTree } from "./LifeV30";
 import { Broadsheet, DevPanel, GameMenu, ShelfList, SHELF_MAX } from "./LifeV31";
 import { BecomingHall } from "./LifeV34";
 import { GrimoirePanel, RegimenCards, SpellLadder, WallCard } from "./LifeV36";
+import { CastRoster, castCounts } from "./LifeV38";
 import { useAdmin } from "../admin";
 import { ghost, SPIRIT_NAME } from "../life/undying";
 import { jobTitle } from "../life/jobs";
@@ -358,7 +359,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   const copyNotes = () =>
     life &&
     navigator.clipboard
-      .writeText(playtestNotes(withPace(life), graves, { shelf: shelf.length, embers: legacy.embers ?? 0, crest: legacy.crest, race: canChoosePeople(legacy), threadsEver: threadsMet(legacy, life).size }))
+      .writeText(playtestNotes(withPace(life), graves, { shelf: shelf.length, embers: legacy.embers ?? 0, crest: legacy.crest, race: canChoosePeople(legacy), threadsEver: threadsMet(legacy, life).size, castEver: castCounts(life, legacy).all }))
       .then(() => notify("Playtest notes copied."))
       .catch((e) => notify(`Couldn't copy: ${errMsg(e)}`));
   /** The broadsheet's "where to find it": a tab, the menu, or a Codex article. */
@@ -625,7 +626,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
                   <ActionList life={life} group="fight" filter={(a) => !a.id.startsWith("spot:")} onAct={(id) => apply(act(life, id))} />
                 </>
               )}
-              {shownTab === "people" && <People life={life} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "people" && <People life={life} legacy={legacy} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "chronicle" && <Chronicle life={life} w={w} />}
               {shownTab === "path" && <PathTab life={life} w={w} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "graveyard" && <Graveyard graves={graves} onClear={() => setConfirm("clear")} />}
@@ -989,15 +990,42 @@ function Powers(props: { life: Life; w: World; onAct: (id: string) => void; onLi
   );
 }
 
-function People(props: { life: Life; onAct: (id: string) => void }) {
+function People(props: { life: Life; legacy: Legacy; onAct: (id: string) => void }) {
   const { life } = props;
+  // Since 0.38: your people, or the cast of forty on your world's timeline.
+  const [view, setView] = useState<"yours" | "cast">("yours");
   const all = actions(life).filter((a) => a.group === "people");
   const forPerson = (id: string) => all.filter((a) => a.id.startsWith(`person:${id}:`));
   const general = all.filter((a) => !a.id.startsWith("person:"));
   const order = ["mother", "father", "spouse", "partner", "child", "sibling", "lord", "mentor", "follower", "friend", "rival"];
   const people = [...life.people].sort((a, b) => Number(b.alive) - Number(a.alive) || order.indexOf(a.role) - order.indexOf(b.role));
+  const tabs = (
+    <div className="tabs life-subtabs" role="tablist" aria-label="People">
+      {(
+        [
+          ["yours", "Your people", "絆"],
+          ["cast", "The cast", "縁"],
+        ] as const
+      ).map(([id, label, jp]) => (
+        <button key={id} role="tab" aria-selected={view === id} className={`tab ${view === id ? "active" : ""}`} onClick={() => setView(id)}>
+          <span className="life-tab-jp" lang="ja" aria-hidden>
+            {jp}
+          </span>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  if (view === "cast")
+    return (
+      <div className="life-people">
+        {tabs}
+        <CastRoster life={life} legacy={props.legacy} />
+      </div>
+    );
   return (
     <div className="life-people">
+      {tabs}
       <div className="life-actions">
         {general.map((a) => (
           <ActionButton key={a.id} a={a} onAct={props.onAct} />

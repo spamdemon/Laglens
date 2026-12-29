@@ -49,6 +49,8 @@ export interface Legacy {
   unmadeEver?: WorldId[];
   /** Since 0.37: how many times this soul has become the God of All Worlds. */
   crowned?: number;
+  /** Since 0.38: everyone of the cast of forty this soul has crossed paths with, in any life (cast40.ts ids). */
+  castMet?: string[];
 }
 
 export const SETTLED_KEPT = 50;
@@ -88,6 +90,7 @@ export function fixLegacy(x: unknown, known: WorldId[]): Legacy {
     ...(typeof l.crest === "string" && CRESTS.some((c) => c.id === l.crest) ? { crest: l.crest } : {}),
     ...(Array.isArray(l.unmadeEver) && l.unmadeEver.some((w) => known.includes(w as WorldId)) ? { unmadeEver: [...new Set(l.unmadeEver.filter((w): w is WorldId => known.includes(w as WorldId)))] } : {}),
     ...(num(l.crowned, 0, 1000) > 0 ? { crowned: Math.floor(num(l.crowned, 0, 1000)) } : {}),
+    ...(Array.isArray(l.castMet) && l.castMet.length ? { castMet: [...new Set(l.castMet.filter((x): x is string => typeof x === "string" && /^[a-z]+(-[a-z]+)?$/.test(x)))].slice(0, 1000) } : {}),
   };
 }
 

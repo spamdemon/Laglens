@@ -791,6 +791,16 @@ pub fn for_claude() -> serde_json::Value {
             "worldsUnmadeTowardCrown": ever.len(),
             "godOfAllWorlds": all_god,
         });
+        // Since 0.38: the cast of forty, as counts only (never their names): how many of this world's forty this life
+        // has crossed paths with, how many are among its people now, and whose fates came and how many it stood through.
+        let count = |p: &str| flags.map_or(0, |f| f.keys().filter(|k| k.starts_with(p)).count());
+        v["cast"] = serde_json::json!({
+            "metThisLife": count("met:") + count("cast:"),
+            "ofForty": 40,
+            "amongYourPeople": l.get("people").and_then(|p| p.as_array()).map_or(0, |p| p.iter().filter(|x| x["alive"] == true && x["cast"].is_string()).count()),
+            "fatesCome": count("fate:"),
+            "fatesStoodThrough": count("saved:"),
+        });
         v
     });
     let legacy = load_legacy().map(|g| {
@@ -808,6 +818,8 @@ pub fn for_claude() -> serde_json::Value {
             "feats": g.get("feats").and_then(|f| f.as_object()).map(|f| f.keys().cloned().collect::<Vec<_>>()),
             "collectionCount": g.get("found").and_then(|f| f.as_array()).map_or(0, |f| f.len()),
             "threadsEverMet": g.get("threads").and_then(|f| f.as_array()).map_or(0, |f| f.len()),
+            "castEverMet": g.get("castMet").and_then(|f| f.as_array()).map_or(0, |f| f.len()),
+            "castOfAll": 400,
             "recentJudgments": g.get("verdicts").and_then(|v| v.as_array()).map(|v| v.iter().rev().take(5).map(|x| serde_json::json!({ "world": x["world"], "verdict": x["verdict"], "points": x["points"] })).collect::<Vec<_>>()),
         })
     });
@@ -1484,6 +1496,34 @@ mod tests {
             g["flags"] = serde_json::json!({ "allGod": 1040 });
             save(&g).unwrap();
             assert_eq!(for_claude()["playing"]["realms"]["godOfAllWorlds"], true);
+        });
+    }
+
+    #[test]
+    fn ask_sees_the_cast_of_forty_as_counts_and_never_their_names() {
+        with_temp_data_dir(|| {
+            let mut l = life("tenka", "Aoi");
+            l["flags"] = serde_json::json!({ "met:tenka-ryn": 977, "met:tenka-tenmei": 979, "cast:lanshui": 2, "castYear:lanshui": 975, "fate:tenka-hibana": 1, "saved:tenka-hibana": 1 });
+            l["people"] = serde_json::json!([
+                { "id": "p1", "name": "Ryn Valcor", "role": "friend", "alive": true, "cast": "tenka-ryn", "bond": 60, "age": 19, "gender": "m" },
+                { "id": "p2", "name": "Sora Tenmei", "role": "rival", "alive": false, "cast": "tenka-tenmei", "bond": 40, "age": 27, "gender": "f" },
+                { "id": "p3", "name": "Mother", "role": "mother", "alive": true, "bond": 80, "age": 44, "gender": "f" },
+            ]);
+            save(&l).unwrap();
+            let mut g = legacy();
+            g["castMet"] = serde_json::json!(["tenka-nire", "valleys-ane", "suzume"]);
+            save_legacy(&g).unwrap();
+            let all = for_claude();
+            let c = &all["playing"]["cast"];
+            // castYear: is a 0.32 scene's clock, not a meeting.
+            assert_eq!((c["metThisLife"].clone(), c["ofForty"].clone()), (serde_json::json!(3), serde_json::json!(40)));
+            assert_eq!(c["amongYourPeople"], 1);
+            assert_eq!((c["fatesCome"].clone(), c["fatesStoodThrough"].clone()), (serde_json::json!(1), serde_json::json!(1)));
+            assert_eq!((all["legacy"]["castEverMet"].clone(), all["legacy"]["castOfAll"].clone()), (serde_json::json!(3), serde_json::json!(400)));
+            let text = all.to_string();
+            for name in ["Ryn Valcor", "Sora Tenmei", "tenka-ryn", "tenka-nire"] {
+                assert!(!text.contains(name), "Ask must not see {name}");
+            }
         });
     }
 

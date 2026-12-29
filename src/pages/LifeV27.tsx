@@ -26,6 +26,7 @@ import { NATURES, type NatureId } from "../life/natures";
 import { absorbLevel, absorbOdds, bindBlock, canBind, digesting, TASTES } from "../life/spoils";
 import { canSeal, HOW, sealKind, sealOdds, shareOf, type SealHow } from "../life/sealing";
 import type { Ctx } from "../life/core";
+import { CAST40, castMember, metThisLife, rosterOf } from "../life/cast40";
 
 export const KIND: Record<Battle["kind"], [string, string]> = {
   duel: ["Duel", "一騎打ち"],
@@ -746,7 +747,7 @@ function realmLine(l: Life): string {
   return `Below & above: underworld ${floorsOf(l, l.world, "under")}/3, heaven ${floorsOf(l, l.world, "heaven")}/3, floors in all ${floorsBeaten(l)} (×${realmMult(l).toFixed(2)}); outer god ${outerBeaten(l, l.world) ? "beaten" : "not beaten"}; worlds unmade toward the crown ${ever.length} of ${WORLDS.length}${ever.length ? ` (${ever.join(", ")})` : ""}; God of All Worlds: ${l.flags.allGod ? "yes" : "no"}`;
 }
 
-export function playtestNotes(life: Life, graves: { age: number; cause: string; world: string }[], soul?: { shelf: number; embers: number; crest?: string; race?: boolean; threadsEver?: number }): string {
+export function playtestNotes(life: Life, graves: { age: number; cause: string; world: string }[], soul?: { shelf: number; embers: number; crest?: string; race?: boolean; threadsEver?: number; castEver?: number }): string {
   const w = world(life.world);
   const l = life;
   const office = Object.entries(l.office ?? {})
@@ -785,6 +786,8 @@ export function playtestNotes(life: Life, graves: { age: number; cause: string; 
     wallLine(l, w),
     // Since 0.37: below, above and outside.
     realmLine(l),
+    // Since 0.38: the cast of forty.
+    castLine(l, soul?.castEver),
     // Since 0.33: the run report, the rest of what the run did (ids and counts only).
     ...runReport(l),
     `Recent deaths: ${graves
@@ -795,6 +798,17 @@ export function playtestNotes(life: Life, graves: { age: number; cause: string; 
 }
 
 /** The 0.32 scenes in the playtest notes: how many came up, of which kind, the cast known, the pace. Ids and counts only. */
+/** Since 0.38: the cast of forty met in this life, how they came, their fates, and the soul's count of all 400. */
+function castLine(l: Life, ever?: number): string {
+  const met = metThisLife(l);
+  const here = rosterOf(l.world).filter((m) => met.includes(m.id)).length;
+  const known = l.people.filter((p) => p.cast && castMember(p.cast));
+  const roles = (["friend", "rival", "mentor", "follower"] as const).map((r) => `${r} ${known.filter((p) => p.role === r).length}`).join(", ");
+  const fates = Object.keys(l.flags).filter((k) => k.startsWith("fate:")).length;
+  const saved = Object.keys(l.flags).filter((k) => k.startsWith("saved:")).length;
+  return `Cast of forty: met ${here} of 40 here (${known.length} of the new cast as people: ${roles}); fates come ${fates}, stood through ${saved}${ever !== undefined ? `; soul has met ${ever} of ${CAST40.length + 30}` : ""}`;
+}
+
 function scenesLine(l: Life, ever?: number): string {
   const seen = threadsSeen(l.flags);
   const by = THREAD_KINDS.map((k) => `${k.id} ${seen.filter((id) => THREADS.find((t) => t.id === id)?.kind === k.id).length}`).join(", ");

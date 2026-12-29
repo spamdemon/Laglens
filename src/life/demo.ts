@@ -14,6 +14,7 @@ import { bookById, placeOf, PLACES } from "./places.ts";
 import { fireThread } from "./threads.ts";
 import { THREADS } from "./threads-all.ts";
 import { becomeKind, becomingFor } from "./becomings.ts";
+import { castMember, castTier, meetCast } from "./cast40.ts";
 
 /** The 0.25 roads, seals and pacts: the sample story stays out of them. */
 const UNDYING_IDS = ["road:", "vessel:", "hidden:", "pact:", "seal:", "spirit:", "form:f3-"];
@@ -277,6 +278,20 @@ function realmLife(): Life {
   return l;
 }
 
+/**
+ * ?life=cast: the sample life (Tenka, year 979) with Ryn Valcor of the cast already a friend, and Sora Tenmei,
+ * the reigning champion, crossing your path right now. The legacy remembers a few of the cast met in other lives.
+ */
+function castLife(): Life {
+  return run(sampleLife(), (c) => {
+    const ryn = castMember("tenka-ryn")!;
+    const age = c.l.birthYear + c.l.age - ryn.born;
+    c.l.flags["met:tenka-ryn"] = 977;
+    c.addPerson("friend", { name: ryn.name, gender: ryn.gender, age, note: ryn.note, nature: ryn.nature, cast: ryn.id, bond: 62, tier: castTier(ryn, age) });
+    meetCast(c, castMember("tenka-tenmei")!);
+  }).life;
+}
+
 function curseLife(): Life {
   const l = climbLife();
   return run(l, (c) => {
@@ -415,7 +430,7 @@ const wanted = () => (typeof location !== "undefined" ? new URLSearchParams(loca
 export async function lifeLoad(): Promise<Life | null> {
   if (saved === undefined) {
     const w = wanted();
-    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "lasthour" ? lastHourLife() : w === "becoming" ? becomingLife() : w === "sealspoils" ? sealSpoilsLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "wall" ? wallLife() : w === "realm" ? realmLife() : w === "threads" ? threadsLife() : w === "reckon" ? reckonLife() : sampleLife();
+    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "lasthour" ? lastHourLife() : w === "becoming" ? becomingLife() : w === "sealspoils" ? sealSpoilsLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "wall" ? wallLife() : w === "realm" ? realmLife() : w === "cast" ? castLife() : w === "threads" ? threadsLife() : w === "reckon" ? reckonLife() : sampleLife();
   }
   return saved ? structuredClone(saved) : null;
 }
@@ -499,7 +514,7 @@ export async function lifeClearGraveyard(): Promise<void> {
   graves = [];
 }
 export async function lifeLegacyLoad(): Promise<Legacy | null> {
-  if (legacy === undefined) legacy = wanted() === "new" ? null : wanted() === "threads" ? { ...sampleLegacy(), threads: ["valleys:kite-river", "capital:paper-crane", "tenka:jade-gate-thugs", "secret-den", "parent-story"] } : sampleLegacy();
+  if (legacy === undefined) legacy = wanted() === "new" ? null : wanted() === "threads" ? { ...sampleLegacy(), threads: ["valleys:kite-river", "capital:paper-crane", "tenka:jade-gate-thugs", "secret-den", "parent-story"] } : wanted() === "cast" ? { ...sampleLegacy(), castMet: ["tenka-nire", "valleys-ane", "capital-tsunekage", "suzume"] } : sampleLegacy();
   return legacy ? structuredClone(legacy) : null;
 }
 export async function lifeLegacySave(g: Legacy): Promise<void> {

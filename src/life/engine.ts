@@ -109,6 +109,7 @@ import {
   yearly,
 } from "./systems.ts";
 import { threadYear } from "./threads.ts";
+import { CAST40_EVENT, castYear, oldAt } from "./cast40.ts";
 import { WALL_EVENT, wallActions, wallCap } from "./walls.ts";
 import { regimenActions, regimenMult } from "./regimens.ts";
 import { realmMult } from "./realms.ts";
@@ -260,7 +261,7 @@ const pointsFor = (l: Life, a: { group: string }) => (isSocial(a) ? (l.sp ?? 0) 
 
 // ------------------------------------------------------------------ context
 
-const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, PACT_EVENT, BECOMING_EVENT, WALL_EVENT, MISSION_EVENT, ENCOUNTER_EVENT, EXAM_EVENT, ...w.events, ...SCENARIO_EVENTS, ...THREAD_EVENTS];
+const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, PACT_EVENT, BECOMING_EVENT, WALL_EVENT, MISSION_EVENT, ENCOUNTER_EVENT, EXAM_EVENT, CAST40_EVENT, ...w.events, ...SCENARIO_EVENTS, ...THREAD_EVENTS];
 
 function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx {
   const w = world(l.world);
@@ -1505,7 +1506,8 @@ function year(c: Ctx) {
     if (!p.alive) continue;
     p.age++;
     p.bond = clamp(p.bond - 2);
-    const old = p.age - 60;
+    // Since 0.38 the long-lived of the cast age on their own clock.
+    const old = p.age - oldAt(p);
     // A world's head (becomings.ts) doesn't die of age.
     if (old > 0 && p.role !== "lord" && c.chance(Math.min(0.5, (old / 30) ** 2) * careMult(l))) {
       p.alive = false;
@@ -1573,6 +1575,8 @@ function year(c: Ctx) {
   if (l.alive) scenarioYear(c);
   // Since 0.32: one of the threads, at the pace chosen in the menu, when nothing else is waiting.
   if (l.alive) threadYear(c, THREADS);
+  // Since 0.38: the cast of forty grow, meet their fates, and cross your path in their own years.
+  if (l.alive) castYear(c);
   l.ap = apFor(l);
   l.sp = spFor(l);
 }

@@ -1289,13 +1289,13 @@ test("v0.31: the broadsheet prints the newest update first and its links go wher
   const paper = page.getByRole("dialog", { name: "The Kakusei Broadsheet" });
   await expect(paper.locator(".life-paper-jp")).toHaveText("覚醒新報");
   await expect(paper.locator(".life-paper-line")).toContainText(/Special edition · Kakusei \d+\.\d+\.\d+ · \d+ updates in print/);
-  // Since 0.37 below, above and outside is the front page; 0.36 and 0.35.2 come next.
-  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.37 · Newest");
-  await expect(paper.locator(".life-paper-lead h3")).toHaveText("Below, above and outside");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.36");
-  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("Worlds true to themselves");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(1)).toHaveText("No. 0.35.2");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(2)).toHaveText("No. 0.34");
+  // Since 0.38 the cast of forty is the front page; 0.37, 0.36 and 0.35.2 come next.
+  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.38 · Newest");
+  await expect(paper.locator(".life-paper-lead h3")).toHaveText("A cast of forty in every world");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.37");
+  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("Below, above and outside");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(1)).toHaveText("No. 0.36");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(2)).toHaveText("No. 0.35.2");
   await expect(paper.locator(".life-paper-item .life-paper-kicker").last()).toHaveText("No. 0.18");
   // A tab link closes the paper and opens the tab.
   await paper.locator(".life-paper-item").filter({ hasText: "No. 0.34" }).getByRole("button", { name: "Path tab (Becomings)" }).click();
@@ -1834,4 +1834,57 @@ test("v0.37: Copy playtest notes says the floors below and above, the outer god 
   const notes = await page.evaluate(() => navigator.clipboard.readText());
   expect(notes).toContain("Below & above: underworld 2/3, heaven 0/3, floors in all 2 (×1.04); outer god not beaten; worlds unmade toward the crown 3 of 10 (");
   expect(notes).toContain("God of All Worlds: no");
+});
+
+test("v0.38: you cross paths with one of the cast in their own year, and the People tab's cast shows them met", async ({ page }) => {
+  await open(page, "?life=cast");
+  // Sora Tenmei of Tenka is 27 in year 979: who she is, what she says, her power, and the ways to know her.
+  await expect(page.getByText("You cross paths with Sora Tenmei, 27: the reigning champion, whom the gods have noticed.")).toBeVisible();
+  await expect(page.getByText(/She has God-Watched Ki: ki so bright the bored gods have started to watch her\./)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Challenge Sora" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Walk on" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /teach you|under your wing/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Make a friend of Sora" }).click();
+  await page.getByRole("tab", { name: /People/ }).first().click();
+  const people = page.locator(".life-people");
+  await expect(people.locator(".life-person").filter({ hasText: "Sora Tenmei" })).toContainText("friend");
+  await page.getByRole("tab", { name: "The cast" }).click();
+  const cast = page.locator(".life-cast");
+  // Ryn and Sora met in this life, Nire in another (the legacy), of Tenka's forty; six of all 400 across lives.
+  await expect(cast.locator(".life-cast-count")).toContainText("Met 3 of 40 in Tenka, Under-Heaven");
+  await expect(cast.locator(".life-cast-count")).toContainText("6 of 400 across your lives · year 979, the Present");
+  const present = cast.getByRole("region", { name: "the Present" });
+  await expect(present.locator("h4")).toContainText("The Present (950 on) · your era");
+  const sora = present.getByRole("listitem", { name: "Sora Tenmei" });
+  await expect(sora).toContainText("proud · Met in this life · age 27");
+  await expect(sora).toContainText("God-Watched Ki: Ki so bright the bored gods have started to watch her.");
+  await expect(sora).toContainText("Blooms early");
+  await expect(present.getByRole("listitem", { name: "Ryn Valcor" })).toContainText("Wakes at 15");
+  await expect(cast.getByRole("region", { name: "the Age of Tournaments" }).getByRole("listitem", { name: "Nire Midorikawa" })).toContainText("Met in another life · born 880");
+  // Nobody unmet is named: those around now are a rumour, the rest one line per era.
+  await expect(cast.getByRole("region", { name: "the Age of Tournaments" }).getByRole("listitem", { name: /Someone of the Age of Tournaments: Around now/ })).toHaveCount(3);
+  // A rumour beside a long card keeps its own height instead of stretching to match it (found in the 0.38 screenshots).
+  const tournaments = cast.getByRole("region", { name: "the Age of Tournaments" });
+  const nire = (await tournaments.getByRole("listitem", { name: "Nire Midorikawa" }).boundingBox())!;
+  const rumour = (await tournaments.getByRole("listitem", { name: /Around now/ }).first().boundingBox())!;
+  expect(Math.abs(rumour.y - nire.y)).toBeLessThan(2);
+  expect(rumour.height).toBeLessThan(nire.height * 0.9);
+  await expect(cast.getByRole("region", { name: "the Age of Martial Saints" })).toContainText("10 lived before your time");
+  await expect(present).toContainText("2 are children now, 4 aren't born yet");
+  await expect(cast.getByRole("region", { name: "In any age" }).getByRole("listitem")).toHaveCount(3);
+  await expect(cast).not.toContainText("Kesh Varrun");
+  // Back to your people.
+  await page.getByRole("tab", { name: "Your people" }).click();
+  await expect(page.locator(".life-cast")).toHaveCount(0);
+  await expect(people.locator(".life-person").first()).toBeVisible();
+});
+
+test("v0.38: Copy playtest notes counts the cast of forty met, how they came, their fates and the soul's count", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, "?life=cast");
+  await page.getByRole("button", { name: "Make a friend of Sora" }).click();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Copy playtest notes" }).click();
+  const notes = await page.evaluate(() => navigator.clipboard.readText());
+  expect(notes).toMatch(/Cast of forty: met 2 of 40 here \(2 of the new cast as people: friend 2, rival 0, mentor 0, follower 0\); fates come 0, stood through 0; soul has met 6 of 400/);
 });

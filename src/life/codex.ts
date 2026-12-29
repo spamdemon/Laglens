@@ -43,6 +43,7 @@ import { READ_CAP, READ_ODDS, READ_SOFT, RISE_EDGE } from "./battle.ts";
 import { BLOW_CAP, BLOW_FLOOR, DODGE_CAP, MEND_CAP, WARD_CAP } from "./core.ts";
 import { FAR_REALMS, LEGEND_AGE, LEGENDS, REACH_AGE } from "./legends.ts";
 import { NATURES } from "./natures.ts";
+import { CAST40, FATE_BOND, castOfWorld } from "./cast40.ts";
 import { encounterList } from "./encounters.ts";
 import { QUIRKS, STAGES } from "./chronicle.ts";
 import { TOWN_ODDS, TOWN_WAYS, townGives, townTestName } from "./townways.ts";
@@ -599,6 +600,22 @@ function waysEntries(): CodexEntry[] {
         "The Gods tab (Below & above) shows a seal for every world, lit for each one your soul has unmade.",
       ],
       related: ["ways:outer", "ways:below"],
+    },
+    // Since 0.38: the cast of forty in every world.
+    {
+      id: "ways:cast",
+      cat: "Ways",
+      title: "The cast of forty",
+      sub: "Forty people of every world, in their own years · 縁 · since 0.38",
+      body: [
+        `Every world has forty people of its own: ${CAST40.length + CAST.length} in all. ${CAST40.length / WORLDS.length} of each world's forty live in their own years of its history, from its first era to now; you meet them only if your life crosses theirs. The three of 0.32 turn up in any age.`,
+        `From age 8, in a year when one of them is grown and alive, you may cross paths (more often with more scenes in the menu's pace). They say who they are and what their power does, and you choose: a friend, a rival to duel, a teacher if they're 15 or more years older, someone to take under your wing if they're 10 or more younger, or walk on. Each can be met once a life.`,
+        "Each has a power of their own, and it grows the way theirs does: some bloom early and fade, some grow steadily, some are late bloomers, some wake all at once at a given age, and some never stop growing. The people you know of the cast rise with it, year by year, and the log says so. The long-lived (spirits, elves, oni, star-born and others) grow and age on a longer clock.",
+        `Some have a fate the world's history has waiting. If you know them and still care (bond ${FATE_BOND} or more) when it comes, you can stand with them: win, and history waits, with karma for it; lose, and it happens with you beside them. Otherwise it happens as it always did.`,
+        "The People tab's The cast (縁) lays out your world's forty era by era: the ones you've met with their power and how it grows, the ones around now as a rumour, and the rest as someone of their era. It counts how many you've met in this world and how many of all of them your soul has met across its lives.",
+        ...WORLDS.map((w) => `${w.name}: ${castOfWorld(w.id).length} in their own years, ${w.eras.map((e) => `${castOfWorld(w.id).filter((m) => m.born >= e.from && m.born < (w.eras[w.eras.indexOf(e) + 1]?.from ?? Infinity)).length} of ${e.name}`).join(", ")}.`),
+      ],
+      related: ["people:natures", "people:memory"],
     },
     {
       id: "ways:sense",
@@ -1229,10 +1246,23 @@ function v33Entries(): CodexEntry[] {
 /** What's new in each update, newest first (the Codex's "What's new", and the broadsheet since 0.31). */
 export const NEWS: CodexEntry[] = [
   {
+    id: "new:0.38",
+    cat: "What's new",
+    title: "0.38: a cast of forty in every world",
+    sub: "Newest",
+    body: [
+      `${CAST40.length} new people of the worlds' own (${CAST40.length / WORLDS.length} a world), with the three of 0.32 making forty to a world and ${CAST40.length + CAST.length} in all. Each lives in their own years of the world's history: you meet them only if your life crosses theirs.`,
+      "Each has a power of their own and a way it grows: early, steady, late, waking all at once, or never stopping. The people of the cast you know rise with it, year by year.",
+      "Their place in history: some have a fate waiting. Stand with them when it comes, and history can wait.",
+      "Meet them your way: a friend, a rival, a teacher, someone under your wing, or walk on, by your ages and theirs.",
+      "The People tab's The cast (縁): your world's forty era by era, met and not, and how many your soul has met across its lives.",
+    ],
+    related: ["ways:cast"],
+  },
+  {
     id: "new:0.37",
     cat: "What's new",
     title: "0.37: below, above and outside",
-    sub: "Newest",
     body: [
       `Every world's underworld (冥): ${UNDERWORLDS.map((r) => r.name).join(", ")}. Walk it alive from age ${REALM_AGE}, three floors down, each kept by someone of that world. Rule it and you know the way out if you ever fall there when you die.`,
       `Every world's heaven (天): ${HEAVENS.map((r) => r.name).join(", ")}. Three tiers up, open only to karma ${HEAVEN_KARMA} or more; stand at the top and you rise one level higher when you die. Every floor or tier is ×${FLOOR_EDGE} to your power for the life.`,
