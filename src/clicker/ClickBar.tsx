@@ -22,11 +22,13 @@ export function ClickBar() {
       .catch((e) => setErr(errMsg(e)));
     let off: (() => void) | undefined;
     let gone = false;
+    let was = "";
     onClicker((x) => {
       setSt(x);
       setErr("");
-      // The chosen recording can change when one is saved.
-      if (x.mode === "idle") clickerLoad().then((a) => setS(a.settings)).catch(() => {});
+      // The chosen recording can change when one is saved, and what the clicker presses when it starts.
+      if (x.mode !== was) clickerLoad().then((a) => setS(a.settings)).catch(() => {});
+      was = x.mode;
     }).then((f) => (gone ? f() : (off = f)));
     return () => {
       gone = true;
@@ -49,7 +51,7 @@ export function ClickBar() {
       </span>
       <span className="clickbar-lamp" aria-hidden />
       <span className="clickbar-text" role="status" aria-live="polite" data-tauri-drag-region>
-        {err || (idle ? st.message ?? "Ready." : nowLine(st))}
+        {err || (idle ? st.message ?? "Ready." : nowLine(st, s ?? undefined))}
       </span>
       {idle ? (
         <>

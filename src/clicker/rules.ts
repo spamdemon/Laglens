@@ -18,6 +18,18 @@ export const BOX_MAX = 4000;
 export const STUCK_SPINS = 3;
 export const HISTORY_MAX = 50;
 const COORD_MAX = 100_000;
+// The clicker's own (since 0.35.3).
+export const SPOTS_MAX = 50;
+export const FOR_MAX_S = 86_400;
+export const PRESS_MIN_MAX_MS = 200;
+export const LOOK_MIN_MS = 100;
+/** Keys the clicker can press, by name: the same list as clicker::CLICK_KEYS. */
+export const CLICK_KEYS = [
+  ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+  ..."1234567890",
+  "Space", "Enter", "Tab", "Backspace", "Esc", "Shift", "Ctrl", "Up", "Down", "Left", "Right",
+  ...Array.from({ length: 12 }, (_, i) => `F${i + 1}`),
+];
 export const SPIN_KEYS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", ..."1234567890", "Space", "Enter"];
 export const DEFAULT_SPIN: ClickSpin = {
   how: "click",
@@ -63,6 +75,14 @@ export const DEFAULT_SETTINGS: ClickerSettings = {
   robloxNoSleep: true,
   spin: DEFAULT_SPIN,
   version: 1,
+  press: "button",
+  key: "E",
+  holdDown: false,
+  forS: 0,
+  inTurn: false,
+  spots: [],
+  mouseBack: false,
+  pressMinMs: 0,
 };
 
 export function hotkeyLabel(h: ClickHotkey): string {
@@ -73,7 +93,19 @@ export function hotkeyLabel(h: ClickHotkey): string {
 export function checkSettings(s: ClickerSettings): string | null {
   if (!(s.intervalMs >= 1 && s.intervalMs <= 86_400_000) || !Number.isInteger(s.intervalMs)) return "The time between clicks must be from 1 millisecond to 24 hours.";
   if (s.jitterMs > Math.floor(s.intervalMs / 2)) return "The random bit can be at most half the time between clicks.";
-  if (s.holdMs > 1000 || (s.holdMs > 0 && s.holdMs * (s.double ? 2 : 1) >= s.intervalMs)) return "Holding each click must be shorter than the time between clicks, and at most a second.";
+  const presses = s.double ? 2 : 1;
+  if (s.holdMs > 1000 || (s.holdMs > 0 && s.holdMs * presses >= s.intervalMs)) return "Holding each click must be shorter than the time between clicks, and at most a second.";
+  if (s.spots.length > SPOTS_MAX) return `At most ${SPOTS_MAX} spots in turn.`;
+  for (const [i, p] of s.spots.entries()) {
+    if (Math.abs(p.x) > COORD_MAX || Math.abs(p.y) > COORD_MAX) return `Spot ${i + 1} isn't on any screen.`;
+    if (p.waitMs !== null) {
+      if (!(p.waitMs >= 1 && p.waitMs <= 86_400_000)) return `The wait after spot ${i + 1} must be from 1 millisecond to 24 hours.`;
+      if (s.holdMs > 0 && s.holdMs * presses >= p.waitMs) return `The wait after spot ${i + 1} must be longer than holding its click.`;
+    }
+  }
+  if (s.forS > FOR_MAX_S) return "Stop after at most 24 hours.";
+  if (s.pressMinMs > PRESS_MIN_MAX_MS) return `Each press can be made to last at most ${PRESS_MIN_MAX_MS} ms.`;
+  if (!CLICK_KEYS.includes(s.key)) return `${s.key} isn't a key the clicker can press: pick one from the list.`;
   if (s.delayS > 10) return "Wait at most 10 seconds before starting.";
   if (!(s.robloxEveryMin >= 1 && s.robloxEveryMin <= 19)) return "Nudge Roblox every 1 to 19 minutes: it disconnects after 20.";
   if (s.times > 10_000_000) return "At most 10000000 clicks at a time.";
@@ -85,6 +117,10 @@ export function checkSettings(s: ClickerSettings): string | null {
   }
   for (let i = 0; i < keys.length; i++) {
     if (keys.slice(i + 1).some((b) => hotkeyLabel(b) === hotkeyLabel(keys[i]))) return `${hotkeyLabel(keys[i])} is used twice: each hotkey needs its own key.`;
+  }
+  if (s.press === "key" && s.hotkeysOn) {
+    const h = keys.find((k) => !k.ctrl && !k.alt && !k.shift && k.key === s.key);
+    if (h) return `${hotkeyLabel(h)} is one of Kakusei's hotkeys: pressing it would stop the clicker. Pick another key, or give that hotkey another key.`;
   }
   return checkSpin(s.spin);
 }
@@ -221,8 +257,20 @@ export function stepWords(s: ClickStep): string {
     }
     case "key":
       return `${keyName(s.vk)} ${s.down ? "down" : "up"}`;
+    case "look":
+      return `Wait for ${s.gone ? "the colour to go" : "the colour"} at ${s.x}, ${s.y} (at most ${span(s.max)}), else ${s.go ? "go on" : "stop"}`;
   }
 }
+
+/** Clicks a second as the page shows them: 9.96 → "10", 2.24 → "2.2", 4 → "4" (the same as the core's per_sec_text). */
+export function perSecText(r: number): string {
+  if (r >= 9.95) return `${Math.round(r)}`;
+  const t = r.toFixed(1);
+  return t.endsWith(".0") ? t.slice(0, -2) : t;
+}
+
+/** The time between clicks for this many a second (at most 1000). */
+export const intervalFor = (perSec: number): number => Math.min(86_400_000, Math.max(1, Math.round(1000 / perSec)));
 
 /** "1.2 s", "3 min 4 s", "1 h 2 min". */
 export function span(ms: number): string {
@@ -236,11 +284,16 @@ export function span(ms: number): string {
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 /** What runs now, in a line. */
-export function nowLine(st: ClickerStatus): string {
+export function nowLine(st: ClickerStatus, s?: ClickerSettings): string {
   const wait = st.startsInMs > 0 ? `Starting in ${Math.ceil(st.startsInMs / 1000)} s: get to your game.` : "";
+  const left = st.endsInMs !== null && st.endsInMs !== undefined ? `, ${span(Math.max(0, st.endsInMs - st.startsInMs))} left` : "";
   switch (st.mode) {
-    case "clicking":
-      return wait || `Clicking: ${plural(st.clicks, "click")} so far.`;
+    case "clicking": {
+      if (wait) return wait;
+      if (s?.holdDown) return `Holding ${s.press === "key" ? s.key : `the ${s.button} button`} down${left}.`;
+      const rate = st.perSec ? `, ${perSecText(st.perSec)} a second` : "";
+      return `${s?.press === "key" ? `Pressing ${s.key}` : "Clicking"}: ${plural(st.clicks, s?.press === "key" ? "press" : "click", s?.press === "key" ? "presses" : "clicks")} so far${rate}${left}.`;
+    }
     case "recording":
       return `Recording: ${plural(st.recorded, "thing")} kept. Kakusei's own windows aren't recorded.`;
     case "playing":

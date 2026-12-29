@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   clickerBar,
   clickerClick,
+  clickerColourSpot,
   clickerDelete,
   clickerExport,
+  clickerFollow,
   clickerImport,
   clickerLoad,
   clickerMacro,
@@ -19,9 +21,9 @@ import { Modal } from "../components/Modal";
 import { Toggle } from "../components/Toggle";
 import { TrademarkNote } from "../components/TrademarkNote";
 import { SpinCard } from "../clicker/SpinCard";
-import { checkSettings, checkSpin, HOTKEY_KEYS, hotkeyLabel, nowLine, plural, span, stepWords } from "../clicker/rules";
+import { checkSettings, checkSpin, CLICK_KEYS, HOTKEY_KEYS, hotkeyLabel, intervalFor, nowLine, plural, span, SPOTS_MAX, stepWords } from "../clicker/rules";
 import { ago, errMsg } from "../format";
-import type { ClickButton, ClickerAll, ClickerSettings, ClickerStatus, ClickHotkey, ClickHotkeys, ClickMacro, ClickMacroSummary, ClickStep } from "../types";
+import type { ClickButton, ClickerAll, ClickerSettings, ClickerStatus, ClickHotkey, ClickHotkeys, ClickMacro, ClickMacroSummary, ClickSpot, ClickStep, Rgb } from "../types";
 
 // The Auto clicker: 連打 clicks for you in any app or game, 型 records what you
 // do with the mouse and keys and plays it back, 醒 keeps Roblox from kicking you
@@ -41,7 +43,10 @@ const HOTKEY_WHAT: { id: keyof ClickHotkeys; label: string; jp: string }[] = [
 function splitMs(ms: number) {
   return { h: Math.floor(ms / 3_600_000), m: Math.floor((ms % 3_600_000) / 60_000), s: Math.floor((ms % 60_000) / 1000), ms: ms % 1000 };
 }
-const cps = (s: ClickerSettings) => (1000 / s.intervalMs) * (s.double ? 2 : 1);
+const cps = (s: ClickerSettings) => 1000 / s.intervalMs;
+const rateText = (r: number) => (r >= 10 ? Math.round(r).toLocaleString() : r.toFixed(r < 1 ? 2 : 1));
+const FOR_CHOICES = [0, 10, 30, 60, 300, 600, 1800, 3600];
+const BUTTON_WORD: Record<ClickButton, string> = { left: "Left", right: "Right", middle: "Middle" };
 
 export function ClickerPage(props: { notify: (msg: string) => void; active: boolean }) {
   const { notify, active } = props;
@@ -96,10 +101,11 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
     };
   }, []);
   // The countdown and Roblox's next nudge move on their own.
-  const ticking = !!st && (st.startsInMs > 0 || st.roblox.on);
+  const ticking = !!st && (st.startsInMs > 0 || st.roblox.on || (st.mode !== "idle" && st.endsInMs !== null));
   useEffect(() => {
     if (!active || !ticking) return;
-    const t = setInterval(() => setSt((s) => (s ? { ...s, startsInMs: Math.max(0, s.startsInMs - 1000), roblox: { ...s.roblox, nextInMs: s.roblox.nextInMs === null ? null : Math.max(0, s.roblox.nextInMs - 1000) } } : s)), 1000);
+    const less = (v: number | null) => (v === null ? null : Math.max(0, v - 1000));
+    const t = setInterval(() => setSt((s) => (s ? { ...s, startsInMs: Math.max(0, s.startsInMs - 1000), endsInMs: less(s.endsInMs), roblox: { ...s.roblox, nextInMs: less(s.roblox.nextInMs) } } : s)), 1000);
     return () => clearInterval(t);
   }, [active, ticking]);
 
@@ -172,6 +178,25 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
       setPicking(false);
     }
   };
+  /** A spot to click in turn: added at the end, or picked again in its place. */
+  const pickTurnSpot = async (i: number | null) => {
+    setPicking(true);
+    try {
+      const p = await clickerPickSpot();
+      const spots = [...draft.spots];
+      if (i === null) spots.push({ x: p.x, y: p.y, button: draft.button, waitMs: null });
+      else spots[i] = { ...spots[i], x: p.x, y: p.y };
+      set({ spots, inTurn: true });
+      notify(i === null ? `Spot ${spots.length} is at ${p.x}, ${p.y}.` : `Spot ${i + 1} moved to ${p.x}, ${p.y}.`);
+    } catch (e) {
+      notify(errMsg(e));
+    } finally {
+      setPicking(false);
+    }
+  };
+  const keyPress = draft.press === "key";
+  const turn = !keyPress && draft.inTurn && draft.spots.length > 0;
+  const each = keyPress ? (draft.double ? "double presses" : "presses") : draft.double ? "double clicks" : "clicks";
 
   const openEdit = async (id: string) => {
     try {
@@ -214,7 +239,7 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
       <div className={`clicker-now mode-${st.mode}`} role="status" aria-live="polite">
         <span className="clicker-lamp" aria-hidden />
         <span className="clicker-now-text">
-          <strong>{nowLine(st)}</strong>
+          <strong>{nowLine(st, draft)}</strong>
           {idle && st.message && <span className="sub">{st.message}</span>}
         </span>
         {!idle && (
@@ -240,80 +265,140 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
           </h2>
           <fieldset className="clicker-fields" disabled={!idle || off}>
             <div className="field">
-              <span className="field-label">Time between clicks</span>
-              <div className="clicker-time">
-                {(["h", "m", "s", "ms"] as const).map((p) => (
-                  <label key={p}>
-                    <input type="number" min={0} max={p === "ms" ? 999 : p === "h" ? 24 : 59} value={t[p]} onChange={(e) => setPart(p, Number(e.target.value))} aria-label={{ h: "Hours", m: "Minutes", s: "Seconds", ms: "Milliseconds" }[p]} />
-                    <span>{p === "h" ? "h" : p === "m" ? "min" : p === "s" ? "s" : "ms"}</span>
-                  </label>
-                ))}
-              </div>
-              <span className="sub">
-                About {cps(draft) >= 10 ? Math.round(cps(draft)).toLocaleString() : cps(draft).toFixed(cps(draft) < 1 ? 2 : 1)} clicks a second.
-              </span>
-            </div>
-            <div className="clicker-row">
-              <div className="field">
-                <span className="field-label">Button</span>
-                <div className="segs" role="radiogroup" aria-label="Button">
-                  {(["left", "right", "middle"] as ClickButton[]).map((b) => (
-                    <button key={b} type="button" role="radio" aria-checked={draft.button === b} className={`seg ${draft.button === b ? "active" : ""}`} onClick={() => set({ button: b })}>
-                      {b[0].toUpperCase() + b.slice(1)}
+              <span className="field-label">Press</span>
+              <span className="clicker-inline">
+                <span className="segs" role="radiogroup" aria-label="Press">
+                  {(["button", "key"] as const).map((v) => (
+                    <button key={v} type="button" role="radio" aria-checked={draft.press === v} className={`seg ${draft.press === v ? "active" : ""}`} onClick={() => set({ press: v })}>
+                      {v === "button" ? "A mouse button" : "A key"}
                     </button>
                   ))}
-                </div>
-              </div>
-              <div className="field">
-                <span className="field-label">Each time</span>
-                <div className="segs" role="radiogroup" aria-label="Each time">
-                  {[false, true].map((d) => (
-                    <button key={String(d)} type="button" role="radio" aria-checked={draft.double === d} className={`seg ${draft.double === d ? "active" : ""}`} onClick={() => set({ double: d })}>
-                      {d ? "Double click" : "Single click"}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="clicker-row">
-              <label className="field">
-                <span className="field-label">How many</span>
-                <span className="clicker-inline">
-                  <input type="number" min={0} value={draft.times} onChange={(e) => set({ times: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} aria-label="How many clicks" />
-                  <span className="sub">{draft.times ? (draft.double ? "double clicks" : "clicks") : "0 = until stopped"}</span>
                 </span>
+                {keyPress && (
+                  <select value={draft.key} onChange={(e) => set({ key: e.target.value })} aria-label="Key to press">
+                    {CLICK_KEYS.map((k) => (
+                      <option key={k} value={k}>
+                        {k}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </span>
+              {keyPress && <span className="sub">Keys go to the window in front, by their place on the keyboard (what games read).</span>}
+            </div>
+            <Toggle
+              checked={draft.holdDown}
+              onChange={(c) => set({ holdDown: c })}
+              label={keyPress ? `Hold ${draft.key} down instead` : "Hold the button down instead"}
+              help="Pressed once and held until you stop it or its time is up, then let go. For games where you hold to mine, charge or run."
+            />
+            {!draft.holdDown && (
+              <div className="field">
+                <span className="field-label">Time between {keyPress ? "presses" : "clicks"}</span>
+                <div className="clicker-time">
+                  {(["h", "m", "s", "ms"] as const).map((p) => (
+                    <label key={p}>
+                      <input type="number" min={0} max={p === "ms" ? 999 : p === "h" ? 24 : 59} value={t[p]} onChange={(e) => setPart(p, Number(e.target.value))} aria-label={{ h: "Hours", m: "Minutes", s: "Seconds", ms: "Milliseconds" }[p]} />
+                      <span>{p === "h" ? "h" : p === "m" ? "min" : p === "s" ? "s" : "ms"}</span>
+                    </label>
+                  ))}
+                  <RateBox intervalMs={draft.intervalMs} onRate={(r) => set({ intervalMs: intervalFor(r) })} />
+                </div>
+                <span className="sub">
+                  {turn ? "Each spot's own wait, or this between them." : `About ${rateText(cps(draft))} ${each} a second, kept to the clock: it doesn't drift slower as it runs.`}
+                </span>
+              </div>
+            )}
+            <div className="clicker-row">
+              {!keyPress && (
+                <div className="field">
+                  <span className="field-label">Button</span>
+                  <div className="segs" role="radiogroup" aria-label="Button">
+                    {(["left", "right", "middle"] as ClickButton[]).map((b) => (
+                      <button key={b} type="button" role="radio" aria-checked={draft.button === b} className={`seg ${draft.button === b ? "active" : ""}`} onClick={() => set({ button: b })}>
+                        {BUTTON_WORD[b]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {!draft.holdDown && (
+                <div className="field">
+                  <span className="field-label">Each time</span>
+                  <div className="segs" role="radiogroup" aria-label="Each time">
+                    {[false, true].map((d) => (
+                      <button key={String(d)} type="button" role="radio" aria-checked={draft.double === d} className={`seg ${draft.double === d ? "active" : ""}`} onClick={() => set({ double: d })}>
+                        {d ? (keyPress ? "Twice" : "Double click") : keyPress ? "Once" : "Single click"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="clicker-row">
+              {!draft.holdDown && (
+                <label className="field">
+                  <span className="field-label">How many</span>
+                  <span className="clicker-inline">
+                    <input type="number" min={0} value={draft.times} onChange={(e) => set({ times: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} aria-label="How many clicks" />
+                    <span className="sub">{draft.times ? (turn ? "rounds of the spots" : each) : "0 = until stopped"}</span>
+                  </span>
+                </label>
+              )}
+              <label className="field">
+                <span className="field-label">{draft.holdDown ? "Hold it for" : "Stop after"}</span>
+                <select value={FOR_CHOICES.includes(draft.forS) ? draft.forS : "custom"} onChange={(e) => set({ forS: Number(e.target.value) })} aria-label="Stop after">
+                  {FOR_CHOICES.map((v) => (
+                    <option key={v} value={v}>
+                      {v === 0 ? (draft.holdDown ? "Until I stop it" : "No time limit") : span(v * 1000)}
+                    </option>
+                  ))}
+                  {!FOR_CHOICES.includes(draft.forS) && <option value="custom">{span(draft.forS * 1000)}</option>}
+                </select>
               </label>
+            </div>
+            {!keyPress && (
               <div className="field">
                 <span className="field-label">Where</span>
-                <span className="clicker-inline">
-                  <span>{draft.at ? `At ${draft.at.x}, ${draft.at.y}` : "Wherever the mouse is"}</span>
-                  <button type="button" className="btn small" onClick={pickSpot} disabled={picking}>
-                    {picking ? "Point at it… (3 s)" : "Pick a spot"}
-                  </button>
-                  {draft.at && (
-                    <button type="button" className="btn small" onClick={() => set({ at: null })}>
-                      At the mouse
+                {!turn && (
+                  <span className="clicker-inline">
+                    <span>{draft.at ? `At ${draft.at.x}, ${draft.at.y}` : "Wherever the mouse is"}</span>
+                    <button type="button" className="btn small" onClick={pickSpot} disabled={picking}>
+                      {picking ? "Point at it… (3 s)" : "Pick a spot"}
                     </button>
-                  )}
-                </span>
+                    {draft.at && (
+                      <button type="button" className="btn small" onClick={() => set({ at: null })}>
+                        At the mouse
+                      </button>
+                    )}
+                  </span>
+                )}
+                {!draft.holdDown && (
+                  <Spots draft={draft} picking={picking} onPick={pickTurnSpot} set={set} />
+                )}
+                {(turn || draft.at) && !draft.holdDown && (
+                  <Toggle checked={draft.mouseBack} onChange={(c) => set({ mouseBack: c })} label="Put the mouse back after each click" help="So you can keep using the mouse while it clicks somewhere else." />
+                )}
               </div>
-            </div>
-            <div className="clicker-row">
-              <label className="field">
-                <span className="field-label">Random ±</span>
-                <span className="clicker-inline">
-                  <input type="number" min={0} value={draft.jitterMs} onChange={(e) => set({ jitterMs: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} aria-label="Random variation in milliseconds" />
-                  <span className="sub">ms each time, so it isn't perfectly even</span>
-                </span>
-              </label>
-              <label className="field">
-                <span className="field-label">Hold each click</span>
-                <span className="clicker-inline">
-                  <input type="number" min={0} max={1000} value={draft.holdMs} onChange={(e) => set({ holdMs: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} aria-label="Hold each click in milliseconds" />
-                  <span className="sub">ms (0 = a quick tap)</span>
-                </span>
-              </label>
-            </div>
+            )}
+            {!draft.holdDown && (
+              <div className="clicker-row">
+                <label className="field">
+                  <span className="field-label">Random ±</span>
+                  <span className="clicker-inline">
+                    <input type="number" min={0} value={draft.jitterMs} onChange={(e) => set({ jitterMs: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} aria-label="Random variation in milliseconds" />
+                    <span className="sub">ms each time, so it isn't perfectly even</span>
+                  </span>
+                </label>
+                <label className="field">
+                  <span className="field-label">Hold each {keyPress ? "press" : "click"}</span>
+                  <span className="clicker-inline">
+                    <input type="number" min={0} max={1000} value={draft.holdMs} onChange={(e) => set({ holdMs: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} aria-label="Hold each click in milliseconds" />
+                    <span className="sub">ms (0 = a quick tap; games that miss clicks often hear 20 to 50)</span>
+                  </span>
+                </label>
+              </div>
+            )}
           </fieldset>
           {err && err !== checkSpin(draft.spin) && (
             <p className="clicker-err" role="alert">
@@ -322,7 +407,8 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
           )}
           <div className="clicker-actions">
             <button className="btn primary clicker-go" onClick={() => run(clickerClick)} disabled={!idle || off || busy || !!err}>
-              Start clicking{hk("click")}
+              {draft.holdDown ? "Start holding" : keyPress ? "Start pressing" : "Start clicking"}
+              {hk("click")}
             </button>
             <span className="sub">From here it waits {plural(draft.delayS, "second")} so you can get to your game; the hotkey starts at once.</span>
           </div>
@@ -371,6 +457,18 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
             </div>
             <Toggle checked={draft.recordMoves} onChange={(c) => set({ recordMoves: c })} label="Record mouse moves" help="Off: only clicks, the wheel and keys are kept, each at the spot it happened." />
             <Toggle checked={draft.recordKeys} onChange={(c) => set({ recordKeys: c })} label="Record keys" help="Off: only the mouse. Don't type passwords while recording." />
+            <label className="field">
+              <span className="field-label">Every press lasts at least</span>
+              <select value={[0, 20, 30, 50, 80, 120].includes(draft.pressMinMs) ? draft.pressMinMs : "custom"} onChange={(e) => set({ pressMinMs: Number(e.target.value) })} aria-label="Every press lasts at least">
+                {[0, 20, 30, 50, 80, 120].map((v) => (
+                  <option key={v} value={v}>
+                    {v ? `${v} ms` : "As recorded"}
+                  </option>
+                ))}
+                {![0, 20, 30, 50, 80, 120].includes(draft.pressMinMs) && <option value="custom">{draft.pressMinMs} ms</option>}
+              </select>
+              <span className="sub">Some games miss a click or key let go too quickly: 30 to 50 ms helps.</span>
+            </label>
           </fieldset>
 
           {all.macros.length === 0 ? (
@@ -385,9 +483,33 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
                     <div className="clicker-item">
                       <strong>{m.name}</strong>
                       <span className="sub">
-                        {span(m.ms)} · {plural(m.steps, "step")} · {plural(m.clicks, "click")} · {plural(m.keys, "key press", "key presses")} · made {ago(m.made)}
+                        {span(m.ms)} · {plural(m.steps, "step")} · {plural(m.clicks, "click")} · {plural(m.keys, "key press", "key presses")}
+                        {m.looks ? ` · ${plural(m.looks, "colour wait")}` : ""} · made {ago(m.made)}
                         {m.plays ? ` · played ${plural(m.plays, "time")}` : ""}
                       </span>
+                      {m.app && (
+                        <label className="clicker-follow">
+                          <input
+                            type="checkbox"
+                            checked={m.follow}
+                            disabled={!idle}
+                            onChange={async (e) => {
+                              const on = e.target.checked;
+                              try {
+                                const macros = await clickerFollow(m.id, on);
+                                setAll({ ...all, macros });
+                                notify(on ? `“${m.name}” plays in the ${m.app} window, wherever it is.` : `“${m.name}” plays on the whole screen.`);
+                              } catch (err) {
+                                notify(errMsg(err));
+                              }
+                            }}
+                          />
+                          <span lang="ja" aria-hidden className="clicker-follow-seal">
+                            窓
+                          </span>
+                          Follow its window ({m.app})
+                        </label>
+                      )}
                       <KataStrip id={m.id} />
                     </div>
                     <div className="clicker-item-actions">
@@ -455,11 +577,12 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
         <h2 id="clk-limits">What it can't do, and what to watch</h2>
         <ul>
           <li>Many online games forbid auto clickers and macros in their rules, and anti-cheat can block them or flag the account. Check the game's rules first: the risk to your account is yours.</li>
-          <li>Windows doesn't let an app press into apps running as administrator, so some games and launchers won't hear it.</li>
+          <li>Windows doesn't let an app press into apps running as administrator. Kakusei notices and stops with a note instead of clicking into nothing: start the game normally, or Kakusei as administrator too.</li>
           <li>Nothing is pressed while the PC is locked or on the sign-in screen.</li>
           <li>Kakusei's own windows are never clicked or recorded, so Stop is always in reach.</li>
           <li>Don't type passwords while recording. A recording keeps every key it saw; it's encrypted on this PC, but a file you save isn't.</li>
-          <li>A recording plays back at the same spots on the screen. If the game's window moved or the screen size changed, spots are fitted to the new size, which can miss small buttons.</li>
+          <li>A recording made in a window plays back in that window, wherever it is and whatever its size now (Follow its window), and brings it to the front first. Off, or for recordings from before 0.35.3, spots are fitted to the screen, which can miss small buttons if the window moved.</li>
+          <li>Clicks a second are measured as they're sent. Windows and games handle at most a few hundred a second; above that, a game may count fewer than were sent.</li>
         </ul>
       </section>
       <TrademarkNote>Roblox is a trademark of Roblox Corporation.</TrademarkNote>
@@ -535,6 +658,114 @@ export function ClickerPage(props: { notify: (msg: string) => void; active: bool
   );
 }
 
+/** "or [10] a second": the time between clicks, typed as a rate. */
+function RateBox(props: { intervalMs: number; onRate: (r: number) => void }) {
+  const shown = String(Number((1000 / props.intervalMs).toFixed(2)));
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <label className="clicker-rate">
+      <span>or</span>
+      <input
+        type="number"
+        min={0.01}
+        max={1000}
+        step="any"
+        value={text ?? shown}
+        aria-label="Clicks a second"
+        onFocus={() => setText(shown)}
+        onBlur={() => setText(null)}
+        onChange={(e) => {
+          setText(e.target.value);
+          const r = Number(e.target.value);
+          if (r > 0 && r <= 1000) props.onRate(r);
+        }}
+      />
+      <span>a second</span>
+    </label>
+  );
+}
+
+/** 点: the spots clicked in turn, each with its button and its wait after. */
+function Spots(props: { draft: ClickerSettings; picking: boolean; onPick: (i: number | null) => void; set: (p: Partial<ClickerSettings>) => void }) {
+  const { draft, set, picking } = props;
+  const spots = draft.spots;
+  const put = (next: ClickSpot[]) => set({ spots: next, inTurn: next.length > 0 && draft.inTurn });
+  const change = (i: number, patch: Partial<ClickSpot>) => put(spots.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  const move = (i: number, by: number) => {
+    const next = [...spots];
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    put(next);
+  };
+  return (
+    <div className="clicker-spots">
+      <Toggle
+        checked={draft.inTurn}
+        onChange={(c) => (c && !spots.length ? props.onPick(null) : set({ inTurn: c }))}
+        label="Click spots in turn"
+        help={`Up to ${SPOTS_MAX} spots, one after another, each with its own button and wait. "How many" then counts rounds.`}
+      />
+      {draft.inTurn && (
+        <>
+          <ol className="clicker-spot-list" aria-label="Spots in turn">
+            {spots.map((p, i) => (
+              <li key={i}>
+                <span className="clicker-spot-n" aria-hidden>
+                  {i + 1}
+                </span>
+                <span className="clicker-spot-at">
+                  {p.x}, {p.y}
+                </span>
+                <select value={p.button} aria-label={`Button for spot ${i + 1}`} onChange={(e) => change(i, { button: e.target.value as ClickButton })}>
+                  {(["left", "right", "middle"] as ClickButton[]).map((b) => (
+                    <option key={b} value={b}>
+                      {BUTTON_WORD[b]}
+                    </option>
+                  ))}
+                </select>
+                <label className="clicker-spot-wait">
+                  then
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder={String(draft.intervalMs)}
+                    value={p.waitMs ?? ""}
+                    aria-label={`Wait after spot ${i + 1} in milliseconds`}
+                    onChange={(e) => change(i, { waitMs: e.target.value === "" ? null : Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+                  />
+                  ms
+                </label>
+                <span className="clicker-spot-actions">
+                  <button type="button" className="btn small" aria-label={`Move spot ${i + 1} up`} onClick={() => move(i, -1)} disabled={i === 0}>
+                    ↑
+                  </button>
+                  <button type="button" className="btn small" aria-label={`Move spot ${i + 1} down`} onClick={() => move(i, 1)} disabled={i === spots.length - 1}>
+                    ↓
+                  </button>
+                  <button type="button" className="btn small" aria-label={`Pick spot ${i + 1} again`} onClick={() => props.onPick(i)} disabled={picking}>
+                    Pick again
+                  </button>
+                  <button type="button" className="btn small" aria-label={`Remove spot ${i + 1}`} onClick={() => put(spots.filter((_, j) => j !== i))}>
+                    ✕
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ol>
+          <span className="clicker-inline">
+            <button type="button" className="btn small" onClick={() => props.onPick(null)} disabled={picking || spots.length >= SPOTS_MAX}>
+              {picking ? "Point at it… (3 s)" : "Add a spot"}
+            </button>
+            <span className="sub">An empty wait is the time between clicks.</span>
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
+const hex = (c: Rgb) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+const rgbOf = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) || 0) as Rgb;
+
 /** A recording at a glance: a strip of marks, red for clicks, purple for keys. */
 function KataStrip(props: { id: string }) {
   const [steps, setSteps] = useState<ClickStep[] | null>(null);
@@ -551,12 +782,13 @@ function KataStrip(props: { id: string }) {
     if (!steps) return [];
     const total = steps.reduce((a, s) => a + s.wait, 0) || 1;
     let t = 0;
-    const out: { at: number; kind: "click" | "key" | "scroll" }[] = [];
+    const out: { at: number; kind: "click" | "key" | "scroll" | "look" }[] = [];
     for (const s of steps) {
       t += s.wait;
       if (s.t === "down") out.push({ at: t / total, kind: "click" });
       else if (s.t === "key" && s.down) out.push({ at: t / total, kind: "key" });
       else if (s.t === "scroll") out.push({ at: t / total, kind: "scroll" });
+      else if (s.t === "look") out.push({ at: t / total, kind: "look" });
     }
     return out.slice(0, 400);
   }, [steps]);
@@ -688,12 +920,35 @@ function EditDialog(props: { macro: ClickMacro; onClose: () => void; onSaved: (l
   const [page, setPage] = useState(0);
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const [after, setAfter] = useState(props.macro.steps.length);
   const pages = Math.max(1, Math.ceil(m.steps.length / STEP_PAGE));
   const shown = m.steps.slice(page * STEP_PAGE, (page + 1) * STEP_PAGE);
   const moves = m.steps.filter((s) => s.t === "move").length;
   const setSteps = (steps: ClickStep[]) => {
     setM({ ...m, steps });
     setPage((p) => Math.min(p, Math.max(0, Math.ceil(steps.length / STEP_PAGE) - 1)));
+    setAfter((a) => Math.min(a, steps.length));
+  };
+  const change = (n: number, patch: Partial<ClickStep>) => setSteps(m.steps.map((x, j) => (j === n ? ({ ...x, ...patch } as ClickStep) : x)));
+  /** 待: point at a spot in the game; the recording waits there for its colour. */
+  const addLook = async () => {
+    setLooking(true);
+    setErr("");
+    try {
+      const { at, rgb } = await clickerColourSpot(5);
+      const pos = Math.min(Math.max(0, after), m.steps.length);
+      const step: ClickStep = { t: "look", x: at.x, y: at.y, rgb, gone: false, max: 10_000, go: false, wait: 0 };
+      const steps = [...m.steps.slice(0, pos), step, ...m.steps.slice(pos)];
+      setM({ ...m, steps });
+      setPage(Math.floor(pos / STEP_PAGE));
+      setAfter(pos + 1);
+      props.notify(`Step ${pos + 1} waits for the colour at ${at.x}, ${at.y}.`);
+    } catch (e) {
+      setErr(errMsg(e));
+    } finally {
+      setLooking(false);
+    }
   };
   const save = async () => {
     setSaving(true);
@@ -741,6 +996,20 @@ function EditDialog(props: { macro: ClickMacro; onClose: () => void; onSaved: (l
           Halve every wait
         </button>
       </div>
+      <div className="clicker-actions clicker-look-add">
+        <button className="btn small" onClick={addLook} disabled={looking || saving}>
+          <span lang="ja" aria-hidden className="clicker-look-seal">
+            待
+          </span>{" "}
+          {looking ? "Point at the spot in your game… (5 s)" : "Wait for a colour…"}
+        </button>
+        <label className="clicker-inline sub">
+          after step
+          <input type="number" min={0} max={m.steps.length} value={after} onChange={(e) => setAfter(Math.min(m.steps.length, Math.max(0, Math.floor(Number(e.target.value) || 0))))} aria-label="Put the colour wait after step" />
+          <span>(0 = first)</span>
+        </label>
+      </div>
+      <p className="sub">A colour wait holds the recording until a spot in the game turns a colour (a button lights up, a bar fills), or stops showing it. It waits in real time, whatever the play speed.</p>
       {err && (
         <p className="clicker-err" role="alert">
           {err}
@@ -752,7 +1021,30 @@ function EditDialog(props: { macro: ClickMacro; onClose: () => void; onSaved: (l
           return (
             <li key={n} className={`step-${s.t}`}>
               <span className="clicker-step-n">{(n + 1).toLocaleString()}</span>
-              <span className="clicker-step-what">{stepWords(s)}</span>
+              <span className="clicker-step-what">
+                {s.t === "look" ? (
+                  <span className="clicker-look">
+                    <input type="color" value={hex(s.rgb)} onChange={(e) => change(n, { rgb: rgbOf(e.target.value) })} aria-label={`Colour for step ${n + 1}`} />
+                    <span>
+                      at {s.x}, {s.y}:
+                    </span>
+                    <select value={s.gone ? "gone" : "shows"} onChange={(e) => change(n, { gone: e.target.value === "gone" })} aria-label={`What step ${n + 1} waits for`}>
+                      <option value="shows">wait until it shows</option>
+                      <option value="gone">wait until it's gone</option>
+                    </select>
+                    <label>
+                      at most
+                      <input type="number" min={0.1} max={3600} step={0.1} value={s.max / 1000} onChange={(e) => change(n, { max: Math.round((Number(e.target.value) || 0) * 1000) })} aria-label={`Most seconds step ${n + 1} waits`} />s,
+                    </label>
+                    <select value={s.go ? "go" : "stop"} onChange={(e) => change(n, { go: e.target.value === "go" })} aria-label={`If step ${n + 1} never sees it`}>
+                      <option value="stop">else stop</option>
+                      <option value="go">else go on</option>
+                    </select>
+                  </span>
+                ) : (
+                  stepWords(s)
+                )}
+              </span>
               <label className="clicker-step-wait">
                 after
                 <input

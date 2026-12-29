@@ -18,7 +18,7 @@ import type {
   SpinSeen,
   SpinStatus,
 } from "../types";
-import { checkSettings, DEFAULT_SETTINGS, foundIn, HISTORY_MAX, NAME_MAX, spinEnded, spinReady } from "./rules";
+import { checkSettings, DEFAULT_SETTINGS, foundIn, HISTORY_MAX, LOOK_MIN_MS, NAME_MAX, perSecText, spinEnded, spinReady } from "./rules";
 
 const SCREEN = { x: 0, y: 0, w: 1920, h: 1080 };
 
@@ -76,8 +76,14 @@ function summary(m: ClickMacro): ClickMacroSummary {
     keys: m.steps.filter((s) => s.t === "key" && s.down).length,
     ms: m.steps.reduce((a, s) => a + s.wait, 0),
     plays: m.plays,
+    app: m.win ? m.win.app.replace(/\.exe$/i, "") : null,
+    follow: m.follow && !!m.win,
+    looks: m.steps.filter((s) => s.t === "look").length,
   };
 }
+
+/** The pretend game's window: where the sample recordings were made. */
+const GAME = { app: "MinerGame.exe", rect: { x: 0, y: 0, w: 1920, h: 1080 } };
 
 const now = () => Math.floor(Date.now() / 1000);
 let seq = 0;
@@ -85,8 +91,8 @@ const newId = () => `demo${Date.now().toString(36)}${(seq++).toString(36)}`;
 
 let settings: ClickerSettings = { ...DEFAULT_SETTINGS };
 let macros: ClickMacro[] = [
-  { id: "demo-mine", name: "Mine and sell", made: now() - 3 * 86_400, screen: SCREEN, steps: mineLoop(), plays: 14 },
-  { id: "demo-cast", name: "Cast and reel", made: now() - 26 * 3600, screen: SCREEN, steps: castLoop(), plays: 3 },
+  { id: "demo-mine", name: "Mine and sell", made: now() - 3 * 86_400, screen: SCREEN, steps: mineLoop(), plays: 14, win: structuredClone(GAME), follow: true },
+  { id: "demo-cast", name: "Cast and reel", made: now() - 26 * 3600, screen: SCREEN, steps: castLoop(), plays: 3, win: null, follow: true },
 ];
 settings.current = "demo-mine";
 
@@ -104,6 +110,8 @@ let status: ClickerStatus = {
   mode: "idle",
   startsInMs: 0,
   clicks: 0,
+  perSec: null,
+  endsInMs: null,
   skipped: 0,
   playing: null,
   step: 0,
@@ -120,13 +128,21 @@ let status: ClickerStatus = {
 const listeners = new Set<(s: ClickerStatus) => void>();
 let timer: ReturnType<typeof setInterval> | null = null;
 let startAt = 0;
+let endAt: number | null = null;
 
 function tell() {
   const s = snapshot();
   listeners.forEach((f) => f(s));
 }
 function snapshot(): ClickerStatus {
-  return { ...status, startsInMs: status.mode === "idle" ? 0 : Math.max(0, startAt - Date.now()), roblox: { ...status.roblox }, spin: structuredClone(status.spin) };
+  const idle = status.mode === "idle";
+  return {
+    ...status,
+    startsInMs: idle ? 0 : Math.max(0, startAt - Date.now()),
+    endsInMs: idle || endAt === null ? null : Math.max(0, endAt - Date.now()),
+    roblox: { ...status.roblox },
+    spin: structuredClone(status.spin),
+  };
 }
 function stopTimer() {
   if (timer) clearInterval(timer);
@@ -138,8 +154,9 @@ function begin(mode: ClickerStatus["mode"], delayS: number) {
   if (status.mode === "playing") throw new Error("Stop the recording that's playing first.");
   if (status.mode === "clicking") throw new Error("Stop the clicker first.");
   if (status.mode === "spinning") throw new Error("Stop auto-spin first.");
-  status = { ...status, mode, clicks: 0, skipped: 0, playing: null, step: 0, steps: 0, loopsDone: 0, loops: 0, recorded: 0, message: null, saved: null };
+  status = { ...status, mode, clicks: 0, perSec: null, skipped: 0, playing: null, step: 0, steps: 0, loopsDone: 0, loops: 0, recorded: 0, message: null, saved: null };
   startAt = Date.now() + delayS * 1000;
+  endAt = null;
 }
 function end(message: string | null) {
   stopTimer();
@@ -170,18 +187,51 @@ export async function clickerSaveSettings(s: ClickerSettings): Promise<ClickerAl
   return clickerLoad();
 }
 
+/** The waits of one round: each spot's own, or the time between clicks. */
+function roundMs(s: ClickerSettings): number[] {
+  if (s.press === "button" && s.inTurn && s.spots.length) return s.spots.map((p) => p.waitMs ?? s.intervalMs);
+  return [s.intervalMs];
+}
+
+/** How a run went, in the core's words (engine::clicked). */
+function clicked(s: ClickerSettings, n: number, timedOut: boolean, rate: number | null): string {
+  if (s.holdDown) return timedOut ? `Let go after ${seconds(s.forS * 1000)}.` : "Let go.";
+  const what = s.press === "key" ? (n === 1 ? "press" : "presses") : n === 1 ? "click" : "clicks";
+  const r = rate ? `, ${perSecText(rate)} a second` : "";
+  return timedOut ? `Time's up: ${n} ${what} in ${seconds(s.forS * 1000)}${r}.` : `Done: ${n} ${what}${r}.`;
+}
+
+/** "1 second", "1.5 seconds", "2 minutes" (spin::seconds). */
+function seconds(ms: number): string {
+  if (ms >= 120_000 && ms % 60_000 === 0) return `${ms / 60_000} minutes`;
+  const t = ms % 1000 === 0 ? `${ms / 1000}` : (ms / 1000).toFixed(1).replace(/\.?0+$/, "");
+  return t === "1" ? "1 second" : `${t} seconds`;
+}
+
 export async function clickerClick(): Promise<ClickerStatus> {
-  begin("clicking", settings.delayS);
-  const per = settings.double ? 2 : 1;
-  const tick = Math.max(settings.intervalMs, 50);
+  const s = structuredClone(settings);
+  begin("clicking", s.delayS);
+  if (s.forS) endAt = startAt + s.forS * 1000;
+  const waits = roundMs(s);
+  const perRound = waits.reduce((a, b) => a + b, 0);
+  // Measured as the core measures it: clicks over the time between the first and the last.
+  const rate = (waits.length * 1000) / perRound;
+  const tick = 100;
   timer = setInterval(() => {
-    if (Date.now() < startAt) return tell();
-    const add = Math.max(1, Math.round(tick / settings.intervalMs)) * per;
-    status.clicks = settings.times ? Math.min(settings.times * per, status.clicks + add) : status.clicks + add;
-    if (settings.times && status.clicks >= settings.times * per) {
-      const n = status.clicks;
-      return end(`Done: ${n} ${n === 1 ? "click" : "clicks"}.`);
+    const t = Date.now();
+    if (t < startAt) return tell();
+    const ran = Math.min(t, endAt ?? t) - startAt;
+    if (s.holdDown) {
+      status.clicks = 1;
+      if (endAt !== null && t >= endAt) return end(clicked(s, 1, true, null));
+      return tell();
     }
+    let n = Math.floor((ran * waits.length) / perRound) + 1;
+    if (s.times) n = Math.min(n, s.times * waits.length);
+    status.clicks = n;
+    status.perSec = n >= 2 ? rate : null;
+    if (s.times && n >= s.times * waits.length) return end(clicked(s, n, false, status.perSec));
+    if (endAt !== null && t >= endAt) return end(clicked(s, n, true, status.perSec));
     tell();
   }, tick);
   tell();
@@ -198,9 +248,18 @@ export async function clickerRecord(): Promise<ClickerStatus> {
   return snapshot();
 }
 
+/** Whether the pretend game is open: it is, unless a test says otherwise. */
+export let gameOpen = true;
+export function setGameOpen(open: boolean) {
+  gameOpen = open;
+}
+
 export async function clickerPlay(id?: string): Promise<ClickerStatus> {
   const m = macros.find((x) => x.id === (id ?? settings.current));
   if (!m) throw new Error(id || settings.current ? "That recording doesn't exist." : "Record something first, or pick a recording to play.");
+  if (m.win && m.follow && !gameOpen) {
+    throw new Error(`Open ${m.win.app.replace(/\.exe$/i, "")} first: this recording follows its window. Or turn off “Follow its window” to play it on the whole screen.`);
+  }
   begin("playing", settings.delayS);
   settings.current = m.id;
   status.playing = m.name;
@@ -241,12 +300,12 @@ export async function clickerStop(): Promise<ClickerStatus> {
     const taken = list();
     let n = 1;
     while (taken.some((t) => t.name === `Recording ${n}`)) n++;
-    const m: ClickMacro = { id: newId(), name: `Recording ${n}`, made: now(), screen: SCREEN, steps, plays: 0 };
+    const m: ClickMacro = { id: newId(), name: `Recording ${n}`, made: now(), screen: SCREEN, steps, plays: 0, win: structuredClone(GAME), follow: true };
     macros.push(m);
     settings.current = m.id;
     const sum = summary(m);
     status = { ...status, saved: sum };
-    end(`Saved “${sum.name}”: ${sum.steps} steps.`);
+    end(`Saved “${sum.name}”: ${sum.steps} steps. It follows the ${sum.app} window.`);
     return snapshot();
   }
   if (status.mode !== "idle") end(null);
@@ -271,9 +330,25 @@ export async function clickerSaveMacro(m: ClickMacro): Promise<ClickMacroSummary
   if (!m.steps.length) throw new Error("A recording needs at least one step.");
   m.steps.forEach((s, i) => {
     if (!(s.wait >= 0 && s.wait <= 3_600_000)) throw new Error(`Step ${i + 1} waits more than an hour.`);
+    if (s.t === "look" && !(s.max >= LOOK_MIN_MS && s.max <= 3_600_000)) throw new Error(`Step ${i + 1} must wait for its colour from a tenth of a second to an hour.`);
   });
   Object.assign(old, { name, steps: structuredClone(m.steps) });
   return list();
+}
+
+export async function clickerFollow(id: string, on: boolean): Promise<ClickMacroSummary[]> {
+  const m = macros.find((x) => x.id === id);
+  if (!m) throw new Error("That recording doesn't exist.");
+  if (on && !m.win) throw new Error("That recording doesn't know the window it was made in: record it again to have it follow one.");
+  m.follow = on;
+  return list();
+}
+
+/** The pretend game's red health bar, under the mouse five seconds from now. */
+export async function clickerColourSpot(): Promise<{ at: ClickPoint; rgb: Rgb }> {
+  if (blockedBy()) throw new Error("Family controls turned the auto clicker off on this PC.");
+  await new Promise((r) => setTimeout(r, 5000));
+  return { at: { x: 1640, y: 96 }, rgb: [214, 38, 52] };
 }
 
 export async function clickerRename(id: string, name: string): Promise<ClickMacroSummary[]> {
@@ -305,7 +380,7 @@ export async function clickerImport(): Promise<ClickerAll | null> {
     steps.push({ t: "key", vk: 0x41, scan: 0x1e, ext: false, down: true, wait: 60 });
     steps.push({ t: "key", vk: 0x41, scan: 0x1e, ext: false, down: false, wait: 300 });
   }
-  macros.push({ id: newId(), name, made: now(), screen: SCREEN, steps, plays: 0 });
+  macros.push({ id: newId(), name, made: now(), screen: SCREEN, steps, plays: 0, win: null, follow: true });
   return clickerLoad();
 }
 

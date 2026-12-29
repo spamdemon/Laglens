@@ -2186,6 +2186,21 @@ export interface BoxView {
   spot: ClickRect | null;
 }
 export type BoxPickWhat = "name" | "rarity" | "spot" | "show";
+/** What the clicker presses (since 0.35.3). */
+export type ClickPress = "button" | "key";
+/** One of the spots clicked in turn (since 0.35.3). */
+export interface ClickSpot {
+  x: number;
+  y: number;
+  button: ClickButton;
+  /** The wait after clicking here; null = the time between clicks. */
+  waitMs: number | null;
+}
+/** The program a recording was made in, and where the inside of its window was. */
+export interface ClickWinMark {
+  app: string;
+  rect: ClickRect;
+}
 export interface ClickerSettings {
   intervalMs: number;
   button: ClickButton;
@@ -2216,6 +2231,18 @@ export interface ClickerSettings {
   robloxNoSleep: boolean;
   spin: ClickSpin;
   version: number;
+  /** Since 0.35.3. */
+  press: ClickPress;
+  /** One of the keys in rules.ts CLICK_KEYS. */
+  key: string;
+  holdDown: boolean;
+  /** Stop after this many seconds; 0 = no time limit. */
+  forS: number;
+  inTurn: boolean;
+  spots: ClickSpot[];
+  mouseBack: boolean;
+  /** Playing a recording, every press lasts at least this long. */
+  pressMinMs: number;
 }
 /** One thing a recording does, `wait` ms after the last. */
 export type ClickStep =
@@ -2223,7 +2250,9 @@ export type ClickStep =
   | { t: "down"; b: ClickButton; x: number; y: number; wait: number }
   | { t: "up"; b: ClickButton; x: number; y: number; wait: number }
   | { t: "scroll"; d: number; h: boolean; wait: number }
-  | { t: "key"; vk: number; scan: number; ext: boolean; down: boolean; wait: number };
+  | { t: "key"; vk: number; scan: number; ext: boolean; down: boolean; wait: number }
+  /** Since 0.35.3: waits until the spot shows the colour (gone: until it doesn't), for at most `max` ms; then stops, or (go) goes on. */
+  | { t: "look"; x: number; y: number; rgb: Rgb; gone: boolean; max: number; go: boolean; wait: number };
 export interface ClickMacro {
   id: string;
   name: string;
@@ -2231,6 +2260,8 @@ export interface ClickMacro {
   screen: ClickRect;
   steps: ClickStep[];
   plays: number;
+  win: ClickWinMark | null;
+  follow: boolean;
 }
 export interface ClickMacroSummary {
   id: string;
@@ -2241,6 +2272,10 @@ export interface ClickMacroSummary {
   keys: number;
   ms: number;
   plays: number;
+  /** The app it was made in (since 0.35.3), and whether it follows that app's window. */
+  app: string | null;
+  follow: boolean;
+  looks: number;
 }
 export type ClickerMode = "idle" | "clicking" | "recording" | "playing" | "spinning";
 export interface RobloxAwakeStatus {
@@ -2256,6 +2291,9 @@ export interface ClickerStatus {
   mode: ClickerMode;
   startsInMs: number;
   clicks: number;
+  /** Measured clicks a second (since 0.35.3): the last two seconds while clicking, the whole run after. */
+  perSec: number | null;
+  endsInMs: number | null;
   skipped: number;
   playing: string | null;
   step: number;

@@ -264,15 +264,17 @@ const DEFS: &[Def] = &[
     Def {
         name: "auto_clicker",
         label: "Looking at your auto clicker",
-        description: "The Auto clicker page: the clicker's settings (time between clicks, which button, single or double, how many \
-                      clicks, at the mouse or a picked spot, random variation), the hotkeys, whether the stop corner is on, the \
-                      play speed and times for recordings, what recordings keep (mouse moves, keys), how many recordings there are \
-                      and how many steps, clicks and key presses they hold in all, how often they've been played, what's running \
-                      now, and Roblox stay-awake (on or off, how often it nudges Roblox, how, how many Roblox windows are open and \
+        description: "The Auto clicker page: the clicker's settings (time between clicks, a mouse button or a key, which button, \
+                      single or double, holding it down, how many clicks, a time limit, at the mouse, a picked spot or how many \
+                      spots in turn, putting the mouse back, random variation) and how many clicks a second its last run really \
+                      made, the hotkeys, whether the stop corner is on, the play speed and times for recordings and how long each \
+                      press lasts at least, what recordings keep (mouse moves, keys), how many recordings there are and how many \
+                      steps, clicks, key presses and colour waits they hold in all, how many follow the window they were made in, \
+                      how often they've been played, what's running now, and Roblox stay-awake (on or off, how often it nudges Roblox, how, how many Roblox windows are open and \
                       how many nudges since Kakusei started), and auto-spin (how it spins, whether the spin button and the boxes \
                       are set, how many names and rarities are on its lists, the wait, the most spins, its stops and alerts, and \
-                      how many spins its last run took and whether it got one). Never the keys pressed, where anything was \
-                      clicked, recording names, what's on the auto-spin lists or what the boxes read. Use for questions about \
+                      how many spins its last run took and whether it got one). Never which key it presses or recordings pressed, \
+                      where anything was clicked, which app a recording follows, recording names, what's on the auto-spin lists or what the boxes read. Use for questions about \
                       setting up the clicker, recordings, auto-spin or keeping Roblox from kicking them.",
         schema: no_input,
     },

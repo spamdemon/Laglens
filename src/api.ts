@@ -131,6 +131,7 @@ import type {
   ClickMacro,
   ClickMacroSummary,
   ClickPoint,
+  Rgb,
 } from "./types";
 
 /** True inside the desktop app; false in a plain browser (`npm run dev`). */
@@ -884,6 +885,12 @@ export const clickerPlay = (id?: string): Promise<ClickerStatus> => (isDesktop ?
 export const clickerStop = (): Promise<ClickerStatus> => (isDesktop ? call("clicker_stop") : demo().then((d) => d.clickerStop()));
 /** Where the mouse is three seconds from now. */
 export const clickerPickSpot = (): Promise<ClickPoint> => (isDesktop ? call("clicker_pick_spot") : demo().then((d) => d.clickerPickSpot()));
+/** The spot under the mouse `wait` seconds from now, and its colour (a recording's colour wait). */
+export const clickerColourSpot = (wait = 5): Promise<{ at: ClickPoint; rgb: Rgb }> =>
+  isDesktop ? call("clicker_colour_spot", { wait }) : demo().then((d) => d.clickerColourSpot());
+/** Whether a recording's spots follow the window it was made in. */
+export const clickerFollow = (id: string, on: boolean): Promise<ClickMacroSummary[]> =>
+  isDesktop ? call("clicker_follow", { id, on }) : demo().then((d) => d.clickerFollow(id, on));
 export const clickerMacro = (id: string): Promise<ClickMacro> => (isDesktop ? call("clicker_macro", { id }) : demo().then((d) => d.clickerMacro(id)));
 export const clickerSaveMacro = (recording: ClickMacro): Promise<ClickMacroSummary[]> =>
   isDesktop ? call("clicker_save_macro", { recording }) : demo().then((d) => d.clickerSaveMacro(recording));
