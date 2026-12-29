@@ -9,6 +9,7 @@ import { storyProgress } from "../life/story";
 import { CONDITIONS, healthCap, PART_NAME, woundName } from "../life/body";
 import { ALL_CHAMPIONS, rankOf, RANKS, SCALE, soulMult } from "../life/universe";
 import { StyleChip } from "./LifeV36";
+import { SkillBook } from "./LifeV39";
 import { bodyRuneSlots, canVisit, placeOf, PLACES, SERVICE_NAME } from "../life/places";
 import { codex, CODEX_CATS, relatedOf, searchCodex, type CodexCat, type CodexEntry } from "../life/codex";
 import { crossroadsOpen, TITLES, xpNeed } from "../life/systems";
@@ -289,7 +290,32 @@ function SkillRow(props: { life: Life; id: string; lv: number; xp: number; open:
   );
 }
 
-export function SkillsTab(props: { life: Life; onAct: (id: string) => void }) {
+export function SkillsTab(props: { life: Life; found?: string[]; onAct: (id: string) => void }) {
+  const [view, setView] = useState<"mine" | "book">("mine");
+  const switcher = (
+    <div className="life-skills-view" role="group" aria-label="Skills view">
+      <button type="button" className={view === "mine" ? "on" : ""} aria-pressed={view === "mine"} onClick={() => setView("mine")}>
+        Yours
+      </button>
+      <button type="button" className={view === "book" ? "on" : ""} aria-pressed={view === "book"} onClick={() => setView("book")}>
+        <span lang="ja" aria-hidden>
+          技録
+        </span>{" "}
+        Skill Book
+      </button>
+    </div>
+  );
+  if (view === "book")
+    return (
+      <div className="life-skills">
+        {switcher}
+        <SkillBook life={props.life} found={props.found} />
+      </div>
+    );
+  return <MySkills life={props.life} onAct={props.onAct} switcher={switcher} />;
+}
+
+function MySkills(props: { life: Life; onAct: (id: string) => void; switcher: ReactElement }) {
   const { life } = props;
   const all = actions(life).filter((a) => a.group === "skills");
   const owned = new Set(life.abilities.map((a) => a.id));
@@ -358,6 +384,7 @@ export function SkillsTab(props: { life: Life; onAct: (id: string) => void }) {
   const stray = [...practiseOf.entries()].filter(([id]) => !owned.has(id)).map(([, a]) => a);
   return (
     <div className="life-skills">
+      {props.switcher}
       <p className="sub">
         {life.abilities.length} skills, traits, blessings and gifts{practisable ? `, ${practisable} you can practise now` : ""}. Each works in a fight and in everyday life, and
         has a catch. They grow with use and practice to level 10. Your soul can carry {soulSlots(life)} of them into your next life.

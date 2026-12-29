@@ -1289,13 +1289,13 @@ test("v0.31: the broadsheet prints the newest update first and its links go wher
   const paper = page.getByRole("dialog", { name: "The Kakusei Broadsheet" });
   await expect(paper.locator(".life-paper-jp")).toHaveText("覚醒新報");
   await expect(paper.locator(".life-paper-line")).toContainText(/Special edition · Kakusei \d+\.\d+\.\d+ · \d+ updates in print/);
-  // Since 0.38 the cast of forty is the front page; 0.37, 0.36 and 0.35.2 come next.
-  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.38 · Newest");
-  await expect(paper.locator(".life-paper-lead h3")).toHaveText("A cast of forty in every world");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.37");
-  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("Below, above and outside");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(1)).toHaveText("No. 0.36");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(2)).toHaveText("No. 0.35.2");
+  // Since 0.39 the schools of every world are the front page; 0.38, 0.37 and 0.36 come next.
+  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.39 · Newest");
+  await expect(paper.locator(".life-paper-lead h3")).toHaveText("Schools of every world");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.38");
+  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("A cast of forty in every world");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(1)).toHaveText("No. 0.37");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(2)).toHaveText("No. 0.36");
   await expect(paper.locator(".life-paper-item .life-paper-kicker").last()).toHaveText("No. 0.18");
   // A tab link closes the paper and opens the tab.
   await paper.locator(".life-paper-item").filter({ hasText: "No. 0.34" }).getByRole("button", { name: "Path tab (Becomings)" }).click();
@@ -1887,4 +1887,109 @@ test("v0.38: Copy playtest notes counts the cast of forty met, how they came, th
   await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Copy playtest notes" }).click();
   const notes = await page.evaluate(() => navigator.clipboard.readText());
   expect(notes).toMatch(/Cast of forty: met 2 of 40 here \(2 of the new cast as people: friend 2, rival 0, mentor 0, follower 0\); fates come 0, stood through 0; soul has met 6 of 400/);
+});
+
+test("v0.39: the Train tab's schools: your schools and their steps, a trial with the master, and joining one taking students", async ({ page }) => {
+  await open(page, "?life=schools");
+  await page.getByRole("tab", { name: /Train/ }).first().click();
+  const hall = page.locator(".life-schools");
+  await expect(hall.locator("h3")).toHaveText("流 Schools of Tenka, Under-Heaven");
+  await expect(hall).toContainText("You're in 2 of the 3 you can keep.");
+  await expect(hall).toContainText("their last steps, both at level 8, fuse into one of this world's six secret arts");
+  const mine = hall.getByRole("list", { name: "Your schools" });
+  const fist = mine.locator("[data-school='tenka-mountain-fist']");
+  await expect(fist.locator(".life-school-status")).toHaveText("Second Form · step 2 of 5 · level 10/10");
+  await expect(fist.locator(".life-school-pair")).toHaveText("Secret art: Mountain on a Point, with Hundred Points Palm.");
+  await expect(fist.getByRole("list", { name: "Steps of Mountain Fist" }).locator("[aria-current='step']")).toHaveText("Second Form");
+  // At its peak the hall has nothing left to teach: the trial is next.
+  await expect(fist.getByRole("button", { name: "Train at Mountain Fist" })).toBeDisabled();
+  await expect(fist.getByRole("button", { name: "Train at Mountain Fist" })).toHaveAttribute("title", "At its peak: take the trial for the next step");
+  await expect(mine.locator("[data-school='tenka-falling-leaf'] .life-school-status")).toHaveText("Third Form · step 3 of 5 · level 6/10");
+  await fist.getByRole("button", { name: "Trial for Mountain Fist: Third Form" }).click();
+  // A spar, turn by turn, that nobody dies in.
+  const spar = page.getByRole("dialog", { name: "Mountain Fist: the trial for Third Form" });
+  await expect(spar).toContainText("Spar 稽古");
+  await expect(spar).toContainText("the master of Mountain Fist");
+  await spar.getByRole("button", { name: /^Auto/ }).click();
+  await expect(spar).toContainText("Against the master of Mountain Fist");
+  await expect(spar).toContainText("You won.");
+  await clearModals(page);
+  await page.getByRole("tab", { name: /Train/ }).first().click();
+  // The new step starts as strong as the old one, with room to grow.
+  await expect(fist.locator(".life-school-status")).toHaveText("Third Form · step 3 of 5 · level 6/10");
+  await expect(fist.getByRole("button", { name: "Train at Mountain Fist" })).toBeEnabled();
+  await expect(fist.getByRole("button", { name: "Trial for Mountain Fist: Fourth Form" })).toBeDisabled();
+  // Three schools take students in Jade Gate City this year: join one.
+  const taking = hall.getByRole("list", { name: "Taking students this year" });
+  await expect(taking.locator(".life-school")).toHaveCount(3);
+  await expect(taking.locator(".life-school-status").first()).toHaveText("Taking students in Jade Gate City this year");
+  // Each has its own Join: one click, no question.
+  await expect(taking.getByRole("button", { name: /^Join / })).toHaveCount(3);
+  await expect(hall.locator(".life-school-why")).toHaveCount(0);
+  await taking.getByRole("button", { name: "Join Iron Ox" }).click();
+  await expect(page.locator(".life-choices")).toHaveCount(0);
+  await expect(mine.locator("[data-school='tenka-iron-ox'] .life-school-status")).toHaveText("First Form · step 1 of 5 · level 1/10");
+  await expect(hall).toContainText("You're in 3 of the 3 you can keep.");
+  await expect(taking.locator(".life-school")).toHaveCount(2);
+  for (const b of await taking.getByRole("button", { name: /^Join / }).all()) await expect(b).toBeDisabled();
+  await expect(hall.locator(".life-school-why")).toHaveText("Joining: You've already joined a school this year.");
+  // The schools have their own hall: the Train tab's list doesn't repeat them.
+  expect(await page.locator(".life-actions [data-action]").count()).toBeGreaterThan(0);
+  await expect(page.locator(".life-actions [data-action^='school:']")).toHaveCount(0);
+});
+
+test("v0.39: the Skill Book lists every ability, filters by world and source, and says how to get one and what it leads to", async ({ page }) => {
+  await open(page, "?life=schools");
+  await page.getByRole("tab", { name: /Skills/ }).first().click();
+  await expect(page.getByRole("button", { name: "Yours" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /Skill Book/ }).click();
+  await expect(page.getByRole("button", { name: /Skill Book/ })).toHaveAttribute("aria-pressed", "true");
+  const book = page.getByRole("region", { name: "Skill Book" });
+  await expect(book.locator(".life-book-count")).toContainText(/^技録 1186 abilities in every world\. Your soul has held \d+ of them; this life holds \d+\.$/);
+  await expect(book.locator(".life-book-match")).toHaveText(/^1186 matches · \d+ of them found · showing 40$/);
+  const rows = book.getByRole("list", { name: "Skill Book entries" }).locator(".life-book-row");
+  await expect(rows).toHaveCount(40);
+  await book.getByRole("button", { name: "Show 40 more" }).click();
+  await expect(rows).toHaveCount(80);
+  const filters = book.getByRole("group", { name: "Skill Book filters" });
+  await filters.getByRole("combobox", { name: "World" }).selectOption("tenka");
+  await filters.getByRole("combobox", { name: "Comes from" }).selectOption("school");
+  await expect(book.locator(".life-book-match")).toHaveText("66 matches · 2 of them found · showing 40");
+  // Rarest first: Tenka's six secret arts lead.
+  await expect(rows.locator(".life-rarity").first()).toHaveText("Mythic");
+  await filters.getByRole("searchbox", { name: "Find an ability" }).fill("mountain fist");
+  const second = rows.filter({ hasText: "Mountain Fist: Second Form" });
+  await expect(second.locator(".life-book-mark")).toHaveText("Yours · lv 10");
+  await expect(rows.filter({ hasText: "Mountain Fist: Third Form" }).locator(".life-book-mark")).toHaveText("Not yet");
+  await second.getByRole("button", { name: /Mountain Fist: Second Form/ }).click();
+  await expect(second.getByRole("button", { name: /Mountain Fist: Second Form/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(second).toContainText("How to get it: Pass Mountain Fist's trial for it: First Form at level 10, age 10, Body 25 and rank 1 in Tenka, Under-Heaven.");
+  await expect(second).toContainText("Leads to: Next: Mountain Fist: Third Form.");
+  await expect(second).toContainText(/Catch: .+: it costs \d+ stamina each fight\./);
+  const final = rows.filter({ hasText: "Mountain Fist: Final Form" });
+  await final.getByRole("button", { name: /Mountain Fist: Final Form/ }).click();
+  await expect(final).toContainText("Leads to: Fuses with Hundred Points Palm: Final Form into Mountain on a Point.");
+  // What the soul found in other lives counts as found.
+  await filters.getByRole("searchbox", { name: "Find an ability" }).fill("");
+  await filters.getByRole("combobox", { name: "World" }).selectOption("valleys");
+  await filters.getByRole("combobox", { name: "Show" }).selectOption("found");
+  await expect(book.locator(".life-book-match")).toHaveText("3 matches · 3 of them found");
+  await expect(rows.locator(".life-book-mark")).toHaveText(["Found", "Found", "Found"]);
+  await book.getByRole("button", { name: "Clear filters" }).click();
+  await expect(book.locator(".life-book-match")).toHaveText(/^1186 matches/);
+  await expect(book.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
+  await filters.getByRole("searchbox", { name: "Find an ability" }).fill("zzqx nothing");
+  await expect(book).toContainText("Nothing matches.");
+  // Back to your own skills.
+  await page.getByRole("button", { name: "Yours" }).click();
+  await expect(book).toHaveCount(0);
+});
+
+test("v0.39: Copy playtest notes counts the schools, trials, steps, secret arts and the Skill Book", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, "?life=schools");
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Copy playtest notes" }).click();
+  const notes = await page.evaluate(() => navigator.clipboard.readText());
+  expect(notes).toMatch(/Schools \(流\): in 2 of 3 you can keep \(2 joined this life\); trials passed 3; highest step 3 of 5; last steps held 0; secret arts held 0; Skill Book: soul has held \d+ of 1186/);
 });

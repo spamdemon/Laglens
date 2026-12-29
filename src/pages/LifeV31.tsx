@@ -227,6 +227,10 @@ export function GameMenu(props: MenuProps) {
 
 /** Where each update's news can be found on the Life page (tab ids), newest first. */
 const WHERE: Record<string, { tab: string; label: string }[]> = {
+  "new:0.39": [
+    { tab: "train", label: "Train tab (Schools)" },
+    { tab: "skills", label: "Skills tab (Skill Book)" },
+  ],
   "new:0.38": [{ tab: "people", label: "People tab (The cast)" }],
   "new:0.35.2": [
     { tab: "menu", label: "Menu (Birth code)" },

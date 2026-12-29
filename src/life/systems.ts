@@ -67,6 +67,7 @@ import { elementActions } from "./elemplay.ts";
 import { ambitionActions, ambitionCheck } from "./ambitions.ts";
 import { unmakeActions } from "./unmake.ts";
 import { realmActions } from "./realms.ts";
+import { schoolActions } from "./schools-play.ts";
 import {
   bodyRuneSlots,
   booksAt,
@@ -269,7 +270,9 @@ export function dressFoe(c: Ctx, foe: Foe, tier: number): Foe {
       (animal ? BEAST_TRAITS.has(d.id) : (d.kind === "skill" || d.kind === "trait" || d.kind === "seal") && !d.from.every((f) => f === "event" || f === "unmaking")) &&
       band.includes(d.rarity) &&
       (!d.worlds || d.worlds.includes(w.id)) &&
-      !d.from.includes("inborn"),
+      !d.from.includes("inborn") &&
+      // A school's steps are earned in its hall (since 0.39), not picked up from whoever you fight.
+      !d.from.includes("school"),
   );
   const n = tier <= 4 ? 1 : 2;
   const abilities: string[] = [];
@@ -1292,7 +1295,7 @@ export function extraActions(c: Ctx): ActionDef[] {
       c.log(`You met ${p.name}, ${race.id === "human" ? "" : `${race.name.toLowerCase()}, `}from ${from.name}.${role === "partner" ? " Something clicked." : ""}`, "good");
     },
   });
-  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...elementActions(c), ...ambitionActions(c), ...breachActions(c), ...teamActions(c), ...unmakeActions(c, rawRating(c.l, c.w)), ...realmActions(c), ...artActions(c), ...rivalActions(c), ...v30Actions(c));
+  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...elementActions(c), ...ambitionActions(c), ...breachActions(c), ...teamActions(c), ...unmakeActions(c, rawRating(c.l, c.w)), ...realmActions(c), ...schoolActions(c), ...artActions(c), ...rivalActions(c), ...v30Actions(c));
   return list;
 }
 

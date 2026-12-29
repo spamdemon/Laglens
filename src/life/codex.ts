@@ -59,6 +59,9 @@ import { CHALLENGES, CRUEL } from "./challenges.ts";
 import { BIRTHS } from "./origins.ts";
 import { SEEKERS } from "./reckoning.ts";
 import { CAST } from "./threads-cast.ts";
+import { SCHOOLS, SECRETS, STEPS, schoolsIn, stepId, stepOf, secretId } from "./schools.ts";
+import { CATCH_NAME, SECRET_STAMINA, STEP_NAMES, WAYS, WAY_NAME, WAY_STAT } from "./schools-kit.ts";
+import { SCHOOL_AGE, SCHOOL_MAX, SCHOOL_MAX_MIND, SCHOOL_OFFERS, TRIALS, riseLevel } from "./schools-play.ts";
 import { BECOMINGS, CHALLENGE_TIER, HEAD_EDGE, HEAD_MULT, MARKED_BORN, PRICE_FX, RANK_MULT, RISE_MERIT, RISE_TIER, rankName as kindRank } from "./becomings.ts";
 
 export type CodexCat =
@@ -191,6 +194,7 @@ function build(): CodexEntry[] {
         ...RECIPES.filter((r) => r.a === d.id || r.b === d.id || r.into === d.id).map((r) => `fuse:${r.a}+${r.b}`),
         ...EVOLUTIONS.filter((e) => e.from === d.id || e.into === d.id).map((e) => `evolve:${e.from}`),
         ...(d.from.includes("form") ? [`form:${d.id}`] : []),
+        ...schoolLinks(d.id),
       ],
     });
   }
@@ -435,6 +439,13 @@ function growthEntries(): CodexEntry[] {
 }
 
 /** Since 0.26: each world's own time, stories, trades and rivals, and sensing. */
+/** A school step's neighbours and the schools page (since 0.39). */
+function schoolLinks(id: string): string[] {
+  const st = stepOf(id);
+  if (!st) return id.startsWith("secret-") ? ["ways:schools"] : [];
+  return [...(st.n > 0 ? [`skill:${stepId(st.school, st.n - 1)}`] : []), ...(st.n < STEPS - 1 ? [`skill:${stepId(st.school, st.n + 1)}`] : []), "ways:schools"];
+}
+
 function waysEntries(): CodexEntry[] {
   const out: CodexEntry[] = WORLDS.map((w) => {
     const flow = TIME_FLOW[w.id];
@@ -616,6 +627,36 @@ function waysEntries(): CodexEntry[] {
         ...WORLDS.map((w) => `${w.name}: ${castOfWorld(w.id).length} in their own years, ${w.eras.map((e) => `${castOfWorld(w.id).filter((m) => m.born >= e.from && m.born < (w.eras[w.eras.indexOf(e) + 1]?.from ?? Infinity)).length} of ${e.name}`).join(", ")}.`),
       ],
       related: ["people:natures", "people:memory"],
+    },
+    // Since 0.39: the schools of every world (流) and their secret arts.
+    {
+      id: "ways:schools",
+      cat: "Ways",
+      title: "Schools of the worlds",
+      sub: `${SCHOOLS.length} schools, ${STEPS} steps each, and ${SECRETS.length} secret arts · 流 · since 0.39`,
+      body: [
+        `Every world has ${WAYS.length} schools of its own, one for each way to fight and live: ${WAYS.map((w) => WAY_NAME[w]).join(", ")}. Each teaches ${STEPS} steps, from common to legendary, and its steps are learned nowhere else: no book, trainer or teacher has them, and no foe uses them.`,
+        `From age ${SCHOOL_AGE}, ${SCHOOL_OFFERS} of your world's schools take students in your town each year (which ones changes with the town and the year). Join one a year from the Train tab's Schools (1 action point); you start on its first step at level 1. You can be in ${SCHOOL_MAX} at once, ${SCHOOL_MAX + 1} with Mind ${SCHOOL_MAX_MIND}.`,
+        "Train in a school's hall (1 action point) to grow its step to level 10, past what you could reach alone, and its own stat a little. A school's hall is in its world: in another world you keep the step but can't train or take a trial.",
+        `At level 10 its master tests you in a spar that nobody dies in (2 action points). The trial for ${TRIALS.map((t, n) => `step ${n + 2} asks age ${t.age}, ${t.stat} in the school's stat and rank ${t.tier} in your world`).join("; for ")}. Win and the next step takes the old one's place, starting at level ${TRIALS.map((_, n) => riseLevel(n)).join(", ")} in turn, so it's never weaker than the step it replaces. Lose and you can try again next year.`,
+        `Each way leans on a stat: ${WAYS.map((w) => `${WAY_NAME[w]} on ${WAY_STAT[w]}`).join(", ")}. Each school has a catch, and it grows with the step: it ${[...new Set(SCHOOLS.map((x) => x.catch))].map((c) => CATCH_NAME[c]).join(", or ")}. The Skill Book shows each step's numbers.`,
+        `Secret arts: each world has ${SECRETS.length / WORLDS.length}, each made by fusing the last steps of two of its schools, both at level ${fuseLevel(secretId(SECRETS[0]))} or more. A secret art is mythic: both ways at full strength, with neither school's catch, but it costs ${SECRET_STAMINA} stamina each fight. Like any fusion, it can fail and cost a level of each.`,
+        ...WORLDS.map((w) => `${w.name}: ${schoolsIn(w.id).map((x) => x.name).join(", ")}. Its steps are ${STEP_NAMES[w.id].join(", ")}. Secret arts: ${SECRETS.filter((x) => x.world === w.id).map((x) => x.name).join(", ")}.`),
+        "The Skills tab's Skill Book (技録) lists every ability in every world, with how to get it and what it leads to, and counts how many your soul has ever held.",
+      ],
+      related: ["ways:skillbook", ...SCHOOLS.filter((x) => x.world === "tenka").slice(0, 3).map((x) => `skill:${stepId(x, 0)}`)],
+    },
+    {
+      id: "ways:skillbook",
+      cat: "Ways",
+      title: "The Skill Book",
+      sub: `Every ability in every world · 技録 · since 0.39`,
+      body: [
+        `The Skills tab's Skill Book lists all ${ABILITIES.length} abilities: rarest first, forty at a time. Search by name or words, and filter by world, kind, rarity, where it comes from, and whether this life holds it, your soul has found it, or not yet.`,
+        "Open one to read what it does in a fight and in life, its catch, how to get it (the school and trial, the two skills that fuse into it, what it evolves from, and its other sources) and what it leads to.",
+        "It counts how many your soul has held across every life, and how many this life holds now. Each ability is a page of the Codex too.",
+      ],
+      related: ["ways:schools"],
     },
     {
       id: "ways:sense",
@@ -1246,10 +1287,23 @@ function v33Entries(): CodexEntry[] {
 /** What's new in each update, newest first (the Codex's "What's new", and the broadsheet since 0.31). */
 export const NEWS: CodexEntry[] = [
   {
+    id: "new:0.39",
+    cat: "What's new",
+    title: "0.39: schools of every world",
+    sub: "Newest",
+    body: [
+      `${SCHOOLS.length} schools (流), ${SCHOOLS.length / WORLDS.length} in every world, one for each way to fight and live. Each teaches ${STEPS} steps from common to legendary: ${SCHOOLS.length * STEPS} new skills, learned nowhere else.`,
+      `Join from age ${SCHOOL_AGE}: ${SCHOOL_OFFERS} take students in your town each year, and you can keep ${SCHOOL_MAX}, or ${SCHOOL_MAX + 1} with a sharp mind. Train in the hall past what you'd reach alone.`,
+      "Trials: at level 10 the school's master tests you in a spar. Win and the next step takes the old one's place, never weaker than it.",
+      `${SECRETS.length} secret arts, mythic, six in every world: fuse the last steps of two of its schools into one art with both ways at full strength.`,
+      `The Skills tab's Skill Book (技録): all ${ABILITIES.length} abilities in every world, with filters, how to get each, what it leads to, and how many your soul has held.`,
+    ],
+    related: ["ways:schools", "ways:skillbook"],
+  },
+  {
     id: "new:0.38",
     cat: "What's new",
     title: "0.38: a cast of forty in every world",
-    sub: "Newest",
     body: [
       `${CAST40.length} new people of the worlds' own (${CAST40.length / WORLDS.length} a world), with the three of 0.32 making forty to a world and ${CAST40.length + CAST.length} in all. Each lives in their own years of the world's history: you meet them only if your life crosses theirs.`,
       "Each has a power of their own and a way it grows: early, steady, late, waking all at once, or never stopping. The people of the cast you know rise with it, year by year.",

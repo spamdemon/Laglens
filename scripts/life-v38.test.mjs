@@ -293,10 +293,10 @@ test("the Codex explains the cast, and 0.38 is the newest news", () => {
   assert.match(body, /400 in all/);
   assert.match(body, new RegExp(`bond ${FATE_BOND} or more`));
   for (const w of WORLDS) assert.ok(body.includes(`${w.name}: 37 in their own years`), w.id);
-  assert.equal(NEWS[0].id, "new:0.38");
-  assert.equal(NEWS[0].sub, "Newest");
-  for (const r of NEWS[0].related) assert.ok(ids.has(r), `new:0.38 links to ${r}`);
-  assert.match(NEWS[0].body.join(" "), /370 new people/);
+  assert.equal(NEWS[1].id, "new:0.38");
+  assert.equal(NEWS[1].sub, undefined);
+  for (const r of NEWS[1].related) assert.ok(ids.has(r), `new:0.38 links to ${r}`);
+  assert.match(NEWS[1].body.join(" "), /370 new people/);
   assert.equal(world("tenka").eras.length, 4);
   assert.equal(MEET_AGE, 12);
   assert.equal(lifeEnd({ span: 300 }), 300);

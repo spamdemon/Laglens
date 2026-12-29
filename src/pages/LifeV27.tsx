@@ -20,7 +20,9 @@ import { everUnmade, floorsBeaten, floorsOf, outerBeaten, realmMult } from "../l
 import { WORLDS } from "../life/worlds/index";
 import { milestoneOf, regimensOf, sessions } from "../life/regimens";
 import { tomeAttr, writtenPages } from "../life/tomes";
-import { abilityDef } from "../life/skills";
+import { ABILITIES, abilityDef } from "../life/skills";
+import { STEPS } from "../life/schools";
+import { activeSchools, heldStep, schoolRoom, schoolSummary } from "../life/schools-play";
 import { GODS } from "../life/skills-divine";
 import { NATURES, type NatureId } from "../life/natures";
 import { absorbLevel, absorbOdds, bindBlock, canBind, digesting, TASTES } from "../life/spoils";
@@ -747,7 +749,7 @@ function realmLine(l: Life): string {
   return `Below & above: underworld ${floorsOf(l, l.world, "under")}/3, heaven ${floorsOf(l, l.world, "heaven")}/3, floors in all ${floorsBeaten(l)} (×${realmMult(l).toFixed(2)}); outer god ${outerBeaten(l, l.world) ? "beaten" : "not beaten"}; worlds unmade toward the crown ${ever.length} of ${WORLDS.length}${ever.length ? ` (${ever.join(", ")})` : ""}; God of All Worlds: ${l.flags.allGod ? "yes" : "no"}`;
 }
 
-export function playtestNotes(life: Life, graves: { age: number; cause: string; world: string }[], soul?: { shelf: number; embers: number; crest?: string; race?: boolean; threadsEver?: number; castEver?: number }): string {
+export function playtestNotes(life: Life, graves: { age: number; cause: string; world: string }[], soul?: { shelf: number; embers: number; crest?: string; race?: boolean; threadsEver?: number; castEver?: number; bookEver?: number }): string {
   const w = world(life.world);
   const l = life;
   const office = Object.entries(l.office ?? {})
@@ -788,6 +790,8 @@ export function playtestNotes(life: Life, graves: { age: number; cause: string; 
     realmLine(l),
     // Since 0.38: the cast of forty.
     castLine(l, soul?.castEver),
+    // Since 0.39: schools, trials, secret arts and the Skill Book, as counts.
+    schoolsLine(l, soul?.bookEver),
     // Since 0.33: the run report, the rest of what the run did (ids and counts only).
     ...runReport(l),
     `Recent deaths: ${graves
@@ -807,6 +811,14 @@ function castLine(l: Life, ever?: number): string {
   const fates = Object.keys(l.flags).filter((k) => k.startsWith("fate:")).length;
   const saved = Object.keys(l.flags).filter((k) => k.startsWith("saved:")).length;
   return `Cast of forty: met ${here} of 40 here (${known.length} of the new cast as people: ${roles}); fates come ${fates}, stood through ${saved}${ever !== undefined ? `; soul has met ${ever} of ${CAST40.length + 30}` : ""}`;
+}
+
+/** Since 0.39: how far this life has gone in the schools of its world, and the soul's count in the Skill Book. Counts only. */
+function schoolsLine(l: Life, ever?: number): string {
+  const s = schoolSummary(l);
+  const here = activeSchools(l);
+  const last = here.filter((x) => heldStep(l, x) === STEPS - 1).length;
+  return `Schools (流): in ${here.length} of ${schoolRoom(l)} you can keep (${s.joined} joined this life); trials passed ${s.steps}; highest step ${s.top} of ${STEPS}; last steps held ${last}; secret arts held ${s.secrets}${ever !== undefined ? `; Skill Book: soul has held ${ever} of ${ABILITIES.length}` : ""}`;
 }
 
 function scenesLine(l: Life, ever?: number): string {

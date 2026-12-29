@@ -17,6 +17,7 @@ import { REALM_SKILLS } from "./skills-realms.ts";
 import { PACE } from "./skills-pace.ts";
 import { PRICE } from "./skills-price.ts";
 import { CURSE_SKILLS } from "./skills-curse.ts";
+import { SCHOOL_ABILITIES, SECRET_RECIPES } from "./schools.ts";
 import { curseGain, curseLife } from "./curse-defs.ts";
 import { branchFx, branchGain } from "./whatif.ts";
 
@@ -48,7 +49,8 @@ export type Source =
   | "inborn"
   | "art"
   | "curse"
-  | "realm";
+  | "realm"
+  | "school";
 
 export const KIND_NAME: Record<AbilityKind, string> = { skill: "Skill", trait: "Trait", blessing: "Blessing", seal: "Seal", race: "Race gift", grimoire: "Grimoire", breach: "Breach" };
 export const SOURCE_NAME: Record<Source, string> = {
@@ -79,6 +81,7 @@ export const SOURCE_NAME: Record<Source, string> = {
   inborn: "born with the world's own art (the Inborn art spin)",
   art: "a master of the world's arts, sought out from 12",
   curse: "a curse you broke or lived through",
+  school: "a school of the world (流): join it, train and pass its trials",
 };
 
 export interface AbilityDef {
@@ -1811,7 +1814,7 @@ const DEFS: AbilityDef[] = [
   },
 ];
 
-DEFS.push(...FOLK_ABILITIES, ...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH, ...PACE, ...PRICE, ...CLAN_ARTS, ...WORLD_ARTS, ...CURSE_SKILLS, ...REALM_SKILLS);
+DEFS.push(...FOLK_ABILITIES, ...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH, ...PACE, ...PRICE, ...CLAN_ARTS, ...WORLD_ARTS, ...CURSE_SKILLS, ...REALM_SKILLS, ...SCHOOL_ABILITIES);
 // Race evolutions are race abilities: kept for the life, not carried or passed down.
 DEFS.push(
   ...FORMS.map(
@@ -1906,6 +1909,8 @@ export const RECIPES: Recipe[] = [
   { a: "void-step", b: "time-reader", into: "stilled-moment" },
   { a: "spell-eater", b: "stockpile", into: "hollow-reservoir" },
   { a: "binding-seal", b: "curse-seal", into: "prison-seal" },
+  // Since 0.39: each world's sixty secret arts, from the last steps of two of its schools.
+  ...SECRET_RECIPES,
 ];
 
 /** The level both skills need before they can be fused into `into`. */

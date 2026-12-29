@@ -801,6 +801,16 @@ pub fn for_claude() -> serde_json::Value {
             "fatesCome": count("fate:"),
             "fatesStoodThrough": count("saved:"),
         });
+        // Since 0.39: the schools of the world (流), as counts: schools joined, trials passed, steps and secret arts held.
+        let held = |p: &str| l.get("abilities").and_then(|a| a.as_array()).map_or(0, |a| a.iter().filter(|x| x["id"].as_str().is_some_and(|id| id.starts_with(p))).count());
+        v["schools"] = serde_json::json!({
+            "joinedThisLife": count("school:"),
+            "trialsPassed": flags.and_then(|f| f.get("schoolSteps")).and_then(|n| n.as_u64()).unwrap_or(0),
+            "schoolStepsHeld": held("sch-"),
+            "secretArtsHeld": held("secret-"),
+            "schoolsInAll": 120,
+            "secretArtsInAll": 60,
+        });
         v
     });
     let legacy = load_legacy().map(|g| {
@@ -820,6 +830,7 @@ pub fn for_claude() -> serde_json::Value {
             "threadsEverMet": g.get("threads").and_then(|f| f.as_array()).map_or(0, |f| f.len()),
             "castEverMet": g.get("castMet").and_then(|f| f.as_array()).map_or(0, |f| f.len()),
             "castOfAll": 400,
+            "abilitiesInAll": 1186,
             "recentJudgments": g.get("verdicts").and_then(|v| v.as_array()).map(|v| v.iter().rev().take(5).map(|x| serde_json::json!({ "world": x["world"], "verdict": x["verdict"], "points": x["points"] })).collect::<Vec<_>>()),
         })
     });
@@ -1496,6 +1507,28 @@ mod tests {
             g["flags"] = serde_json::json!({ "allGod": 1040 });
             save(&g).unwrap();
             assert_eq!(for_claude()["playing"]["realms"]["godOfAllWorlds"], true);
+        });
+    }
+
+    #[test]
+    fn ask_sees_the_schools_as_counts() {
+        with_temp_data_dir(|| {
+            let mut l = life("tenka", "Aoi");
+            l["flags"] = serde_json::json!({ "school:tenka-mountain-fist": 973, "school:tenka-falling-leaf": 970, "schoolYear": 973, "schoolSteps": 3, "trial:tenka-mountain-fist": 979 });
+            l["abilities"] = serde_json::json!([
+                { "id": "sch-tenka-mountain-fist-2", "lv": 10, "xp": 0 },
+                { "id": "sch-tenka-falling-leaf-3", "lv": 6, "xp": 14 },
+                { "id": "secret-tenka-mountain-on-a-point", "lv": 1, "xp": 0 },
+                { "id": "danger-sense", "lv": 4, "xp": 0 },
+            ]);
+            save(&l).unwrap();
+            let all = for_claude();
+            let s = &all["playing"]["schools"];
+            // schoolYear and schoolSteps are counters, not schools.
+            assert_eq!(s["joinedThisLife"], 2);
+            assert_eq!(s["trialsPassed"], 3);
+            assert_eq!((s["schoolStepsHeld"].clone(), s["secretArtsHeld"].clone()), (serde_json::json!(2), serde_json::json!(1)));
+            assert_eq!((s["schoolsInAll"].clone(), s["secretArtsInAll"].clone()), (serde_json::json!(120), serde_json::json!(60)));
         });
     }
 

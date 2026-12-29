@@ -74,7 +74,7 @@ import {
 } from "../life/legacy";
 import { StartScreen } from "./LifeStart";
 import { newFeats, settleSoulBook } from "../life/soulbook";
-import { FEAT_POINTS } from "../life/ambitions";
+import { collection, FEAT_POINTS } from "../life/ambitions";
 import { formsOf } from "../life/forms";
 import { NAME_RARITY_NAME, nameGift, nameRarity } from "../life/names";
 import { Afterlife, LifeRoad, PassDown, Shop, SoulTab } from "./LifeSoul";
@@ -92,6 +92,7 @@ import { Broadsheet, DevPanel, GameMenu, ShelfList, SHELF_MAX } from "./LifeV31"
 import { BecomingHall } from "./LifeV34";
 import { GrimoirePanel, RegimenCards, SpellLadder, WallCard } from "./LifeV36";
 import { CastRoster, castCounts } from "./LifeV38";
+import { SchoolHall } from "./LifeV39";
 import { useAdmin } from "../admin";
 import { ghost, SPIRIT_NAME } from "../life/undying";
 import { jobTitle } from "../life/jobs";
@@ -359,7 +360,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   const copyNotes = () =>
     life &&
     navigator.clipboard
-      .writeText(playtestNotes(withPace(life), graves, { shelf: shelf.length, embers: legacy.embers ?? 0, crest: legacy.crest, race: canChoosePeople(legacy), threadsEver: threadsMet(legacy, life).size, castEver: castCounts(life, legacy).all }))
+      .writeText(playtestNotes(withPace(life), graves, { shelf: shelf.length, embers: legacy.embers ?? 0, crest: legacy.crest, race: canChoosePeople(legacy), threadsEver: threadsMet(legacy, life).size, castEver: castCounts(life, legacy).all, bookEver: collection(legacy.found, life).length }))
       .then(() => notify("Playtest notes copied."))
       .catch((e) => notify(`Couldn't copy: ${errMsg(e)}`));
   /** The broadsheet's "where to find it": a tab, the menu, or a Codex article. */
@@ -603,10 +604,11 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
                   <ElementsPanel life={life} onAct={(id) => apply(act(life, id))} />
                   <SpellLadder life={life} />
                   <RegimenCards life={life} all={actions(life)} onAct={(id) => apply(act(life, id))} />
-                  <ActionList life={life} group="train" filter={(a) => !a.id.startsWith("elem:") && !a.id.startsWith("reg:")} onAct={(id) => apply(act(life, id))} />
+                  <SchoolHall life={life} all={actions(life)} onAct={(id) => apply(act(life, id))} />
+                  <ActionList life={life} group="train" filter={(a) => !a.id.startsWith("elem:") && !a.id.startsWith("reg:") && !a.id.startsWith("school:")} onAct={(id) => apply(act(life, id))} />
                 </>
               )}
-              {shownTab === "skills" && <SkillsTab life={life} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "skills" && <SkillsTab life={life} found={legacy.found} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "world" && <WorldTab life={life} w={w} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "crossroads" && (
                 <>

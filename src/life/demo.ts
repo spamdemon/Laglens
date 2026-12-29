@@ -292,6 +292,22 @@ function castLife(): Life {
   }).life;
 }
 
+/**
+ * ?life=schools (since 0.39): the sample life (Tenka, year 979) in two schools: Falling Leaf Step at its third step,
+ * and Mountain Fist at its second, at level 10 and ready for its trial. The soul remembers a few steps from other lives.
+ */
+function schoolsLife(): Life {
+  return run(sampleLife(), (c) => {
+    const y = c.l.birthYear + c.l.age;
+    c.l.flags["school:tenka-falling-leaf"] = y - 9;
+    c.l.flags["school:tenka-mountain-fist"] = y - 6;
+    c.l.flags.schoolYear = y - 6;
+    c.l.flags.schoolSteps = 3;
+    c.l.abilities.push({ id: "sch-tenka-falling-leaf-3", lv: 6, xp: 14 }, { id: "sch-tenka-mountain-fist-2", lv: 10, xp: 0 });
+    c.l.stats.body = Math.max(c.l.stats.body, 44);
+  }).life;
+}
+
 function curseLife(): Life {
   const l = climbLife();
   return run(l, (c) => {
@@ -430,7 +446,7 @@ const wanted = () => (typeof location !== "undefined" ? new URLSearchParams(loca
 export async function lifeLoad(): Promise<Life | null> {
   if (saved === undefined) {
     const w = wanted();
-    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "lasthour" ? lastHourLife() : w === "becoming" ? becomingLife() : w === "sealspoils" ? sealSpoilsLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "wall" ? wallLife() : w === "realm" ? realmLife() : w === "cast" ? castLife() : w === "threads" ? threadsLife() : w === "reckon" ? reckonLife() : sampleLife();
+    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "lasthour" ? lastHourLife() : w === "becoming" ? becomingLife() : w === "sealspoils" ? sealSpoilsLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "wall" ? wallLife() : w === "realm" ? realmLife() : w === "cast" ? castLife() : w === "schools" ? schoolsLife() : w === "threads" ? threadsLife() : w === "reckon" ? reckonLife() : sampleLife();
   }
   return saved ? structuredClone(saved) : null;
 }
@@ -514,7 +530,7 @@ export async function lifeClearGraveyard(): Promise<void> {
   graves = [];
 }
 export async function lifeLegacyLoad(): Promise<Legacy | null> {
-  if (legacy === undefined) legacy = wanted() === "new" ? null : wanted() === "threads" ? { ...sampleLegacy(), threads: ["valleys:kite-river", "capital:paper-crane", "tenka:jade-gate-thugs", "secret-den", "parent-story"] } : wanted() === "cast" ? { ...sampleLegacy(), castMet: ["tenka-nire", "valleys-ane", "capital-tsunekage", "suzume"] } : sampleLegacy();
+  if (legacy === undefined) legacy = wanted() === "new" ? null : wanted() === "threads" ? { ...sampleLegacy(), threads: ["valleys:kite-river", "capital:paper-crane", "tenka:jade-gate-thugs", "secret-den", "parent-story"] } : wanted() === "cast" ? { ...sampleLegacy(), castMet: ["tenka-nire", "valleys-ane", "capital-tsunekage", "suzume"] } : wanted() === "schools" ? { ...sampleLegacy(), found: [...(sampleLegacy().found ?? []), "sch-valleys-stonefall-1", "sch-valleys-stonefall-2", "sch-valleys-still-pond-1", "sch-lantern-moth-step-1"] } : sampleLegacy();
   return legacy ? structuredClone(legacy) : null;
 }
 export async function lifeLegacySave(g: Legacy): Promise<void> {

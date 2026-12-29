@@ -3923,3 +3923,33 @@ div[data-page] .page-head ~ .page-head::before, div[data-page] .page-head ~ .pag
 .life-cast-grow > span { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
 .life-cast-fold { margin: 6px 0 0; font-size: 12px; }
 .life-cast-fold > [lang] { letter-spacing: 0.1em; opacity: 0.6; }
+
+/* v0.39: the schools hall (流) on the Train tab, and the Skill Book (技録) on the Skills tab. */
+.life-schools h4 { margin: 12px 0 6px; font-size: 13px; letter-spacing: 0.02em; }
+.life-school-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; }
+.life-school { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--surface, #000) 60%, transparent); }
+.life-school.mine { border-color: color-mix(in srgb, var(--shu) 55%, transparent); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--shu) 70%, transparent); }
+.life-school.open { border-style: dashed; border-color: color-mix(in srgb, #8a6236 70%, transparent); }
+.life-school-seal { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 6px; font-size: 18px; font-weight: 700; color: #f4e6c8; background: linear-gradient(160deg, color-mix(in srgb, var(--shu) 78%, #000 0%), color-mix(in srgb, var(--shu) 58%, #000)); box-shadow: 0 0 0 2px color-mix(in srgb, #8a6236 55%, transparent); }
+.life-school-body { min-width: 0; }
+.life-school-blurb { margin: 2px 0 4px; font-size: 12.5px; }
+.life-school-status { margin: 0; font-size: 12.5px; font-weight: 600; }
+.life-school-steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
+.life-school-steps li { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+.life-school-steps li.done { color: var(--text); border-color: color-mix(in srgb, #8a6236 70%, transparent); }
+.life-school-steps li.on { color: #fbeedd; background: color-mix(in srgb, var(--shu) 75%, #000); border-color: transparent; }
+.life-school-rest summary { cursor: pointer; font-size: 13px; margin-top: 6px; }
+.life-skills-view { display: inline-flex; gap: 0; margin: 0 0 10px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.life-skills-view button { border: 0; border-radius: 0; padding: 6px 14px; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+.life-skills-view button.on { background: color-mix(in srgb, var(--shu) 70%, #000); color: #fbeedd; }
+.life-skills-view button:focus-visible { outline: 2px solid var(--shu); outline-offset: -2px; }
+.life-book-count { margin: 0 0 4px; font-weight: 600; }
+.life-book-count > [lang] { letter-spacing: 0.1em; color: var(--shu); }
+.life-book-match { margin: 0 0 6px; }
+.life-book-row.unfound strong { opacity: 0.8; }
+.life-book-mark { margin-left: auto; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; border: 1px solid transparent; color: var(--muted); opacity: 0.7; white-space: nowrap; }
+.life-book-mark.found, .life-book-mark.held { opacity: 1; }
+.life-book .life-skill-tools select { max-width: 15em; text-overflow: ellipsis; }
+.life-book-mark.found { color: var(--text); border-color: color-mix(in srgb, #8a6236 70%, transparent); }
+.life-book-mark.held { color: #fbeedd; background: color-mix(in srgb, var(--shu) 70%, #000); border-color: transparent; }
+.life-book-more { margin-top: 8px; }

@@ -157,10 +157,10 @@ test("the Codex and the broadsheet carry 0.35.2 after 0.37 and 0.36, and every l
   const all = codex();
   const ids = new Set(all.map((e) => e.id));
   // Since 0.36 its page leads (life-v36.test.mjs); 0.35.2 comes second.
-  assert.equal(NEWS[3].id, "new:0.35.2");
-  assert.equal(NEWS[3].sub, undefined);
-  for (const r of NEWS[3].related) assert.ok(ids.has(r), `new:0.35.2 links to ${r}`);
-  const body = NEWS[3].body.join(" ");
+  assert.equal(NEWS[4].id, "new:0.35.2");
+  assert.equal(NEWS[4].sub, undefined);
+  for (const r of NEWS[4].related) assert.ok(ids.has(r), `new:0.35.2 links to ${r}`);
+  const body = NEWS[4].body.join(" ");
   assert.ok(body.includes(`${PRICE.length} skills`), "counts the price skills");
   assert.match(body, /Birth code/);
   assert.match(body, /never carries a spin/);
