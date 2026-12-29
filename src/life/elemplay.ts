@@ -43,7 +43,8 @@ export function elementActions(c: Ctx): ActionDef[] {
         id: `elem:open:${e.id}`,
         group: "train",
         label: `Open ${e.name}`,
-        blurb: `Locked: below ${OPEN_AT} it won't answer training. Sit with it until it opens. About ${Math.round(openOdds(score, l.stats.spirit) * 100)}% this year.`,
+        // Says the element is locked, not the action: the finder (0.40) marks actions you can't do with "Locked:".
+        blurb: `Your ${e.name} is still locked: below ${OPEN_AT} it won't answer training. Sit with it to try to open it, about ${Math.round(openOdds(score, l.stats.spirit) * 100)}% this year.`,
         cost: 2,
         can: () => (l.age < OPEN_AGE ? `From age ${OPEN_AGE}` : l.flags.elemTry === c.year ? "You already tried to open an element this year" : true),
         run: (c) => {

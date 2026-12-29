@@ -2459,8 +2459,10 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-banner-jp { position: absolute; top: 6px; right: 10px; display: block; width: 1em; font-size: 18px; line-height: 1.1; font-weight: 700; text-align: center; color: var(--shu); word-break: break-all; }
 .life-banner p { margin: 0; }
 .life-banner .btn { align-self: flex-start; margin-top: 4px; }
-.life-line { display: grid; grid-template-columns: 92px 1fr; gap: 14px; align-items: center; margin: 14px 0; padding: 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--shu) 35%, transparent); background: radial-gradient(circle at 46px 50%, color-mix(in srgb, var(--shu) 16%, transparent), transparent 60%); }
-.life-line h3 { margin: 0 0 4px; }
+/* The bloodline card. Found by the 0.40 playtest: it was named .life-line like the story's lines, so every line of the
+   story became this card's two-column grid, and its text wrapped in the 92px eye column ("Exams. You / barely slept"). */
+.life-bloodline { display: grid; grid-template-columns: 92px 1fr; gap: 14px; align-items: center; margin: 14px 0; padding: 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--shu) 35%, transparent); background: radial-gradient(circle at 46px 50%, color-mix(in srgb, var(--shu) 16%, transparent), transparent 60%); }
+.life-bloodline h3 { margin: 0 0 4px; }
 .life-iris { position: relative; width: 88px; height: 88px; }
 .life-iris span { position: absolute; inset: 0; margin: auto; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--fg, #ddd) 25%, transparent); transition: box-shadow 0.4s, border-color 0.4s; }
 .life-iris .r3 { width: 88px; height: 88px; }
@@ -2848,7 +2850,7 @@ html[data-font="mincho"] { font-size: 14.5px; }
 .life-dock-wait { font-size: 12px; color: var(--warning); }
 .life-points-n { font-size: 11.5px; font-weight: 600; color: var(--muted); margin-left: 3px; font-variant-numeric: tabular-nums; }
 /* The sheet scrolls on its own under the dock instead of making the page long. */
-.life-page .life-sheet { position: sticky; top: 62px; max-height: calc(100vh - 84px); overflow: auto; scrollbar-width: thin; }
+.life-page .life-sheet { position: sticky; top: calc(var(--life-dock-h, 48px) + 14px); max-height: calc(100vh - var(--life-dock-h, 48px) - 36px); overflow: auto; scrollbar-width: thin; }
 .life-body-fold summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .life-body-fold[open] summary { margin-bottom: 6px; }
 .life-latest-more { align-self: flex-start; margin-top: 2px; }
@@ -3953,3 +3955,70 @@ div[data-page] .page-head ~ .page-head::before, div[data-page] .page-head ~ .pag
 .life-book-mark.found { color: var(--text); border-color: color-mix(in srgb, #8a6236 70%, transparent); }
 .life-book-mark.held { color: #fbeedd; background: color-mix(in srgb, var(--shu) 70%, #000); border-color: transparent; }
 .life-book-more { margin-top: 8px; }
+
+/* ---------------------------------------------------------------- life 0.40: the dock's second row, the finder, the keys */
+.life-dockstrip { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-top: 6px; border-top: 1px dashed var(--ink-line); font-size: 12.5px; }
+.life-dockstrip .btn.small { padding: 4px 9px; font-size: 12.5px; }
+.life-dockstrip [lang="ja"] { color: var(--shu); }
+.life-dockstrip kbd, .life-finder kbd { font-size: 10.5px; padding: 0 4px; margin-left: 6px; opacity: 0.7; }
+.life-dock-again { display: inline-flex; gap: 4px; align-items: center; }
+.life-dock-again .btn[data-again] { max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.life-pins { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.life-pins li { display: inline-flex; align-items: stretch; }
+.life-pins li .btn { border-top-right-radius: 0; border-bottom-right-radius: 0; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.life-pin-off {
+  border: 1px solid var(--border); border-left: 0; border-radius: 0 8px 8px 0; background: var(--panel-2); color: var(--faint);
+  padding: 0 6px; cursor: pointer; font: inherit; line-height: 1;
+}
+.life-pin-off:hover { color: var(--text); }
+.life-pin-off:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.life-watch .life-pin-off { border: 0; background: none; margin-left: 4px; }
+.life-watch { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; border: 1px dashed color-mix(in srgb, var(--shu) 55%, var(--border)); color: var(--muted); max-width: 100%; }
+.life-watch b { color: var(--text); font-weight: 600; }
+.life-watch-text { min-width: 0; overflow-wrap: anywhere; }
+.life-dockstrip-end { display: inline-flex; gap: 4px; margin-left: auto; }
+/* Nothing pinned or done yet: Find sits at the end of the dock's first row. */
+.life-dockstrip.slim { flex: 0 0 auto; padding-top: 0; border-top: 0; }
+
+/* Every action row: the pin (留) and watch (待) strip beside it. */
+.life-act { display: grid; grid-template-columns: 1fr auto; align-items: stretch; min-width: 0; }
+.life-act > .life-action { border-top-right-radius: 0; border-bottom-right-radius: 0; min-width: 0; }
+.life-act-side {
+  display: flex; flex-direction: column; border: 1px solid var(--border); border-left: 0; border-radius: 0 10px 10px 0; background: var(--panel-2); overflow: hidden;
+}
+.life-act-side button {
+  flex: 1; min-height: 22px; width: 24px; padding: 0; border: 0; background: none; color: var(--faint); font: inherit; font-size: 11.5px; cursor: pointer;
+  opacity: 0.45; transition: opacity 0.15s, color 0.15s;
+}
+.life-act-side button + button { border-top: 1px solid var(--border); }
+.life-act:hover .life-act-side button, .life-act:focus-within .life-act-side button { opacity: 1; }
+.life-act-side button:hover:not(:disabled) { color: var(--text); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.life-act-side button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; opacity: 1; }
+.life-act-side button:disabled { cursor: default; }
+.life-act-side button.on { opacity: 1; color: #fbeedd; background: color-mix(in srgb, var(--shu) 72%, #000); }
+.life-act.pinned > .life-action, .life-act.pinned .life-act-side { border-color: color-mix(in srgb, var(--shu) 55%, var(--border)); }
+.life-act.watched > .life-action { border-style: dashed; }
+
+/* Find anything to do. */
+.life-finder .modal-body { display: flex; flex-direction: column; gap: 8px; }
+.life-finder-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.life-finder-bar input[type="search"] { flex: 1 1 20em; padding: 8px 10px; font-size: 14px; }
+.life-finder-bar label { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
+.life-finder-count { margin: 0; font-size: 12.5px; }
+.life-finder-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: min(60vh, 560px); overflow: auto; scrollbar-width: thin; }
+.life-finder-list li { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); }
+.life-finder-list li.life-finder-locked { border-style: dashed; }
+.life-finder-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.life-finder-what b { font-size: 13.5px; }
+.life-finder-what .faint { font-size: 12px; }
+.life-finder-what [lang="ja"] { color: var(--shu); }
+.life-finder-why { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.life-finder-locked .life-finder-why { color: var(--warning); }
+.life-finder-list .row-actions { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+@media (max-width: 640px) { .life-finder-list li { grid-template-columns: 1fr; } .life-finder-list .row-actions { justify-content: flex-start; } }
+
+/* The keys. */
+.life-keys-list { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 10px; }
+.life-keys-list > div { display: contents; }
+.life-keys-list dt { text-align: right; }
+.life-keys-list dd { margin: 0; }

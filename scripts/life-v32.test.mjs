@@ -250,7 +250,10 @@ test("the Codex and Ask know 0.32 (counts only for Ask)", () => {
   const all = codex();
   for (const id of ["new:0.32", "life:threads", "life:cast", "faq:scenes"]) assert.ok(all.some((e) => e.id === id), id);
   // Newest first: 0.36, 0.35.2, 0.34, 0.33, then 0.32.
-  assert.equal(NEWS[7].id, "new:0.32");
+  // Found by id, right after the update that followed it: positions shift with every update.
+  const at032 = NEWS.findIndex((n) => n.id === "new:0.32");
+  assert.ok(at032 > 0, "new:0.32 is in What's new, not first");
+  assert.equal(NEWS[at032 - 1].id, "new:0.33");
   const cast = all.find((e) => e.id === "life:cast").body.join(" ");
   for (const m of CAST) assert.ok(cast.includes(m.name), m.name);
   const ask = readFileSync("crates/kakusei-core/src/assistant/mod.rs", "utf8");

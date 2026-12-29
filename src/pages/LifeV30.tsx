@@ -137,7 +137,7 @@ export function BloodlineCard(props: { life: Life }) {
   if (!b || !life.line) return null;
   const st = life.line.stage;
   return (
-    <section className="life-line" aria-label={`Bloodline: ${b.name}`}>
+    <section className="life-bloodline" aria-label={`Bloodline: ${b.name}`}>
       <div className={`life-iris s${st}`} role="img" aria-label={`${st} of 3 stages awake`}>
         <span className="r3" />
         <span className="r2" />

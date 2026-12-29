@@ -1,20 +1,30 @@
 // Kakusei Life: every people's last evolution, its deathless form. It grows
 // out of either of the people's second forms, from age 40, once the life has
-// stood at rank SS (2,000) on the one ladder. Taking it ends the Blood road to
+// stood at rank SS (2,000) on the one ladder, or, in a world whose own top is
+// below SS (Grey City, the Lantern Era, Hero City), at power 10 of 10 there:
+// since 0.40, so every people's deathless form can be reached in a first life
+// at home (the goal bots found Grey City's could not). Taking it ends the Blood road to
 // the Undying: old age can't take you and the years stop wearing you down, but
 // your blood no longer quickens, so no more children are born to you. All the
 // names are Kakusei's own; the oni, tengu and heavenly fox are from Japanese
 // folklore.
 import type { Life } from "./core.ts";
 import type { FormDef } from "./forms.ts";
+import { ceiling } from "./universe.ts";
 
 /** Universal power a deathless form asks for: rank SS. */
 export const DEATHLESS_AT = 2000;
 
+/** A world too small for rank SS: its own top (power 10 of 10) is below it on the one ladder. */
+export const belowSS = (w: Life["world"]) => ceiling(w).top < DEATHLESS_AT;
+
+/** Ready for a deathless form's power: rank SS once, or power 10 of 10 in a world whose top is below SS. */
+export const deathlessReady = (l: Life) => (l.best?.universal ?? 0) >= DEATHLESS_AT || ((l.best?.tier ?? 0) >= 10 && belowSS(l.world));
+
 type D = Omit<FormDef, "stage" | "needs" | "test" | "of"> & { of: string[] };
 
-const NEEDS = "Your people's second form, age 40, and rank SS (2,000) on the one ladder at least once";
-const test = (l: Life) => (l.best?.universal ?? 0) >= DEATHLESS_AT;
+const NEEDS = "Your people's second form, age 40, and rank SS (2,000) on the one ladder at least once (in a world whose top is below SS, power 10 of 10 there)";
+const test = deathlessReady;
 
 const LIST: D[] = [
   {

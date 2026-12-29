@@ -12,6 +12,7 @@
 //
 // Every name here is Kakusei's own.
 import { clamp, type Ctx, type Life, type LifeFx, type WorldId } from "./core.ts";
+import { powerNeed } from "./walls.ts";
 
 export type OrderKind = "school" | "guild" | "corps" | "house" | "crew" | "squad";
 
@@ -133,8 +134,8 @@ export function meritLine(l: Life): string {
   if (!o || !l.order) return "";
   const r = l.order.rank;
   if (r >= 4) return `${rankName(o, r)}: the top`;
-  if (r === 3) return `${Math.min(l.order.merit, ORDER_MERIT[4])} of ${ORDER_MERIT[4]} merit, rank ${ORDER_TIER[4]} in your world, then beat the ${rankName(o, 4).toLowerCase()} for the seat`;
-  return `${l.order.merit} of ${ORDER_MERIT[r + 1]} merit to ${rankName(o, r + 1)}${ORDER_TIER[r + 1] ? ` (and rank ${ORDER_TIER[r + 1]} in your world)` : ""}`;
+  if (r === 3) return `${Math.min(l.order.merit, ORDER_MERIT[4])} of ${ORDER_MERIT[4]} merit, power ${ORDER_TIER[4]} of 10, then beat the ${rankName(o, 4).toLowerCase()} for the seat`;
+  return `${l.order.merit} of ${ORDER_MERIT[r + 1]} merit to ${rankName(o, r + 1)}${ORDER_TIER[r + 1] ? ` (and power ${ORDER_TIER[r + 1]} of 10)` : ""}`;
 }
 
 /** Join an order: the order's art waits at its third rank. */
@@ -172,7 +173,7 @@ export function headReady(c: Ctx): true | string {
   if (l.order.rank >= 4) return "You hold the seat";
   if (l.order.rank < 3) return `From ${rankName(o, 3).toLowerCase()}`;
   if (l.order.merit < ORDER_MERIT[4]) return `${l.order.merit} of ${ORDER_MERIT[4]} merit`;
-  if (c.tier() < ORDER_TIER[4]) return `Reach rank ${ORDER_TIER[4]} in your world`;
+  if (c.tier() < ORDER_TIER[4]) return powerNeed(c, ORDER_TIER[4]);
   if (l.age < 20) return "From age 20";
   if (l.flags.headTry === l.birthYear + l.age) return "Once a year: again next year";
   return true;

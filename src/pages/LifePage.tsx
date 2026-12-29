@@ -93,6 +93,8 @@ import { BecomingHall } from "./LifeV34";
 import { GrimoirePanel, RegimenCards, SpellLadder, WallCard } from "./LifeV36";
 import { CastRoster, castCounts } from "./LifeV38";
 import { SchoolHall } from "./LifeV39";
+import { ActionFinder, DockCtx, DockStrip, DockToggles, KeysHelp, useDockRow, useLifeKeys } from "./LifeV40";
+import { dockOf, remember, toggleWatch, togglePin, viewOf, watchOpened } from "../life/dock";
 import { useAdmin } from "../admin";
 import { ghost, SPIRIT_NAME } from "../life/undying";
 import { jobTitle } from "../life/jobs";
@@ -118,6 +120,13 @@ const TABS: { id: Tab; label: string; jp: string }[] = [
   { id: "codex", label: "Codex", jp: "鑑" },
   { id: "graveyard", label: "Graveyard", jp: "墓" },
 ];
+/** The tabs a life has: after death only what can still be looked at; a Grudgebound has no body (no fighting for pay, no paths, no crossing worlds). */
+const tabsOf = (life: Life) =>
+  !life.alive
+    ? TABS.filter((t) => ["story", "chronicle", "skills", "powers", "soul", "people", "codex", "graveyard"].includes(t.id))
+    : ghost(life)
+      ? TABS.filter((t) => ["story", "chronicle", "train", "skills", "powers", "undying", "soul", "people", "codex", "graveyard"].includes(t.id))
+      : TABS;
 const TAB_KEY = "kakusei.life.tab";
 /** Turn-based fights on, once: new lives, and lives from before 0.27 (the Fight tab switches it off). */
 const withTurns = (l: Life): Life => (l.flags.turns ? l : { ...l, flags: { ...l.flags, manual: 1, turns: 1 } });
@@ -172,6 +181,9 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   const [dev, setDevState] = useState(() => localStorage.getItem(DEV_KEY) === "1");
   const [pace, setPaceState] = useState(paceKept);
   const [codexOpen, setCodexOpen] = useState<string | undefined>(undefined);
+  // Since 0.40: Find anything to do (/) and the keys (?).
+  const [finder, setFinder] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
 
   const setDetails = (on: boolean) => {
     setDetailsState(on);
@@ -214,6 +226,21 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [active]);
+
+  // Since 0.40: Y ages up, R does it again, 1-9 and 0 switch tabs, / finds, ? lists the keys (LifeV40.tsx).
+  useLifeKeys(active && !!life, {
+    age: () => life && life.alive && !life.pending && apply(ageUp(withPace(life))),
+    again: () => {
+      const a = life ? viewOf(life, dockOf(life).last) : undefined;
+      if (life && a && a.can === true && !life.pending) doAct(a.id);
+    },
+    tab: (n) => {
+      const t = life ? tabsOf(life)[n] : undefined;
+      if (t) setTab(t.id);
+    },
+    find: () => life && life.alive && setFinder(true),
+    keys: () => setKeysOpen(true),
+  });
 
   useEffect(() => {
     if (!active || life !== undefined) return;
@@ -269,6 +296,13 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
         .then(setGraves)
         .catch((e) => notify(`Couldn't add ${next.name} to the graveyard: ${errMsg(e)}`));
     }
+    // Since 0.40: the action you watched just opened. Say so, and stop watching it.
+    const freed = life ? watchOpened(life, next) : undefined;
+    if (freed) {
+      next = toggleWatch(next, freed.id);
+      r = { ...r, lines: [{ age: next.age, year: yearOf(next), text: `「待」 ${freed.label} is open now: you were watching for it.`, tone: "power" }, ...r.lines] };
+      notify(`${freed.label} is open now.`);
+    }
     const was = life?.notices?.at(-1);
     const now = next.notices?.at(-1);
     setNote(now && JSON.stringify(now) !== JSON.stringify(was) ? now : null);
@@ -278,6 +312,19 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
     else if (!(life?.battle && r.life.battle && !r.lines.length)) setLatest(r.lines);
     setAllLatest(false);
     if (opts.showFights !== false && r.fights.length) setFights(r.fights.slice(-4));
+    saving.current = saving.current.then(() => lifeSave(next).catch((e) => notify(`Couldn't save your life: ${errMsg(e)}`)));
+  }
+
+  /** An action, remembered for Again (0.40). */
+  function doAct(id: string) {
+    if (!life) return;
+    const r = act(life, id);
+    apply({ ...r, life: remember(life, r.life, id) });
+  }
+
+  /** A change to the life that isn't a deed (a pin, a watch): kept and saved, and what just happened stays on screen. */
+  function keepLife(next: Life) {
+    setLife(next);
     saving.current = saving.current.then(() => lifeSave(next).catch((e) => notify(`Couldn't save your life: ${errMsg(e)}`)));
   }
 
@@ -477,13 +524,17 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
   const w = world(life.world);
   // After death there's nothing left to do: only what can still be looked at.
   // A Grudgebound has no body: no fighting for pay, no paths, no crossing worlds; its own deeds are on the Undying tab.
-  const tabs = !life.alive
-    ? TABS.filter((t) => ["story", "chronicle", "skills", "powers", "soul", "people", "codex", "graveyard"].includes(t.id))
-    : ghost(life)
-      ? TABS.filter((t) => ["story", "chronicle", "train", "skills", "powers", "undying", "soul", "people", "codex", "graveyard"].includes(t.id))
-      : TABS;
+  const tabs = tabsOf(life);
   const shownTab = tabs.some((t) => t.id === tab) ? tab : ghost(life) ? "undying" : "story";
+  const pinAct = (id: string) => {
+    const next = togglePin(life, id);
+    if (next === life) notify("The dock holds 8 pins: take one off first.");
+    else keepLife(next);
+  };
+  const watchAct = (id: string) => keepLife(toggleWatch(life, id));
+  const dock = dockOf(life);
   return (
+    <DockCtx.Provider value={life.alive ? { pins: dock.pins, watch: dock.watch, onPin: pinAct, onWatch: watchAct } : null}>
     <div className={`page life-page ${details ? "" : "life-compact"} ${ghost(life) ? "life-ghost" : ""} ${dev ? "life-dev" : ""}`}>
       {menuView}
       {paperView}
@@ -518,7 +569,27 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
         onAge={() => apply(ageUp(withPace(life)))}
         onSkip={() => apply(skipYears(withPace(life), 5), { showFights: false })}
         onFocus={(f) => apply({ life: setFocus(life, f), lines: [], fights: [] })}
-      />
+      >
+        <DockStrip life={life} tabs={tabs} onAct={doAct} onPin={pinAct} onWatch={watchAct} onFind={() => setFinder(true)} onKeys={() => setKeysOpen(true)} />
+      </AgeDock>
+      {finder && life.alive && (
+        <ActionFinder
+          life={life}
+          tabs={tabs}
+          onAct={(id) => {
+            setFinder(false);
+            doAct(id);
+          }}
+          onTab={(id) => {
+            setFinder(false);
+            setTab(id as Tab);
+          }}
+          onPin={pinAct}
+          onWatch={watchAct}
+          onClose={() => setFinder(false)}
+        />
+      )}
+      {keysOpen && <KeysHelp tabs={tabs} onClose={() => setKeysOpen(false)} />}
       <div className="life-grid">
         <Sheet life={life} w={w} crest={legacy.crest} />
         <div className="life-main">
@@ -579,7 +650,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
               {shownTab === "story" && (
                 <>
                   <LifeRoad life={life} w={w} />
-                  <AmbitionCard life={life} w={w} onAct={(id) => apply(act(life, id))} />
+                  <AmbitionCard life={life} w={w} onAct={(id) => doAct(id)} />
                   <div className="tabs life-story-view" role="tablist" aria-label="Story view">
                     {(["story", "timeline"] as const).map((v) => (
                       <button key={v} role="tab" aria-selected={storyView === v} className={`tab ${storyView === v ? "active" : ""}`} onClick={() => setStoryView(v)}>
@@ -590,8 +661,8 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
                   {storyView === "story" ? <Story life={life} /> : <Timeline life={life} />}
                 </>
               )}
-              {shownTab === "gods" && <GodsTab life={life} onAct={(id) => apply(act(life, id))} />}
-              {shownTab === "undying" && <UndyingTab life={life} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "gods" && <GodsTab life={life} onAct={(id) => doAct(id)} />}
+              {shownTab === "undying" && <UndyingTab life={life} onAct={(id) => doAct(id)} />}
               {shownTab === "soul" && (
                 <>
                   <SoulTab life={life} legacy={legacy} />
@@ -601,36 +672,37 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
               )}
               {shownTab === "train" && (
                 <>
-                  <ElementsPanel life={life} onAct={(id) => apply(act(life, id))} />
+                  {/* Since 0.40 the everyday training comes first: it was under four panels, a long scroll down every year. */}
+                  <ActionList life={life} group="train" filter={(a) => !a.id.startsWith("elem:") && !a.id.startsWith("reg:") && !a.id.startsWith("school:")} onAct={(id) => doAct(id)} />
+                  <ElementsPanel life={life} onAct={(id) => doAct(id)} />
                   <SpellLadder life={life} />
-                  <RegimenCards life={life} all={actions(life)} onAct={(id) => apply(act(life, id))} />
-                  <SchoolHall life={life} all={actions(life)} onAct={(id) => apply(act(life, id))} />
-                  <ActionList life={life} group="train" filter={(a) => !a.id.startsWith("elem:") && !a.id.startsWith("reg:") && !a.id.startsWith("school:")} onAct={(id) => apply(act(life, id))} />
+                  <RegimenCards life={life} all={actions(life)} onAct={(id) => doAct(id)} />
+                  <SchoolHall life={life} all={actions(life)} onAct={(id) => doAct(id)} />
                 </>
               )}
-              {shownTab === "skills" && <SkillsTab life={life} found={legacy.found} onAct={(id) => apply(act(life, id))} />}
-              {shownTab === "world" && <WorldTab life={life} w={w} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "skills" && <SkillsTab life={life} found={legacy.found} onAct={(id) => doAct(id)} />}
+              {shownTab === "world" && <WorldTab life={life} w={w} onAct={(id) => doAct(id)} />}
               {shownTab === "crossroads" && (
                 <>
-                  <CrossroadsTab life={life} onAct={(id) => apply(act(life, id))} />
-                  <FarReaches life={life} onAct={(id) => apply(act(life, id))} />
+                  <CrossroadsTab life={life} onAct={(id) => doAct(id)} />
+                  <FarReaches life={life} onAct={(id) => doAct(id)} />
                 </>
               )}
-              {shownTab === "map" && <MapTab life={life} w={w} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "map" && <MapTab life={life} w={w} onAct={(id) => doAct(id)} />}
               {shownTab === "codex" && <CodexTab key={codexOpen ?? "codex"} life={life} open={codexOpen} />}
-              {shownTab === "powers" && <Powers life={life} w={w} onAct={(id) => apply(act(life, id))} onLife={(l) => apply({ life: l, lines: [], fights: [] })} />}
+              {shownTab === "powers" && <Powers life={life} w={w} onAct={(id) => doAct(id)} onLife={(l) => apply({ life: l, lines: [], fights: [] })} />}
               {shownTab === "fight" && (
                 <>
                   <p className="sub">
                     {life.wins} won, {life.losses} lost. {w.body.rule}
                   </p>
                   <MovesPanel life={life} w={w} onLife={(l) => apply({ life: l, lines: [], fights: [] })} />
-                  <ActionList life={life} group="fight" filter={(a) => !a.id.startsWith("spot:")} onAct={(id) => apply(act(life, id))} />
+                  <ActionList life={life} group="fight" filter={(a) => !a.id.startsWith("spot:")} onAct={(id) => doAct(id)} />
                 </>
               )}
-              {shownTab === "people" && <People life={life} legacy={legacy} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "people" && <People life={life} legacy={legacy} onAct={(id) => doAct(id)} />}
               {shownTab === "chronicle" && <Chronicle life={life} w={w} />}
-              {shownTab === "path" && <PathTab life={life} w={w} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "path" && <PathTab life={life} w={w} onAct={(id) => doAct(id)} />}
               {shownTab === "graveyard" && <Graveyard graves={graves} onClear={() => setConfirm("clear")} />}
             </div>
           </section>
@@ -697,6 +769,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
         </Modal>
       )}
     </div>
+    </DockCtx.Provider>
   );
 }
 
@@ -895,12 +968,21 @@ function Story(props: { life: Life }) {
 function ActionButton(props: { a: ActionView; onAct: (id: string) => void }) {
   const { a } = props;
   const ok = a.can === true;
-  return (
+  const row = useDockRow(a.id);
+  const button = (
     <button className="life-action" data-action={a.id} disabled={!ok} onClick={() => props.onAct(a.id)} title={ok ? a.blurb : a.can === true ? "" : a.can}>
       <span className="life-action-label">{a.label}</span>
       <span className="life-action-blurb">{ok ? a.blurb : a.can}</span>
       <span className="life-action-cost">{a.cost === 0 ? "free" : `${a.cost} ${isSocial(a) ? "social" : a.cost === 1 ? "action" : "actions"}`}</span>
     </button>
+  );
+  if (!row) return button;
+  // Since 0.40: pin it to the dock, or watch it while it's locked.
+  return (
+    <div className={`life-act${row.pinned ? " pinned" : ""}${row.watched ? " watched" : ""}`}>
+      {button}
+      <DockToggles a={a} />
+    </div>
   );
 }
 

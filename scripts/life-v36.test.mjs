@@ -272,10 +272,13 @@ test("the Codex and the broadsheet carry 0.36 right after 0.37, every link in it
   const all = codex();
   const ids = new Set(all.map((e) => e.id));
   assert.equal(ids.size, all.length, "every Codex id is its own");
-  assert.equal(NEWS[3].id, "new:0.36");
-  assert.equal(NEWS[3].sub, undefined);
+  // Found by id, right after the update that followed it: positions shift with every update.
+  const at036 = NEWS.findIndex((n) => n.id === "new:0.36");
+  assert.ok(at036 > 0, "new:0.36 is in What's new, not first");
+  assert.equal(NEWS[at036 - 1].id, "new:0.37");
+  assert.equal(NEWS[at036].sub, undefined);
   assert.equal(all.filter((e) => e.sub === "Newest").length, 1);
-  for (const r of NEWS[3].related) assert.ok(ids.has(r), `new:0.36 links to ${r}`);
+  for (const r of NEWS[at036].related) assert.ok(ids.has(r), `new:0.36 links to ${r}`);
   for (const id of ["ways:walls", "growth:elemspells", "ways:tomes", "growth:regimens", "fight:styles"]) {
     const e = all.find((x) => x.id === id);
     assert.ok(e, id);

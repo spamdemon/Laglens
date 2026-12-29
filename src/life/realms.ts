@@ -12,7 +12,7 @@
 // Every place, warden, ruler and outer god here is Kakusei's own.
 // Plain TypeScript with `.ts` imports only, so `node --test` can run it.
 import { riseTo, type ActionDef, type Ctx, type Foe, type Life, type WorldId } from "./core.ts";
-import { pastWall } from "./walls.ts";
+import { pastWall, powerNeed } from "./walls.ts";
 import { gainAb } from "./systems.ts";
 import { karma } from "./karma.ts";
 import { ALL_GOD, HEAVEN_CLIMBER, OUTER_MARK, UNDER_WALKER } from "./skills-realms.ts";
@@ -293,7 +293,7 @@ export function realmMult(l: Life): number {
 export function floorOpen(c: Ctx, kind: RealmKind): true | string {
   const { l } = c;
   if (l.age < REALM_AGE) return `From age ${REALM_AGE}`;
-  if (c.tier() < REALM_TIER) return `The living can't find it before tier ${REALM_TIER}`;
+  if (c.tier() < REALM_TIER) return powerNeed(c, REALM_TIER, "The living can't find it before");
   if (ruled(l, l.world, kind)) return kind === "under" ? "You rule it already" : "You've stood at its top already";
   if (kind === "heaven" && (l.karma ?? 0) < HEAVEN_KARMA) return `Its gate opens only for karma ${HEAVEN_KARMA} or more (yours: ${l.karma ?? 0})`;
   if (c.flag(`realmTry:${kind}`) === c.year) return "Once a year";

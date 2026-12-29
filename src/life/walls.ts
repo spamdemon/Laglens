@@ -284,6 +284,18 @@ export const wallCap = (l: Life): number => (pastWall(l) ? 11 : (wallOf(l.world)
 /** At the wall: as strong as it lets you be. */
 export const atWall = (l: Life, tier: number) => !pastWall(l) && tier >= (wallOf(l.world)?.at ?? 99);
 
+/**
+ * Why a power level isn't yours yet, the way the Life page counts it ("power 6 of 10"), and, since 0.40, when it's
+ * above your world's wall, that the wall is what's in the way and how past it: the goal bots found an order's seat
+ * asking for power 7 in the Sand Kingdoms, whose wall holds everyone at 6, without a word about the wall.
+ */
+export function powerNeed(c: Ctx, n: number, what = "Needs"): string {
+  const t = c.tier();
+  const x = wallOf(c.w.id);
+  const wall = x && !pastWall(c.l) && n > x.at ? `: this world's wall holds you at ${x.at} until you ${x.seek.charAt(0).toLowerCase()}${x.seek.slice(1)} (Powers tab)` : "";
+  return `${what} power ${n} of 10 (you're ${Math.min(t, 10)})${wall}`;
+}
+
 /** The question a way asks (the Lantern King's blood, the Bureau's surgery, a vow on your life). */
 export const WALL_EVENT: LifeEvent = {
   id: "wall",

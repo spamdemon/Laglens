@@ -33,6 +33,7 @@
 import type { ActionDef, Combat, Ctx, Foe, FightOpts, Life, LifeEvent, WorldId } from "./core.ts";
 import { clamp } from "./core.ts";
 import { formsOf } from "./forms.ts";
+import { deathlessReady } from "./deathless.ts";
 import { LADDER } from "./ascent.ts";
 import { karma } from "./karma.ts";
 import { teamMax, teamOf } from "./team.ts";
@@ -160,7 +161,8 @@ export const ROADS: Road[] = [
     steps: [
       { label: "Take your people's second form", done: (l) => formsOf(l).some((f) => f.stage >= 2) },
       { label: "Live to 40", done: (l) => l.age >= 40 || onRoad(l, "blood") },
-      { label: "Stand at rank SS (2,000) on the one ladder", done: (l) => (l.best?.universal ?? 0) >= 2000 },
+      // Since 0.40: in a world whose top is below SS, its top instead (deathless.ts).
+      { label: "Stand at rank SS (2,000) on the one ladder, or at power 10 of 10 in a world whose top is below SS", done: deathlessReady },
       { label: "Take the deathless form", done: (l) => formsOf(l).some((f) => f.stage >= 3) || onRoad(l, "blood") },
       { label: "Face the Last Hour", done: (l) => onRoad(l, "blood") },
     ],

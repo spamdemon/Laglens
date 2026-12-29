@@ -193,8 +193,11 @@ test("the menu's broadsheet and the Codex have the 0.31 articles, the stall list
   const all = codex();
   for (const id of ["new:0.31", "life:shelf", "growth:stall"]) assert.ok(all.some((e) => e.id === id), id);
   // Newest first: 0.36, 0.35.2, 0.34, 0.33, 0.32, then 0.31.
-  assert.equal(NEWS[8].id, "new:0.31");
-  assert.match(NEWS[8].body.join(" "), /shelf/);
+  // Found by id, right after the update that followed it: positions shift with every update.
+  const at031 = NEWS.findIndex((n) => n.id === "new:0.31");
+  assert.ok(at031 > 0, "new:0.31 is in What's new, not first");
+  assert.equal(NEWS[at031 - 1].id, "new:0.32");
+  assert.match(NEWS[at031].body.join(" "), /shelf/);
   // Newest first, each one a version.
   assert.ok(NEWS.every((e) => /^new:\d+\.\d+(\.\d+)?$/.test(e.id) && e.body.length > 0));
   const stall = all.find((e) => e.id === "growth:stall").body.join(" ");

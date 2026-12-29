@@ -313,10 +313,13 @@ test("the Codex and the broadsheet lead with 0.37, every link in it goes somewhe
   const all = codex();
   const ids = new Set(all.map((e) => e.id));
   assert.equal(ids.size, all.length, "every Codex id is its own");
-  assert.equal(NEWS[2].id, "new:0.37");
-  assert.equal(NEWS[2].sub, undefined);
+  // Found by id, right after the update that followed it: positions shift with every update.
+  const at037 = NEWS.findIndex((n) => n.id === "new:0.37");
+  assert.ok(at037 > 0, "new:0.37 is in What's new, not first");
+  assert.equal(NEWS[at037 - 1].id, "new:0.38");
+  assert.equal(NEWS[at037].sub, undefined);
   assert.equal(all.filter((e) => e.sub === "Newest").length, 1);
-  for (const r of NEWS[2].related) assert.ok(ids.has(r), `new:0.37 links to ${r}`);
+  for (const r of NEWS[at037].related) assert.ok(ids.has(r), `new:0.37 links to ${r}`);
   for (const id of ["ways:below", "ways:outer", "ways:allgod"]) {
     const e = all.find((x) => x.id === id);
     assert.ok(e, id);

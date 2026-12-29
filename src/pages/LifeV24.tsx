@@ -3,7 +3,7 @@
 // spellbook, the realms), the jobs panel on the Path tab, and the intruder's
 // banner at the Crossroads.
 import { POINT_CAP } from "../life/mult";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Life } from "../life/core";
 import { actions, apFor, spFor, world, yearOf, type ActionView } from "../life/engine";
 import { GODS, PANTHEONS } from "../life/skills-divine";
@@ -56,12 +56,27 @@ export function AgeDock(props: {
   onAge: () => void;
   onSkip: () => void;
   onFocus: (f: Life["focus"]) => void;
+  /** Since 0.40: a second row (pins, Again, Find) that stays in reach with the dock. */
+  children?: ReactNode;
 }) {
   const { life } = props;
+  const ref = useRef<HTMLDivElement>(null);
+  // The sheet beside the story sits just under the dock, however tall the dock is (pins make it taller).
+  useEffect(() => {
+    const el = ref.current;
+    const page = el?.closest<HTMLElement>(".life-page");
+    if (!el || !page || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => page.style.setProperty("--life-dock-h", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      page.style.removeProperty("--life-dock-h");
+    };
+  }, [life.alive]);
   if (!life.alive) return null;
   const waiting = !!life.pending;
   return (
-    <div className="life-dock" role="region" aria-label="Age and points">
+    <div className="life-dock" role="region" aria-label="Age and points" ref={ref}>
       <button className="btn primary life-age-seal" onClick={props.onAge} disabled={waiting}>
         <span lang="ja" aria-hidden>
           歳
@@ -96,6 +111,7 @@ export function AgeDock(props: {
           Answer the question first
         </span>
       )}
+      {props.children}
     </div>
   );
 }

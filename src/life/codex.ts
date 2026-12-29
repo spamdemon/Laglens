@@ -3,6 +3,7 @@
 // fusions, runes, places, champions, ranks, the body and titles. Hidden books
 // stay a question mark until you find them. Articles link to related ones;
 // there's a What's new and a Questions section.
+import { PIN_MAX } from "./dock.ts";
 import { RARITY_NAME, type Life, type Rarity, type WorldId } from "./core.ts";
 import { ABILITIES, abilityDef, EVOLUTIONS, fuseLevel, KIND_NAME, RECIPES, RUNES, SOURCE_NAME } from "./skills.ts";
 import { CONDITIONS, KIND_NAME as WOUND_NAME } from "./body.ts";
@@ -638,7 +639,7 @@ function waysEntries(): CodexEntry[] {
         `Every world has ${WAYS.length} schools of its own, one for each way to fight and live: ${WAYS.map((w) => WAY_NAME[w]).join(", ")}. Each teaches ${STEPS} steps, from common to legendary, and its steps are learned nowhere else: no book, trainer or teacher has them, and no foe uses them.`,
         `From age ${SCHOOL_AGE}, ${SCHOOL_OFFERS} of your world's schools take students in your town each year (which ones changes with the town and the year). Join one a year from the Train tab's Schools (1 action point); you start on its first step at level 1. You can be in ${SCHOOL_MAX} at once, ${SCHOOL_MAX + 1} with Mind ${SCHOOL_MAX_MIND}.`,
         "Train in a school's hall (1 action point) to grow its step to level 10, past what you could reach alone, and its own stat a little. A school's hall is in its world: in another world you keep the step but can't train or take a trial.",
-        `At level 10 its master tests you in a spar that nobody dies in (2 action points). The trial for ${TRIALS.map((t, n) => `step ${n + 2} asks age ${t.age}, ${t.stat} in the school's stat and rank ${t.tier} in your world`).join("; for ")}. Win and the next step takes the old one's place, starting at level ${TRIALS.map((_, n) => riseLevel(n)).join(", ")} in turn, so it's never weaker than the step it replaces. Lose and you can try again next year.`,
+        `At level 10 its master tests you in a spar that nobody dies in (2 action points). The trial for ${TRIALS.map((t, n) => `step ${n + 2} asks age ${t.age}, ${t.stat} in the school's stat and power ${t.tier} of 10`).join("; for ")}. Win and the next step takes the old one's place, starting at level ${TRIALS.map((_, n) => riseLevel(n)).join(", ")} in turn, so it's never weaker than the step it replaces. Lose and you can try again next year.`,
         `Each way leans on a stat: ${WAYS.map((w) => `${WAY_NAME[w]} on ${WAY_STAT[w]}`).join(", ")}. Each school has a catch, and it grows with the step: it ${[...new Set(SCHOOLS.map((x) => x.catch))].map((c) => CATCH_NAME[c]).join(", or ")}. The Skill Book shows each step's numbers.`,
         `Secret arts: each world has ${SECRETS.length / WORLDS.length}, each made by fusing the last steps of two of its schools, both at level ${fuseLevel(secretId(SECRETS[0]))} or more. A secret art is mythic: both ways at full strength, with neither school's catch, but it costs ${SECRET_STAMINA} stamina each fight. Like any fusion, it can fail and cost a level of each.`,
         ...WORLDS.map((w) => `${w.name}: ${schoolsIn(w.id).map((x) => x.name).join(", ")}. Its steps are ${STEP_NAMES[w.id].join(", ")}. Secret arts: ${SECRETS.filter((x) => x.world === w.id).map((x) => x.name).join(", ")}.`),
@@ -657,6 +658,20 @@ function waysEntries(): CodexEntry[] {
         "It counts how many your soul has held across every life, and how many this life holds now. Each ability is a page of the Codex too.",
       ],
       related: ["ways:schools"],
+    },
+    {
+      id: "ways:dock",
+      cat: "Ways",
+      title: "The dock: pins, Again, Find and keys",
+      sub: `What you do most, from every tab · 留 再 探 待 · since 0.40`,
+      body: [
+        `Every action has a small strip beside it: 留 pins it under Age up, where it stays on every tab and with the life (up to ${PIN_MAX}). Click a pin to do it; × takes it off.`,
+        "Again (再) does the last action you took once more, wherever you are. R does the same.",
+        "Find (探, or /) searches every action in every tab by its name, what it does and why it's locked, and says which tab it's on and what it costs. Do it from there, go to its tab, pin it, or watch it. Enter does the first match you can do.",
+        "A locked action has a second mark, 待: watch it, and the dock shows what it still needs. The moment it opens you're told, and it's no longer watched. One at a time.",
+        "Keys: Y ages up a year, R again, 1 to 9 and 0 the first ten tabs, / finds, ? lists them, Esc is the menu. They do nothing while you type or while a question, a fight or the menu is open.",
+      ],
+      related: ["ways:skillbook"],
     },
     {
       id: "ways:sense",
@@ -1287,10 +1302,22 @@ function v33Entries(): CodexEntry[] {
 /** What's new in each update, newest first (the Codex's "What's new", and the broadsheet since 0.31). */
 export const NEWS: CodexEntry[] = [
   {
+    id: "new:0.40",
+    cat: "What's new",
+    title: "0.40: everything in reach, and ten bots that played to the end",
+    sub: "Newest",
+    body: [
+      `Pins (留): up to ${PIN_MAX} actions from any tab, kept under Age up and with the life. Again (再) does your last action once more.`,
+      "Find anything to do (探, or /): every action in every tab, with its tab, what it costs and why it's locked. Watch a locked one (待) and you're told the moment it opens.",
+      "Keys: Y ages up, R again, 1 to 9 and 0 for tabs, ? lists them. Everyday training now comes first on the Train tab, and the story's lines run the full width again.",
+      "Ten goal bots, one in every world, each played three lives to that world's end game. What they found is fixed: a power needed above your world's wall now says the wall is in the way and the one way past it, and in Grey City, the Lantern Era and Hero City, whose own top is below rank SS, power 10 of 10 there opens the Blood road and the deathless forms.",
+    ],
+    related: ["ways:dock", "ways:walls"],
+  },
+  {
     id: "new:0.39",
     cat: "What's new",
     title: "0.39: schools of every world",
-    sub: "Newest",
     body: [
       `${SCHOOLS.length} schools (流), ${SCHOOLS.length / WORLDS.length} in every world, one for each way to fight and live. Each teaches ${STEPS} steps from common to legendary: ${SCHOOLS.length * STEPS} new skills, learned nowhere else.`,
       `Join from age ${SCHOOL_AGE}: ${SCHOOL_OFFERS} take students in your town each year, and you can keep ${SCHOOL_MAX}, or ${SCHOOL_MAX + 1} with a sharp mind. Train in the hall past what you'd reach alone.`,
@@ -1491,7 +1518,7 @@ export const NEWS: CodexEntry[] = [
     title: "0.25: the roads to the Undying",
     body: [
       "Immortality as the last goal: five roads on the new Undying tab, each with its price, or a vow to live out your days.",
-      `Every people has a deathless last form, from age 40 once you've stood at rank SS (${DEATHLESS_AT.toLocaleString("en")}).`,
+      `Every people has a deathless last form, from age 40 once you've stood at rank SS (${DEATHLESS_AT.toLocaleString("en")}); in a world whose own top is below SS (Grey City, the Lantern Era, Hero City), power 10 of 10 there does instead.`,
       `Die with a grudge and linger as a ${SPIRIT_NAME}: haunt, possess, and grow your dread to ${UNENDING_AT} to become the Unending Grudge.`,
       "Take another body: a rival's, a follower's, or one you grew.",
       "The seal arts, talismans, the old prisons, a hidden death, and pacts with demons and contracts with angels.",

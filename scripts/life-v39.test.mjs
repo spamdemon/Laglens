@@ -430,11 +430,12 @@ test("the Codex has the schools and the Skill Book, every step links to its neig
   const mid = all.find((e) => e.id === `skill:${stepId(SCHOOLS[5], 2)}`);
   assert.deepEqual(mid.related.slice(-3), [`skill:${stepId(SCHOOLS[5], 1)}`, `skill:${stepId(SCHOOLS[5], 3)}`, "ways:schools"]);
   for (const e of all) for (const r of e.related ?? []) assert.ok(ids.has(r), `${e.id} links to ${r}`);
-  assert.equal(NEWS[0].id, "new:0.39");
-  assert.equal(NEWS[0].sub, "Newest");
+  // Found by id: since 0.40 a newer entry comes first (the newest is checked in its own version's test).
+  const n39 = NEWS.find((n) => n.id === "new:0.39");
+  assert.ok(n39 && NEWS.indexOf(n39) < NEWS.findIndex((n) => n.id === "new:0.38"), "0.39 before 0.38");
   assert.equal(all.filter((e) => e.sub === "Newest").length, 1);
-  for (const r of NEWS[0].related) assert.ok(ids.has(r), `new:0.39 links to ${r}`);
-  const news = NEWS[0].body.join(" ");
+  for (const r of n39.related) assert.ok(ids.has(r), `new:0.39 links to ${r}`);
+  const news = n39.body.join(" ");
   assert.ok(news.includes(`${SCHOOLS.length * STEPS} new skills`));
   assert.ok(news.includes(`all ${ABILITIES.length} abilities`));
   assert.ok(news.includes(`keep ${SCHOOL_MAX}, or ${SCHOOL_MAX + 1}`));

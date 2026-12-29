@@ -29,6 +29,7 @@ import { absorbLevel, absorbOdds, bindBlock, canBind, digesting, TASTES } from "
 import { canSeal, HOW, sealKind, sealOdds, shareOf, type SealHow } from "../life/sealing";
 import type { Ctx } from "../life/core";
 import { CAST40, castMember, metThisLife, rosterOf } from "../life/cast40";
+import { dockOf, PIN_MAX } from "../life/dock";
 
 export const KIND: Record<Battle["kind"], [string, string]> = {
   duel: ["Duel", "一騎打ち"],
@@ -792,6 +793,8 @@ export function playtestNotes(life: Life, graves: { age: number; cause: string; 
     castLine(l, soul?.castEver),
     // Since 0.39: schools, trials, secret arts and the Skill Book, as counts.
     schoolsLine(l, soul?.bookEver),
+    // Since 0.40: the dock (action ids only, as the rest of the notes).
+    dockLine(l),
     // Since 0.33: the run report, the rest of what the run did (ids and counts only).
     ...runReport(l),
     `Recent deaths: ${graves
@@ -811,6 +814,12 @@ function castLine(l: Life, ever?: number): string {
   const fates = Object.keys(l.flags).filter((k) => k.startsWith("fate:")).length;
   const saved = Object.keys(l.flags).filter((k) => k.startsWith("saved:")).length;
   return `Cast of forty: met ${here} of 40 here (${known.length} of the new cast as people: ${roles}); fates come ${fates}, stood through ${saved}${ever !== undefined ? `; soul has met ${ever} of ${CAST40.length + 30}` : ""}`;
+}
+
+/** Since 0.40: what's on the dock: pins, the last action (Again) and the action watched, by id. */
+function dockLine(l: Life): string {
+  const d = dockOf(l);
+  return `Dock (0.40): ${d.pins.length} of ${PIN_MAX} pinned${d.pins.length ? ` (${d.pins.join(", ")})` : ""}; Again ${d.last ?? "none yet"}; watching ${d.watch ?? "nothing"}`;
 }
 
 /** Since 0.39: how far this life has gone in the schools of its world, and the soul's count in the Skill Book. Counts only. */

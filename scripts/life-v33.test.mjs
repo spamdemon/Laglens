@@ -397,7 +397,10 @@ test("the Codex and Ask know 0.33 (counts only for Ask)", () => {
   const all = codex();
   const ids = new Set(all.map((e) => e.id));
   for (const id of ["new:0.33", "life:reckoning", "life:challenges", "life:births", "life:lived", "faq:kids", "faq:veil", "faq:lived"]) assert.ok(ids.has(id), id);
-  assert.equal(NEWS[6].id, "new:0.33", "seventh since 0.39");
+  // Found by id, right after the update that followed it: positions shift with every update.
+  const at033 = NEWS.findIndex((n) => n.id === "new:0.33");
+  assert.ok(at033 > 0, "new:0.33 is in What's new, not first");
+  assert.equal(NEWS[at033 - 1].id, "new:0.34");
   assert.equal(all.filter((e) => e.sub === "Newest").length, 1);
   for (const e of all) for (const r of e.related ?? []) assert.ok(ids.has(r), `${e.id} links to ${r}`);
   const ch = all.find((e) => e.id === "life:challenges").body.join(" ");

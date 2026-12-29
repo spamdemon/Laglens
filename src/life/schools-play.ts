@@ -7,6 +7,7 @@ import { SCHOOLS, STEPS, schoolOf, schoolsIn, secretFor, secretId, stepId, stepO
 import { abilityDef, fuseLevel, scaleOf } from "./skills.ts";
 import { gainAb, xpAb } from "./systems.ts";
 import { placeOf } from "./places.ts";
+import { powerNeed } from "./walls.ts";
 
 /** Schools you can be in at once; a sharp mind keeps one more. */
 export const SCHOOL_MAX = 3;
@@ -87,7 +88,7 @@ export function trialCan(c: Ctx, s: School): true | string {
   if (a.lv < 10) return `Needs ${STEP_NAMES[s.world][n]} at level 10 (it's ${a.lv})`;
   if (l.age < t.age) return `From age ${t.age}`;
   if (l.stats[stat] < t.stat) return `Needs ${STAT_NAME[stat]} ${t.stat} (you have ${Math.floor(l.stats[stat])})`;
-  if (c.tier() < t.tier) return `Needs rank ${t.tier} in this world (you're ${c.tier()})`;
+  if (c.tier() < t.tier) return powerNeed(c, t.tier);
   if (l.flags[`trial:${s.id}`] === yearNow(l)) return "You took this trial this year: try again next year";
   return true;
 }

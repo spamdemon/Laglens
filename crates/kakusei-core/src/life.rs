@@ -811,6 +811,14 @@ pub fn for_claude() -> serde_json::Value {
             "schoolsInAll": 120,
             "secretArtsInAll": 60,
         });
+        // Since 0.40: the dock under Age up, as counts only (an action's id can name a person the life knows).
+        let dock = l.get("dock");
+        v["dock"] = serde_json::json!({
+            "pinned": dock.and_then(|d| d["pins"].as_array()).map_or(0, |p| p.len()),
+            "pinsMax": 8,
+            "againSet": dock.is_some_and(|d| d["last"].is_string()),
+            "watching": dock.is_some_and(|d| d["watch"].is_string()),
+        });
         v
     });
     let legacy = load_legacy().map(|g| {
@@ -1529,6 +1537,22 @@ mod tests {
             assert_eq!(s["trialsPassed"], 3);
             assert_eq!((s["schoolStepsHeld"].clone(), s["secretArtsHeld"].clone()), (serde_json::json!(2), serde_json::json!(1)));
             assert_eq!((s["schoolsInAll"].clone(), s["secretArtsInAll"].clone()), (serde_json::json!(120), serde_json::json!(60)));
+        });
+    }
+
+    #[test]
+    fn ask_sees_the_dock_as_counts_and_never_which_actions() {
+        with_temp_data_dir(|| {
+            let mut l = life("tenka", "Aoi");
+            save(&l).unwrap();
+            let d = &for_claude()["playing"]["dock"];
+            assert_eq!((d["pinned"].clone(), d["pinsMax"].clone(), d["againSet"].clone(), d["watching"].clone()), (serde_json::json!(0), serde_json::json!(8), serde_json::json!(false), serde_json::json!(false)));
+            l["dock"] = serde_json::json!({ "pins": ["train-body", "talk:p7"], "last": "talk:p7", "watch": "spar:p7" });
+            save(&l).unwrap();
+            let all = for_claude();
+            let d = &all["playing"]["dock"];
+            assert_eq!((d["pinned"].clone(), d["againSet"].clone(), d["watching"].clone()), (serde_json::json!(2), serde_json::json!(true), serde_json::json!(true)));
+            assert!(!all.to_string().contains("p7"), "no action id reaches Ask");
         });
     }
 

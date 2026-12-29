@@ -377,7 +377,8 @@ test("face the head: take the power and be the head of your kind, or end it (the
   // From outside, tier 8; from inside, the last rank.
   const out = structuredClone(SAMPLE_LIFE);
   const face = actions(out).find((a) => a.id === "becoming:challenge");
-  assert.ok(face && (face.can === true || face.can === `Tier ${CHALLENGE_TIER} needed`));
+  // Since 0.40 the reason says the power it needs and yours (and the wall, when the wall is what holds you).
+  assert.ok(face && (face.can === true || new RegExp(`^Needs power ${CHALLENGE_TIER} of 10 \\(you're [0-${CHALLENGE_TIER - 1}]\\)$`).test(face.can)), String(face?.can));
   const low = kin("tenka", 1);
   assert.equal(actions(low).find((a) => a.id === "becoming:challenge").can, "From Successor");
   // Take it.
@@ -450,11 +451,14 @@ test("the Codex and the broadsheet carry 0.34 after 0.37, 0.36 and 0.35.2, and e
   const all = codex();
   const ids = new Set(all.map((e) => e.id));
   // Since 0.36 its page leads (life-v36.test.mjs), then 0.35.2; 0.34 comes third.
-  assert.equal(NEWS[5].id, "new:0.34");
-  assert.equal(NEWS[5].sub, undefined);
+  // Found by id, right after the update that followed it: positions shift with every update.
+  const at034 = NEWS.findIndex((n) => n.id === "new:0.34");
+  assert.ok(at034 > 0, "new:0.34 is in What's new, not first");
+  assert.equal(NEWS[at034 - 1].id, "new:0.35.2");
+  assert.equal(NEWS[at034].sub, undefined);
   assert.equal(all.filter((e) => e.sub === "Newest").length, 1);
-  for (const r of NEWS[5].related) assert.ok(ids.has(r), `new:0.34 links to ${r}`);
-  const body = NEWS[5].body.join(" ");
+  for (const r of NEWS[at034].related) assert.ok(ids.has(r), `new:0.34 links to ${r}`);
+  const body = NEWS[at034].body.join(" ");
   assert.ok(body.includes(`${BUDGET} points`), "names the budget");
   assert.ok(body.includes(`+${Math.round(PACT_CAP * 100)}%`), "names the pact cap");
   assert.ok(body.includes(`${BECOMINGS.length} worlds`), "counts the worlds with a kind to become");

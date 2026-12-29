@@ -606,7 +606,8 @@ test("v0.24: Age +1 year stays in reach at the bottom of a long tab, and Details
   await page.getByRole("tab", { name: "Train", exact: true }).click();
   await expect(page.locator(".life-action", { hasText: "Train your body" }).locator(".life-action-blurb")).toBeHidden();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  await expect(page.locator(".life-action").last()).toBeInViewport();
+  // The bottom of the tab is its last part (since 0.40 the schools hall; everyday training comes first).
+  await expect(page.locator(".life-tabs > :last-child")).toBeInViewport();
   const age = dock(page).getByRole("button", { name: "Age +1 year" });
   await expect(age).toBeInViewport();
   await age.click();
@@ -1289,13 +1290,14 @@ test("v0.31: the broadsheet prints the newest update first and its links go wher
   const paper = page.getByRole("dialog", { name: "The Kakusei Broadsheet" });
   await expect(paper.locator(".life-paper-jp")).toHaveText("覚醒新報");
   await expect(paper.locator(".life-paper-line")).toContainText(/Special edition · Kakusei \d+\.\d+\.\d+ · \d+ updates in print/);
-  // Since 0.39 the schools of every world are the front page; 0.38, 0.37 and 0.36 come next.
-  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.39 · Newest");
-  await expect(paper.locator(".life-paper-lead h3")).toHaveText("Schools of every world");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.38");
-  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("A cast of forty in every world");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(1)).toHaveText("No. 0.37");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(2)).toHaveText("No. 0.36");
+  // Since 0.40 the dock and the goal bots are the front page; 0.39, 0.38 and 0.37 come next.
+  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.40 · Newest");
+  await expect(paper.locator(".life-paper-lead h3")).toHaveText("Everything in reach, and ten bots that played to the end");
+  await expect(paper.locator(".life-paper-lead").getByRole("button", { name: "Train tab (pin 留, watch 待)" })).toBeVisible();
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.39");
+  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("Schools of every world");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(1)).toHaveText("No. 0.38");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(2)).toHaveText("No. 0.37");
   await expect(paper.locator(".life-paper-item .life-paper-kicker").last()).toHaveText("No. 0.18");
   // A tab link closes the paper and opens the tab.
   await paper.locator(".life-paper-item").filter({ hasText: "No. 0.34" }).getByRole("button", { name: "Path tab (Becomings)" }).click();
@@ -1992,4 +1994,173 @@ test("v0.39: Copy playtest notes counts the schools, trials, steps, secret arts 
   await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Copy playtest notes" }).click();
   const notes = await page.evaluate(() => navigator.clipboard.readText());
   expect(notes).toMatch(/Schools \(流\): in 2 of 3 you can keep \(2 joined this life\); trials passed 3; highest step 3 of 5; last steps held 0; secret arts held 0; Skill Book: soul has held \d+ of 1186/);
+});
+
+/** Since 0.40: the second row of the Age dock (Again, pins, the watched action, Find). */
+const strip = (page: Page) => dock(page).getByRole("region", { name: "Pins and Again" });
+
+test("v0.40: pin an action from its row and use it from any tab; Again does the last action once more", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Train", exact: true }).click();
+  await expect(strip(page).locator("[data-again]")).toHaveCount(0);
+  await page.locator(".life-action", { hasText: "Train your body" }).click();
+  await expect(dock(page).getByLabel("Action points: 4 of 5 left this year")).toBeVisible();
+  await expect(strip(page).locator("[data-again]")).toHaveText(/Again: Train your body/);
+  // Pin it from its row (留).
+  const toggle = page.locator("[data-pin-toggle='train-body']");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const pins = strip(page).getByRole("list", { name: "Pinned (1 of 8)" });
+  await expect(pins.getByRole("button", { name: "Train your body", exact: true })).toBeVisible();
+  // Used from another tab.
+  await page.getByRole("tab", { name: "Story", exact: true }).click();
+  await pins.getByRole("button", { name: "Train your body", exact: true }).click();
+  await expect(dock(page).getByLabel("Action points: 3 of 5 left this year")).toBeVisible();
+  // Again from the story.
+  await strip(page).locator("[data-again]").click();
+  await expect(dock(page).getByLabel("Action points: 2 of 5 left this year")).toBeVisible();
+  // The dock holds eight: the ninth row's pin is off, and says why.
+  await page.getByRole("tab", { name: "Train", exact: true }).click();
+  const rows = page.locator(".life-tabs [data-pin-toggle]");
+  for (let i = 1; i < 8; i++) await rows.nth(i).click();
+  await expect(strip(page).getByRole("list", { name: "Pinned (8 of 8)" })).toBeVisible();
+  await expect(rows.nth(8)).toBeDisabled();
+  await expect(rows.nth(8)).toHaveAttribute("title", "The dock holds 8 pins: take one off first");
+  // Off from the dock.
+  await strip(page).getByRole("button", { name: "Unpin Train your body" }).click();
+  await expect(strip(page).getByRole("list", { name: "Pinned (7 of 8)" })).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(rows.nth(8)).toBeEnabled();
+});
+
+test("v0.40: find anything to do: every action in every tab, with its tab, cost and why it's locked", async ({ page }) => {
+  await open(page);
+  await expect(dock(page)).toBeVisible();
+  await page.keyboard.press("/");
+  const finder = page.getByRole("dialog", { name: "Find anything to do" });
+  const search = finder.getByRole("searchbox", { name: "Search every action" });
+  await expect(search).toBeFocused();
+  await expect(finder.locator(".life-finder-count")).toHaveText(/^(\d+) matches, the first 60 shown · \d+ of \1 actions open now, what you can do first$/);
+  // Typing in the box is typing, not keys: "y" doesn't age you up.
+  await search.fill("seams");
+  await expect(dock(page).locator(".life-dock-age b")).toHaveText("17");
+  const seams = finder.locator("[data-found]", { hasText: "Study the seams of the world" });
+  await expect(finder.locator("[data-found]")).toHaveCount(1);
+  await expect(seams).toContainText("Skills · 2 actions");
+  await expect(seams).toContainText("Locked: You haven't seen the world's rules bend");
+  await expect(seams.getByRole("button", { name: /^Do it/ })).toHaveCount(0);
+  // Locked ones can be left out.
+  await finder.getByRole("checkbox", { name: "Locked ones too" }).uncheck();
+  await expect(finder).toContainText("Nothing matches.");
+  await finder.getByRole("checkbox", { name: "Locked ones too" }).check();
+  // Go to its tab.
+  await seams.getByRole("button", { name: "Go to Skills for Study the seams of the world (0%)" }).click();
+  await expect(finder).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Skills", exact: true })).toHaveAttribute("aria-selected", "true");
+  // Enter does the first match you can do, from any tab.
+  await strip(page).getByRole("button", { name: "Find anything to do" }).click();
+  await search.fill("train your body");
+  await search.press("Enter");
+  await expect(finder).toHaveCount(0);
+  await expect(dock(page).getByLabel("Action points: 4 of 5 left this year")).toBeVisible();
+  await expect(strip(page).locator("[data-again]")).toHaveText(/Again: Train your body/);
+  await expect(page.getByRole("tab", { name: "Skills", exact: true })).toHaveAttribute("aria-selected", "true");
+});
+
+test("v0.40: keys: Y ages up, R again, numbers switch tabs, ? lists them; never with a window open", async ({ page }) => {
+  await open(page);
+  await expect(dock(page).locator(".life-dock-age b")).toHaveText("17");
+  await page.keyboard.press("y");
+  await expect(dock(page).locator(".life-dock-age b")).toHaveText("18");
+  // A question that came with the year is a window: keys wait until it's answered.
+  if (await page.locator('[aria-modal="true"]').count()) {
+    await page.keyboard.press("3");
+    await expect(page.getByRole("tab", { name: "Story", exact: true })).toHaveAttribute("aria-selected", "true");
+  }
+  await clearModals(page);
+  await page.keyboard.press("3");
+  await expect(page.getByRole("tab", { name: "Train", exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("0");
+  await expect(page.getByRole("tab", { name: "Gods", exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("1");
+  await expect(page.getByRole("tab", { name: "Story", exact: true })).toHaveAttribute("aria-selected", "true");
+  // R with nothing done yet does nothing; after an action, it does it again.
+  await page.keyboard.press("r");
+  await expect(dock(page).getByLabel(/^Action points: (\d) of \1 left this year$/)).toBeVisible();
+  await page.keyboard.press("3");
+  await page.locator(".life-action", { hasText: "Train your body" }).click();
+  const before = await dock(page).locator("[aria-label^='Action points:']").getAttribute("aria-label");
+  const left = Number(before?.match(/: (\d+) of/)?.[1]);
+  await page.locator("body").press("r");
+  await expect(dock(page).getByLabel(new RegExp(`^Action points: ${left - 1} of \\d+ left this year$`))).toBeVisible();
+  // ? lists the keys.
+  await page.keyboard.press("?");
+  const keys = page.getByRole("dialog", { name: "Keys" });
+  await expect(keys).toContainText("Age up a year");
+  await expect(keys).toContainText("Tabs by number: 1 Story · 2 Chronicle · 3 Train");
+  // With a window open, keys leave the page alone.
+  await page.keyboard.press("y");
+  await expect(dock(page).locator(".life-dock-age b")).toHaveText("18");
+  await page.keyboard.press("Escape");
+  await expect(keys).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Menu" }), "Esc closed the keys, it didn't open the menu").toHaveCount(0);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.keyboard.press("y");
+  await page.keyboard.press("2");
+  await expect(dock(page).locator(".life-dock-age b")).toHaveText("18");
+  await expect(page.getByRole("tab", { name: "Train", exact: true })).toHaveAttribute("aria-selected", "true");
+});
+
+test("v0.40: watch a locked action: the dock says what it still needs, and you're told when it opens", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Train", exact: true }).click();
+  const train = page.locator(".life-action", { hasText: "Train your body" });
+  // Only a locked action can be watched.
+  await expect(page.locator("[data-watch-toggle='train-body']")).toHaveCount(0);
+  for (let i = 0; i < 6 && (await train.isEnabled()); i++) await train.click();
+  await expect(train).toBeDisabled();
+  await page.locator("[data-watch-toggle='train-body']").click();
+  await expect(strip(page).locator(".life-watch")).toHaveText(/Watching Train your body: No action points left this year/);
+  // The name and its colon sit together: found in the 0.40 screenshots as "Train your body : No action…", the strip's
+  // flex gap falling between them.
+  const together = await strip(page).locator(".life-watch b").evaluate((b) => {
+    const parent = b.parentElement!;
+    return { flex: getComputedStyle(parent).display.includes("flex"), next: b.nextSibling?.textContent ?? "" };
+  });
+  expect(together).toEqual({ flex: false, next: ": No action points left this year" });
+  await expect(page.locator(".life-act.watched")).toHaveCount(1);
+  // A new year: points come back, it opens, you're told, and it's no longer watched.
+  await dock(page).getByRole("button", { name: "Age +1 year" }).click();
+  await clearModals(page);
+  await expect(page.locator(".life-latest")).toContainText("Train your body is open now: you were watching for it.");
+  await expect(strip(page).locator(".life-watch")).toHaveCount(0);
+  await expect(page.locator(".life-act.watched")).toHaveCount(0);
+});
+
+test("v0.40: the Train tab starts with everyday training, and the story's lines run the width of the page", async ({ page }) => {
+  await open(page);
+  // Found by the 0.40 playtest: every story line took the bloodline card's look, its text wrapped in a 92px column.
+  const line = page.locator(".life-year-block .life-line").first();
+  await expect(line).toBeVisible();
+  expect(await line.evaluate((el) => getComputedStyle(el).display)).toBe("block");
+  expect((await line.boundingBox())!.width).toBeGreaterThan(400);
+  await page.getByRole("tab", { name: "Train", exact: true }).click();
+  await expect(page.locator(".life-tabs .life-action").first()).toHaveAttribute("data-action", "train-body");
+  // The bloodline card keeps its own look.
+  await open(page, "?life=order");
+  await page.getByRole("tab", { name: "Powers", exact: true }).click();
+  expect(await page.getByRole("region", { name: "Bloodline: Star-reading Eyes" }).evaluate((el) => getComputedStyle(el).display)).toBe("grid");
+});
+
+test("v0.40: Copy playtest notes says what's on the dock", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page);
+  await page.getByRole("tab", { name: "Train", exact: true }).click();
+  await page.locator(".life-action", { hasText: "Train your body" }).click();
+  await page.locator("[data-pin-toggle='study']").click();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Copy playtest notes" }).click();
+  const notes = await page.evaluate(() => navigator.clipboard.readText());
+  expect(notes).toContain("Dock (0.40): 1 of 8 pinned (study); Again train-body; watching nothing");
 });

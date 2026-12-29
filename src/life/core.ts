@@ -295,6 +295,8 @@ export interface Life {
   generation: number;
   /** What keeps training going when years are skipped. */
   focus: "body" | "energy" | "mind" | "balance";
+  /** Since 0.40, the dock under Age up: actions pinned there, the last one done (Again), the locked one you're watching. */
+  dock?: { pins: string[]; last?: string; watch?: string };
   log: LogLine[];
   pending: Pending | null;
   /** Lives this soul lived before (another world), for reincarnation. */

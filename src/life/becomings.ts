@@ -18,6 +18,7 @@ import { karma } from "./karma.ts";
 import { universal } from "./engine.ts";
 import { noteChron } from "./chronicle.ts";
 import { turnDemon } from "./worlds/lantern.ts";
+import { powerNeed } from "./walls.ts";
 
 /** "a" or "an" before a rank name (since 0.35.2: "a Ember sent by…"). */
 const an = (w: string) => `${/^[aeiou]/i.test(w) ? "an" : "a"} ${w}`;
@@ -697,7 +698,7 @@ export function becomingActions(c: Ctx): ActionDef[] {
       blurb: `Beat the ${mine.ranks[next]} whose seat you want. Needs merit ${RISE_MERIT[next]} (summons and scenes) and ${RISE_TIER[next]}th-tier strength. Growth ×${RANK_MULT[next]}; the price: ${mine.price[next]} (${PRICE_FX[next]}).`,
       cost: 2,
       can: () =>
-        me.world !== l.world ? "In their world" : me.merit < RISE_MERIT[next] ? `Merit ${me.merit} of ${RISE_MERIT[next]}` : c.tier() < RISE_TIER[next] ? `Tier ${RISE_TIER[next]} needed` : once(`rise:${mine.world}`),
+        me.world !== l.world ? "In their world" : me.merit < RISE_MERIT[next] ? `Merit ${me.merit} of ${RISE_MERIT[next]}` : c.tier() < RISE_TIER[next] ? powerNeed(c, RISE_TIER[next]) : once(`rise:${mine.world}`),
       run: (c) => {
         const me = c.l.becoming!;
         c.l.flags[`rise:${mine.world}`] = c.year;
@@ -725,7 +726,7 @@ export function becomingActions(c: Ctx): ActionDef[] {
       blurb: `${b.lord.name} fights at your own strength and up to ${Math.round((HEAD_EDGE[1] - 1) * 100)}% more${w ? ` (${w * 5}% less, for what you kept)` : ""}. Win: take the power and be ${rankName(b, HEAD).replace(/^The /, "the ")} (growth ×${HEAD_MULT}), or end it.${b.endsKind && inside ? " If you end it, every one of the kind dies with them, you among them." : ""} Lose and it may kill you.`,
       cost: 2,
       can: () =>
-        inside && me!.rank < 3 && !me!.rogue ? `From ${b.ranks[3]}` : !inside && c.tier() < CHALLENGE_TIER ? `Tier ${CHALLENGE_TIER} needed` : inside && me!.rogue && c.tier() < CHALLENGE_TIER ? `Tier ${CHALLENGE_TIER} needed` : once(`challenge:${b.world}`),
+        inside && me!.rank < 3 && !me!.rogue ? `From ${b.ranks[3]}` : !inside && c.tier() < CHALLENGE_TIER ? powerNeed(c, CHALLENGE_TIER) : inside && me!.rogue && c.tier() < CHALLENGE_TIER ? powerNeed(c, CHALLENGE_TIER) : once(`challenge:${b.world}`),
       run: (c) => {
         c.l.flags[`challenge:${b.world}`] = c.year;
         meetLord(c, b, 20);
@@ -758,7 +759,7 @@ export function becomingActions(c: Ctx): ActionDef[] {
       label: `Break with ${mine.lord.name}`,
       blurb: `Keep what you are and your rank, but no more summons and no more ranks: ${mine.lord.name} hunts you.${mine.bound ? ` ${mine.lord.name}'s blood is in you: from tier 5 you can break it, and it may burn you (health −30) as it goes.` : ""}`,
       cost: 2,
-      can: () => (mine.bound && c.tier() < 5 ? "Tier 5 needed" : true),
+      can: () => (mine.bound && c.tier() < 5 ? powerNeed(c, 5) : true),
       run: (c) => {
         const me = c.l.becoming!;
         if (mine.bound) {
