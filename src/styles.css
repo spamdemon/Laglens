@@ -3738,6 +3738,12 @@ div[data-page] .page-head ~ .page-head::before, div[data-page] .page-head ~ .pag
 .boxpick-doc #root { height: 100vh; }
 .boxpick { position: fixed; inset: 0; cursor: crosshair; background: rgba(10, 3, 5, 0.3); user-select: none; touch-action: none; font: 14px/1.4 "Zen Kaku Gothic New", "Yu Gothic UI", sans-serif; color: #fbeee8; }
 .boxpick-for-show { cursor: default; }
+/* Getting the game up (0.35.2): clicks pass through to it, so nothing is dimmed and only the note shows. */
+.boxpick.waiting { background: transparent; cursor: default; }
+.boxpick.waiting .boxpick-box, .boxpick.waiting .boxpick-spot { opacity: 0.25; }
+.boxpick-count { display: grid; place-items: center; min-width: 32px; height: 32px; border-radius: 7px; background: #2a1014; border: 1px solid #d2452f; color: #ffd9cf; font: 700 16px "Rajdhani", sans-serif; }
+.boxpick-wait { pointer-events: auto; font: inherit; font-size: 12px; padding: 3px 9px; border-radius: 7px; border: 1px solid #6b2430; background: #2a1014; color: #fbeee8; cursor: pointer; }
+.boxpick-wait:hover, .boxpick-wait:focus-visible { border-color: #e6b23a; }
 .boxpick-hint { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 16px 8px 8px; border-radius: 12px; background: rgba(20, 8, 10, 0.92); border: 1px solid #6b2430; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); white-space: nowrap; pointer-events: none; }
 .boxpick-seal { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 7px; background: #d2452f; color: #fff4f0; font: 700 18px "Shippori Mincho", "Yu Mincho", serif; }
 .boxpick-esc { color: #c9a3a8; font-size: 12px; }
@@ -3746,7 +3752,8 @@ div[data-page] .page-head ~ .page-head::before, div[data-page] .page-head ~ .pag
 .boxpick-box span { position: absolute; left: -2px; bottom: 100%; padding: 1px 6px; border-radius: 4px 4px 0 0; font-size: 11.5px; color: #1a0e02; background: #e6b23a; }
 .boxpick-box.rarity span { background: #a879ff; color: #12061f; }
 .boxpick-box.old { opacity: 0.35; }
-.boxpick-box.drawing { border: 2px solid #ff4b5c; background: rgba(255, 75, 92, 0.1); box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.22), 0 0 14px rgba(255, 75, 92, 0.6); }
+/* No screen-wide shadow while drawing (since 0.35.2): repainting it on every move made the drag lag. */
+.boxpick-box.drawing { border: 2px solid #ff4b5c; background: rgba(255, 75, 92, 0.12); will-change: left, top, width, height; }
 .boxpick-box.drawing.small { border-color: #f0a030; }
 .boxpick-spot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2px solid #ff4b5c; box-shadow: 0 0 0 4px rgba(255, 75, 92, 0.25); pointer-events: none; }
 .boxpick-spot.old { opacity: 0.4; }

@@ -1622,6 +1622,20 @@ async fn clicker_peek() -> Result<clicker_engine::Peek, String> {
 }
 
 const BOXPICK: &str = "boxpick";
+/// Each see-through window gets a new label (since 0.35.2), so drawing again never waits on the last one closing.
+static BOXPICK_N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// The longest the see-through window lets clicks through to the game first, in seconds.
+const BOXPICK_WAIT_MAX: u32 = 15;
+
+fn is_boxpick(w: &tauri::WebviewWindow) -> bool {
+    w.label().starts_with(BOXPICK)
+}
+
+/// Tells the main window the see-through window is done: a box, an error, or let go (neither).
+fn box_done(app: &tauri::AppHandle, payload: serde_json::Value) {
+    use tauri::Emitter;
+    let _ = app.emit("clicker-picked", payload);
+}
 
 /// A box on the see-through window, in its own (CSS) pixels.
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
@@ -1643,8 +1657,10 @@ struct BoxView {
 
 /// Puts a see-through window over every screen (Kakusei's own window steps
 /// aside) to drag a box over the game, click its spin button, or see both.
+/// With `wait`, clicks go through it to the game for that many seconds first,
+/// so the game can be brought up (since 0.35.2).
 #[tauri::command]
-async fn clicker_box_pick(app: tauri::AppHandle, what: String) -> Result<(), String> {
+async fn clicker_box_pick(app: tauri::AppHandle, what: String, wait: Option<u32>) -> Result<(), String> {
     if !["name", "rarity", "spot", "show"].contains(&what.as_str()) {
         return Err("Nothing to pick there.".into());
     }
@@ -1654,14 +1670,17 @@ async fn clicker_box_pick(app: tauri::AppHandle, what: String) -> Result<(), Str
     if !clicker_engine::global().status().works_here {
         return Err("The auto clicker works on Windows.".into());
     }
-    if let Some(w) = app.get_webview_window(BOXPICK) {
+    let wait = if what == "show" { 0 } else { wait.unwrap_or(0).min(BOXPICK_WAIT_MAX) };
+    // A see-through window still open (pressed twice, or one that never got going) goes first.
+    for w in app.webview_windows().into_values().filter(is_boxpick) {
         let _ = w.destroy();
     }
+    let label = format!("{BOXPICK}-{}", BOXPICK_N.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
     let screen = clicker_engine::global().screen();
     // Windows deadlocks building a webview on the thread that answers the page.
     std::thread::spawn(move || {
-        let url = tauri::WebviewUrl::App(format!("index.html?pick={what}").into());
-        let built = tauri::WebviewWindowBuilder::new(&app, BOXPICK, url)
+        let url = tauri::WebviewUrl::App(format!("index.html?pick={what}&wait={wait}").into());
+        let built = tauri::WebviewWindowBuilder::new(&app, &label, url)
             .title("Kakusei: draw the box")
             .decorations(false)
             .transparent(true)
@@ -1671,15 +1690,51 @@ async fn clicker_box_pick(app: tauri::AppHandle, what: String) -> Result<(), Str
             .skip_taskbar(true)
             .visible(false)
             .build();
-        let Ok(w) = built else { return };
+        let w = match built {
+            Ok(w) => w,
+            Err(e) => return box_done(&app, serde_json::json!({ "error": format!("Couldn't open the see-through window ({e}). Try again.") })),
+        };
         let _ = w.set_position(tauri::PhysicalPosition::new(screen.x, screen.y));
         let _ = w.set_size(tauri::PhysicalSize::new(screen.w.max(1) as u32, screen.h.max(1) as u32));
+        // Clicks go through to the game while it's brought up; the page counts down, then takes them.
+        if wait > 0 {
+            let _ = w.set_ignore_cursor_events(true);
+        }
+        // The page shows the window once it has drawn (clicker_box_ready), so there's no blank
+        // switch-over; if it hasn't in a few seconds, it's shown as it is.
+        for _ in 0..40 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            if w.is_visible().unwrap_or(true) {
+                return;
+            }
+        }
+        box_show(&app, &w, wait == 0);
+    });
+    Ok(())
+}
+
+/// Shows the see-through window and steps Kakusei's own window aside.
+fn box_show(app: &tauri::AppHandle, w: &tauri::WebviewWindow, focus: bool) {
+    if !w.is_visible().unwrap_or(false) {
+        let _ = w.show();
         if let Some(main) = app.get_webview_window("main") {
             let _ = main.minimize();
         }
-        let _ = w.show();
+    }
+    if focus {
         let _ = w.set_focus();
-    });
+    }
+}
+
+/// From the see-through window, once it has drawn and at the end of its countdown:
+/// `ready` takes the clicks to draw; not ready lets them through to the game again.
+#[tauri::command]
+async fn clicker_box_ready(app: tauri::AppHandle, window: tauri::WebviewWindow, ready: bool) -> Result<(), String> {
+    if !is_boxpick(&window) {
+        return Err("Only the see-through window can do that.".into());
+    }
+    window.set_ignore_cursor_events(!ready).map_err(|e| e.to_string())?;
+    box_show(&app, &window, ready);
     Ok(())
 }
 
@@ -1702,13 +1757,20 @@ async fn clicker_box_view(window: tauri::WebviewWindow) -> Result<BoxView, Strin
 /// when it was let go. Saved to the auto-spin settings.
 #[tauri::command]
 async fn clicker_box_set(app: tauri::AppHandle, window: tauri::WebviewWindow, what: String, rect: Option<CssRect>) -> Result<(), String> {
+    if !is_boxpick(&window) {
+        return Err("Only the see-through window can do that.".into());
+    }
     let frame = box_frame(&window);
     let _ = window.destroy();
     if let Some(main) = app.get_webview_window("main") {
         let _ = main.unminimize();
         let _ = main.set_focus();
     }
-    let (Some(r), Ok((ox, oy, k))) = (rect, frame) else { return Ok(()) };
+    // Let go: say so, so the page's buttons come back (before 0.35.2 they stayed waiting).
+    let (Some(r), Ok((ox, oy, k))) = (rect, frame) else {
+        box_done(&app, serde_json::json!({}));
+        return Ok(());
+    };
     let phys = |v: f64| v.round() as i32;
     let at = clicker::Point { x: phys(ox + r.x * k), y: phys(oy + r.y * k) };
     let result = blocking(move || {
@@ -1724,11 +1786,10 @@ async fn clicker_box_set(app: tauri::AppHandle, window: tauri::WebviewWindow, wh
         Ok(clicker_all())
     })
     .await;
-    use tauri::Emitter;
-    let _ = match result {
-        Ok(all) => app.emit("clicker-picked", serde_json::json!({ "all": all })),
-        Err(e) => app.emit("clicker-picked", serde_json::json!({ "error": e })),
-    };
+    match result {
+        Ok(all) => box_done(&app, serde_json::json!({ "all": all })),
+        Err(e) => box_done(&app, serde_json::json!({ "error": e })),
+    }
     Ok(())
 }
 
@@ -2577,6 +2638,7 @@ pub fn run() {
             clicker_spin,
             clicker_peek,
             clicker_box_pick,
+            clicker_box_ready,
             clicker_box_view,
             clicker_box_set,
             life_load,

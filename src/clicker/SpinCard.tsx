@@ -14,6 +14,18 @@ const hex = (c: Rgb) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("
 const rgb = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
 const secs = (ms: number) => `${(ms / 1000).toLocaleString()} s`;
 
+/** Seconds the see-through window lets clicks through first, to bring the game up (since 0.35.2). */
+export const BOX_WAITS = [0, 3, 5, 10] as const;
+const WAIT_KEY = "kakusei.clicker.boxWait";
+export const savedBoxWait = (): number => {
+  try {
+    const n = Number(localStorage.getItem(WAIT_KEY) ?? 3);
+    return (BOX_WAITS as readonly number[]).includes(n) ? n : 3;
+  } catch {
+    return 3;
+  }
+};
+
 export function SpinCard(props: {
   draft: ClickerSettings;
   st: ClickerStatus;
@@ -33,6 +45,7 @@ export function SpinCard(props: {
   const [keepText, setKeepText] = useState(s.keep.join("\n"));
   const [rarityText, setRarityText] = useState(s.rarities.join("\n"));
   const [picking, setPicking] = useState<BoxPickWhat | null>(null);
+  const [wait, setWait] = useState(savedBoxWait);
   const [peek, setPeek] = useState<SpinPeek | null>(null);
   const [peeking, setPeeking] = useState(false);
   const setSpin = (p: Partial<ClickSpin>) => set({ spin: { ...s, ...p } });
@@ -55,7 +68,7 @@ export function SpinCard(props: {
   const pick = async (what: BoxPickWhat) => {
     setPicking(what);
     try {
-      await clickerBoxPick(what);
+      await clickerBoxPick(what, what === "show" ? 0 : wait);
       if (what === "show") setPicking(null);
     } catch (e) {
       setPicking(null);
@@ -110,7 +123,7 @@ export function SpinCard(props: {
           {s.how === "click" && (
             <span className="clicker-inline">
               <span>{s.at ? `Spin button at ${s.at.x}, ${s.at.y}` : "Spin button not picked yet"}</span>
-              <button type="button" className="btn small" onClick={() => pick("spot")} disabled={!!picking}>
+              <button type="button" className="btn small" onClick={() => pick("spot")}>
                 {picking === "spot" ? "Click it on the game…" : s.at ? "Pick again" : "Pick the spin button"}
               </button>
             </span>
@@ -142,6 +155,29 @@ export function SpinCard(props: {
           )}
         </div>
 
+        {/* Time to bring the game up before drawing (since 0.35.2) */}
+        <label className="clicker-inline spin-wait">
+          <span>Before drawing, give me time to bring up the game</span>
+          <select
+            value={wait}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              setWait(n);
+              try {
+                localStorage.setItem(WAIT_KEY, String(n));
+              } catch {
+                /* kept for this visit only */
+              }
+            }}
+          >
+            {BOX_WAITS.map((n) => (
+              <option key={n} value={n}>
+                {n ? `${n} seconds` : "No, draw straight away"}
+              </option>
+            ))}
+          </select>
+        </label>
+
         {/* 2: what you got */}
         <div className="field">
           <span className="field-label">
@@ -150,7 +186,7 @@ export function SpinCard(props: {
           <span className="clicker-inline">
             <span className="spin-box-mark name" aria-hidden />
             <span>{boxWords(s.nameBox)}</span>
-            <button type="button" className="btn small" onClick={() => pick("name")} disabled={!!picking}>
+            <button type="button" className="btn small" onClick={() => pick("name")}>
               {picking === "name" ? "Drag over the result…" : s.nameBox ? "Draw it again" : "Draw the box"}
             </button>
             {s.nameBox && (
@@ -182,7 +218,7 @@ export function SpinCard(props: {
           <span className="clicker-inline">
             <span className="spin-box-mark rarity" aria-hidden />
             <span>{boxWords(s.rarityBox)}</span>
-            <button type="button" className="btn small" onClick={() => pick("rarity")} disabled={!!picking}>
+            <button type="button" className="btn small" onClick={() => pick("rarity")}>
               {picking === "rarity" ? "Drag over the rarity…" : s.rarityBox ? "Draw it again" : "Draw the rarity box"}
             </button>
             {s.rarityBox && (
@@ -236,7 +272,7 @@ export function SpinCard(props: {
         <button className="btn small" onClick={look} disabled={off || peeking || (!s.nameBox && !s.rarityBox)}>
           {peeking ? "Reading…" : "Read the boxes now"}
         </button>
-        <button className="btn small" onClick={() => pick("show")} disabled={off || !!picking || (!s.nameBox && !s.rarityBox && !s.at)}>
+        <button className="btn small" onClick={() => pick("show")} disabled={off || (!s.nameBox && !s.rarityBox && !s.at)}>
           Show them on the screen
         </button>
       </div>

@@ -1,6 +1,5 @@
-import { StrictMode, useEffect, useState } from "react";
+import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
 import { boxPickWhat, inClickBar, termsStatus } from "./api";
 import { BoxPick } from "./clicker/BoxPick";
 import { ClickBar } from "./clicker/ClickBar";
@@ -38,6 +37,10 @@ import "./styles.css";
 
 applyCachedLook();
 
+// Kakusei's pages load only in its main window (since 0.35.2): the see-through
+// window and the tiny bar open fast without them.
+const App = lazy(() => import("./App"));
+
 /** Kakusei itself, once the Terms of Use and Privacy notice are agreed to. */
 function Root() {
   const [terms, setTerms] = useState<TermsStatus | "ok" | null>(null);
@@ -51,7 +54,11 @@ function Root() {
   }, []);
   if (terms === null) return null;
   if (terms !== "ok") return <TermsGate status={terms} onAgreed={() => setTerms("ok")} />;
-  return <App />;
+  return (
+    <Suspense fallback={null}>
+      <App />
+    </Suspense>
+  );
 }
 
 // The auto clicker's tiny bar and auto-spin's see-through window are windows of

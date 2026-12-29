@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "boxpick",
   "description": "The see-through window where auto-spin's boxes are drawn",
-  "windows": ["boxpick"],
+  "windows": ["boxpick", "boxpick-*"],
   "permissions": ["core:default"]
 }

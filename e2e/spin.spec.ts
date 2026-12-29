@@ -211,6 +211,47 @@ test("the see-through window: drag a box, too small, let go, click the spin butt
   await expect(page.locator(".boxpick-hint [role=status]")).toHaveText("The auto-spin boxes. Click anywhere to close.");
 });
 
+// 0.35.2: drawing again sometimes got stuck, and there was no way to bring the game up first.
+test("the see-through window counts down while you bring up the game, and 'Not yet' gives more time", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/?pick=name&wait=2");
+  const hint = page.locator(".boxpick-hint [role=status]");
+  await expect(hint).toHaveText("Bring up the game now: clicks go through to it. Drawing starts in 2…");
+  await expect(page.locator(".boxpick")).toHaveClass(/waiting/);
+  // A drag while it counts down is the game's, not a box.
+  await page.mouse.move(300, 200);
+  await page.mouse.down();
+  await page.mouse.move(600, 260, { steps: 3 });
+  await page.mouse.up();
+  await expect(page.locator(".boxpick-box.drawing")).toHaveCount(0);
+  await expect(hint).toHaveText("Drag a box over where the game shows what you got.", { timeout: 4000 });
+  await expect(page.locator(".boxpick")).not.toHaveClass(/waiting/);
+  // Not yet: clicks go through again for five seconds.
+  await page.getByRole("button", { name: "Not yet (5 s)" }).click();
+  await expect(hint).toHaveText("Bring up the game now: clicks go through to it. Drawing starts in 5…");
+  await expect(page.getByRole("button", { name: /Not yet/ })).toHaveCount(0);
+});
+
+test("drawing again never gets stuck, and the time to bring up the game is kept", async ({ page }) => {
+  await open(page);
+  const wait = card(page).getByRole("combobox", { name: /give me time to bring up the game/ });
+  await expect(wait).toHaveValue("3");
+  await wait.selectOption("10");
+  const draw = card(page).getByRole("button", { name: "Draw the box", exact: true });
+  await draw.click();
+  // Waiting on the see-through window, the button can still be pressed to open a fresh one.
+  const waiting = card(page).getByRole("button", { name: "Drag over the result…" });
+  await expect(waiting).toBeEnabled();
+  await waiting.click();
+  await expect(card(page)).toContainText("400 × 56 at 760, 236");
+  await card(page).getByRole("button", { name: "Draw it again" }).first().click();
+  await expect(card(page).getByRole("button", { name: "Draw it again" }).first()).toBeVisible();
+  await page.reload();
+  await page.addStyleTag({ content: ".preview-banner { display: none }" });
+  await page.getByRole("navigation").getByRole("button", { name: "Auto clicker", exact: true }).click();
+  await expect(card(page).getByRole("combobox", { name: /give me time to bring up the game/ })).toHaveValue("10");
+});
+
 test("the tiny bar has auto-spin once it's set up", async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 60 });
   await page.goto("/?bar=1");

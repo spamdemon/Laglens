@@ -908,7 +908,10 @@ export const clickerSpin = (): Promise<ClickerStatus> => (isDesktop ? call("clic
 /** What the auto-spin boxes show now: what they read, their colour and a picture. */
 export const clickerPeek = (): Promise<SpinPeek> => (isDesktop ? call("clicker_peek") : demo().then((d) => d.clickerPeek()));
 /** Opens the see-through window over every screen, to draw a box, click the spin button, or see both. */
-export const clickerBoxPick = (what: BoxPickWhat): Promise<void> => (isDesktop ? call("clicker_box_pick", { what }) : demo().then((d) => d.clickerBoxPick(what)));
+export const clickerBoxPick = (what: BoxPickWhat, wait = 0): Promise<void> =>
+  isDesktop ? call("clicker_box_pick", { what, wait }) : demo().then((d) => d.clickerBoxPick(what));
+/** In the see-through window (since 0.35.2): ready takes the clicks to draw; not ready lets them through to the game. */
+export const clickerBoxReady = (ready: boolean): Promise<void> => (isDesktop ? call("clicker_box_ready", { ready }) : Promise.resolve());
 /** In the see-through window: the boxes and spot as saved, in its pixels. */
 export const clickerBoxView = (): Promise<BoxView> => (isDesktop ? call("clicker_box_view") : demo().then((d) => d.clickerBoxView()));
 /** In the see-through window: the box drawn (or spot clicked), or null to let it go. Closes the window. */
@@ -920,6 +923,12 @@ export async function onClickerPicked(f: (r: { all?: ClickerAll; error?: string 
   const { listen } = await import("@tauri-apps/api/event");
   return listen<{ all?: ClickerAll; error?: string }>("clicker-picked", (e) => f(e.payload));
 }
+/** In the see-through window: how many seconds clicks go through to the game first, to bring it up (0 to 15). */
+export const boxPickWait = (): number => {
+  if (typeof location === "undefined") return 0;
+  const n = Number(new URLSearchParams(location.search).get("wait") ?? 0);
+  return Number.isFinite(n) ? Math.max(0, Math.min(15, Math.round(n))) : 0;
+};
 /** In the see-through window: what it's for. */
 export const boxPickWhat = (): BoxPickWhat | null => {
   if (typeof location === "undefined") return null;
