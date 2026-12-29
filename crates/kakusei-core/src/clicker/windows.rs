@@ -13,7 +13,8 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use windows::core::{BOOL, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
 use windows::Win32::System::SystemInformation::GetTickCount;
@@ -29,7 +30,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, CallNextHookEx, EnumWindows, GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow, GetMessageW,
+    BringWindowToTop, CallNextHookEx, EnumWindows, GetAncestor, GetClassNameW, GetClientRect, GetCursorPos, GetForegroundWindow, GetMessageW, PostMessageW, WM_NULL,
     GetSystemMetrics, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, PeekMessageW,
     PostThreadMessageW, SetForegroundWindow, SetWindowsHookExW, ShowWindow, UnhookWindowsHookEx, WindowFromPoint, GA_ROOT,
     KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, LLKHF_LOWER_IL_INJECTED, LLMHF_INJECTED, LLMHF_LOWER_IL_INJECTED, MSG,
@@ -51,7 +52,7 @@ use windows::Win32::UI::WindowsAndMessaging::MB_ICONASTERISK;
 use super::awake::{Nudge, Win};
 use super::engine::{Input, Out, Platform};
 use super::spin::{Eyes, Frame};
-use super::{absolute, vk_of, Button, Hotkeys, Point, Raw, Rect, STEPS_MAX};
+use super::{absolute, vk_of, Button, Hotkeys, Point, Raw, Rect, Taken, WinMark, APP_MAX, STEPS_MAX};
 
 /// Marks the input Kakusei sends.
 const MARK: usize = 0x4B41_4B55;
@@ -108,6 +109,63 @@ fn ours_at(p: Point) -> bool {
 fn ours_in_front() -> bool {
     // SAFETY: no arguments.
     ours(unsafe { GetForegroundWindow() })
+}
+
+/// The top-level window a window belongs to.
+fn root(w: HWND) -> HWND {
+    // SAFETY: takes any window handle.
+    let r = unsafe { GetAncestor(w, GA_ROOT) };
+    if r.0.is_null() {
+        w
+    } else {
+        r
+    }
+}
+
+/// The inside of a window (without its frame), on the whole desktop. None
+/// when it has none (minimized) or is gone.
+fn inside(w: HWND) -> Option<Rect> {
+    let mut r = RECT::default();
+    let mut p = POINT::default();
+    // SAFETY: both are valid out-pointers; a closed window makes the calls fail.
+    unsafe {
+        GetClientRect(w, &mut r).ok()?;
+        if !ClientToScreen(w, &mut p).as_bool() {
+            return None;
+        }
+    }
+    let (cw, ch) = (r.right - r.left, r.bottom - r.top);
+    (cw > 0 && ch > 0).then_some(Rect { x: p.x, y: p.y, w: cw, h: ch })
+}
+
+/// The file name of the program a window belongs to ("RobloxPlayerBeta.exe").
+fn exe_of(hwnd: HWND) -> Option<String> {
+    let mut pid = 0u32;
+    // SAFETY: hwnd is a window handle; the process handle is closed before returning.
+    unsafe {
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+        let _ = CloseHandle(p);
+        let full = ok.then(|| String::from_utf16_lossy(&buf[..len as usize]))?;
+        full.rsplit(['\\', '/']).next().map(str::to_string).filter(|n| !n.is_empty())
+    }
+}
+
+/// Windows won't let input into this window: it runs above Kakusei (as
+/// administrator). Windows refuses even a message that does nothing, with
+/// "access denied", which is what its documentation says it does then.
+fn barred_window(w: HWND) -> bool {
+    if w.0.is_null() || ours(w) {
+        return false;
+    }
+    // SAFETY: WM_NULL does nothing; a closed window makes the call fail.
+    match unsafe { PostMessageW(Some(w), WM_NULL, WPARAM(0), LPARAM(0)) } {
+        Ok(()) => false,
+        Err(e) => e.code() == ERROR_ACCESS_DENIED.to_hresult(),
+    }
 }
 
 fn mouse(dx: i32, dy: i32, data: i32, flags: MOUSE_EVENT_FLAGS) -> INPUT {
@@ -185,6 +243,16 @@ impl Input for Pc {
     fn screen(&self) -> Rect {
         screen()
     }
+    fn barred(&self, at: Option<Point>) -> bool {
+        // SAFETY: both take anything.
+        let w = unsafe {
+            match at {
+                Some(p) => WindowFromPoint(POINT { x: p.x, y: p.y }),
+                None => GetForegroundWindow(),
+            }
+        };
+        barred_window(w)
+    }
 }
 
 // ---------------------------------------------------------------- recording
@@ -192,6 +260,8 @@ impl Input for Pc {
 struct Rec {
     raw: Vec<Raw>,
     full: bool,
+    /// The windows pressed into: (window, its inside at the first press, presses).
+    wins: Vec<(isize, Rect, u32)>,
     start: u32,
     thread: u32,
     join: Option<JoinHandle<()>>,
@@ -208,6 +278,37 @@ fn keep(event: Raw, time: u32) {
         return;
     }
     rec.raw.push(event.at(time.wrapping_sub(rec.start) as u64));
+}
+
+/// Windows' own desktop and taskbar: clicking them isn't working in an app.
+const SHELL: [&str; 4] = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW"];
+
+/// Counts a press into a window, so the recording knows which it was made in.
+fn note_window(w: HWND) {
+    if w.0.is_null() || ours(w) {
+        return;
+    }
+    let w = root(w);
+    let id = w.0 as isize;
+    {
+        let mut g = guard(&REC);
+        let Some(rec) = g.as_mut() else { return };
+        if let Some(e) = rec.wins.iter_mut().find(|e| e.0 == id) {
+            e.2 += 1;
+            return;
+        }
+        if rec.wins.len() >= 16 {
+            return;
+        }
+    }
+    // SAFETY: the buffer is ours.
+    let class = text(|b| unsafe { GetClassNameW(w, b) });
+    if SHELL.contains(&class.as_str()) {
+        return;
+    }
+    if let (Some(r), Some(rec)) = (inside(w), guard(&REC).as_mut()) {
+        rec.wins.push((id, r, 1));
+    }
 }
 
 unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -231,6 +332,10 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
                 _ => None,
             };
             if let Some(ev) = ev {
+                if matches!(ev, Raw::Down { .. }) {
+                    // SAFETY: takes any point.
+                    note_window(unsafe { WindowFromPoint(m.pt) });
+                }
                 keep(ev, m.time);
             }
         }
@@ -247,6 +352,10 @@ unsafe extern "system" fn key_hook(code: i32, wparam: WPARAM, lparam: LPARAM) ->
         if !injected && !ours_in_front() {
             let down = matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
             let (vk, scan, ext) = (k.vkCode as u16, k.scanCode as u16, k.flags.0 & LLKHF_EXTENDED.0 != 0);
+            if down {
+                // SAFETY: no arguments.
+                note_window(unsafe { GetForegroundWindow() });
+            }
             keep(Raw::Key { vk, scan, ext, down, t: 0 }, k.time);
         }
     }
@@ -336,17 +445,26 @@ fn text(f: impl FnOnce(&mut [u16]) -> i32) -> String {
 
 /// The window belongs to the Roblox player (not Studio).
 fn is_roblox(hwnd: HWND) -> bool {
-    let mut pid = 0u32;
-    // SAFETY: hwnd is a window handle; the process handle is closed before returning.
-    unsafe {
-        GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return false };
-        let mut buf = [0u16; 1024];
-        let mut len = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
-        let _ = CloseHandle(p);
-        ok && String::from_utf16_lossy(&buf[..len as usize]).rsplit(['\\', '/']).next().is_some_and(|n| n.eq_ignore_ascii_case(ROBLOX_EXE))
+    exe_of(hwnd).is_some_and(|n| n.eq_ignore_ascii_case(ROBLOX_EXE))
+}
+
+/// Every visible top-level window.
+fn visible_windows() -> Vec<HWND> {
+    unsafe extern "system" fn each(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        // SAFETY: lparam is the Vec passed below, alive for the whole EnumWindows call.
+        let found = unsafe { &mut *(lparam.0 as *mut Vec<HWND>) };
+        // SAFETY: hwnd comes from EnumWindows.
+        if unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            found.push(hwnd);
+        }
+        BOOL(1)
     }
+    let mut found: Vec<HWND> = vec![];
+    // SAFETY: the callback only uses `found` during the call.
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut found as *mut Vec<HWND> as isize));
+    }
+    found
 }
 
 /// Makes a window the one in front. Windows lets only the app in front do
@@ -414,7 +532,7 @@ impl Platform for Pc {
             }
             // SAFETY: no arguments.
             let start = unsafe { GetTickCount() };
-            *g = Some(Rec { raw: Vec::new(), full: false, start, thread: 0, join: None });
+            *g = Some(Rec { raw: Vec::new(), full: false, wins: Vec::new(), start, thread: 0, join: None });
         }
         let (tx, rx) = mpsc::channel();
         let join = std::thread::spawn(move || record_thread(tx));
@@ -438,16 +556,52 @@ impl Platform for Pc {
         }
     }
 
-    fn record_stop(&self) -> (Vec<Raw>, bool) {
+    fn record_stop(&self) -> Taken {
         let (thread, join) = match guard(&REC).as_mut() {
             Some(rec) => (rec.thread, rec.join.take()),
-            None => return (vec![], false),
+            None => return Taken::default(),
         };
         quit(thread);
         if let Some(j) = join {
             let _ = j.join();
         }
-        guard(&REC).take().map_or((vec![], false), |r| (r.raw, r.full))
+        let Some(rec) = guard(&REC).take() else { return Taken::default() };
+        // The window most presses went into, by its program's name.
+        let win = rec.wins.iter().max_by_key(|e| e.2).and_then(|&(id, rect, _)| {
+            let app = exe_of(HWND(id as *mut c_void))?;
+            (app.chars().count() <= APP_MAX).then_some(WinMark { app, rect })
+        });
+        Taken { raw: rec.raw, full: rec.full, win }
+    }
+
+    fn window_of(&self, app: &str) -> Option<(isize, Rect)> {
+        // SAFETY: no arguments.
+        let front = unsafe { GetForegroundWindow() };
+        let mine: Vec<HWND> = visible_windows().into_iter().filter(|h| !ours(*h) && exe_of(*h).is_some_and(|n| n.eq_ignore_ascii_case(app))).collect();
+        let area = |h: &HWND| inside(*h).map_or(0, |r| r.w as i64 * r.h as i64);
+        let w = mine.iter().find(|h| **h == front).or_else(|| mine.iter().max_by_key(|h| area(h)))?;
+        // A minimized window has no inside until it's brought back.
+        Some((w.0 as isize, inside(*w).unwrap_or(Rect { x: 0, y: 0, w: 1, h: 1 })))
+    }
+
+    fn to_front(&self, id: isize) -> bool {
+        let w = HWND(id as *mut c_void);
+        // SAFETY: plain window calls; a closed window makes them fail.
+        unsafe {
+            if !IsWindow(Some(w)).as_bool() {
+                return false;
+            }
+            if IsIconic(w).as_bool() {
+                let _ = ShowWindow(w, SW_RESTORE);
+            }
+        }
+        let ok = bring_forward(w);
+        pause(150);
+        ok
+    }
+
+    fn ours_at(&self, p: Point) -> bool {
+        ours_at(p)
     }
 
     fn recorded(&self) -> usize {
@@ -490,26 +644,14 @@ impl Platform for Pc {
     }
 
     fn roblox(&self) -> Vec<Win> {
-        unsafe extern "system" fn each(hwnd: HWND, lparam: LPARAM) -> BOOL {
-            // SAFETY: lparam is the Vec passed below, alive for the whole EnumWindows call.
-            let found = unsafe { &mut *(lparam.0 as *mut Vec<HWND>) };
-            // SAFETY: hwnd comes from EnumWindows; the buffers are ours.
-            unsafe {
-                if IsWindowVisible(hwnd).as_bool() {
-                    let class = text(|b| GetClassNameW(hwnd, b));
-                    let title = text(|b| GetWindowTextW(hwnd, b));
-                    if class == "WINDOWSCLIENT" || title == "Roblox" {
-                        found.push(hwnd);
-                    }
-                }
-            }
-            BOOL(1)
-        }
-        let mut found: Vec<HWND> = vec![];
-        // SAFETY: the callback only uses `found` during the call.
-        unsafe {
-            let _ = EnumWindows(Some(each), LPARAM(&mut found as *mut Vec<HWND> as isize));
-        }
+        let found: Vec<HWND> = visible_windows()
+            .into_iter()
+            .filter(|&hwnd| {
+                // SAFETY: hwnd comes from EnumWindows; the buffers are ours.
+                let (class, title) = unsafe { (text(|b| GetClassNameW(hwnd, b)), text(|b| GetWindowTextW(hwnd, b))) };
+                class == "WINDOWSCLIENT" || title == "Roblox"
+            })
+            .collect();
         // SAFETY: no arguments.
         let front = unsafe { GetForegroundWindow() };
         found

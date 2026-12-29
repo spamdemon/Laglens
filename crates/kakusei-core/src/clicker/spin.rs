@@ -416,6 +416,35 @@ pub fn best(readings: &[String]) -> String {
     readings.iter().max_by_key(|t| score(t)).cloned().unwrap_or_default()
 }
 
+/// The average colour of a few pixels (a colour wait looks at 3 × 3).
+pub fn average(f: &Frame) -> Rgb {
+    let mut sum = [0u64; 3];
+    let mut n = 0u64;
+    for p in f.pixels() {
+        sum[0] += p.0 as u64;
+        sum[1] += p.1 as u64;
+        sum[2] += p.2 as u64;
+        n += 1;
+    }
+    let n = n.max(1);
+    [(sum[0] / n) as u8, (sum[1] / n) as u8, (sum[2] / n) as u8]
+}
+
+/// Whether two colours are near enough to be the same (as the rarity colour is read).
+pub fn close(a: Rgb, b: Rgb) -> bool {
+    near((a[0], a[1], a[2]), b)
+}
+
+/// "3 seconds", "1.5 seconds", "2 minutes".
+pub fn seconds(ms: u64) -> String {
+    if ms >= 120_000 && ms.is_multiple_of(60_000) {
+        return format!("{} minutes", ms / 60_000);
+    }
+    let s = ms as f64 / 1000.0;
+    let t = if ms.is_multiple_of(1000) { format!("{}", ms / 1000) } else { format!("{:.1}", s).trim_end_matches('0').trim_end_matches('.').to_string() };
+    if t == "1" { "1 second".into() } else { format!("{t} seconds") }
+}
+
 /// How much of the box is near the colour, 0 to 1.
 pub fn share(f: &Frame, c: Rgb) -> f64 {
     let total = f.px.len() / 4;
@@ -659,7 +688,7 @@ pub fn run_spin(s: &Spin, m: Option<&Macro>, run: &Run, eyes: &dyn Eyes, log: &M
             How::Recording => {
                 let Some(m) = m else { return End::Failed("The recording that spins doesn't exist anymore: choose another.".into()) };
                 let (none, once) = (AtomicU64::new(0), AtomicU64::new(0));
-                match super::engine::run_play(m, 1.0, 1, run, &none, &once) {
+                match super::engine::run_play(m, &super::engine::Playback::on(m, run.screen(), 1.0, 1), run, &none, &once) {
                     End::Done => {}
                     end => return end,
                 }

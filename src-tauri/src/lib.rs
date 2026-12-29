@@ -1526,6 +1526,35 @@ async fn clicker_pick_spot() -> Result<clicker::Point, String> {
     .await
 }
 
+/// The spot under the mouse `wait` seconds from now (at most 10), and its
+/// colour: a recording's colour wait.
+#[tauri::command]
+async fn clicker_colour_spot(wait: Option<u64>) -> Result<ClickerColour, String> {
+    let wait = wait.unwrap_or(5).min(10);
+    blocking(move || {
+        std::thread::sleep(std::time::Duration::from_secs(wait));
+        let (at, rgb) = clicker_engine::global().colour_spot()?;
+        Ok(ClickerColour { at, rgb })
+    })
+    .await
+}
+
+#[derive(serde::Serialize)]
+struct ClickerColour {
+    at: clicker::Point,
+    rgb: [u8; 3],
+}
+
+/// Whether a recording's spots follow the window it was made in.
+#[tauri::command]
+async fn clicker_follow(id: String, on: bool) -> Result<Vec<clicker::Summary>, String> {
+    blocking(move || {
+        clicker::set_follow(&id, on)?;
+        Ok(clicker::list())
+    })
+    .await
+}
+
 /// A recording with its steps, to edit.
 #[tauri::command]
 async fn clicker_macro(id: String) -> Result<clicker::Macro, String> {
@@ -2628,6 +2657,8 @@ pub fn run() {
             clicker_play,
             clicker_stop,
             clicker_pick_spot,
+            clicker_colour_spot,
+            clicker_follow,
             clicker_macro,
             clicker_save_macro,
             clicker_rename,

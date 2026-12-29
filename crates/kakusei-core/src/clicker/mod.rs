@@ -44,6 +44,16 @@ pub const COORD_MAX: i32 = 100_000;
 pub const FILE_MAX: u64 = 20 * 1024 * 1024;
 /// Moves closer together than this are thinned out of a recording.
 pub const MOVE_GAP_MS: u64 = 8;
+/// The most spots the clicker clicks in turn.
+pub const SPOTS_MAX: usize = 50;
+/// The longest the clicker runs with a time limit: a day.
+pub const FOR_MAX_S: u64 = 24 * 3600;
+/// The longest every press of a recording can be made to last.
+pub const PRESS_MIN_MAX_MS: u64 = 200;
+/// A colour wait in a recording waits at least this long, and at most an hour.
+pub const LOOK_MIN_MS: u32 = 100;
+/// The longest app file name a recording keeps.
+pub const APP_MAX: usize = 120;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
@@ -57,6 +67,56 @@ pub enum Button {
 pub struct Point {
     pub x: i32,
     pub y: i32,
+}
+
+/// What the clicker presses (since 0.35.3).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Press {
+    #[default]
+    Button,
+    Key,
+}
+
+/// One of the spots the clicker clicks in turn (since 0.35.3).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Spot {
+    pub x: i32,
+    pub y: i32,
+    pub button: Button,
+    /// How long to wait after clicking here; None: the time between clicks.
+    #[serde(default)]
+    pub wait_ms: Option<u64>,
+}
+
+impl Spot {
+    pub fn point(&self) -> Point {
+        Point { x: self.x, y: self.y }
+    }
+}
+
+/// Keys the clicker can press (since 0.35.3): (name, virtual key, scan code,
+/// extended). Scan codes are the key's place on the keyboard, which is what games read.
+pub const CLICK_KEYS: &[(&str, u16, u16, bool)] = &[
+    ("A", 0x41, 0x1E, false), ("B", 0x42, 0x30, false), ("C", 0x43, 0x2E, false), ("D", 0x44, 0x20, false), ("E", 0x45, 0x12, false),
+    ("F", 0x46, 0x21, false), ("G", 0x47, 0x22, false), ("H", 0x48, 0x23, false), ("I", 0x49, 0x17, false), ("J", 0x4A, 0x24, false),
+    ("K", 0x4B, 0x25, false), ("L", 0x4C, 0x26, false), ("M", 0x4D, 0x32, false), ("N", 0x4E, 0x31, false), ("O", 0x4F, 0x18, false),
+    ("P", 0x50, 0x19, false), ("Q", 0x51, 0x10, false), ("R", 0x52, 0x13, false), ("S", 0x53, 0x1F, false), ("T", 0x54, 0x14, false),
+    ("U", 0x55, 0x16, false), ("V", 0x56, 0x2F, false), ("W", 0x57, 0x11, false), ("X", 0x58, 0x2D, false), ("Y", 0x59, 0x15, false),
+    ("Z", 0x5A, 0x2C, false), ("1", 0x31, 0x02, false), ("2", 0x32, 0x03, false), ("3", 0x33, 0x04, false), ("4", 0x34, 0x05, false),
+    ("5", 0x35, 0x06, false), ("6", 0x36, 0x07, false), ("7", 0x37, 0x08, false), ("8", 0x38, 0x09, false), ("9", 0x39, 0x0A, false),
+    ("0", 0x30, 0x0B, false), ("Space", 0x20, 0x39, false), ("Enter", 0x0D, 0x1C, false), ("Tab", 0x09, 0x0F, false),
+    ("Backspace", 0x08, 0x0E, false), ("Esc", 0x1B, 0x01, false), ("Shift", 0xA0, 0x2A, false), ("Ctrl", 0xA2, 0x1D, false),
+    ("Up", 0x26, 0x48, true), ("Down", 0x28, 0x50, true), ("Left", 0x25, 0x4B, true), ("Right", 0x27, 0x4D, true),
+    ("F1", 0x70, 0x3B, false), ("F2", 0x71, 0x3C, false), ("F3", 0x72, 0x3D, false), ("F4", 0x73, 0x3E, false), ("F5", 0x74, 0x3F, false),
+    ("F6", 0x75, 0x40, false), ("F7", 0x76, 0x41, false), ("F8", 0x77, 0x42, false), ("F9", 0x78, 0x43, false), ("F10", 0x79, 0x44, false),
+    ("F11", 0x7A, 0x57, false), ("F12", 0x7B, 0x58, false),
+];
+
+/// A key the clicker can press: (virtual key, scan code, extended).
+pub fn click_key(name: &str) -> Option<(u16, u16, bool)> {
+    CLICK_KEYS.iter().find(|(n, ..)| *n == name).map(|(_, vk, scan, ext)| (*vk, *scan, *ext))
 }
 
 /// The whole desktop, every screen together, in pixels.
@@ -231,6 +291,30 @@ pub struct Settings {
     /// 0: made by 0.35.0, whose Record hotkey (F8) was the game window's quick load.
     #[serde(default)]
     pub version: u32,
+    /// Press a mouse button or a key (since 0.35.3).
+    #[serde(default)]
+    pub press: Press,
+    /// The key it presses, by name (one of [`CLICK_KEYS`]).
+    #[serde(default = "e_key")]
+    pub key: String,
+    /// Hold the button or key down until stopped, instead of clicking (since 0.35.3).
+    #[serde(default)]
+    pub hold_down: bool,
+    /// Stop after this many seconds; 0: no time limit (since 0.35.3).
+    #[serde(default)]
+    pub for_s: u64,
+    /// Click [`Settings::spots`] in turn instead of one spot (since 0.35.3).
+    #[serde(default)]
+    pub in_turn: bool,
+    #[serde(default)]
+    pub spots: Vec<Spot>,
+    /// After each click at a spot, put the mouse back where it was (since 0.35.3).
+    #[serde(default)]
+    pub mouse_back: bool,
+    /// Playing a recording, every press lasts at least this long (since
+    /// 0.35.3): some games miss quicker ones.
+    #[serde(default)]
+    pub press_min_ms: u64,
 }
 
 impl Default for Settings {
@@ -260,8 +344,20 @@ impl Default for Settings {
             roblox_no_sleep: true,
             spin: spin::Spin::default(),
             version: SETTINGS_VERSION,
+            press: Press::Button,
+            key: e_key(),
+            hold_down: false,
+            for_s: 0,
+            in_turn: false,
+            spots: vec![],
+            mouse_back: false,
+            press_min_ms: 0,
         }
     }
+}
+
+fn e_key() -> String {
+    "E".into()
 }
 
 fn three() -> u64 {
@@ -312,8 +408,34 @@ pub fn check_settings(s: &Settings) -> Result<(), String> {
     if s.jitter_ms > s.interval_ms / 2 {
         return Err("The random bit can be at most half the time between clicks.".into());
     }
-    if s.hold_ms > HOLD_MAX_MS || (s.hold_ms > 0 && s.hold_ms * if s.double { 2 } else { 1 } >= s.interval_ms) {
+    let presses = if s.double { 2 } else { 1 };
+    if s.hold_ms > HOLD_MAX_MS || (s.hold_ms > 0 && s.hold_ms * presses >= s.interval_ms) {
         return Err("Holding each click must be shorter than the time between clicks, and at most a second.".into());
+    }
+    if s.spots.len() > SPOTS_MAX {
+        return Err(format!("At most {SPOTS_MAX} spots in turn."));
+    }
+    for (i, p) in s.spots.iter().enumerate() {
+        if !point_ok(p.point()) {
+            return Err(format!("Spot {} isn't on any screen.", i + 1));
+        }
+        if let Some(w) = p.wait_ms {
+            if !(INTERVAL_MIN_MS..=INTERVAL_MAX_MS).contains(&w) {
+                return Err(format!("The wait after spot {} must be from 1 millisecond to 24 hours.", i + 1));
+            }
+            if s.hold_ms > 0 && s.hold_ms * presses >= w {
+                return Err(format!("The wait after spot {} must be longer than holding its click.", i + 1));
+            }
+        }
+    }
+    if s.for_s > FOR_MAX_S {
+        return Err("Stop after at most 24 hours.".into());
+    }
+    if s.press_min_ms > PRESS_MIN_MAX_MS {
+        return Err(format!("Each press can be made to last at most {PRESS_MIN_MAX_MS} ms."));
+    }
+    if click_key(&s.key).is_none() {
+        return Err(format!("{} isn't a key the clicker can press: pick one from the list.", s.key));
     }
     if s.delay_s > DELAY_MAX_S {
         return Err(format!("Wait at most {DELAY_MAX_S} seconds before starting."));
@@ -344,6 +466,12 @@ pub fn check_settings(s: &Settings) -> Result<(), String> {
             return Err(format!("{} is used twice: each hotkey needs its own key.", a.label()));
         }
     }
+    // Pressing a hotkey's own key would stop the clicker (or start something else).
+    if s.press == Press::Key && s.hotkeys_on {
+        if let Some((_, h)) = keys.iter().find(|(_, h)| !h.ctrl && !h.alt && !h.shift && h.key == s.key) {
+            return Err(format!("{} is one of Kakusei's hotkeys: pressing it would stop the clicker. Pick another key, or give that hotkey another key.", h.label()));
+        }
+    }
     if let Some(id) = &s.current {
         if !id_ok(id) {
             return Err("That recording doesn't exist.".into());
@@ -368,22 +496,36 @@ pub enum Step {
     /// A key goes down or up. `scan` is the key's place on the keyboard (what
     /// games read); `ext` marks the extended keys (arrows, right Ctrl and so on).
     Key { vk: u16, scan: u16, ext: bool, down: bool, wait: u32 },
+    /// Waits until a spot shows a colour, or (`gone`) until it no longer does,
+    /// for at most `max` milliseconds (since 0.35.3). If it never does, the
+    /// recording stops, or (`go`) goes on.
+    Look {
+        x: i32,
+        y: i32,
+        rgb: spin::Rgb,
+        #[serde(default)]
+        gone: bool,
+        max: u32,
+        #[serde(default)]
+        go: bool,
+        wait: u32,
+    },
 }
 
 impl Step {
     pub fn wait(&self) -> u32 {
         match self {
-            Step::Move { wait, .. } | Step::Down { wait, .. } | Step::Up { wait, .. } | Step::Scroll { wait, .. } | Step::Key { wait, .. } => *wait,
+            Step::Move { wait, .. } | Step::Down { wait, .. } | Step::Up { wait, .. } | Step::Scroll { wait, .. } | Step::Key { wait, .. } | Step::Look { wait, .. } => *wait,
         }
     }
     pub fn set_wait(&mut self, w: u32) {
         match self {
-            Step::Move { wait, .. } | Step::Down { wait, .. } | Step::Up { wait, .. } | Step::Scroll { wait, .. } | Step::Key { wait, .. } => *wait = w,
+            Step::Move { wait, .. } | Step::Down { wait, .. } | Step::Up { wait, .. } | Step::Scroll { wait, .. } | Step::Key { wait, .. } | Step::Look { wait, .. } => *wait = w,
         }
     }
     pub fn point(&self) -> Option<Point> {
         match self {
-            Step::Move { x, y, .. } | Step::Down { x, y, .. } | Step::Up { x, y, .. } => Some(Point { x: *x, y: *y }),
+            Step::Move { x, y, .. } | Step::Down { x, y, .. } | Step::Up { x, y, .. } | Step::Look { x, y, .. } => Some(Point { x: *x, y: *y }),
             _ => None,
         }
     }
@@ -402,6 +544,38 @@ pub struct Macro {
     pub steps: Vec<Step>,
     #[serde(default)]
     pub plays: u32,
+    /// The app window it was recorded in (since 0.35.3).
+    #[serde(default)]
+    pub win: Option<WinMark>,
+    /// Played back, its spots move and resize with that window.
+    #[serde(default = "yes")]
+    pub follow: bool,
+}
+
+/// The window a recording was made in: its program's file name and where the
+/// inside of the window was, on the whole desktop.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WinMark {
+    pub app: String,
+    pub rect: Rect,
+}
+
+impl WinMark {
+    /// The app as people know it: "RobloxPlayerBeta", without ".exe".
+    pub fn name(&self) -> &str {
+        let a = self.app.as_str();
+        a.len().checked_sub(4).filter(|&i| a.is_char_boundary(i) && a[i..].eq_ignore_ascii_case(".exe")).map_or(a, |i| &a[..i])
+    }
+}
+
+/// What the recording hooks took: what was done, whether it filled up, and the
+/// window the first press went into.
+#[derive(Clone, Debug, Default)]
+pub struct Taken {
+    pub raw: Vec<Raw>,
+    pub full: bool,
+    pub win: Option<WinMark>,
 }
 
 /// A recording as the list shows it, without its steps.
@@ -419,6 +593,11 @@ pub struct Summary {
     /// How long it takes at 1×, in milliseconds.
     pub ms: u64,
     pub plays: u32,
+    /// The app it was recorded in, and whether it follows that app's window.
+    pub app: Option<String>,
+    pub follow: bool,
+    /// Its colour waits.
+    pub looks: usize,
 }
 
 impl Macro {
@@ -432,6 +611,9 @@ impl Macro {
             keys: self.steps.iter().filter(|s| matches!(s, Step::Key { down: true, .. })).count(),
             ms: duration_ms(&self.steps),
             plays: self.plays,
+            app: self.win.as_ref().map(|w| w.name().to_string()),
+            follow: self.follow && self.win.is_some(),
+            looks: self.steps.iter().filter(|s| matches!(s, Step::Look { .. })).count(),
         }
     }
 }
@@ -467,9 +649,15 @@ pub fn check_macro(m: &Macro) -> Result<(), String> {
     if m.steps.len() > STEPS_MAX {
         return Err(format!("A recording can have at most {STEPS_MAX} steps."));
     }
-    let r = m.screen;
-    if !(1..=COORD_MAX).contains(&r.w) || !(1..=COORD_MAX).contains(&r.h) || !point_ok(Point { x: r.x, y: r.y }) {
+    let rect_ok = |r: Rect| (1..=COORD_MAX).contains(&r.w) && (1..=COORD_MAX).contains(&r.h) && point_ok(Point { x: r.x, y: r.y });
+    if !rect_ok(m.screen) {
         return Err("The recording's screen size isn't valid.".into());
+    }
+    if let Some(w) = &m.win {
+        let app_ok = !w.app.trim().is_empty() && w.app.chars().count() <= APP_MAX && !w.app.chars().any(|c| c.is_control() || matches!(c, '\\' | '/' | ':'));
+        if !app_ok || !rect_ok(w.rect) {
+            return Err("The window the recording was made in isn't valid.".into());
+        }
     }
     for (i, s) in m.steps.iter().enumerate() {
         let n = i + 1;
@@ -482,6 +670,7 @@ pub fn check_macro(m: &Macro) -> Result<(), String> {
         match s {
             Step::Scroll { d, .. } if d.abs() > 120 * 100 => return Err(format!("Step {n} turns the wheel too far.")),
             Step::Key { vk, .. } if *vk == 0 || *vk > 254 => return Err(format!("Step {n} isn't a key.")),
+            Step::Look { max, .. } if !(LOOK_MIN_MS..=WAIT_MAX_MS).contains(max) => return Err(format!("Step {n} must wait for its colour from a tenth of a second to an hour.")),
             _ => {}
         }
     }
@@ -710,6 +899,16 @@ pub fn rename(id: &str, name: &str) -> Result<(), String> {
     save(&m)
 }
 
+/// Whether a recording's spots follow the window it was made in.
+pub fn set_follow(id: &str, on: bool) -> Result<(), String> {
+    let mut m = load(id).ok_or("That recording doesn't exist.")?;
+    if on && m.win.is_none() {
+        return Err("That recording doesn't know the window it was made in: record it again to have it follow one.".into());
+    }
+    m.follow = on;
+    save(&m)
+}
+
 /// Saves a changed recording (steps taken out, waits changed) over the old one.
 pub fn replace(m: &Macro) -> Result<(), String> {
     let old = load(&m.id).ok_or("That recording doesn't exist.")?;
@@ -747,10 +946,18 @@ struct MacroFile {
     name: String,
     screen: Rect,
     steps: Vec<Step>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    win: Option<WinMark>,
+    #[serde(default = "yes")]
+    follow: bool,
 }
 
+/// Version 2 files (since 0.35.3) can hold colour waits.
+const FILE_VERSION: u32 = 2;
+
 pub fn to_file(m: &Macro) -> String {
-    let f = MacroFile { kakusei: "macro".into(), version: 1, name: m.name.clone(), screen: m.screen, steps: m.steps.clone() };
+    let version = if m.steps.iter().any(|s| matches!(s, Step::Look { .. })) { FILE_VERSION } else { 1 };
+    let f = MacroFile { kakusei: "macro".into(), version, name: m.name.clone(), screen: m.screen, steps: m.steps.clone(), win: m.win.clone(), follow: m.follow };
     serde_json::to_string_pretty(&f).unwrap_or_default()
 }
 
@@ -763,10 +970,10 @@ pub fn from_file(text: &str) -> Result<Macro, String> {
     if f.kakusei != "macro" {
         return Err("That isn't a Kakusei recording.".into());
     }
-    if f.version != 1 {
+    if !(1..=FILE_VERSION).contains(&f.version) {
         return Err("That recording was made by a newer Kakusei: update Kakusei to open it.".into());
     }
-    let m = Macro { id: new_id(), name: clean_name(&f.name)?, made: now_unix(), screen: f.screen, steps: f.steps, plays: 0 };
+    let m = Macro { id: new_id(), name: clean_name(&f.name)?, made: now_unix(), screen: f.screen, steps: f.steps, plays: 0, win: f.win, follow: f.follow };
     check_macro(&m)?;
     Ok(m)
 }
@@ -801,13 +1008,19 @@ pub fn for_claude() -> serde_json::Value {
             "button": s.button,
             "doubleClick": s.double,
             "clicks": if s.times == 0 { serde_json::json!("until stopped") } else { serde_json::json!(s.times) },
-            "where": if s.at.is_some() { "a spot they picked" } else { "wherever the mouse is" },
+            "where": if s.press == Press::Key { "keys go to the window in front" } else if s.in_turn { "spots in turn" } else if s.at.is_some() { "a spot they picked" } else { "wherever the mouse is" },
             "randomMs": s.jitter_ms,
+            "presses": if s.press == Press::Key { "a key" } else { "a mouse button" },
+            "holdsItDown": s.hold_down,
+            "spotsInTurn": s.spots.len(),
+            "putsTheMouseBack": s.mouse_back,
+            "stopsAfterSeconds": if s.for_s == 0 { serde_json::json!("no time limit") } else { serde_json::json!(s.for_s) },
+            "lastRunClicksASecond": st.per_sec.map(|r| (r * 10.0).round() / 10.0),
         },
         "hotkeysOn": s.hotkeys_on,
         "hotkeys": s.hotkeys.all().map(|(what, h)| serde_json::json!({ "for": what, "key": h.label() })),
         "cornerStop": s.corner_stop,
-        "play": { "speed": s.speed, "times": if s.loops == 0 { serde_json::json!("until stopped") } else { serde_json::json!(s.loops) } },
+        "play": { "speed": s.speed, "times": if s.loops == 0 { serde_json::json!("until stopped") } else { serde_json::json!(s.loops) }, "eachPressLastsAtLeastMs": s.press_min_ms },
         "records": { "mouseMoves": s.record_moves, "keys": s.record_keys },
         "robloxStayAwake": {
             "on": s.roblox_awake,
@@ -839,6 +1052,8 @@ pub fn for_claude() -> serde_json::Value {
         "keysPressedInAll": all.iter().map(|m| m.keys).sum::<usize>(),
         "clicksInAll": all.iter().map(|m| m.clicks).sum::<usize>(),
         "timesPlayed": all.iter().map(|m| m.plays as u64).sum::<u64>(),
+        "recordingsThatFollowTheirWindow": all.iter().filter(|m| m.follow).count(),
+        "colourWaitsInAll": all.iter().map(|m| m.looks).sum::<usize>(),
         "now": st.mode,
         "blockedByFamily": blocked(),
     })
@@ -856,7 +1071,7 @@ mod tests {
     use crate::changes::tests::with_temp_data_dir;
 
     fn mac(steps: Vec<Step>) -> Macro {
-        Macro { id: new_id(), name: "Farm loop".into(), made: 10, screen: Rect::default(), steps, plays: 0 }
+        Macro { id: new_id(), name: "Farm loop".into(), made: 10, screen: Rect::default(), steps, plays: 0, win: None, follow: true }
     }
 
     #[test]
@@ -892,6 +1107,39 @@ mod tests {
         assert!(check_settings(&s).is_ok());
         assert_eq!(s.hotkeys.play.label(), "Ctrl+F6");
         assert!(bad(&|s| s.current = Some("../x".into())).contains("doesn't exist"));
+        // Since 0.35.3: keys, spots in turn, time limits, long presses.
+        assert!(bad(&|s| s.key = "Ä".into()).contains("isn't a key"));
+        assert!(bad(&|s| {
+            s.press = Press::Key;
+            s.key = "F6".into();
+        })
+        .contains("one of Kakusei's hotkeys"));
+        let mut s = Settings { press: Press::Key, key: "F6".into(), hotkeys_on: false, ..Settings::default() };
+        assert!(check_settings(&s).is_ok(), "with the hotkeys off, any key");
+        s.hotkeys_on = true;
+        s.key = "Space".into();
+        assert!(check_settings(&s).is_ok());
+        let spot = |x: i32, wait_ms: Option<u64>| Spot { x, y: 10, button: Button::Left, wait_ms };
+        assert!(bad(&|s| s.spots = vec![spot(1, None); SPOTS_MAX + 1]).contains("At most 50"));
+        assert!(bad(&|s| s.spots = vec![spot(1, None), spot(300_000, None)]).contains("Spot 2 isn't on any screen"));
+        assert!(bad(&|s| s.spots = vec![spot(1, Some(0))]).contains("after spot 1"));
+        assert!(bad(&|s| {
+            s.hold_ms = 20;
+            s.spots = vec![spot(1, Some(20))];
+        })
+        .contains("longer than holding"));
+        assert!(bad(&|s| s.for_s = FOR_MAX_S + 1).contains("24 hours"));
+        assert!(bad(&|s| s.press_min_ms = 201).contains("at most 200"));
+        assert_eq!(click_key("Up"), Some((0x26, 0x48, true)));
+        assert_eq!(click_key("Enter"), Some((0x0D, 0x1C, false)));
+        assert_eq!(CLICK_KEYS.len(), 59);
+        // Old settings files read as before.
+        let mut v = serde_json::to_value(Settings::default()).unwrap();
+        for k in ["press", "key", "holdDown", "forS", "inTurn", "spots", "mouseBack", "pressMinMs"] {
+            assert!(v.as_object_mut().unwrap().remove(k).is_some(), "{k}");
+        }
+        let old: Settings = serde_json::from_value(v).unwrap();
+        assert_eq!((old.press, old.key.as_str(), old.for_s, old.in_turn, old.spots.len(), old.press_min_ms), (Press::Button, "E", 0, false, 0, 0));
     }
 
     #[test]
@@ -911,6 +1159,13 @@ mod tests {
         m.id = "a/b".into();
         assert!(check_macro(&m).is_err());
         m.id = new_id();
+        m.win = Some(WinMark { app: "C:\\Games\\game.exe".into(), rect: Rect::default() });
+        assert!(check_macro(&m).unwrap_err().contains("window"), "the app's name, never where it lives");
+        m.win = Some(WinMark { app: "game.exe".into(), rect: Rect { x: 0, y: 0, w: 0, h: 5 } });
+        assert!(check_macro(&m).unwrap_err().contains("window"));
+        m.win = Some(WinMark { app: "game.exe".into(), rect: Rect::default() });
+        assert!(check_macro(&m).is_ok());
+        assert!(check_macro(&mac(vec![Step::Look { x: 1, y: 2, rgb: [0, 0, 0], gone: false, max: 50, go: false, wait: 0 }])).unwrap_err().contains("Step 1 must wait"));
         m.screen.w = 0;
         assert!(check_macro(&m).unwrap_err().contains("screen size"));
         assert_eq!(clean_name("  Mine\u{7} run ").unwrap(), "Mine run");
@@ -1007,9 +1262,20 @@ mod tests {
         assert_ne!(back.id, m.id);
         assert_eq!(back.plays, 0);
         assert_eq!(from_file("{}").unwrap_err(), "That isn't a Kakusei recording.");
-        assert!(from_file(&text.replace("\"version\": 1", "\"version\": 2")).unwrap_err().contains("newer Kakusei"));
+        assert!(from_file(&text.replace("\"version\": 1", "\"version\": 3")).unwrap_err().contains("newer Kakusei"));
+        assert!(!text.contains("\"win\""), "a recording that follows no window says nothing of one");
         assert!(from_file(&text.replace("\"wait\": 3", "\"wait\": 99999999")).unwrap_err().contains("Step 1"));
         assert!(from_file(&text.replace("\"kakusei\": \"macro\"", "\"kakusei\": \"look\"")).is_err());
+        // A colour wait makes it a version 2 file (older Kakusei can't play it); the window comes along.
+        let mut m = mac(vec![Step::Look { x: 4, y: 5, rgb: [1, 2, 3], gone: true, max: 1500, go: false, wait: 0 }]);
+        m.win = Some(WinMark { app: "Game.exe".into(), rect: Rect { x: 10, y: 20, w: 800, h: 600 } });
+        m.follow = false;
+        let text = to_file(&m);
+        assert!(text.contains("\"version\": 2") && text.contains("\"t\": \"look\""));
+        let back = from_file(&text).unwrap();
+        assert_eq!((&back.steps, &back.win, back.follow), (&m.steps, &m.win, false));
+        assert_eq!(back.summary().looks, 1);
+        assert_eq!(back.summary().app.as_deref(), Some("Game"));
     }
 
     #[test]
@@ -1033,6 +1299,14 @@ mod tests {
             assert!(!raw.is_empty());
             rename(&a.id, "Mine run").unwrap();
             assert_eq!(load(&a.id).unwrap().name, "Mine run");
+            assert!(set_follow(&a.id, true).unwrap_err().contains("record it again"));
+            let mut made_in = load(&a.id).unwrap();
+            made_in.win = Some(WinMark { app: "game.exe".into(), rect: Rect::default() });
+            save(&made_in).unwrap();
+            assert!(load(&a.id).unwrap().summary().follow, "a recording made in a window follows it");
+            set_follow(&a.id, false).unwrap();
+            let off = load(&a.id).unwrap();
+            assert_eq!((off.summary().follow, off.name.as_str()), (false, "Mine run"));
             played(&a.id);
             played(&a.id);
             assert_eq!(load(&a.id).unwrap().plays, 2);

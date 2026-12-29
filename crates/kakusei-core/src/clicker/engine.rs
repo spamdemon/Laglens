@@ -6,6 +6,7 @@
 //! down (a key, a button) is let go when it ends, however it ends.
 
 use std::cell::Cell;
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
@@ -14,7 +15,7 @@ use serde::Serialize;
 
 use super::awake::{self, Act, Nudge, Watch, Win};
 use super::spin::{self, Eyes};
-use super::{fit, Button, Hotkeys, Macro, Point, Raw, Rect, Settings, Step, Summary};
+use super::{click_key, fit, Button, Hotkeys, Macro, Point, Press, Rect, Settings, Step, Summary, Taken};
 
 /// One thing to send to Windows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,14 +39,21 @@ pub trait Input: Send + Sync {
     fn send(&self, out: &[Out]) -> Result<bool, String>;
     fn cursor(&self) -> Point;
     fn screen(&self) -> Rect;
+    /// Windows won't let Kakusei press into the window at this spot (or, None,
+    /// the one in front): it runs as administrator and Kakusei doesn't. Only a
+    /// sure answer is true; when Windows doesn't say, it's false.
+    fn barred(&self, _at: Option<Point>) -> bool {
+        false
+    }
 }
 
 /// The PC's mouse, keyboard, screen, hotkeys and recording hooks.
 pub trait Platform: Input + Eyes {
     fn works(&self) -> bool;
     fn record_start(&self) -> Result<(), String>;
-    /// Stops recording: what was recorded, and whether it filled up.
-    fn record_stop(&self) -> (Vec<Raw>, bool);
+    /// Stops recording: what was recorded, whether it filled up, and the window
+    /// the first press went into.
+    fn record_stop(&self) -> Taken;
     fn recorded(&self) -> usize;
     /// Uses these hotkeys (or none) in place of any before. Returns the ones
     /// another app already has.
@@ -59,6 +67,19 @@ pub trait Platform: Input + Eyes {
     fn nudge(&self, id: isize, how: Nudge, switch: bool) -> Result<(), String>;
     /// Keeps the PC from sleeping, or lets it again.
     fn no_sleep(&self, on: bool);
+    /// A window of this app (by its file name) open now: its id and where its
+    /// inside is. The one in front if it's in front, else the biggest.
+    fn window_of(&self, _app: &str) -> Option<(isize, Rect)> {
+        None
+    }
+    /// Brings a window to the front (restoring it if it's minimized).
+    fn to_front(&self, _id: isize) -> bool {
+        false
+    }
+    /// One of Kakusei's own windows is at this spot.
+    fn ours_at(&self, _p: Point) -> bool {
+        false
+    }
 }
 
 pub trait Clock: Send + Sync {
@@ -89,6 +110,60 @@ pub enum End {
 
 /// Waits are cut into slices this long, to see Stop and the corner quickly.
 pub const SLICE_MS: u64 = 15;
+/// How often the clicker looks again whether Windows bars it from the window.
+pub const BAR_CHECK_MS: u64 = 2000;
+/// How often a run tells the page how it's going.
+pub const TELL_MS: u64 = 500;
+/// The clicks a second are counted over this long.
+pub const PACE_MS: u64 = 2000;
+/// A colour wait looks this often.
+pub const LOOK_EVERY_MS: u64 = 50;
+
+/// What Windows does to a window run as administrator.
+pub const BARRED: &str = "That window runs as administrator, and Windows doesn't let other apps click or type into one. Start the game normally (not as administrator), or start Kakusei as administrator too.";
+
+/// How fast the clicker really goes.
+#[derive(Default)]
+pub struct Pace {
+    pub clicks: AtomicU64,
+    /// (when, clicks so far) over the last [`PACE_MS`].
+    seen: Mutex<VecDeque<(u64, u64)>>,
+    first: AtomicU64,
+    last: AtomicU64,
+    /// It stopped because its time was up.
+    pub timed_out: AtomicBool,
+}
+
+impl Pace {
+    /// One more click, sent now.
+    pub fn count(&self, now: u64) {
+        let n = self.clicks.fetch_add(1, Ordering::SeqCst) + 1;
+        if n == 1 {
+            self.first.store(now, Ordering::SeqCst);
+        }
+        self.last.store(now, Ordering::SeqCst);
+        let mut seen = self.seen.lock().unwrap_or_else(|p| p.into_inner());
+        seen.push_back((now, n));
+        while seen.front().is_some_and(|(t, _)| *t + PACE_MS < now) {
+            seen.pop_front();
+        }
+    }
+
+    /// Clicks a second over the last two seconds, measured; None until it's
+    /// clicked twice in them.
+    pub fn per_sec(&self, now: u64) -> Option<f64> {
+        let seen = self.seen.lock().unwrap_or_else(|p| p.into_inner());
+        let recent: Vec<&(u64, u64)> = seen.iter().filter(|(t, _)| *t + PACE_MS >= now).collect();
+        let (a, b) = (recent.first()?, recent.last()?);
+        (b.0 > a.0).then(|| (b.1 - a.1) as f64 * 1000.0 / (b.0 - a.0) as f64)
+    }
+
+    /// Clicks a second over the whole run.
+    pub fn average(&self) -> Option<f64> {
+        let (n, a, b) = (self.clicks.load(Ordering::SeqCst), self.first.load(Ordering::SeqCst), self.last.load(Ordering::SeqCst));
+        (n >= 2 && b > a).then(|| (n - 1) as f64 * 1000.0 / (b - a) as f64)
+    }
+}
 
 /// The top-left corner of the whole desktop or of the main screen.
 pub fn is_corner(p: Point, screen: Rect) -> bool {
@@ -126,6 +201,8 @@ pub struct Run<'a> {
     /// Looked at before every click: an Err stops the run instead (auto-spin
     /// never clicks a buy button).
     guard: Option<&'a dyn Fn(Point) -> Result<(), String>>,
+    /// The screen, for a recording's colour waits.
+    eyes: Option<&'a dyn Eyes>,
 }
 
 macro_rules! tri {
@@ -139,7 +216,17 @@ macro_rules! tri {
 
 impl<'a> Run<'a> {
     pub fn new(input: &'a dyn Input, clock: &'a dyn Clock, stop: &'a AtomicBool, skipped: &'a AtomicU64, corner: bool) -> Self {
-        Run { input, clock, stop, skipped, corner, screen: input.screen(), last: Cell::new(None), guard: None }
+        Run { input, clock, stop, skipped, corner, screen: input.screen(), last: Cell::new(None), guard: None, eyes: None }
+    }
+
+    /// Lets the run look at the screen (a recording's colour waits).
+    pub fn seeing(mut self, eyes: &'a dyn Eyes) -> Self {
+        self.eyes = Some(eyes);
+        self
+    }
+
+    pub fn now(&self) -> u64 {
+        self.clock.now()
     }
 
     /// Looks at every spot before clicking it.
@@ -201,18 +288,75 @@ impl<'a> Run<'a> {
     }
 }
 
-/// Clicks as the settings say until done, stopped or failed. `clicks` counts
-/// the clicks that were sent (a double click is one).
-pub fn run_clicker(s: &Settings, run: &Run, clicks: &AtomicU64, rand: &mut dyn FnMut() -> u64) -> End {
+/// Where the clicker clicks next: a spot (None: the mouse), the button, and
+/// the wait after.
+#[derive(Clone, Copy, Debug)]
+struct Target {
+    at: Option<Point>,
+    b: Button,
+    wait: u64,
+}
+
+fn targets(s: &Settings) -> Vec<Target> {
+    if s.press == Press::Button && s.in_turn && !s.spots.is_empty() {
+        s.spots.iter().map(|p| Target { at: Some(p.point()), b: p.button, wait: p.wait_ms.unwrap_or(s.interval_ms) }).collect()
+    } else {
+        vec![Target { at: if s.press == Press::Key { None } else { s.at }, b: s.button, wait: s.interval_ms }]
+    }
+}
+
+/// What one press sends: down, then up.
+fn press_of(s: &Settings, b: Button) -> (Out, Out) {
+    match (s.press, click_key(&s.key)) {
+        (Press::Key, Some((vk, scan, ext))) => (Out::Key { vk, scan, ext, down: true }, Out::Key { vk, scan, ext, down: false }),
+        _ => (Out::Button { b, down: true }, Out::Button { b, down: false }),
+    }
+}
+
+/// Clicks as the settings say until done, stopped or failed. `pace` counts
+/// the clicks that were sent (a double click is one) and how fast they went.
+///
+/// Each click has its time on the clock, counted from the start, so the time
+/// it takes to send a click or hold it doesn't add up: 10 a second is 10 a
+/// second. If Windows or the game falls behind by more than a whole wait, it
+/// picks up from now rather than rushing to catch up.
+pub fn run_clicker(s: &Settings, run: &Run, pace: &Pace, rand: &mut dyn FnMut() -> u64, tick: &dyn Fn()) -> End {
+    let start = run.now();
+    let until = (s.for_s > 0).then(|| start + s.for_s * 1000);
+    let to = targets(s);
+    let key = s.press == Press::Key;
+    let barred = |at: Option<Point>| run.input.barred(if key { None } else { Some(at.unwrap_or_else(|| run.input.cursor())) });
+    if s.hold_down {
+        return hold(s, run, pace, to[0], until, &barred);
+    }
     let presses: u64 = if s.double { 2 } else { 1 };
-    let down = Out::Button { b: s.button, down: true };
-    let up = Out::Button { b: s.button, down: false };
-    let mut n: u64 = 0;
+    let mut next = start;
+    let mut told = start;
+    let mut checked: Option<u64> = None;
+    let (mut i, mut rounds) = (0usize, 0u64);
     loop {
-        tri!(run.wait(0));
+        if let Some(u) = until {
+            if next >= u {
+                tri!(run.wait(u.saturating_sub(run.now())));
+                pace.timed_out.store(true, Ordering::SeqCst);
+                return End::Done;
+            }
+        }
+        tri!(run.wait(next.saturating_sub(run.now())));
+        let t = to[i];
+        let at = t.at.map(|p| clamp(p, run.screen));
+        let now = run.now();
+        if checked.is_none_or(|c| now >= c + BAR_CHECK_MS) {
+            checked = Some(now);
+            if barred(at) {
+                return End::Failed(BARRED.into());
+            }
+        }
+        let was = (s.mouse_back && at.is_some()).then(|| run.input.cursor());
+        let (down, up) = press_of(s, t.b);
         let mut out = Vec::with_capacity(5);
-        if let Some(p) = s.at {
-            out.push(Out::Move(clamp(p, run.screen)));
+        if let Some(p) = at {
+            out.push(Out::Move(p));
         }
         let sent = if s.hold_ms == 0 {
             for _ in 0..presses {
@@ -235,75 +379,189 @@ pub fn run_clicker(s: &Settings, run: &Run, clicks: &AtomicU64, rand: &mut dyn F
             }
             sent
         };
-        if sent {
-            clicks.fetch_add(1, Ordering::SeqCst);
+        if let Some(p) = was {
+            tri!(run.send(&[Out::Move(p)]));
         }
-        n += 1;
-        if s.times > 0 && n >= s.times as u64 {
+        if sent {
+            pace.count(run.now());
+        }
+        i = (i + 1) % to.len();
+        if i == 0 {
+            rounds += 1;
+        }
+        if s.times > 0 && rounds >= s.times as u64 {
             return End::Done;
         }
-        tri!(run.wait(jittered(s.interval_ms, s.jitter_ms, rand()).saturating_sub(s.hold_ms * presses)));
+        next += jittered(t.wait, s.jitter_ms, rand());
+        let now = run.now();
+        if now > next.saturating_add(t.wait) {
+            next = now;
+        }
+        if now >= told + TELL_MS {
+            told = now;
+            tick();
+        }
     }
 }
 
-/// Plays a recording `loops` times (0: until stopped) at `speed`, fitting its
-/// spots to this desktop. `step` and `done` show how far it is.
-pub fn run_play(m: &Macro, speed: f64, loops: u32, run: &Run, step: &AtomicU64, done: &AtomicU64) -> End {
-    let mut buttons: Vec<Button> = vec![];
-    let mut keys: Vec<(u16, u16, bool)> = vec![];
-    let end = play(m, speed, loops, run, step, done, &mut buttons, &mut keys);
-    let mut out: Vec<Out> = buttons.into_iter().map(|b| Out::Button { b, down: false }).collect();
-    out.extend(keys.into_iter().map(|(vk, scan, ext)| Out::Key { vk, scan, ext, down: false }));
+/// Holds the button (at its spot) or the key down until stopped or out of
+/// time, then lets go.
+fn hold(s: &Settings, run: &Run, pace: &Pace, t: Target, until: Option<u64>, barred: &dyn Fn(Option<Point>) -> bool) -> End {
+    tri!(run.wait(0));
+    let at = t.at.map(|p| clamp(p, run.screen));
+    if barred(at) {
+        return End::Failed(BARRED.into());
+    }
+    let (down, up) = press_of(s, t.b);
+    let mut out: Vec<Out> = at.map(Out::Move).into_iter().collect();
+    out.push(down);
+    if !tri!(run.send(&out)) {
+        return End::Failed("It would have held it down in Kakusei's own window: bring up your game first.".into());
+    }
+    pace.count(run.now());
+    let held = match until {
+        Some(u) => run.wait(u.saturating_sub(run.now())),
+        None => loop {
+            if let Err(e) = run.wait(60_000) {
+                break Err(e);
+            }
+        },
+    };
+    // Always let go, however it ended.
+    let _ = run.input.send(&[up]);
+    match held {
+        Ok(()) => {
+            pace.timed_out.store(true, Ordering::SeqCst);
+            End::Done
+        }
+        Err(e) => e,
+    }
+}
+
+/// How a recording plays.
+#[derive(Clone, Copy, Debug)]
+pub struct Playback {
+    pub speed: f64,
+    /// How many times; 0: until stopped.
+    pub loops: u32,
+    /// Every press lasts at least this long.
+    pub press_min_ms: u64,
+    /// Its spots, made on `from`, go to the same place on `to`: the desktop it
+    /// was recorded on and this one, or the window it was recorded in, then and now.
+    pub from: Rect,
+    pub to: Rect,
+}
+
+impl Playback {
+    /// Played on this desktop, as recorded or fitted to its size.
+    pub fn on(m: &Macro, screen: Rect, speed: f64, loops: u32) -> Self {
+        Playback { speed, loops, press_min_ms: 0, from: m.screen, to: screen }
+    }
+}
+
+/// Plays a recording as `p` says. `step` and `done` show how far it is.
+pub fn run_play(m: &Macro, p: &Playback, run: &Run, step: &AtomicU64, done: &AtomicU64) -> End {
+    let mut buttons: Vec<(Button, u64)> = vec![];
+    let mut keys: Vec<((u16, u16, bool), u64)> = vec![];
+    let end = play(m, p, run, step, done, &mut buttons, &mut keys);
+    let mut out: Vec<Out> = buttons.into_iter().map(|(b, _)| Out::Button { b, down: false }).collect();
+    out.extend(keys.into_iter().map(|((vk, scan, ext), _)| Out::Key { vk, scan, ext, down: false }));
     if !out.is_empty() {
         let _ = run.input.send(&out);
     }
     end
 }
 
+type Held<K> = Vec<(K, u64)>;
+
 #[allow(clippy::too_many_arguments)]
-fn play(m: &Macro, speed: f64, loops: u32, run: &Run, step: &AtomicU64, done: &AtomicU64, buttons: &mut Vec<Button>, keys: &mut Vec<(u16, u16, bool)>) -> End {
-    let spot = |x: i32, y: i32| clamp(fit(Point { x, y }, m.screen, run.screen), run.screen);
+fn play(m: &Macro, p: &Playback, run: &Run, step: &AtomicU64, done: &AtomicU64, buttons: &mut Held<Button>, keys: &mut Held<(u16, u16, bool)>) -> End {
+    let spot = |x: i32, y: i32| clamp(fit(Point { x, y }, p.from, p.to), run.screen);
+    // A press let go too soon is held until it has lasted `press_min_ms`.
+    let last_out = |since: u64| -> Result<(), End> {
+        let held = run.now().saturating_sub(since);
+        if p.press_min_ms > held {
+            run.wait(p.press_min_ms - held)?;
+        }
+        Ok(())
+    };
     let mut n: u32 = 0;
     loop {
-        if loops > 0 && n >= loops {
+        if p.loops > 0 && n >= p.loops {
             return End::Done;
         }
         for (i, s) in m.steps.iter().enumerate() {
             step.store(i as u64, Ordering::SeqCst);
-            tri!(run.wait(scaled(s.wait(), speed)));
+            tri!(run.wait(scaled(s.wait(), p.speed)));
             match s {
                 Step::Move { x, y, .. } => {
                     tri!(run.send(&[Out::Move(spot(*x, *y))]));
                 }
                 Step::Down { b, x, y, .. } => {
-                    if tri!(run.send(&[Out::Move(spot(*x, *y)), Out::Button { b: *b, down: true }])) && !buttons.contains(b) {
-                        buttons.push(*b);
+                    if tri!(run.send(&[Out::Move(spot(*x, *y)), Out::Button { b: *b, down: true }])) && !buttons.iter().any(|(h, _)| h == b) {
+                        buttons.push((*b, run.now()));
                     }
                 }
                 // Only what this run pressed is let go.
-                Step::Up { b, x, y, .. } if buttons.contains(b) => {
-                    tri!(run.send(&[Out::Move(spot(*x, *y)), Out::Button { b: *b, down: false }]));
-                    buttons.retain(|h| h != b);
+                Step::Up { b, x, y, .. } => {
+                    if let Some(&(_, since)) = buttons.iter().find(|(h, _)| h == b) {
+                        tri!(last_out(since));
+                        tri!(run.send(&[Out::Move(spot(*x, *y)), Out::Button { b: *b, down: false }]));
+                        buttons.retain(|(h, _)| h != b);
+                    }
                 }
-                Step::Up { .. } => {}
                 Step::Scroll { d, h, .. } => {
                     tri!(run.send(&[Out::Scroll { d: *d, h: *h }]));
                 }
                 Step::Key { vk, scan, ext, down, .. } => {
                     let k = (*vk, *scan, *ext);
                     if *down {
-                        if tri!(run.send(&[Out::Key { vk: *vk, scan: *scan, ext: *ext, down: true }])) && !keys.contains(&k) {
-                            keys.push(k);
+                        if tri!(run.send(&[Out::Key { vk: *vk, scan: *scan, ext: *ext, down: true }])) && !keys.iter().any(|(h, _)| *h == k) {
+                            keys.push((k, run.now()));
                         }
-                    } else if keys.contains(&k) {
+                    } else if let Some(&(_, since)) = keys.iter().find(|(h, _)| *h == k) {
+                        tri!(last_out(since));
                         tri!(run.send(&[Out::Key { vk: *vk, scan: *scan, ext: *ext, down: false }]));
-                        keys.retain(|h| *h != k);
+                        keys.retain(|(h, _)| *h != k);
                     }
+                }
+                Step::Look { x, y, rgb, gone, max, go, .. } => {
+                    tri!(look(run, spot(*x, *y), *rgb, *gone, *max, *go, i + 1));
                 }
             }
         }
         n += 1;
         done.store(n as u64, Ordering::SeqCst);
+    }
+}
+
+/// A colour wait: looks at the spot until it shows the colour (or, `gone`, no
+/// longer does), for at most `max` ms of real time (play speed doesn't change it).
+#[allow(clippy::too_many_arguments)]
+fn look(run: &Run, at: Point, rgb: spin::Rgb, gone: bool, max: u32, go: bool, n: usize) -> Result<(), End> {
+    let eyes = run.eyes.ok_or_else(|| End::Failed("This recording waits for a colour, which needs a look at the screen.".into()))?;
+    let r = run.screen;
+    let x = (at.x - 1).clamp(r.x, (r.x + r.w - 3).max(r.x));
+    let y = (at.y - 1).clamp(r.y, (r.y + r.h - 3).max(r.y));
+    let area = Rect { x, y, w: 3, h: 3 };
+    let until = run.now() + max as u64;
+    loop {
+        let f = eyes.grab(area).map_err(End::Failed)?;
+        if spin::close(spin::average(&f), rgb) != gone {
+            return Ok(());
+        }
+        if run.now() >= until {
+            if go {
+                return Ok(());
+            }
+            let secs = spin::seconds(max as u64);
+            return Err(End::Failed(if gone {
+                format!("Stopped at step {n}: the spot at {}, {} still showed its colour after {secs}.", at.x, at.y)
+            } else {
+                format!("Stopped at step {n}: the spot at {}, {} didn't show the colour in {secs}.", at.x, at.y)
+            }));
+        }
+        run.wait(LOOK_EVERY_MS.min(until.saturating_sub(run.now())).max(1))?;
     }
 }
 
@@ -329,6 +587,11 @@ pub struct Status {
     /// Started from Kakusei's window: how long until it really starts.
     pub starts_in_ms: u64,
     pub clicks: u64,
+    /// Clicks a second, measured: over the last two seconds while clicking,
+    /// over the whole run after it (since 0.35.3).
+    pub per_sec: Option<f64>,
+    /// A time limit: how long until it stops.
+    pub ends_in_ms: Option<u64>,
     /// Clicks and keys not sent because they'd have gone into Kakusei.
     pub skipped: u64,
     /// The recording playing.
@@ -374,7 +637,7 @@ struct AwakeCfg {
 #[derive(Default)]
 struct Counters {
     stop: AtomicBool,
-    clicks: AtomicU64,
+    pace: Pace,
     skipped: AtomicU64,
     step: AtomicU64,
     loops: AtomicU64,
@@ -384,6 +647,7 @@ struct State {
     mode: Mode,
     run: Arc<Counters>,
     starts_at: u64,
+    ends_at: Option<u64>,
     playing: Option<(String, usize, u32)>,
     message: Option<String>,
     saved: Option<Summary>,
@@ -435,10 +699,41 @@ fn rng() -> impl FnMut() -> u64 {
 }
 
 const BLOCKED: &str = "Family controls turned the auto clicker off on this PC.";
+/// How long a window brought to the front gets before the first press.
+const FRONT_MS: u64 = 300;
+
+fn not_open(w: &super::WinMark) -> String {
+    format!("Open {} first: this recording follows its window. Or turn off \u{201c}Follow its window\u{201d} to play it on the whole screen.", w.name())
+}
+
+/// How a clicker run went: "Done: 40 clicks, 10 a second."
+fn clicked(s: &Settings, pace: &Pace) -> String {
+    let n = pace.clicks.load(Ordering::SeqCst);
+    if s.hold_down {
+        return if pace.timed_out.load(Ordering::SeqCst) { format!("Let go after {}.", spin::seconds(s.for_s * 1000)) } else { "Let go.".into() };
+    }
+    let what = if s.press == Press::Key { if n == 1 { "press" } else { "presses" } } else if n == 1 { "click" } else { "clicks" };
+    let rate = pace.average().map(|r| format!(", {} a second", per_sec_text(r))).unwrap_or_default();
+    if pace.timed_out.load(Ordering::SeqCst) {
+        format!("Time's up: {n} {what} in {}{rate}.", spin::seconds(s.for_s * 1000))
+    } else {
+        format!("Done: {n} {what}{rate}.")
+    }
+}
+
+/// 9.96 → "10", 2.25 → "2.3", 0.5 → "0.5".
+pub fn per_sec_text(r: f64) -> String {
+    if r >= 9.95 {
+        format!("{}", r.round() as u64)
+    } else {
+        let t = format!("{r:.1}");
+        t.strip_suffix(".0").map(str::to_string).unwrap_or(t)
+    }
+}
 
 impl Engine {
     pub fn new(platform: Arc<dyn Platform>, clock: Arc<dyn Clock>) -> Self {
-        let state = State { mode: Mode::Idle, run: Arc::default(), starts_at: 0, playing: None, message: None, saved: None, problems: vec![] };
+        let state = State { mode: Mode::Idle, run: Arc::default(), starts_at: 0, ends_at: None, playing: None, message: None, saved: None, problems: vec![] };
         Engine { platform, clock, state: Mutex::new(state), notify: Mutex::new(None), watch: Mutex::default(), awake: Mutex::new(None), watching: AtomicBool::new(false), spins: Mutex::default(), spin_max: AtomicU64::new(0) }
     }
 
@@ -467,11 +762,15 @@ impl Engine {
     pub fn status(&self) -> Status {
         let s = self.lock();
         let c = &s.run;
+        let now = self.clock.now();
+        let idle = s.mode == Mode::Idle;
         Status {
             works_here: self.platform.works(),
             mode: s.mode,
-            starts_in_ms: if s.mode == Mode::Idle { 0 } else { s.starts_at.saturating_sub(self.clock.now()) },
-            clicks: c.clicks.load(Ordering::SeqCst),
+            starts_in_ms: if idle { 0 } else { s.starts_at.saturating_sub(now) },
+            clicks: c.pace.clicks.load(Ordering::SeqCst),
+            per_sec: if s.mode == Mode::Clicking { c.pace.per_sec(now) } else { c.pace.average() },
+            ends_in_ms: s.ends_at.filter(|_| !idle).map(|e| e.saturating_sub(now)),
             skipped: c.skipped.load(Ordering::SeqCst),
             playing: s.playing.as_ref().map(|p| p.0.clone()),
             step: c.step.load(Ordering::SeqCst),
@@ -502,7 +801,7 @@ impl Engine {
     }
 
     /// Takes the engine for a run, if nothing else has it.
-    fn begin(&self, mode: Mode, delay_s: u64, playing: Option<(String, usize, u32)>) -> Result<Arc<Counters>, String> {
+    fn begin(&self, mode: Mode, delay_s: u64, for_s: u64, playing: Option<(String, usize, u32)>) -> Result<Arc<Counters>, String> {
         if super::blocked() {
             return Err(BLOCKED.into());
         }
@@ -521,7 +820,9 @@ impl Engine {
         }
         let run: Arc<Counters> = Arc::default();
         let problems = std::mem::take(&mut s.problems);
-        *s = State { mode, run: run.clone(), starts_at: self.clock.now() + delay_s * 1000, playing, message: None, saved: None, problems };
+        let starts_at = self.clock.now() + delay_s * 1000;
+        let ends_at = (for_s > 0).then(|| starts_at + for_s * 1000);
+        *s = State { mode, run: run.clone(), starts_at, ends_at, playing, message: None, saved: None, problems };
         Ok(run)
     }
 
@@ -551,19 +852,17 @@ impl Engine {
     /// Starts clicking. `delay`: started from Kakusei's window, so wait first.
     pub fn click(&'static self, delay: bool) -> Result<Status, String> {
         let s = super::settings();
-        let run = self.begin(Mode::Clicking, if delay { s.delay_s } else { 0 }, None)?;
+        let run = self.begin(Mode::Clicking, if delay { s.delay_s } else { 0 }, s.for_s, None)?;
         let wait = if delay { s.delay_s * 1000 } else { 0 };
         let st = self.status();
         std::thread::spawn(move || {
             let r = Run::new(self.platform.as_ref(), self.clock.as_ref(), &run.stop, &run.skipped, s.corner_stop);
+            let told = || self.tell();
             let end = match r.wait(wait) {
                 Err(e) => e,
-                Ok(()) => run_clicker(&s, &r, &run.clicks, &mut rng()),
+                Ok(()) => run_clicker(&s, &r, &run.pace, &mut rng(), &told),
             };
-            self.finish(&run, end, |c| {
-                let n = c.clicks.load(Ordering::SeqCst);
-                format!("Done: {n} {}.", if n == 1 { "click" } else { "clicks" })
-            });
+            self.finish(&run, end, |c| clicked(&s, &c.pace));
         });
         self.tell();
         Ok(st)
@@ -571,7 +870,7 @@ impl Engine {
 
     /// Starts recording what's done with the mouse and keys in other apps.
     pub fn record(&'static self) -> Result<Status, String> {
-        self.begin(Mode::Recording, 0, None)?;
+        self.begin(Mode::Recording, 0, 0, None)?;
         if let Err(e) = self.platform.record_start() {
             let mut s = self.lock();
             s.mode = Mode::Idle;
@@ -585,7 +884,7 @@ impl Engine {
     }
 
     fn finish_recording(&self) {
-        let (raw, full) = self.platform.record_stop();
+        let Taken { raw, full, win } = self.platform.record_stop();
         let s = super::settings();
         let skip = if s.hotkeys_on { s.hotkeys.all().iter().filter_map(|(_, h)| super::vk_of(&h.key)).collect() } else { vec![] };
         let steps = super::from_raw(&raw, &super::Keep { moves: s.record_moves, keys: s.record_keys, skip });
@@ -599,6 +898,8 @@ impl Engine {
                 screen: self.platform.screen(),
                 steps,
                 plays: 0,
+                win,
+                follow: true,
             };
             match super::save(&m) {
                 Ok(()) => {
@@ -607,7 +908,8 @@ impl Engine {
                     let _ = super::save_settings(&now);
                     let sum = m.summary();
                     let full = if full { ", the most one recording can hold" } else { "" };
-                    (format!("Saved \u{201c}{}\u{201d}: {} steps{full}.", sum.name, sum.steps), Some(sum))
+                    let app = sum.app.as_ref().map(|a| format!(" It follows the {a} window.")).unwrap_or_default();
+                    (format!("Saved \u{201c}{}\u{201d}: {} steps{full}.{app}", sum.name, sum.steps), Some(sum))
                 }
                 Err(e) => (e, None),
             }
@@ -626,7 +928,13 @@ impl Engine {
         let mut s = super::settings();
         let id = id.map(str::to_string).or_else(|| s.current.clone()).ok_or("Choose a recording to play first.")?;
         let m = super::load(&id).ok_or("That recording doesn't exist.")?;
-        let run = self.begin(Mode::Playing, if delay { s.delay_s } else { 0 }, Some((id.clone(), m.steps.len(), s.loops)))?;
+        let follow = m.win.clone().filter(|_| m.follow);
+        if let Some(w) = &follow {
+            if self.platform.works() && self.platform.window_of(&w.app).is_none() {
+                return Err(not_open(w));
+            }
+        }
+        let run = self.begin(Mode::Playing, if delay { s.delay_s } else { 0 }, 0, Some((id.clone(), m.steps.len(), s.loops)))?;
         if s.current.as_deref() != Some(id.as_str()) {
             s.current = Some(id.clone());
             let _ = super::save_settings(&s);
@@ -634,13 +942,21 @@ impl Engine {
         let wait = if delay { s.delay_s * 1000 } else { 0 };
         let st = self.status();
         std::thread::spawn(move || {
-            let r = Run::new(self.platform.as_ref(), self.clock.as_ref(), &run.stop, &run.skipped, s.corner_stop);
+            let eyes: &dyn Eyes = self.platform.as_ref();
+            let r = Run::new(self.platform.as_ref(), self.clock.as_ref(), &run.stop, &run.skipped, s.corner_stop).seeing(eyes);
             let end = match r.wait(wait) {
                 Err(e) => e,
-                Ok(()) => {
-                    super::played(&id);
-                    run_play(&m, s.speed, s.loops, &r, &run.step, &run.loops)
-                }
+                Ok(()) => match self.playback(&m, follow.as_ref(), &s) {
+                    Err(e) => End::Failed(e),
+                    Ok(p) => {
+                        super::played(&id);
+                        // A window just brought up gets a moment before the first press.
+                        match r.wait(if follow.is_some() { FRONT_MS } else { 0 }) {
+                            Err(e) => e,
+                            Ok(()) => run_play(&m, &p, &r, &run.step, &run.loops),
+                        }
+                    }
+                },
             };
             self.finish(&run, end, |c| match c.loops.load(Ordering::SeqCst) {
                 1 => "Played it once.".to_string(),
@@ -649,6 +965,22 @@ impl Engine {
         });
         self.tell();
         Ok(st)
+    }
+
+    /// How a recording plays now: on this desktop, or in its window, which is
+    /// brought to the front.
+    fn playback(&self, m: &Macro, follow: Option<&super::WinMark>, s: &Settings) -> Result<Playback, String> {
+        let mut p = Playback::on(m, self.platform.screen(), s.speed, s.loops);
+        p.press_min_ms = s.press_min_ms;
+        if let Some(w) = follow {
+            let (id, _) = self.platform.window_of(&w.app).ok_or_else(|| not_open(w))?;
+            self.platform.to_front(id);
+            // Where it is once in front (a minimized window comes back first).
+            let (_, now) = self.platform.window_of(&w.app).ok_or_else(|| not_open(w))?;
+            p.from = w.rect;
+            p.to = now;
+        }
+        Ok(p)
     }
 
     /// Spins until a box reads what's on the list. `delay`: started from
@@ -661,7 +993,7 @@ impl Engine {
             (spin::How::Recording, Some(id)) => Some(super::load(id).ok_or("The recording that spins doesn't exist anymore: choose another.")?),
             _ => None,
         };
-        let run = self.begin(Mode::Spinning, if delay { s.delay_s } else { 0 }, None)?;
+        let run = self.begin(Mode::Spinning, if delay { s.delay_s } else { 0 }, 0, None)?;
         *self.spins.lock().unwrap_or_else(|p| p.into_inner()) = spin::Log::default();
         self.spin_max.store(cfg.max_spins as u64, Ordering::SeqCst);
         let wait = if delay { s.delay_s * 1000 } else { 0 };
@@ -670,7 +1002,7 @@ impl Engine {
             let eyes: &dyn Eyes = self.platform.as_ref();
             let screen = self.platform.screen();
             let look = |p: Point| spin::guard(eyes, p, screen);
-            let r = Run::new(self.platform.as_ref(), self.clock.as_ref(), &run.stop, &run.skipped, s.corner_stop).guarded(&look);
+            let r = Run::new(self.platform.as_ref(), self.clock.as_ref(), &run.stop, &run.skipped, s.corner_stop).guarded(&look).seeing(eyes);
             let told = || self.tell();
             let end = match r.wait(wait) {
                 Err(e) => e,
@@ -708,6 +1040,21 @@ impl Engine {
     /// Every screen, as one box in physical pixels.
     pub fn screen(&self) -> Rect {
         self.platform.screen()
+    }
+
+    /// Where the mouse is and the colour there: a colour wait for a recording.
+    pub fn colour_spot(&self) -> Result<(Point, spin::Rgb), String> {
+        if super::blocked() {
+            return Err(BLOCKED.into());
+        }
+        let p = self.spot()?;
+        if self.platform.ours_at(p) {
+            return Err("That's Kakusei's own window: bring up your game and point at the spot again.".into());
+        }
+        let r = self.platform.screen();
+        let x = (p.x - 1).clamp(r.x, (r.x + r.w - 3).max(r.x));
+        let y = (p.y - 1).clamp(r.y, (r.y + r.h - 3).max(r.y));
+        Ok((p, spin::average(&self.platform.grab(Rect { x, y, w: 3, h: 3 })?)))
     }
 
     /// Where the mouse is: the spot the clicker should click.
@@ -846,8 +1193,8 @@ impl Platform for Elsewhere {
     fn record_start(&self) -> Result<(), String> {
         Err("The recorder works on Windows.".into())
     }
-    fn record_stop(&self) -> (Vec<Raw>, bool) {
-        (vec![], false)
+    fn record_stop(&self) -> Taken {
+        Taken::default()
     }
     fn recorded(&self) -> usize {
         0
@@ -889,7 +1236,7 @@ pub fn global() -> &'static Engine {
 mod tests {
     use super::*;
     use crate::changes::tests::with_temp_data_dir;
-    use super::super::Hotkey;
+    use super::super::{Hotkey, Raw};
 
     #[derive(Default)]
     struct FakeClock(AtomicU64);
@@ -929,6 +1276,16 @@ mod tests {
         /// The name box's reads so far, and one read that slips: (which read, what it reads).
         reads: AtomicU64,
         slip: Option<(u64, &'static str)>,
+        /// How long each send takes, one after another (then none).
+        lag: Mutex<Vec<u64>>,
+        /// From then on, the window being pressed into runs as administrator.
+        barred_from: Option<u64>,
+        /// The app window a recording follows, and the windows brought to the front.
+        window: Option<(isize, Rect)>,
+        fronted: Mutex<Vec<isize>>,
+        /// From then on, every spot shows this colour (before, black).
+        paint: Option<(u64, spin::Rgb)>,
+        win: Option<super::super::WinMark>,
     }
 
     const NAME_BOX: Rect = Rect { x: 700, y: 300, w: 400, h: 60 };
@@ -936,7 +1293,7 @@ mod tests {
 
     impl Fake {
         fn new(clock: Arc<FakeClock>) -> Self {
-            Fake { clock, sent: Mutex::default(), at: Mutex::new(Point { x: 500, y: 500 }), corner_at: None, stop_after: None, raw: vec![], recording: AtomicBool::new(false), wins: vec![], nudges: Mutex::default(), awake: Mutex::default(), rolls: vec![], boxes: (NAME_BOX, RARITY_BOX), under: "SPIN", around: "", chimes: AtomicU64::new(0), flicker: None, reads: AtomicU64::new(0), slip: None }
+            Fake { clock, sent: Mutex::default(), at: Mutex::new(Point { x: 500, y: 500 }), corner_at: None, stop_after: None, raw: vec![], recording: AtomicBool::new(false), wins: vec![], nudges: Mutex::default(), awake: Mutex::default(), rolls: vec![], boxes: (NAME_BOX, RARITY_BOX), under: "SPIN", around: "", chimes: AtomicU64::new(0), flicker: None, reads: AtomicU64::new(0), slip: None, lag: Mutex::default(), barred_from: None, window: None, fronted: Mutex::default(), paint: None, win: None }
         }
         fn sent(&self) -> Vec<(u64, Out)> {
             self.sent.lock().unwrap().clone()
@@ -957,6 +1314,10 @@ mod tests {
 
     impl Eyes for Fake {
         fn grab(&self, r: Rect) -> Result<spin::Frame, String> {
+            if (r.w, r.h) == (3, 3) {
+                let c = self.paint.filter(|(t, _)| self.clock.now() >= *t).map_or([0, 0, 0], |p| p.1);
+                return Ok(spin::Frame { w: 3, h: 3, px: [c[2], c[1], c[0], 255].repeat(9) });
+            }
             let kind = if r == self.boxes.0 { 0 } else if r == self.boxes.1 { 1 } else if r.w == spin::GUARD_W { 2 } else { 3 };
             let v = (self.shown().len() * 40 % 250) as u8;
             let moving = if kind == 0 && self.flicking() { if (self.clock.now() / spin::LOOK_MS).is_multiple_of(2) { 40 } else { 220 } } else { 0 };
@@ -1007,7 +1368,14 @@ mod tests {
                     stop.store(true, Ordering::SeqCst);
                 }
             }
+            let mut lag = self.lag.lock().unwrap();
+            if !lag.is_empty() {
+                self.clock.0.fetch_add(lag.remove(0), Ordering::SeqCst);
+            }
             Ok(true)
+        }
+        fn barred(&self, _: Option<Point>) -> bool {
+            self.barred_from.is_some_and(|t| self.clock.now() >= t)
         }
         fn cursor(&self) -> Point {
             if self.corner_at.is_some_and(|c| self.clock.now() >= c) {
@@ -1028,9 +1396,19 @@ mod tests {
             self.recording.store(true, Ordering::SeqCst);
             Ok(())
         }
-        fn record_stop(&self) -> (Vec<Raw>, bool) {
+        fn record_stop(&self) -> Taken {
             self.recording.store(false, Ordering::SeqCst);
-            (self.raw.clone(), false)
+            Taken { raw: self.raw.clone(), full: false, win: self.win.clone() }
+        }
+        fn window_of(&self, app: &str) -> Option<(isize, Rect)> {
+            self.window.filter(|_| app == "game.exe")
+        }
+        fn to_front(&self, id: isize) -> bool {
+            self.fronted.lock().unwrap().push(id);
+            true
+        }
+        fn ours_at(&self, p: Point) -> bool {
+            (1000..1100).contains(&p.x) && (900..1000).contains(&p.y)
         }
         fn recorded(&self) -> usize {
             self.raw.len()
@@ -1059,13 +1437,26 @@ mod tests {
     const L_DOWN: Out = Out::Button { b: Button::Left, down: true };
     const L_UP: Out = Out::Button { b: Button::Left, down: false };
 
-    fn clicker(f: &Fake, s: &Settings) -> (End, u64, u64) {
+    /// A clicker run: how it ended, its pace, what was skipped, and how often it told the page.
+    fn clicking(f: &Fake, s: &Settings) -> (End, Pace, u64, u64) {
         let stop = f.stop_after.as_ref().map(|s| s.1.clone()).unwrap_or_default();
         let skipped = AtomicU64::new(0);
-        let clicks = AtomicU64::new(0);
+        let pace = Pace::default();
+        let ticks = AtomicU64::new(0);
         let run = Run::new(f, f.clock.as_ref(), &stop, &skipped, s.corner_stop);
-        let end = run_clicker(s, &run, &clicks, &mut || 7);
-        (end, clicks.load(Ordering::SeqCst), skipped.load(Ordering::SeqCst))
+        let end = run_clicker(s, &run, &pace, &mut || 7, &|| {
+            ticks.fetch_add(1, Ordering::SeqCst);
+        });
+        (end, pace, skipped.load(Ordering::SeqCst), ticks.load(Ordering::SeqCst))
+    }
+
+    fn clicker(f: &Fake, s: &Settings) -> (End, u64, u64) {
+        let (end, pace, skipped, _) = clicking(f, s);
+        (end, pace.clicks.load(Ordering::SeqCst), skipped)
+    }
+
+    fn downs(f: &Fake) -> Vec<u64> {
+        f.sent().iter().filter(|(_, o)| matches!(o, Out::Button { down: true, .. } | Out::Key { down: true, .. })).map(|(t, _)| *t).collect()
     }
 
     #[test]
@@ -1136,17 +1527,136 @@ mod tests {
         assert!(f.sent().is_empty());
     }
 
-    fn mac(steps: Vec<Step>) -> Macro {
-        Macro { id: "m1".into(), name: "Loop".into(), made: 1, screen: Rect { x: 0, y: 0, w: 1000, h: 500 }, steps, plays: 0 }
+    #[test]
+    fn keeps_time_however_long_a_click_takes_and_never_rushes_to_catch_up() {
+        let f = Fake::new(Arc::default());
+        // Each click takes 20 ms to send; the third takes 350 (the game froze).
+        *f.lag.lock().unwrap() = vec![20, 20, 350, 20, 20];
+        let s = Settings { interval_ms: 100, times: 5, ..Settings::default() };
+        assert_eq!(clicker(&f, &s).0, End::Done);
+        assert_eq!(downs(&f), [0, 100, 200, 550, 650], "10 a second stays 10 a second; after the freeze it carries on from then, no burst");
     }
 
-    fn player(f: &Fake, m: &Macro, speed: f64, loops: u32) -> (End, u64) {
+    #[test]
+    fn stops_when_its_time_is_up_and_says_how_fast_it_went() {
+        let f = Fake::new(Arc::default());
+        let s = Settings { interval_ms: 100, for_s: 1, ..Settings::default() };
+        let (end, pace, _, ticks) = clicking(&f, &s);
+        assert_eq!(end, End::Done);
+        assert_eq!(pace.clicks.load(Ordering::SeqCst), 10);
+        assert!(pace.timed_out.load(Ordering::SeqCst));
+        assert_eq!(f.clock.now(), 1000, "it runs out its last wait");
+        assert_eq!(pace.average(), Some(10.0));
+        assert_eq!(pace.per_sec(900), Some(10.0));
+        assert_eq!(ticks, 1, "the page hears how it's going every half second");
+        assert_eq!(clicked(&s, &pace), "Time's up: 10 clicks in 1 second, 10 a second.");
+        // A count that comes first ends it first.
+        let f = Fake::new(Arc::default());
+        assert_eq!(clicker(&f, &Settings { times: 3, ..s.clone() }), (End::Done, 3, 0));
+    }
+
+    #[test]
+    fn the_pace_is_measured_over_the_last_two_seconds() {
+        let p = Pace::default();
+        assert_eq!((p.per_sec(0), p.average()), (None, None));
+        for t in (0..=1000).step_by(250) {
+            p.count(t);
+        }
+        for t in (1100..=3000).step_by(100) {
+            p.count(t);
+        }
+        assert_eq!(p.per_sec(3000), Some(10.0), "only the last two seconds count");
+        assert_eq!(p.per_sec(9000), None, "nothing lately: no pace");
+        assert_eq!(p.clicks.load(Ordering::SeqCst), 25);
+        assert_eq!(p.average(), Some(8.0));
+        assert_eq!((per_sec_text(9.96), per_sec_text(2.25), per_sec_text(0.5), per_sec_text(4.0)), ("10".into(), "2.2".into(), "0.5".into(), "4".into()));
+    }
+
+    #[test]
+    fn clicks_spots_in_turn_with_their_own_waits_and_puts_the_mouse_back() {
+        let f = Fake::new(Arc::default());
+        let spot = |x, y, button, wait_ms| super::super::Spot { x, y, button, wait_ms };
+        let s = Settings {
+            interval_ms: 100,
+            times: 2,
+            in_turn: true,
+            mouse_back: true,
+            spots: vec![spot(100, 100, Button::Left, None), spot(200, 200, Button::Right, Some(50))],
+            ..Settings::default()
+        };
+        assert_eq!(clicker(&f, &s), (End::Done, 4, 0), "two rounds of two spots");
+        let (r_down, r_up) = (Out::Button { b: Button::Right, down: true }, Out::Button { b: Button::Right, down: false });
+        let (a, b, back) = (Out::Move(Point { x: 100, y: 100 }), Out::Move(Point { x: 200, y: 200 }), Out::Move(Point { x: 500, y: 500 }));
+        assert_eq!(
+            f.sent(),
+            vec![(0, a), (0, L_DOWN), (0, L_UP), (0, back), (100, b), (100, r_down), (100, r_up), (100, back), (150, a), (150, L_DOWN), (150, L_UP), (150, back), (250, b), (250, r_down), (250, r_up), (250, back)]
+        );
+        // Without them it clicks the one spot (or the mouse) as before.
+        let f = Fake::new(Arc::default());
+        assert_eq!(clicker(&f, &Settings { in_turn: false, ..s.clone() }), (End::Done, 2, 0));
+        assert_eq!(f.sent().len(), 4, "no moves: it clicks where the mouse is");
+    }
+
+    #[test]
+    fn presses_a_key_or_holds_it_down() {
+        let f = Fake::new(Arc::default());
+        let s = Settings { interval_ms: 100, times: 2, press: Press::Key, key: "Up".into(), at: Some(Point { x: 5, y: 5 }), ..Settings::default() };
+        assert_eq!(clicker(&f, &s), (End::Done, 2, 0));
+        let (down, up) = (Out::Key { vk: 0x26, scan: 0x48, ext: true, down: true }, Out::Key { vk: 0x26, scan: 0x48, ext: true, down: false });
+        assert_eq!(f.sent(), vec![(0, down), (0, up), (100, down), (100, up)], "keys go to the window in front: no moves");
+        let (_, pace, ..) = clicking(&Fake::new(Arc::default()), &s);
+        assert_eq!(clicked(&s, &pace), "Done: 2 presses, 10 a second.");
+
+        // Held for two seconds, at a spot.
+        let f = Fake::new(Arc::default());
+        let s = Settings { hold_down: true, for_s: 2, at: Some(Point { x: 300, y: 40 }), ..Settings::default() };
+        let (end, pace, ..) = clicking(&f, &s);
+        assert_eq!(end, End::Done);
+        assert_eq!(f.sent(), vec![(0, Out::Move(Point { x: 300, y: 40 })), (0, L_DOWN), (2000, L_UP)]);
+        assert_eq!(clicked(&s, &pace), "Let go after 2 seconds.");
+        // Held until stopped: always let go.
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut f = Fake::new(Arc::default());
+        f.stop_after = Some((2, stop));
+        assert_eq!(clicker(&f, &Settings { for_s: 0, ..s.clone() }).0, End::Stopped);
+        assert_eq!(f.sent().last().map(|(_, o)| *o), Some(L_UP));
+        // Not into Kakusei.
+        let f = Fake::new(Arc::default());
+        assert!(matches!(clicker(&f, &Settings { at: Some(Point { x: 1050, y: 950 }), ..s.clone() }).0, End::Failed(e) if e.contains("Kakusei's own window")));
+        assert!(f.sent().is_empty());
+    }
+
+    #[test]
+    fn says_so_when_windows_wont_let_it_into_an_admin_window() {
+        let mut f = Fake::new(Arc::default());
+        f.barred_from = Some(0);
+        let s = Settings { interval_ms: 100, ..Settings::default() };
+        assert_eq!(clicker(&f, &s), (End::Failed(BARRED.into()), 0, 0));
+        assert!(f.sent().is_empty());
+        // It looks again every two seconds: a game restarted as administrator is caught.
+        let mut f = Fake::new(Arc::default());
+        f.barred_from = Some(2500);
+        assert_eq!(clicker(&f, &s), (End::Failed(BARRED.into()), 40, 0));
+        let mut f = Fake::new(Arc::default());
+        f.barred_from = Some(0);
+        assert_eq!(clicker(&f, &Settings { hold_down: true, ..s.clone() }).0, End::Failed(BARRED.into()));
+    }
+
+    fn mac(steps: Vec<Step>) -> Macro {
+        Macro { id: "m1".into(), name: "Loop".into(), made: 1, screen: Rect { x: 0, y: 0, w: 1000, h: 500 }, steps, plays: 0, win: None, follow: true }
+    }
+
+    fn playing(f: &Fake, m: &Macro, p: &Playback) -> (End, u64) {
         let stop = f.stop_after.as_ref().map(|s| s.1.clone()).unwrap_or_default();
         let skipped = AtomicU64::new(0);
         let (step, done) = (AtomicU64::new(0), AtomicU64::new(0));
-        let run = Run::new(f, f.clock.as_ref(), &stop, &skipped, true);
-        let end = run_play(m, speed, loops, &run, &step, &done);
+        let run = Run::new(f, f.clock.as_ref(), &stop, &skipped, true).seeing(f);
+        let end = run_play(m, p, &run, &step, &done);
         (end, done.load(Ordering::SeqCst))
+    }
+
+    fn player(f: &Fake, m: &Macro, speed: f64, loops: u32) -> (End, u64) {
+        playing(f, m, &Playback::on(m, f.screen(), speed, loops))
     }
 
     #[test]
@@ -1207,6 +1717,99 @@ mod tests {
         assert_eq!(f.sent().iter().map(|(_, o)| *o).collect::<Vec<_>>(), [Out::Move(Point { x: 1152, y: 648 })]);
     }
 
+    #[test]
+    fn every_press_lasts_at_least_as_long_as_asked() {
+        let m = mac(vec![
+            Step::Down { b: Button::Left, x: 0, y: 0, wait: 0 },
+            Step::Up { b: Button::Left, x: 0, y: 0, wait: 5 },
+            Step::Key { vk: 0x45, scan: 0x12, ext: false, down: true, wait: 10 },
+            Step::Key { vk: 0x45, scan: 0x12, ext: false, down: false, wait: 100 },
+        ]);
+        let f = Fake::new(Arc::default());
+        let p = Playback { press_min_ms: 40, ..Playback::on(&m, f.screen(), 1.0, 1) };
+        assert_eq!(playing(&f, &m, &p).0, End::Done);
+        let t: Vec<u64> = f.sent().iter().filter(|(_, o)| o.presses() || matches!(o, Out::Button { down: false, .. } | Out::Key { down: false, .. })).map(|(t, _)| *t).collect();
+        assert_eq!(t, [0, 40, 50, 150], "the quick click is held 40 ms; the long key press is as recorded");
+    }
+
+    #[test]
+    fn a_recording_follows_its_window() {
+        let m = Macro { screen: Rect::default(), ..mac(vec![Step::Down { b: Button::Left, x: 500, y: 400, wait: 0 }, Step::Up { b: Button::Left, x: 500, y: 400, wait: 10 }]) };
+        // Made in an 800×600 window at 100, 100; it's now 1600×1200 at 300, 0.
+        let f = Fake::new(Arc::default());
+        let p = Playback { from: Rect { x: 100, y: 100, w: 800, h: 600 }, to: Rect { x: 300, y: 0, w: 1600, h: 1200 }, ..Playback::on(&m, f.screen(), 1.0, 1) };
+        assert_eq!(playing(&f, &m, &p).0, End::Done);
+        assert_eq!(f.sent()[0].1, Out::Move(Point { x: 1100, y: 600 }), "the middle of the window is still its middle");
+        assert_eq!(super::super::WinMark { app: "RobloxPlayerBeta.exe".into(), rect: Rect::default() }.name(), "RobloxPlayerBeta");
+        assert_eq!(super::super::WinMark { app: "game".into(), rect: Rect::default() }.name(), "game");
+    }
+
+    #[test]
+    fn a_recording_waits_for_a_colour() {
+        let red = [250, 40, 40];
+        let look = |gone, max, go| Step::Look { x: 10, y: 10, rgb: red, gone, max, go, wait: 0 };
+        let press = [Step::Down { b: Button::Left, x: 10, y: 10, wait: 0 }, Step::Up { b: Button::Left, x: 10, y: 10, wait: 0 }];
+        let with = |l: Step| Macro { screen: Rect::default(), ..mac([vec![l], press.to_vec()].concat()) };
+        // It shows up at 300 ms (near enough to the colour picked): the click follows.
+        let mut f = Fake::new(Arc::default());
+        f.paint = Some((300, [245, 45, 38]));
+        assert_eq!(player(&f, &with(look(false, 2000, false)), 1.0, 1).0, End::Done);
+        assert_eq!(downs(&f), [300]);
+        // It never does: it stops, or goes on.
+        let f = Fake::new(Arc::default());
+        assert_eq!(player(&f, &with(look(false, 500, false)), 1.0, 1).0, End::Failed("Stopped at step 1: the spot at 10, 10 didn't show the colour in 0.5 seconds.".into()));
+        assert!(f.sent().is_empty());
+        let f = Fake::new(Arc::default());
+        assert_eq!(player(&f, &with(look(false, 500, true)), 4.0, 1).0, End::Done);
+        assert_eq!(downs(&f), [500], "the wait is real time, at any speed");
+        // Until it's gone.
+        let mut f = Fake::new(Arc::default());
+        f.paint = Some((0, red));
+        assert_eq!(player(&f, &with(look(true, 1000, false)), 1.0, 1).0, End::Failed("Stopped at step 1: the spot at 10, 10 still showed its colour after 1 second.".into()));
+        let f = Fake::new(Arc::default());
+        assert_eq!(player(&f, &with(look(true, 1000, false)), 1.0, 1).0, End::Done, "black isn't red");
+        assert_eq!(downs(&f), [0]);
+    }
+
+    #[test]
+    fn the_engine_plays_a_recording_in_its_window_or_says_to_open_it() {
+        with_temp_data_dir(|| {
+            let win = super::super::WinMark { app: "game.exe".into(), rect: Rect { x: 0, y: 0, w: 960, h: 540 } };
+            let m = Macro { id: super::super::new_id(), screen: Rect::default(), win: Some(win), ..mac(vec![Step::Down { b: Button::Left, x: 480, y: 270, wait: 0 }, Step::Up { b: Button::Left, x: 480, y: 270, wait: 10 }]) };
+            super::super::save(&m).unwrap();
+            let e = engine(Fake::new(Arc::default()));
+            assert_eq!(e.play(Some(&m.id), false).unwrap_err(), "Open game first: this recording follows its window. Or turn off \u{201c}Follow its window\u{201d} to play it on the whole screen.");
+            let mut f = Fake::new(Arc::default());
+            f.window = Some((7, Rect { x: 200, y: 100, w: 1440, h: 810 }));
+            let shared = Arc::new(f);
+            let clock = shared.clock.clone();
+            let e: &'static Engine = Box::leak(Box::new(Engine::new(shared.clone(), clock)));
+            e.play(Some(&m.id), false).unwrap();
+            assert_eq!(settle(e).message.as_deref(), Some("Played it once."));
+            assert_eq!(*shared.fronted.lock().unwrap(), [7], "brought to the front first");
+            assert_eq!(shared.sent()[0], (FRONT_MS, Out::Move(Point { x: 920, y: 505 })));
+            // Turned off, it plays on the whole screen.
+            super::super::set_follow(&m.id, false).unwrap();
+            let e = engine(Fake::new(Arc::default()));
+            e.play(Some(&m.id), false).unwrap();
+            assert_eq!(settle(e).message.as_deref(), Some("Played it once."));
+        });
+    }
+
+    #[test]
+    fn reads_the_colour_under_the_mouse_but_not_over_kakusei() {
+        with_temp_data_dir(|| {
+            let mut f = Fake::new(Arc::default());
+            f.paint = Some((0, [12, 200, 90]));
+            *f.at.lock().unwrap() = Point { x: 400, y: 300 };
+            let e = engine(f);
+            assert_eq!(e.colour_spot().unwrap(), (Point { x: 400, y: 300 }, [12, 200, 90]));
+            let f = Fake::new(Arc::default());
+            *f.at.lock().unwrap() = Point { x: 1050, y: 950 };
+            assert!(engine(f).colour_spot().unwrap_err().contains("Kakusei's own window"));
+        });
+    }
+
     fn engine(f: Fake) -> &'static Engine {
         let clock = f.clock.clone();
         Box::leak(Box::new(Engine::new(Arc::new(f), clock)))
@@ -1245,7 +1848,8 @@ mod tests {
             assert_eq!(st.mode, Mode::Clicking);
             assert_eq!(st.starts_in_ms, 3000, "started from the window, it waits first");
             let st = settle(e);
-            assert_eq!((st.clicks, st.message.as_deref()), (3, Some("Done: 3 clicks.")));
+            assert_eq!((st.clicks, st.message.as_deref()), (3, Some("Done: 3 clicks, 50 a second.")));
+            assert_eq!(st.per_sec, Some(50.0), "after the run: its average");
 
             super::super::save_settings(&Settings { times: 0, ..s.clone() }).unwrap();
             e.click(false).unwrap();
