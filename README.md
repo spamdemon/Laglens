@@ -165,7 +165,7 @@ What it can't do: Windows doesn't let an app press into apps running as administ
 
 ![Auto clicker (sample data)](docs/clicker.png)
 
-![Auto-spin: a hit on spin 7, every spin and the tally (sample data)](docs/clicker-spin.png)
+![Auto-spin: a hit on spin 10, every spin and the tally, and the time to bring up the game before drawing (sample data)](docs/clicker-spin.png)
 
 ![Roblox stay-awake and the hotkeys (sample data)](docs/clicker-roblox.png)
 
@@ -545,6 +545,8 @@ New in v0.35.2, two bots and what came of them:
 - **Powers with a price (価).** A research bot read what fans of fantasy stories praise about powers (a cost you feel, a vow that makes you stronger while it binds you, a gift as useful at home as in a fight), and that became 15 skills of Kakusei's own, from Empty Bowl and Ground Ear to the Ember Pledge, Kindled Past and the Unkept Promise. Each works in a fight and in life, costs something you notice within a year, and says what beats it: every skill that knows its counter shows **Beaten by** on its card and in the Codex. They're found the way other skills are: books, trainers, teachers and a few at birth.
 - **Birth codes (縁).** **Birth code** at the top of the Life page (or in the Menu) copies a short code such as `tenka-975-0-0-ab`. A friend types it in **A friend's birth code** on the start screen and is born into the same world, in the same year, on the same what-if history and under the same challenges, with their own spin, dice and legacy. A typo or a world that isn't open on that PC yet is refused and said why. Nothing goes online, and a code never carries a spin, so spins stay fair.
 - **Fixes the bots found.** A scene's foe is named (a blank stood where the name goes); rank names take "an" ("an Ember"); beating an echo again teaches like a spar; and in Grey City a hunger-born child is fed by the family until 13 (the hunger climbed with nothing a child could do, could starve them, and the devouring hunger bit them a second time).
+
+![The start screen in Kakusei Life taking a friend's birth code: born into the same Tenka, Under-Heaven, in year 962, with your own spin (sample data)](docs/life-v352-code.png)
 
 The Codex has a 0.35.2 page under What's new, which leads the broadsheet. Ask Kakusei sees nothing new: price skills are skills like any other, and birth codes aren't shown to it.
 

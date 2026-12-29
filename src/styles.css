@@ -3698,6 +3698,8 @@ div[data-page] .page-head ~ .page-head::before, div[data-page] .page-head ~ .pag
 .spin-card { grid-column: 1 / -1; --spin-gold: #e6b23a; --spin-violet: #a879ff; }
 .spin-card > .clicker-fields:first-of-type { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 14px; align-items: stretch; }
 .spin-card > .clicker-fields:first-of-type > .field { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); min-width: 0; }
+.spin-card > .clicker-fields:first-of-type > .spin-wait { grid-column: 1 / -1; order: 99; justify-content: flex-start; color: var(--muted); font-size: 13px; }
+.spin-card > .clicker-fields:first-of-type > .spin-wait select { width: auto; }
 .spin-step { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; font-family: var(--kata-jp); font-size: 13px; color: var(--spin-gold); border: 1.5px solid color-mix(in srgb, var(--spin-gold) 70%, transparent); vertical-align: 1px; }
 .spin-list { display: flex; flex-direction: column; gap: 4px; }
 .spin-list textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 54px; font: inherit; padding: 7px 10px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
