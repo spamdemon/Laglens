@@ -120,6 +120,13 @@ test("babies have things to do, and the first years ask small questions", () => 
     while (l.pending) l = choose(l, l.pending.options[0].id).life;
   }
   assert.ok(["explore", "stories", "mimic"].some((id) => ids(l).includes(id)), "more opens as you grow");
+  // Grown out of them, a small child's doings leave the list rather than sit there locked for a life.
+  for (let i = 0; i < 9 && l.alive; i++) {
+    l = ageUp(l).life;
+    while (l.pending) l = choose(l, l.pending.options[0].id).life;
+  }
+  const all = actions(l).map((a) => a.id);
+  for (const id of ["play", "mimic", "explore", "stories"]) assert.ok(!all.includes(id), `${id} is gone at ${l.age}`);
   // The once-only early questions are real events.
   const { COMMON_EVENTS } = awaitCommon();
   for (const id of ["first-gift", "lost-market", "night-sky"]) {
@@ -158,4 +165,26 @@ test("the Codex and the broadsheet lead with 0.35.2, and every link in it goes s
   assert.match(body, /Birth code/);
   assert.match(body, /never carries a spin/);
   assert.doesNotMatch(body, /\{p\}|\{P\}/, "no placeholder left in the text");
+});
+
+test("a hunger-born child is fed by the family until 13, and the devouring hunger doesn't bite them twice", async () => {
+  const { GROWN_FEEDER } = await import("../src/life/worlds/grey.ts");
+  for (const seed of [4, 41, 412]) {
+    let l = newLife({ world: "grey", seed, origin: "hungerborn" }).life;
+    assert.equal(l.origin, "hungerborn");
+    const lines = [];
+    while (l.alive && l.age < GROWN_FEEDER - 1) {
+      const r = ageUp(l);
+      lines.push(...r.lines.map((x) => x.text));
+      l = r.life;
+      while (l.pending) l = choose(l, l.pending.options[0].id).life;
+    }
+    if (!l.alive) continue;
+    assert.ok((l.flags.hunger ?? 0) < 80, `seed ${seed}: hunger ${l.flags.hunger} at ${l.age}`);
+    for (const t of lines) {
+      assert.doesNotMatch(t, /The hunger took you for a night/, `seed ${seed}: ${t}`);
+      assert.doesNotMatch(t, /The hunger gnaws at you/, `seed ${seed}: ${t}`);
+      assert.doesNotMatch(t, /starvation/, `seed ${seed}: ${t}`);
+    }
+  }
 });

@@ -81,6 +81,9 @@ export const digesting = (l: Life) => l.flags.digest ?? 0;
 export function spoilsYear(c: Ctx) {
   const { l } = c;
   if (l.flags.digest) l.flags.digest = Math.max(0, l.flags.digest - 1);
+  // Grey City's hunger-born and half-born keep their own hunger (worlds/grey.ts) on the same count, and devouring
+  // feeds it. Before 0.35.2 this bit them twice, a ghoul child of six included (found by the critic bot).
+  if (l.world === "grey" && (l.origin === "hungerborn" || l.origin === "half")) return;
   const h = l.flags.hunger ?? 0;
   if (!h) return;
   if (h >= 90 && c.chance(0.5)) {

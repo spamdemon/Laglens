@@ -3,6 +3,8 @@ import { clamp, type World } from "../core.ts";
 
 const ORGANS = ["Wing", "Shell", "Coil", "Spine"];
 const hungry = (c: { l: { origin: string } }) => c.l.origin === "hungerborn" || c.l.origin === "half";
+/** The age a hunger-born child starts feeding themself. */
+export const GROWN_FEEDER = 13;
 
 export const grey: World = {
   id: "grey",
@@ -166,7 +168,12 @@ export const grey: World = {
       if (l.origin === "half" && l.flags.noEnergy) delete l.flags.noEnergy;
       if (l.origin === "half" && !l.affinity.length) l.affinity = [c.pick(ORGANS)];
       if (!hungry(c)) return;
-      const fed = c.trait("stall") ? 25 : 0;
+      // A child can't buy from the stall or fight for it: until 13 the family feeds you (since 0.35.2; before,
+      // the hunger climbed with nothing a small child could do, and could starve one).
+      const kin = l.people.some((p) => p.alive && (p.role === "mother" || p.role === "father"));
+      const young = l.age < GROWN_FEEDER ? (kin ? 20 : 16) : 0;
+      if (l.age === GROWN_FEEDER) c.log("You're old enough to find your own food now: the stall, for 30 yen, or worse.");
+      const fed = (c.trait("stall") ? 25 : 0) + young;
       l.flags.hunger = clamp((l.flags.hunger ?? 30) + (l.origin === "half" ? 10 : 18) - fed);
       if ((l.flags.hunger ?? 0) >= 80) {
         c.log(c.pick(["The hunger is unbearable. You can smell everyone.", "The hunger again: every heartbeat in the room is loud.", "You haven't fed, and the hunger has started talking.", "The hunger keeps you up at night, counting the people next door."]), "bad");

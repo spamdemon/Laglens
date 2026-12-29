@@ -1127,7 +1127,7 @@ export const NEWS: CodexEntry[] = [
       "Less of the same: robberies, hunger, thieves, lost children, rank-ups, close calls and old masters' hunters are told several ways; a pact's yearly tithe is still paid every year but told only now and then; Light and Shadow marks no longer swap places every year; and what's locked for a long while folds under Not yet.",
       `Powers with a price (価): ${PRICE.length} skills where the cost is the point, from Empty Bowl and Ground Ear to the Ember Pledge, Kindled Past and the Unkept Promise. Each works in a fight and in life, has a catch you feel, and says what beats it: every skill that knows its counter shows "Beaten by" on its card.`,
       "Birth codes (縁): Birth code on the life sheet copies a short code for this world, year, what-if history and challenges. A friend enters it on the start screen and is born into the same version of that world, with their own spin, their own dice and their own legacy. Nothing goes online, and a code never carries a spin.",
-      "Fixes the bots found: a scene's foe is named (a blank stood where the name goes), rank names take \"an\" (\"an Ember\"), and beating an echo again teaches like a spar.",
+      "Fixes the bots found: a scene's foe is named (a blank stood where the name goes), rank names take \"an\" (\"an Ember\"), beating an echo again teaches like a spar, a small child's doings leave the list once outgrown, and in Grey City a hunger-born child is fed by the family until 13 (the hunger used to climb with nothing a child could do, and bit twice).",
     ],
     related: ["skill:ember-pledge", "life:challenges", "new:0.34"],
   },

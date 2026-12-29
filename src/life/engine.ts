@@ -1721,7 +1721,7 @@ function actionDefs(c: Ctx): ActionDef[] {
   );
   // Since 0.35.2: the first years have their own things to do, so a baby's year is more than "rest" (the critic bot found
   // ages 0 to 4 had two choices and a slow patch at the start of most lives). Small gains, and each a line of its own.
-  const little = (from: number, to: number) => (l.age < from ? `From age ${from}` : l.age > to ? "You've outgrown it" : true);
+  const little = (from: number, to: number) => (l.age < from ? `From age ${from}` : l.age > to ? OUTGROWN : true);
   list.push(
     {
       id: "play",
@@ -2226,19 +2226,25 @@ export function longLocked(a: ActionView): boolean {
   return /^(Not |Needs:? |Only |From age|From year|From [A-Z]|From the |No .* yet|Reach power|The Crossroads isn't open|Doesn't exist until|Wakes |Tier \d+ needed|Kill a |Learn the basics)/.test(a.can);
 }
 
+/** A small child's doing, once you're too old for it: it leaves the list (since 0.35.2; the critic bot found these locked for a whole life). */
+const OUTGROWN = "You've outgrown it";
+
 export function actions(life: Life): ActionView[] {
   const l: Life = upgrade(structuredClone(life));
   const c = makeCtx(l, { lines: [], fights: [] });
-  return actionDefs(c).map((a) => {
+  const out: ActionView[] = [];
+  for (const a of actionDefs(c)) {
     let can: true | string = a.can ? a.can(c) : true;
+    if (can === OUTGROWN) continue;
     if (can === true && !life.alive) can = "This life is over";
     if (can === true && life.pending) can = "Answer the question first";
     if (can === true && life.battle) can = "Finish the fight first";
     if (can === true && life.spoils) can = "Decide what to take from the fight first";
     const free = isFreeSession(l, a, yearOf(l));
     if (can === true && !free && a.cost > pointsFor(life, a)) can = isSocial(a) ? "No social points left this year" : "No action points left this year";
-    return { id: a.id, group: a.group, label: a.label, blurb: a.blurb, cost: free ? 0 : a.cost, can };
-  });
+    out.push({ id: a.id, group: a.group, label: a.label, blurb: a.blurb, cost: free ? 0 : a.cost, can });
+  }
+  return out;
 }
 
 export function act(life: Life, id: string): Result {
