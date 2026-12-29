@@ -109,6 +109,8 @@ import {
   yearly,
 } from "./systems.ts";
 import { threadYear } from "./threads.ts";
+import { WALL_EVENT, wallActions, wallCap } from "./walls.ts";
+import { regimenActions, regimenMult } from "./regimens.ts";
 import { THREAD_EVENTS, THREADS } from "./threads-all.ts";
 
 export const LOG_KEPT = 1500;
@@ -160,9 +162,11 @@ export function lifespan(l: Life, w: World): number {
 
 export function tierCap(l: Life): number {
   // A young body holds you back; once grown, the divine and a Breach of the world's ceiling have no top rung.
+  // Since 0.36 every world's wall holds too, until you're past it its own way (walls.ts).
   const young = childCap(l.age, l.flags.prodigy ?? 0);
-  if (young < 10) return young;
-  return l.traits.includes("divine") || l.abilities?.some((a) => a.id === "unceilinged") ? 11 : 10;
+  const wall = wallCap(l);
+  if (young < 10) return Math.min(young, wall);
+  return Math.min(wall, l.traits.includes("divine") || l.abilities?.some((a) => a.id === "unceilinged") ? 11 : 10);
 }
 
 /** Power before the young-body cap: what training has built. */
@@ -187,7 +191,7 @@ export function rawRating(l: Life, w: World): number {
     const keep = home && home !== l.world ? SCALE[home] / SCALE[l.world] : 1;
     if (d && !(a.id === "calamity-core" && (l.flags.seal ?? 0) > 0)) abil += (rarityIndex(d.rarity) + 1) * a.lv * 0.4 * keep;
   }
-  const mult = l.potential * (w.hooks?.mult?.(l) ?? 1) * woundFactor(l) * undyingMult(l) * sealMult(l) * becomingMult(l);
+  const mult = l.potential * (w.hooks?.mult?.(l) ?? 1) * woundFactor(l) * undyingMult(l) * sealMult(l) * becomingMult(l) * regimenMult(l);
   return (base + tech + will + skill + abil) * mult * maturity(l, w) * decline(l, w);
 }
 
@@ -255,7 +259,7 @@ const pointsFor = (l: Life, a: { group: string }) => (isSocial(a) ? (l.sp ?? 0) 
 
 // ------------------------------------------------------------------ context
 
-const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, PACT_EVENT, BECOMING_EVENT, MISSION_EVENT, ENCOUNTER_EVENT, EXAM_EVENT, ...w.events, ...SCENARIO_EVENTS, ...THREAD_EVENTS];
+const ALL_EVENTS = (w: World): LifeEvent[] => [...COMMON_EVENTS, ...MORAL_EVENTS, DEVOUR_EVENT, SUBMIT_EVENT, UNMAKE_EVENT, PRISON_EVENT, PACT_EVENT, BECOMING_EVENT, WALL_EVENT, MISSION_EVENT, ENCOUNTER_EVENT, EXAM_EVENT, ...w.events, ...SCENARIO_EVENTS, ...THREAD_EVENTS];
 
 function makeCtx(l: Life, out: { lines: LogLine[]; fights: FightReport[] }): Ctx {
   const w = world(l.world);
@@ -2205,6 +2209,10 @@ function actionDefs(c: Ctx): ActionDef[] {
   list.push(...curseActions(c));
   // Veiling your power (reckoning.ts, since 0.33).
   list.push(...reckonActions(c));
+  // Your world's wall and the one way past it (walls.ts, since 0.36).
+  list.push(...wallActions(c, c.tier()));
+  // Since 0.36 each world trains its own way, with scenes at 5, 15 and 30 sessions (regimens.ts).
+  list.push(...regimenActions(c));
   const out = ghost(l) ? list.filter((a) => a.group === "undying" || SPIRIT_KEEP.has(a.id)) : list;
   // What this life's challenges close (challenges.ts, since 0.33).
   if (!l.challenges?.length) return out;

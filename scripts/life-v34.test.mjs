@@ -445,16 +445,16 @@ test("a reckoning fight that kills you is counted as lost (it was counted as nei
 
 // ------------------------------------------------------------------ the Codex's What's new
 
-test("the Codex and the broadsheet carry 0.34 right after 0.35.2, and every link in it goes somewhere", async () => {
+test("the Codex and the broadsheet carry 0.34 after 0.36 and 0.35.2, and every link in it goes somewhere", async () => {
   const { codex, NEWS } = await import("../src/life/codex.ts");
   const all = codex();
   const ids = new Set(all.map((e) => e.id));
-  // Since 0.35.2 its page leads (life-v352.test.mjs); 0.34 comes second.
-  assert.equal(NEWS[1].id, "new:0.34");
-  assert.equal(NEWS[1].sub, undefined);
+  // Since 0.36 its page leads (life-v36.test.mjs), then 0.35.2; 0.34 comes third.
+  assert.equal(NEWS[2].id, "new:0.34");
+  assert.equal(NEWS[2].sub, undefined);
   assert.equal(all.filter((e) => e.sub === "Newest").length, 1);
-  for (const r of NEWS[1].related) assert.ok(ids.has(r), `new:0.34 links to ${r}`);
-  const body = NEWS[1].body.join(" ");
+  for (const r of NEWS[2].related) assert.ok(ids.has(r), `new:0.34 links to ${r}`);
+  const body = NEWS[2].body.join(" ");
   assert.ok(body.includes(`${BUDGET} points`), "names the budget");
   assert.ok(body.includes(`+${Math.round(PACT_CAP * 100)}%`), "names the pact cap");
   assert.ok(body.includes(`${BECOMINGS.length} worlds`), "counts the worlds with a kind to become");

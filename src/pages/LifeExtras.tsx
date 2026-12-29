@@ -8,6 +8,7 @@ import { karmaWord } from "../life/karma";
 import { storyProgress } from "../life/story";
 import { CONDITIONS, healthCap, PART_NAME, woundName } from "../life/body";
 import { ALL_CHAMPIONS, rankOf, RANKS, SCALE, soulMult } from "../life/universe";
+import { StyleChip } from "./LifeV36";
 import { bodyRuneSlots, canVisit, placeOf, PLACES, SERVICE_NAME } from "../life/places";
 import { codex, CODEX_CATS, relatedOf, searchCodex, type CodexCat, type CodexEntry } from "../life/codex";
 import { crossroadsOpen, TITLES, xpNeed } from "../life/systems";
@@ -586,7 +587,7 @@ export function CrossroadsTab(props: { life: Life; onAct: (id: string) => void }
   // The Far Reaches have their own panel below.
   const all = actions(life).filter((a) => a.group === "crossroads" && !a.id.startsWith("reach:") && !a.id.startsWith("legend:"));
   const board = [
-    ...ALL_CHAMPIONS().map((c) => ({ id: c.id, name: c.name, sub: `${c.title} · ${WORLDS.find((x) => x.id === c.id.split("-")[0])!.name}`, power: c.power, you: false })),
+    ...ALL_CHAMPIONS().map((c) => ({ id: c.id, name: c.name, sub: `${c.title} · ${WORLDS.find((x) => x.id === c.id.split("-")[0])!.name}`, power: c.power, you: false, style: c.style })),
     { id: "you", name: `${life.name} ${life.family}`, sub: "You", power: me, you: true },
   ].sort((a, b) => b.power - a.power);
   const others = all.filter((a) => !a.id.startsWith("cross:echo:") && !a.id.startsWith("wall:") && !a.id.startsWith("unmake:"));
@@ -669,6 +670,7 @@ export function CrossroadsTab(props: { life: Life; onAct: (id: string) => void }
               <div className="life-ladder-who">
                 <strong>{b.name}</strong>
                 <span className="faint">{b.sub}</span>
+                {"style" in b && b.style && <StyleChip style={b.style} />}
               </div>
               <span className="life-ladder-power">{fmt(b.power)}</span>
               {a && (

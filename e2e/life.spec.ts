@@ -837,18 +837,20 @@ test("v0.27: the Fight tab: the moves you carry into a fight, their mastery, and
   await open(page);
   await page.getByRole("tab", { name: "Fight", exact: true }).click();
   const moves = page.getByRole("region", { name: "Moves" });
-  // Two of the world's arts, and since 0.30 the people's own move (a human's One More Push).
-  await expect(moves).toContainText("3/4 carried");
+  // The world's arts, since 0.30 the people's own move (a human's One More Push), and since 0.36 the spells
+  // her water grade opens. Until she picks, spells take at most half the slots, so Ki sphere still comes along.
+  await expect(moves).toContainText("4/4 carried");
   await expect(moves).toContainText("One More Push");
   await expect(moves).toContainText("Mastery 1");
+  await expect(moves.getByRole("button", { name: "Carry Rain Needle", exact: true })).toHaveAttribute("aria-pressed", "false");
   // Put one down, and the count follows; pick it up again.
-  const first = moves.locator(".life-moves-toggle").first();
+  const first = moves.getByRole("button", { name: "Carry Ki sphere", exact: true });
   await expect(first).toHaveAttribute("aria-pressed", "true");
   await first.click();
-  await expect(moves).toContainText("2/4 carried");
+  await expect(moves).toContainText("3/4 carried");
   await expect(first).toHaveAttribute("aria-pressed", "false");
   await first.click();
-  await expect(moves).toContainText("3/4 carried");
+  await expect(moves).toContainText("4/4 carried");
   // Every life fights turn by turn unless you switch it off.
   const manual = moves.getByRole("checkbox", { name: "Fight turn by turn" });
   await expect(manual).toBeChecked();
@@ -1287,11 +1289,12 @@ test("v0.31: the broadsheet prints the newest update first and its links go wher
   const paper = page.getByRole("dialog", { name: "The Kakusei Broadsheet" });
   await expect(paper.locator(".life-paper-jp")).toHaveText("覚醒新報");
   await expect(paper.locator(".life-paper-line")).toContainText(/Special edition · Kakusei \d+\.\d+\.\d+ · \d+ updates in print/);
-  // Since 0.35.2 livelier early years, powers with a price and birth codes are the front page; 0.34 comes next.
-  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.35.2 · Newest");
-  await expect(paper.locator(".life-paper-lead h3")).toHaveText("Livelier early years, powers with a price, and birth codes");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.34");
-  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("Every people on one budget, seal anyone you beat, and becoming a world's own kind");
+  // Since 0.36 worlds true to themselves are the front page; 0.35.2 comes next.
+  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.36 · Newest");
+  await expect(paper.locator(".life-paper-lead h3")).toHaveText("Worlds true to themselves");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.35.2");
+  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("Livelier early years, powers with a price, and birth codes");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(1)).toHaveText("No. 0.34");
   await expect(paper.locator(".life-paper-item .life-paper-kicker").last()).toHaveText("No. 0.18");
   // A tab link closes the paper and opens the tab.
   await paper.locator(".life-paper-item").filter({ hasText: "No. 0.34" }).getByRole("button", { name: "Path tab (Becomings)" }).click();
@@ -1703,4 +1706,60 @@ test("a price skill's card says what beats it", async ({ page }) => {
   await page.getByLabel("Search the Codex").fill("ember pledge");
   const entry = page.locator(".life-codex-entry", { hasText: "Ember Pledge" }).first();
   await expect(entry).toContainText("Beaten by: A foe who baits you to break your pledge.");
+});
+
+// 0.36 Worlds true to themselves: the wall and its one way past, element spells by grade, the Tome Kingdom grimoire
+// with pages to bind, each world's own training, and how the great ones fight.
+test("v0.36: the wall card, the fire tome's pages to bind, the element spell ladder and the world's own training", async ({ page }) => {
+  await open(page, "?life=wall");
+  await page.getByRole("tab", { name: /^Powers/ }).click();
+  const wall = page.getByRole("region", { name: "The wall" });
+  await expect(wall.getByRole("heading", { name: /The wall: power 8 of 10/ })).toBeVisible();
+  await expect(wall.getByRole("list", { name: "The ladder" }).locator('li[aria-current="step"]')).toHaveText("8");
+  await expect(wall).toContainText("The one way past: The Last Page");
+  await expect(wall).toContainText("Its price:");
+  // Eight pages written of twelve: the button is there, shut, and says why.
+  await expect(wall.getByRole("button", { name: "Open your tome's last page" })).toBeDisabled();
+  await expect(wall).toContainText("Your tome has 8 of 12 pages: fill it first");
+
+  const tome = page.getByRole("region", { name: "Your tome" });
+  await expect(tome.getByRole("heading", { name: "Your fire tome" })).toBeVisible();
+  await expect(tome).toContainText("8 of 12 pages written · spell slots 4 of 4 (filled with its best pages until you choose)");
+  await expect(tome.getByRole("list", { name: "Pages" }).locator("li.written")).toHaveCount(5);
+  // Until you choose, the four slots hold the strongest pages written; the first page waits.
+  await expect(tome.getByRole("button", { name: "Unbind Crimson Spear", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(tome.getByRole("button", { name: "Bind Spark Volley", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await tome.getByRole("button", { name: "Bind Spark Volley", exact: true }).click();
+  // A full tome drops one choice for the new page; the slots stay 4 of 4 and the note about best pages goes.
+  await expect(tome.getByRole("button", { name: "Unbind Spark Volley", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(tome.getByRole("button", { name: /^Unbind / })).toHaveCount(4);
+  await expect(tome).toContainText("8 of 12 pages written · spell slots 4 of 4");
+  await expect(tome).not.toContainText("filled with its best pages");
+
+  await page.getByRole("tab", { name: "Train", exact: true }).click();
+  const spells = page.getByRole("region", { name: "Element spells" });
+  await expect(spells).toContainText("Fire");
+  await expect(spells.locator(".life-elspell.known", { hasText: "Kindling Palm" })).toBeVisible();
+  await expect(spells.locator(".life-elspell.known", { hasText: "Cinder Spiral" })).toBeVisible();
+  await expect(spells.locator(".life-elspell:not(.known)", { hasText: "Sovereign" }).first()).toBeVisible();
+
+  const reg = page.getByRole("region", { name: "Your world's training" });
+  await expect(reg.locator("li")).toHaveCount(3);
+  const bar = reg.getByRole("meter", { name: "Read your tome aloud: sessions" });
+  await expect(bar).toHaveAttribute("aria-valuenow", "4");
+  await expect(reg).toContainText("4 sessions · next scene in 1");
+  await reg.getByRole("button", { name: "Read your tome aloud" }).click();
+  await clearModals(page);
+  await page.getByRole("tab", { name: "Train", exact: true }).click();
+  await expect(bar).toHaveAttribute("aria-valuenow", "5");
+  await expect(reg).toContainText("5 sessions · next scene in 10");
+});
+
+test("v0.36: the champions on the Crossroads ladder say how they fight and how to answer it", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: /^Crossroads/ }).click();
+  const styled = page.locator(".life-ladder .life-style");
+  await expect(styled.first()).toBeVisible();
+  expect(await styled.count()).toBeGreaterThan(2);
+  await expect(styled.first()).toContainText("Answer:");
 });

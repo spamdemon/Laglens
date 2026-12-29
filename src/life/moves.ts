@@ -16,10 +16,13 @@
 import type { Life, TechDef, World } from "./core.ts";
 import { spellDef, spellPower, spellsKnown, type Spell } from "./spells.ts";
 import { PEOPLE_MOVE_OF, V30_MOVES } from "./moves-v30.ts";
+import { ELEMENT_MOVES, spellsAt } from "./elemspells.ts";
+import { ELEMENTS, GRADES, gradeOf, isOpen } from "./elements.ts";
+import { TOME_MOVES } from "./tomes.ts";
 
 const techDef = (w: World, id: string) => w.techs.find((t) => t.id === id);
 
-export type School = "basic" | "art" | "spell" | "beast" | "time" | "space" | "gravity" | "erasure" | "seams" | "ending" | "unmaking" | "margin" | "star" | "hunger" | "seal" | "divine" | "order" | "blood" | "people";
+export type School = "basic" | "art" | "spell" | "beast" | "time" | "space" | "gravity" | "erasure" | "seams" | "ending" | "unmaking" | "margin" | "star" | "hunger" | "seal" | "divine" | "order" | "blood" | "people" | "element" | "tome";
 
 export const SCHOOL_NAME: Record<School, { name: string; jp: string; blurb: string }> = {
   basic: { name: "Basics", jp: "基", blurb: "What every fighter knows." },
@@ -41,6 +44,8 @@ export const SCHOOL_NAME: Record<School, { name: string; jp: string; blurb: stri
   order: { name: "Your order's art", jp: "団", blurb: "Taught by the order you serve, at its third rank." },
   blood: { name: "Your bloodline", jp: "血", blurb: "What your bloodline's eyes or blood can do, one stage at a time as it wakes." },
   people: { name: "Your people", jp: "族", blurb: "What your people's gift does in a fight." },
+  element: { name: "Element spells", jp: "属", blurb: "Since 0.36: an open element teaches a spell at every grade from Awake to Sovereign." },
+  tome: { name: "Tome pages", jp: "頁", blurb: "Since 0.36: the spells written in a Tome Kingdom tome, shaped by its element, cast from its spell slots." },
 };
 
 export type StatusId =
@@ -257,7 +262,7 @@ export const FAR_MOVES: Move[] = [
 /** A god's signature move, if it has one. */
 export const signatureOf = (godId: string) => (moveDef(`sig-${godId}`) ? `sig-${godId}` : undefined);
 
-export const MOVES: Move[] = [...BASICS, ...BEAST_MOVES, ...FAR_MOVES, ...V30_MOVES];
+export const MOVES: Move[] = [...BASICS, ...BEAST_MOVES, ...FAR_MOVES, ...V30_MOVES, ...ELEMENT_MOVES, ...TOME_MOVES];
 const BY_ID = new Map(MOVES.map((m) => [m.id, m]));
 
 /** Moves a foe of this kind uses (by its tags). */
@@ -485,6 +490,19 @@ export function knownMoves(l: Life, w: World): Move[] {
   // Since 0.30 every people's gift brings its own move.
   for (const a of l.abilities) if (PEOPLE_MOVE_OF[a.id]) add(BY_ID.get(PEOPLE_MOVE_OF[a.id]));
   for (const id of l.moves?.learned ?? []) add(BY_ID.get(id));
+  // Since 0.36 an open element knows a spell at every grade it has reached (elemspells.ts).
+  for (const id of elementSpellsKnown(l)) add(BY_ID.get(id));
+  return out;
+}
+
+/** The element spells this life knows: every open element's, up to the grade it has reached. */
+export function elementSpellsKnown(l: Pick<Life, "elem" | "elemOpen">): string[] {
+  const out: string[] = [];
+  for (const e of ELEMENTS) {
+    if (!isOpen(l, e.id)) continue;
+    const g = GRADES.indexOf(gradeOf(l.elem?.[e.id] ?? 0));
+    for (const m of spellsAt(e.id, g)) out.push(m.id);
+  }
   return out;
 }
 
@@ -495,8 +513,25 @@ export function loadout(l: Life, w: World): Move[] {
   const chosen = (l.moves?.eq ?? []).map((id) => known.find((m) => m.id === id)).filter((m): m is Move => !!m);
   if (l.moves?.picked) return chosen.slice(0, slots);
   const rest = known.filter((m) => !chosen.includes(m)).sort((a, b) => moveScore(b) - moveScore(a));
-  return [...chosen, ...rest].slice(0, slots);
+  // Since 0.36: until you choose, element spells take at most half the slots, so your world's own arts come along.
+  const out = [...chosen];
+  let spells = out.filter((m) => m.school === "element").length;
+  const cap = autoSpellCap(slots);
+  const held: Move[] = [];
+  for (const m of rest) {
+    if (out.length >= slots) break;
+    if (m.school === "element" && spells >= cap) held.push(m);
+    else {
+      out.push(m);
+      if (m.school === "element") spells++;
+    }
+  }
+  // Nothing else to carry: the spells held back fill what's left.
+  return [...out, ...held].slice(0, slots);
 }
+
+/** Since 0.36: how many slots element spells may take while the game fills them for you. */
+export const autoSpellCap = (slots: number) => Math.max(1, Math.floor(slots / 2));
 
 /** A rough worth, for filling slots and for foes picking theirs. */
 export function moveScore(m: Move): number {

@@ -732,6 +732,51 @@ pub fn for_claude() -> serde_json::Value {
         v["fightTally"] = l.get("tally").filter(|t| t.is_object()).cloned().unwrap_or_else(|| serde_json::json!({}));
         v["winStreak"] = serde_json::json!({ "now": flag("streak").max(0.0), "best": flag("bestStreak").max(0.0) });
         v["childrenTakenIn"] = serde_json::json!(l.get("people").and_then(|p| p.as_array()).map_or(0, |p| p.iter().filter(|x| x["role"] == "child" && x["note"] == "taken in").count()));
+        // Since 0.36: the world's wall (its rung, whether the life is past it, the tries), each of the world's own
+        // regimens (sessions and scenes reached), and the Tome Kingdom's tome (its attribute, pages written, pages
+        // chosen for its slots): ids and counts only.
+        let traits: Vec<&str> = l.get("traits").and_then(|t| t.as_array()).map(|t| t.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+        let has = |t: &str| traits.contains(&t);
+        let garden = l.get("techs").and_then(|t| t.as_array()).and_then(|t| t.iter().find(|x| x["id"] == "garden")).and_then(|x| x["mastery"].as_f64()).unwrap_or(0.0);
+        let world = l.get("world").and_then(|w| w.as_str()).unwrap_or("");
+        let wall: Option<(u32, bool)> = match world {
+            "valleys" => Some((8, has("hermit-vein"))),
+            "shore" => Some((7, has("true-release"))),
+            "sands" => Some((6, has("relic"))),
+            "tenka" => Some((9, has("god-ki"))),
+            "grey" => Some((7, has("mantle"))),
+            "lantern" => Some((9, has("demon"))),
+            "capital" => Some((8, garden >= 30.0)),
+            "wilds" => Some((8, has("life-vow"))),
+            "grimoire" => Some((8, has("last-page"))),
+            "heroes" => Some((9, has("ember"))),
+            _ => None,
+        };
+        let beyond = has("divine") || l.get("abilities").and_then(|a| a.as_array()).is_some_and(|a| a.iter().any(|x| x["id"] == "unceilinged"));
+        v["wall"] = wall.map_or(serde_json::Value::Null, |(at, past)| serde_json::json!({ "rung": at, "of": 10, "past": past || beyond, "tries": flag("wallTries").max(0.0) }));
+        let mut regimens: Vec<serde_json::Value> = flags
+            .map(|f| {
+                f.iter()
+                    .filter_map(|(k, x)| k.strip_prefix("reg:").and_then(|r| r.strip_suffix(":n")).map(|id| (id, x)))
+                    .map(|(id, x)| serde_json::json!({ "id": id, "sessions": x.as_f64().unwrap_or(0.0), "scenes": f.get(&format!("reg:{id}:m")).and_then(|m| m.as_f64()).unwrap_or(0.0), "of": 3 }))
+                    .collect()
+            })
+            .unwrap_or_default();
+        regimens.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+        v["regimens"] = serde_json::json!(regimens);
+        v["regimensFinished"] = serde_json::json!(flags.map_or(0, |f| f.iter().filter(|(k, x)| k.starts_with("reg:") && k.ends_with(":m") && x.as_f64().unwrap_or(0.0) >= 3.0).count()));
+        v["tome"] = if has("tome") {
+            let attr = if has("null-blade") && flag("noEnergy") == 1.0 { serde_json::json!("Null") } else { l.pointer("/affinity/0").cloned().unwrap_or(serde_json::Value::Null) };
+            serde_json::json!({
+                "attribute": attr,
+                "pagesWritten": flag("tomePages").clamp(0.0, 12.0),
+                "of": 12,
+                "pagesChosen": l.get("tomeBound").and_then(|b| b.as_array()).map(|b| b.iter().take(6).cloned().collect::<Vec<_>>()),
+                "lastPage": has("last-page"),
+            })
+        } else {
+            serde_json::Value::Null
+        };
         v
     });
     let legacy = load_legacy().map(|g| {
@@ -1364,6 +1409,42 @@ mod tests {
             l["spirit"] = serde_json::json!({ "since": 41, "dread": 55, "ended": 50 });
             save(&l).unwrap();
             assert!(for_claude()["playing"]["grudgebound"].is_null());
+        });
+    }
+
+    #[test]
+    fn ask_sees_the_wall_the_regimens_and_the_tome_as_ids_and_counts() {
+        with_temp_data_dir(|| {
+            let mut l = life("grimoire", "Mira");
+            l["traits"] = serde_json::json!(["tome"]);
+            l["affinity"] = serde_json::json!(["Fire", "Wind"]);
+            l["flags"] = serde_json::json!({ "tomePages": 8, "wallTries": 1, "reg:grimoire-read:n": 16, "reg:grimoire-read:m": 2, "reg:grimoire-body:n": 30, "reg:grimoire-body:m": 3 });
+            l["tomeBound"] = serde_json::json!(["tome-fire-1", "tome-fire-5"]);
+            save(&l).unwrap();
+            let p = &for_claude()["playing"];
+            assert_eq!(p["wall"]["rung"], 8);
+            assert_eq!(p["wall"]["past"], false);
+            assert_eq!(p["wall"]["tries"], 1.0);
+            assert_eq!(p["regimens"][0]["id"], "grimoire-body");
+            assert_eq!(p["regimens"][1]["sessions"], 16.0);
+            assert_eq!(p["regimens"][1]["scenes"], 2.0);
+            assert_eq!(p["regimensFinished"], 1);
+            assert_eq!(p["tome"]["attribute"], "Fire");
+            assert_eq!(p["tome"]["pagesWritten"], 8.0);
+            assert_eq!(p["tome"]["pagesChosen"][1], "tome-fire-5");
+            assert_eq!(p["tome"]["lastPage"], false);
+            // Past the wall by its way, or by being divine; no tome without the trait.
+            l["traits"] = serde_json::json!(["tome", "last-page"]);
+            save(&l).unwrap();
+            assert_eq!(for_claude()["playing"]["wall"]["past"], true);
+            let mut t = life("tenka", "Aoi");
+            t["traits"] = serde_json::json!(["divine"]);
+            save(&t).unwrap();
+            let p = &for_claude()["playing"];
+            assert_eq!(p["wall"]["rung"], 9);
+            assert_eq!(p["wall"]["past"], true);
+            assert!(p["tome"].is_null());
+            assert_eq!(p["regimens"], serde_json::json!([]));
         });
     }
 

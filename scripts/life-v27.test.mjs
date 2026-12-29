@@ -9,6 +9,7 @@ import { WORLDS } from "../src/life/worlds/index.ts";
 import { autoMoves, BASICS, equipMoves, FAR_MOVES, knownMoves, loadout, MOVE_LEVELS, moveDef, moveLevel, slotsOf } from "../src/life/moves.ts";
 import { finalState, foeMoves, makeBattle, turn } from "../src/life/battle.ts";
 import { isAnimal } from "../src/life/core.ts";
+import { healthCap } from "../src/life/body.ts";
 import { dressFoe } from "../src/life/systems.ts";
 import { boardOf, MISSION_RANKS, missionActions, OFFICES, RANK_NEED } from "../src/life/missions.ts";
 import { mapOf, roadsOf, WILDS } from "../src/life/maps.ts";
@@ -180,7 +181,7 @@ test("spoils: after a win, take a move, absorb a skill, devour, spare or leave",
   const ate = takeSpoils(life, "devour").life;
   assert.equal(ate.spoils, null);
   assert.ok(ate.flags.feast > was, "feasting multiplies your growth");
-  assert.equal(ate.stats.health, 100);
+  assert.equal(ate.stats.health, healthCap(ate), "healed as far as the wounds allow");
   const spared = takeSpoils(life, "spare").life;
   assert.equal(spared.karma, (life.karma ?? 0) + 1);
   assert.equal(takeSpoils(life, "leave").life.spoils, null);

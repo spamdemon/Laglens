@@ -192,9 +192,9 @@ test("the preview's shelf: a life is never in two places, five at most, and remo
 test("the menu's broadsheet and the Codex have the 0.31 articles, the stall lists every unlock", () => {
   const all = codex();
   for (const id of ["new:0.31", "life:shelf", "growth:stall"]) assert.ok(all.some((e) => e.id === id), id);
-  // Newest first: 0.35.2, 0.34, 0.33, 0.32, then 0.31.
-  assert.equal(NEWS[4].id, "new:0.31");
-  assert.match(NEWS[4].body.join(" "), /shelf/);
+  // Newest first: 0.36, 0.35.2, 0.34, 0.33, 0.32, then 0.31.
+  assert.equal(NEWS[5].id, "new:0.31");
+  assert.match(NEWS[5].body.join(" "), /shelf/);
   // Newest first, each one a version.
   assert.ok(NEWS.every((e) => /^new:\d+\.\d+(\.\d+)?$/.test(e.id) && e.body.length > 0));
   const stall = all.find((e) => e.id === "growth:stall").body.join(" ");

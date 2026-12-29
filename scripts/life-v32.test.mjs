@@ -249,8 +249,8 @@ test("the soul keeps every scene it met; old legacies and bad entries are mended
 test("the Codex and Ask know 0.32 (counts only for Ask)", () => {
   const all = codex();
   for (const id of ["new:0.32", "life:threads", "life:cast", "faq:scenes"]) assert.ok(all.some((e) => e.id === id), id);
-  // Newest first: 0.35.2, 0.34, 0.33, then 0.32.
-  assert.equal(NEWS[3].id, "new:0.32");
+  // Newest first: 0.36, 0.35.2, 0.34, 0.33, then 0.32.
+  assert.equal(NEWS[4].id, "new:0.32");
   const cast = all.find((e) => e.id === "life:cast").body.join(" ");
   for (const m of CAST) assert.ok(cast.includes(m.name), m.name);
   const ask = readFileSync("crates/kakusei-core/src/assistant/mod.rs", "utf8");

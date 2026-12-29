@@ -3797,3 +3797,70 @@ div[data-page] .page-head ~ .page-head::before, div[data-page] .page-head ~ .pag
 .clickbar-btn.stop { background: #ff2b3d; border-color: transparent; color: #1a0505; }
 .clickbar-btn.ghost { border-color: transparent; background: transparent; color: #b8959a; }
 .clickbar-btn:focus-visible { outline: 2px solid #ffb0b8; outline-offset: 1px; }
+/* 0.36: the Wall card (a ladder of ten rungs with a stone band at the wall), the element spell ladder, the Tome
+   Kingdom grimoire (a cover in its element, seven pages, bound ones sealed), regimen cards with a brush-stroke bar,
+   and playstyle chips. */
+.life-wall { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, #7d7466 55%, transparent); border-radius: 10px; background: repeating-linear-gradient(0deg, transparent 0 13px, color-mix(in srgb, #7d7466 8%, transparent) 13px 14px), linear-gradient(180deg, color-mix(in srgb, #000 20%, transparent), transparent 85%); }
+.life-wall.past { border-color: color-mix(in srgb, #e9c46a 55%, transparent); }
+.life-wall h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
+.life-wall-seal { display: grid; place-items: center; flex: 0 0 auto; min-width: 34px; height: 34px; padding: 0 4px; border: 2px solid #9a8f7e; border-radius: 4px; color: #d9cfbd; font-size: 15px; font-weight: 700; background: color-mix(in srgb, #3a342c 70%, transparent); }
+.life-wall.past .life-wall-seal { border-color: #e9c46a; color: #f3dc9c; }
+.life-wall > p { margin: 4px 0; }
+.life-wall-ladder { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin: 10px 0 8px; padding: 0; list-style: none; }
+.life-wall-ladder li { position: relative; display: grid; place-items: center; height: 30px; border-radius: 4px; font-size: 12px; font-weight: 600; color: var(--muted); background: color-mix(in srgb, var(--muted) 12%, transparent); }
+.life-wall-ladder li.done { color: var(--text); background: color-mix(in srgb, var(--shu) 28%, transparent); }
+.life-wall-ladder li.on { color: #fff; background: var(--shu); box-shadow: 0 0 12px color-mix(in srgb, var(--shu) 55%, transparent); }
+.life-wall-ladder li.wall::after { content: ""; position: absolute; top: -4px; bottom: -4px; right: -4px; width: 5px; border-radius: 2px; background: repeating-linear-gradient(180deg, #9a8f7e 0 5px, #5d554a 5px 7px); }
+.life-wall.past .life-wall-ladder li.wall::after { opacity: 0.35; }
+.life-wall-ladder li.beyond { opacity: 0.35; text-decoration: line-through; }
+.life-wall-way { padding: 8px 10px; border-left: 3px solid #9a8f7e; background: color-mix(in srgb, #000 14%, transparent); border-radius: 0 6px 6px 0; }
+.life-wall.past .life-wall-way { border-left-color: #e9c46a; }
+.life-wall-way p { margin: 4px 0; }
+.life-wall-done { color: #f3dc9c; }
+.life-wall-why { font-size: 12px; }
+.life-elspells { margin: 0 0 12px; }
+.life-elspells h4 { margin: 4px 0 6px; }
+.life-elspells ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.life-elspells li { display: grid; grid-template-columns: 28px 70px 1fr; align-items: center; gap: 8px; }
+.life-elspell-el { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--ink-line); font-weight: 700; }
+.life-elspell-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.life-elspell { padding: 2px 8px; border-radius: 999px; font-size: 12px; color: var(--muted); border: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent); }
+.life-elspell.known { color: var(--text); border-style: solid; border-color: color-mix(in srgb, var(--shu) 60%, transparent); background: color-mix(in srgb, var(--shu) 14%, transparent); }
+.life-elspell-none { margin: 0 0 12px; }
+.life-grimoire { margin: 4px 0 14px; padding: 12px 14px; border-radius: 10px; --tome: #8a6236; border: 1px solid color-mix(in srgb, var(--tome) 60%, transparent); background: linear-gradient(135deg, color-mix(in srgb, var(--tome) 22%, transparent), transparent 60%); }
+.life-grimoire.attr-fire { --tome: #c8442c; }
+.life-grimoire.attr-water { --tome: #3d7fb8; }
+.life-grimoire.attr-wind { --tome: #5fa37a; }
+.life-grimoire.attr-earth { --tome: #8a6236; }
+.life-grimoire.attr-lightning { --tome: #d9b43a; }
+.life-grimoire.attr-light { --tome: #e8dcae; }
+.life-grimoire.attr-shadow { --tome: #6a5a8a; }
+.life-grimoire.attr-plant { --tome: #4f8a3c; }
+.life-grimoire.attr-ice { --tome: #8fc3dd; }
+.life-grimoire.attr-steel { --tome: #9aa2ab; }
+.life-grimoire.attr-null { --tome: #57524b; }
+.life-grimoire-cover { display: grid; grid-template-columns: 58px 1fr; gap: 12px; align-items: start; }
+.life-grimoire-mon { display: grid; place-items: center; width: 52px; height: 68px; border-radius: 4px 8px 8px 4px; font-size: 24px; font-weight: 700; color: #fff; background: linear-gradient(90deg, color-mix(in srgb, var(--tome) 55%, #000) 0 6px, var(--tome) 6px); box-shadow: inset -2px 0 0 color-mix(in srgb, #fff 25%, transparent), 0 2px 8px rgba(0, 0, 0, 0.35); }
+.life-grimoire h3 { margin: 0 0 4px; }
+.life-grimoire-cover p { margin: 2px 0; }
+.life-grimoire-pages { margin: 10px 0 6px; padding: 0; list-style: none; display: grid; gap: 6px; }
+.life-grimoire-pages li { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 6px; border: 1px dashed color-mix(in srgb, var(--muted) 35%, transparent); opacity: 0.7; }
+.life-grimoire-pages li.written { opacity: 1; border-style: solid; border-color: color-mix(in srgb, var(--tome) 45%, transparent); background: color-mix(in srgb, #f4e6c8 5%, transparent); }
+.life-grimoire-pages li.bound { border-color: var(--tome); box-shadow: inset 3px 0 0 var(--tome); }
+.life-grimoire-pages p { margin: 2px 0 0; }
+.life-page-no { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-weight: 700; font-size: 12px; border: 1px solid color-mix(in srgb, var(--tome) 70%, transparent); }
+.life-grimoire-pages li.bound .life-page-no { color: #fff; background: var(--tome); }
+.life-regimens { margin: 0 0 14px; }
+.life-regimens h3 { margin: 4px 0 8px; }
+.life-regimens ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.life-regimens li { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--ink-line); background: color-mix(in srgb, #000 10%, transparent); }
+.life-regimens li.done { border-color: color-mix(in srgb, #e9c46a 55%, transparent); }
+.life-regimens li p { margin: 4px 0; }
+.life-regimen-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.life-regimen-jp { display: grid; place-items: center; min-width: 30px; height: 26px; padding: 0 4px; border-radius: 4px; font-weight: 700; color: var(--shu); border: 1px solid color-mix(in srgb, var(--shu) 55%, transparent); }
+.life-regimen-bar { position: relative; height: 8px; margin: 8px 0 4px; border-radius: 6px; background: color-mix(in srgb, var(--muted) 18%, transparent); }
+.life-regimen-bar i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 6px; background: linear-gradient(90deg, color-mix(in srgb, var(--shu) 55%, #000), var(--shu)); }
+.life-regimen-bar b { position: absolute; top: -3px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--muted); }
+.life-regimen-bar b.hit { background: #e9c46a; }
+.life-style { margin: 4px 0; font-size: 13px; }
+.life-style .chip { font-weight: 600; }

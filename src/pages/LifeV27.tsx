@@ -6,14 +6,18 @@ import { runReport } from "../life/report";
 import { useMemo, useState } from "react";
 import type { Life, World } from "../life/core";
 import type { ActionView, Result } from "../life/engine";
-import { actions, battleAct, battleAuto, takeSpoils, tier, world, yearOf } from "../life/engine";
+import { actions, battleAct, battleAuto, takeSpoils, tier, tierCap, world, yearOf } from "../life/engine";
 import { moveOf, READ_FLOOR, READ_SOFT, speedOf, statusText, TERRAIN, usable, type Battle, type BFighter } from "../life/battle";
-import { autoMoves, BASICS, equipMoves, knownMoves, loadout, moveDef, moveLine, moveLv, moveXp, MOVE_LEVELS, saveSet, SCHOOL_NAME, SETS, slotsOf, STATUS, swapMove, carrySet, type Move } from "../life/moves";
+import { autoMoves, BASICS, elementSpellsKnown, equipMoves, knownMoves, loadout, moveDef, moveLine, moveLv, moveXp, MOVE_LEVELS, saveSet, SCHOOL_NAME, SETS, slotsOf, STATUS, swapMove, carrySet, type Move } from "../life/moves";
 import { mapOf, roadsOf, type Spot } from "../life/maps";
 import { PACES, PACE_DEFAULT, THREAD_KINDS, threadsSeen } from "../life/threads";
 import { THREADS } from "../life/threads-all";
 import { boardOf, CHAIN_STEPS, MISSION_RANKS, OFFICES, RANK_NEED, RANK_PERKS, STIPEND, trialNeedAt } from "../life/missions";
 import { FAR_REALMS, LEGENDS, powerTable } from "../life/legends";
+import { StyleChip } from "./LifeV36";
+import { pastWall, wallOf } from "../life/walls";
+import { milestoneOf, regimensOf, sessions } from "../life/regimens";
+import { tomeAttr, writtenPages } from "../life/tomes";
 import { abilityDef } from "../life/skills";
 import { GODS } from "../life/skills-divine";
 import { NATURES, type NatureId } from "../life/natures";
@@ -466,6 +470,7 @@ export function MovesPanel(props: { life: Life; w: World; onLife: (l: Life) => v
                 <button
                   className="life-moves-toggle"
                   aria-pressed={on}
+                  aria-label={`Carry ${m.name}`}
                   onClick={() => toggle(m.id)}
                   title={on ? "Stop carrying it" : full ? "Every slot is full: pick it, then the move it replaces" : "Carry it"}
                 >
@@ -694,6 +699,8 @@ export function FarReaches(props: { life: Life; onAct: (id: string) => void }) {
                           </b>
                           {life.flags[`legend:${g.id}`] ? <span className="chip good">Beaten</span> : null}
                           <p className="faint">{g.blurb}</p>
+                          <StyleChip style={g.style} />
+                          <p className="faint">Moves: {g.moves.map((m) => moveDef(m)?.name ?? m).join(", ")}</p>
                         </div>
                         <div className="row-actions">
                           {face && (
@@ -721,6 +728,16 @@ export function FarReaches(props: { life: Life; onAct: (id: string) => void }) {
 }
 
 /** Numbers for a playtest report: what happened this life, with no story text. */
+/** Since 0.36: the world's wall and how far the life got with it, the regimens, the tome's pages and the element spells known. */
+function wallLine(l: Life, w: World): string {
+  const x = wallOf(l.world);
+  const regs = regimensOf(l.world).map((r) => `${r.id} ${sessions(l, r.id)} (${milestoneOf(l, r.id)}/3)`).join(", ");
+  const tome = tomeAttr(l);
+  const wallText = x ? `wall at ${x.at}, ${pastWall(l) ? "past it" : `not past (tier ${tier(l, w)}, cap ${tierCap(l)})`}, tried ${l.flags.wallTries ?? 0}` : "no wall";
+  const tomeText = tome ? `; tome ${tome} (${writtenPages(l).length} spells written, bound ${l.tomeBound ? l.tomeBound.join(", ") || "none" : "best"})` : "";
+  return `Wall: ${wallText}; regimens: ${regs || "none"}${tomeText}; element spells known: ${elementSpellsKnown(l).length}`;
+}
+
 export function playtestNotes(life: Life, graves: { age: number; cause: string; world: string }[], soul?: { shelf: number; embers: number; crest?: string; race?: boolean; threadsEver?: number }): string {
   const w = world(life.world);
   const l = life;
@@ -756,6 +773,8 @@ export function playtestNotes(life: Life, graves: { age: number; cause: string; 
     ...(soul ? [`Shelf: ${soul.shelf} of 5 set aside; embers held: ${soul.embers}${l.flags.ember ? `, this life's ${l.flags.emberBurnt ? "burnt" : "unburnt"}` : ", none carried"}; crest: ${soul.crest ?? "plain"}; people chosen: ${soul.race ? "can" : "can't"}`] : []),
     `Far Reaches: ${(l.far?.realms ?? []).join(", ") || "none"}; legends beaten: ${LEGENDS.filter((g) => l.flags[`legend:${g.id}`]).length}`,
     `Breakthroughs ${l.flags.breaks ?? 0}, surges ${l.flags.surges ?? 0}, best tier ${l.best.tier}`,
+    // Since 0.36: the wall, the world's own regimens, the tome and the element spells.
+    wallLine(l, w),
     // Since 0.33: the run report, the rest of what the run did (ids and counts only).
     ...runReport(l),
     `Recent deaths: ${graves

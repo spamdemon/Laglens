@@ -27,6 +27,12 @@ import { BUDGET, BUDGET_SLACK, spends } from "./budget.ts";
 import { TALENTS } from "./spin.ts";
 import { ART_AGE, ART_TRIES, artsOf, FEE, INBORN_ODDS } from "./arts.ts";
 import { RIVAL_TRAITS } from "./rivals.ts";
+import { WALLS } from "./walls.ts";
+import { ELEMENT_MOVES, SPELL_GRADES } from "./elemspells.ts";
+import { ELEMENTS, GRADES } from "./elements.ts";
+import { PAGE_AT, SLOTS_MAX, TOME_SHAPES } from "./tomes.ts";
+import { MILESTONES, REGIMEN_EDGE, REGIMENS } from "./regimens.ts";
+import { STYLES } from "./styles.ts";
 import { SCENARIOS, TIME_FLOW, WORLD_JOBS } from "./worldways.ts";
 import { CHAIN_STEPS, LEAD_ODDS, MISSION_RANKS, MISSION_RISE, OFFICES, RANK_NEED, RANK_PERKS, STIPEND } from "./missions.ts";
 import { CURSES, isGodCurse } from "./curse-defs.ts";
@@ -488,6 +494,69 @@ function waysEntries(): CodexEntry[] {
       ],
       related: ["ways:becomings", `world:${b.world}`],
     })),
+    // Since 0.36: every world's wall and the one way past it, element spells by grade, the Tome Kingdom's grimoire,
+    // each world's own training, and how the great ones fight.
+    {
+      id: "ways:walls",
+      cat: "Ways",
+      title: "The wall",
+      sub: "Each world's limit, and the one way past · 壁 · since 0.36",
+      body: [
+        "Every world has a wall: a rung on its ladder of ten that power there can't climb past, the way its own story tells it. Climbing to the wall is training. Getting past it takes the one way that world allows, and each way has its price. The Powers tab shows your world's ladder, where the wall stands, and the way past.",
+        "Seek the way from the wall card once a year, from one rung below the wall. Some ways are a trial you can fail (and feel it), some a question you can say no to, and some only open once something else is done. Being divine, or a skill that knows no ceiling, carries you past every wall.",
+        ...WALLS.map((x) => `${WORLDS.find((w) => w.id === x.world)!.name}: the wall at power ${x.at}. ${x.wall} The way past: ${x.way.name} (${x.way.jp}). ${x.way.how} Its price: ${x.way.price}`),
+      ],
+      related: ["ways:becomings", "growth:cap"],
+    },
+    {
+      id: "growth:elemspells",
+      cat: "Growth",
+      title: "Element spells",
+      sub: "Five spells to every element · 属 · since 0.36",
+      body: [
+        `Every element you've opened teaches its own spells as its grade rises: one at ${SPELL_GRADES.map((g) => `${GRADES[g].name} (${GRADES[g].at})`).join(", ")}. They're moves: carry them in your slots like any other. The Sovereign spell is so big it can be cast only once a fight. Until you pick your moves yourself on the Fight tab, spells fill at most half your slots, so your world's own arts still come along.`,
+        "The Train tab lists each open element's five spells under the Elements panel: the ones you know lit, the rest by the grade that teaches them.",
+        ...ELEMENTS.map((e) => `${e.name} (${e.jp}): ${ELEMENT_MOVES.filter((m) => m.el === e.id).map((m) => `${m.name} ${m.jp}`).join(", ")}.`),
+      ],
+      related: ["fight:moves"],
+    },
+    {
+      id: "ways:tomes",
+      cat: "Ways",
+      title: "Your grimoire",
+      sub: "The Tome Kingdom's tome, by its attribute · 書 · since 0.36",
+      body: [
+        "In the Tome Kingdom your tome is one of eleven, by your attribute: Fire, Water, Wind, Earth, Lightning, Light, Shadow, Plant, Ice and Steel, and the null-born's blank. Each has its own cover and its own seven spells, one page at a time.",
+        `Pages open as your tome writes itself: the first spell from ${PAGE_AT[0]} pages written, then at ${PAGE_AT.slice(1).join(", ")}. The seventh, the Last Page, opens only past the kingdom's wall, and only once a fight.`,
+        `Spell slots: a tome casts from its bound pages, on top of your moves, in every fight. One slot to start, one more at power 4, 6 and 8, one for the Last Page and one for gilt edges (a four-star tome), up to ${SLOTS_MAX}. Bind the pages you want from the Powers tab; until you choose, the slots hold your strongest pages. A full tome drops one choice when you bind another.`,
+        ...Object.values(TOME_SHAPES).map((t) => `${t.attr} (${t.jp}): ${t.cover} On it, ${t.mark}.`),
+      ],
+      related: ["ways:tome", "world:grimoire", "ways:walls"],
+    },
+    {
+      id: "growth:regimens",
+      cat: "Growth",
+      title: "Your world's own training",
+      sub: "Three regimens to every world · 修 · since 0.36",
+      body: [
+        `Every world trains its own way: three regimens each, the way its people really train. A session is 1 AP. At ${MILESTONES.join(", ")} sessions a scene comes, each with a gift, and the third gives a title and grows your power in that world ×${REGIMEN_EDGE} for good (each regimen you finish there, again).`,
+        "Some regimens ask something of you first: an age, a tome, a hungry body, or the very thing a demon can't do. The Train tab shows your world's three, a bar to the next scene, and what the scene gives.",
+        ...REGIMENS.map((r) => `${WORLDS.find((w) => w.id === r.world)!.name}: ${r.name} (${r.jp}), from ${r.from}. ${r.blurb} Finished: ${r.title}.`),
+      ],
+      related: ["growth:times"],
+    },
+    {
+      id: "fight:styles",
+      cat: "Fights",
+      title: "How the great ones fight",
+      sub: "Playstyles · 型 · since 0.36",
+      body: [
+        "Legends and champions don't fight like everyone else. Each has a style: what they reach for, a little of their body, and sometimes a change when they're hurt. Each has a moveset of their own, too, from their world and its elements. The Far Reaches and the Crossroads ladder show both, with how to answer it.",
+        ...Object.values(STYLES).map((x) => `${x.name} (${x.jp}): ${x.how} Answer: ${x.answer}${x.low ? ` ${x.low.note}` : ""}`),
+        `The Legends: ${LEGENDS.map((g) => `${g.name}, ${STYLES[g.style].name.toLowerCase()}`).join("; ")}.`,
+      ],
+      related: ["fight:far", "fight:moves"],
+    },
     {
       id: "ways:sense",
       cat: "Ways",
@@ -896,7 +965,7 @@ function v30Entries(): CodexEntry[] {
       `A tome writes itself. Win a fight you could have lost (${pc(PAGE_CHANCE)} of the time), do your squad proud or take your squad's seat, and your tome writes a new page by itself: up to ${PAGE_MAX}, each ${pc(PAGE_EDGE)} more to its arts in a fight.`,
       "The null-born bind their tome out of blank pages at the Chapter-well. The blank does something after all: its edge cuts the writing of a spell in two (Blank edge), its emptiness comes off it in a wave (Still wave), and at last it spreads over the skin so a spell finds nothing to read (Unread mantle).",
     ],
-    related: ["ways:orders", "world:grimoire", "ways:grimoire"],
+    related: ["ways:orders", "world:grimoire", "ways:grimoire", "ways:tomes"],
   });
   out.push({
     id: "clans:bloodlines",
@@ -1117,10 +1186,23 @@ function v33Entries(): CodexEntry[] {
 /** What's new in each update, newest first (the Codex's "What's new", and the broadsheet since 0.31). */
 export const NEWS: CodexEntry[] = [
   {
+    id: "new:0.36",
+    cat: "What's new",
+    title: "0.36: worlds true to themselves",
+    sub: "Newest",
+    body: [
+      `Every world's wall (壁): a rung on its ladder its power can't climb past, and the one way past it its own story tells, at a price. ${WALLS.map((x) => `${WORLDS.find((w) => w.id === x.world)!.name} at ${x.at}`).join(", ")}. The Powers tab shows the ladder, the wall and the way; seek it once a year from one rung below.`,
+      `Element spells by grade (属): every open element teaches five spells, one at each grade from Awake to Sovereign, ${ELEMENT_MOVES.length} in all. Carry them like any move.`,
+      "The Tome Kingdom's grimoire (書): your tome is one of eleven by attribute, with its own cover and seven spells, one page at a time, the Last Page past the wall. Bind the pages you cast from into your spell slots on the Powers tab.",
+      `Your world's own training (修): ${REGIMENS.length} regimens, three to a world, the way its people train. Three scenes on the way, a title at the end, and ×${REGIMEN_EDGE} power in that world for each one finished.`,
+      "How the great ones fight (型): every Legend and champion has a style (eight in all, from Onslaught to Sovereign) and a moveset of their own, shown with how to answer it. They fight that way, too.",
+    ],
+    related: ["ways:walls", "growth:elemspells", "ways:tomes", "growth:regimens", "fight:styles"],
+  },
+  {
     id: "new:0.35.2",
     cat: "What's new",
     title: "0.35.2: livelier early years, powers with a price, and birth codes",
-    sub: "Newest",
     body: [
       "A critic bot played many lives the way a curious player does and counted what makes a life-sim dull: years where nothing new happens, the same line over and over, choices that change nothing, a list that jumps by dozens at once, things that tease and never open. What it found was fixed, and a test now holds the game to its numbers.",
       "Livelier early years: a baby can play, explore, hear stories and copy the grown-ups, and three small questions come once in the first years (a first gift, lost at the market, the night sky). No life goes past 6 without a question of its own.",

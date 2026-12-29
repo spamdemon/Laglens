@@ -247,6 +247,24 @@ function tomeLife(): Life {
   return l;
 }
 
+/**
+ * ?life=wall (since 0.36): Mira of the Tome Kingdom at 24, a fire mage at the kingdom's wall (power 8): eight pages
+ * written, fire open at Keen, and a few sessions of reading her tome aloud.
+ */
+function wallLife(): Life {
+  const l = tomeLife();
+  l.age = 24;
+  l.affinity = ["Fire", ...l.affinity.filter((a) => a !== "Fire")];
+  for (const k of ["body", "spirit", "control", "mind"] as const) l.stats[k] = Math.max(l.stats[k], 78);
+  l.potential = Math.max(l.potential, 9);
+  l.elem = { ...(l.elem ?? {}), fire: 130 };
+  l.elemOpen = [...new Set([...(l.elemOpen ?? []), "fire" as const])];
+  l.flags = { ...l.flags, tomePages: 8, "reg:grimoire-read:n": 4 };
+  delete l.tomeBound;
+  l.ap = Math.max(l.ap, 6);
+  return l;
+}
+
 function curseLife(): Life {
   const l = climbLife();
   return run(l, (c) => {
@@ -385,7 +403,7 @@ const wanted = () => (typeof location !== "undefined" ? new URLSearchParams(loca
 export async function lifeLoad(): Promise<Life | null> {
   if (saved === undefined) {
     const w = wanted();
-    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "lasthour" ? lastHourLife() : w === "becoming" ? becomingLife() : w === "sealspoils" ? sealSpoilsLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "threads" ? threadsLife() : w === "reckon" ? reckonLife() : sampleLife();
+    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "lasthour" ? lastHourLife() : w === "becoming" ? becomingLife() : w === "sealspoils" ? sealSpoilsLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "wall" ? wallLife() : w === "threads" ? threadsLife() : w === "reckon" ? reckonLife() : sampleLife();
   }
   return saved ? structuredClone(saved) : null;
 }

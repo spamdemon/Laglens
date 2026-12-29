@@ -377,6 +377,8 @@ export interface Life {
   becoming?: { world: WorldId; rank: number; how: "called" | "turned" | "born" | "took"; since: number; merit: number; favour: number; scene: number; rogue?: boolean };
   /** Moves (moves.ts): the ones you carry into a fight, the ones learned for good, uses of each (mastery), and whether you chose them yourself. Since 0.27. */
   moves?: { eq: string[]; learned: string[]; xp: Record<string, number>; picked?: boolean; sets?: { name: string; ids: string[] }[] };
+  /** Since 0.36: the Tome Kingdom pages bound into a tome's spell slots (tomes.ts). Unset means its best pages. */
+  tomeBound?: string[];
   /** A turn-based fight under way (battle.ts). */
   battle?: Battle | null;
   /** What's left of a fight you won: a move to take, a foe to devour or spare. */
@@ -687,6 +689,9 @@ export interface Champion {
   power: number;
   tags: string[];
   abilities: string[];
+  /** How they fight (styles.ts) and with what (moves.ts). Since 0.36. */
+  style?: string;
+  moves?: string[];
 }
 
 export interface Origin {
@@ -799,6 +804,8 @@ export interface Foe {
   nature?: string;
   /** The person this is, when it's someone you know (their id in people). Since 0.28. */
   who?: string;
+  /** How they fight (styles.ts): Legends and champions. Since 0.36. */
+  style?: string;
 }
 
 /** A foe that's an animal fights, and follows, like one: no techniques, no words. */

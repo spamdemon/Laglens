@@ -6,6 +6,8 @@
 // far school. Beat a Legend and you take their signature move; ask, and some
 // will teach you. Every name here is Kakusei's own.
 import type { ActionDef, Ctx, Foe, Life, WorldId } from "./core.ts";
+import type { StyleId } from "./styles.ts";
+import { styleOf } from "./styles.ts";
 import { rankOf, SCALE, soulMult } from "./universe.ts";
 import { crossroadsOpen } from "./systems.ts";
 import { rating } from "./engine.ts";
@@ -35,6 +37,8 @@ export interface Legend {
   blurb: string;
   /** Will teach someone who asks nicely, with the odds against them. */
   teaches: number;
+  /** How they fight (styles.ts). Since 0.36. */
+  style: StyleId;
 }
 
 export const FAR_REALMS: Realm[] = [
@@ -45,6 +49,9 @@ export const FAR_REALMS: Realm[] = [
   { id: "forge", name: "The Star-Forge", jp: "星鍛冶", school: "Stars", floor: 120000, blurb: "A forge at the heart of a dying star, worked by the ones who light new ones." },
   { id: "margin", name: "The Margin", jp: "余白", school: "Authority", floor: 250000, blurb: "The white space at the edge of every story. Whoever writes here writes everyone." },
 ];
+
+/** Since 0.36 every Legend fights one way (styles.ts), and you can see how before you face them. */
+const LEGEND_STYLE: Record<string, StyleId> = { ilse: "counter", orrin: "hunter", teodor: "fortress", mira: "trickster", gensai: "onslaught", kiri: "hunter", haru: "executioner", vael: "sovereign", tide: "storm", gorrum: "onslaught", aster: "storm", sovereign: "sovereign", yoru: "counter", shiori: "trickster", sole: "sovereign" };
 
 const L = (id: string, name: string, title: string, realm: string, mult: number, moves: string[], tags: string[], speed: number, teaches: number, blurb: string): Legend => ({
   id,
@@ -57,6 +64,7 @@ const L = (id: string, name: string, title: string, realm: string, mult: number,
   speed,
   teaches,
   blurb,
+  style: LEGEND_STYLE[id] ?? "sovereign",
 });
 
 /** The Legends: Kakusei's own masters of each far school. */
@@ -107,6 +115,7 @@ function legendFoe(g: Legend): Foe {
     tags: g.tags,
     moves: g.moves,
     speed: g.speed,
+    style: g.style,
     phase2: { note: `${g.name} stops holding back.`, heal: 25, boost: 1.1 },
     // Since 0.28 every Legend gets up once; the greatest twice.
     phases: [
@@ -153,7 +162,7 @@ export function farActions(c: Ctx): ActionDef[] {
       id: `legend:face:${g.id}`,
       group: "crossroads",
       label: `Face ${g.name}, ${g.title}`,
-      blurb: `${g.blurb} Rank ${rankOf(g.power).name} (${g.power.toLocaleString("en-GB")}), and never much less than your match: a Legend rises to whoever comes. Fights with ${g.moves.map((m) => moveDef(m)?.name ?? m).join(", ")}.${sig ? ` Win and you take ${moveDef(sig)?.name ?? sig}.` : ""}`,
+      blurb: `${g.blurb} Rank ${rankOf(g.power).name} (${g.power.toLocaleString("en-GB")}), and never much less than your match: a Legend rises to whoever comes. Fights ${styleOf(g.style)?.name.toLowerCase() ?? "its own way"} (${styleOf(g.style)?.how ?? ""}) with ${g.moves.map((m) => moveDef(m)?.name ?? m).join(", ")}.${sig ? ` Win and you take ${moveDef(sig)?.name ?? sig}.` : ""}`,
       cost: 2,
       can: () => {
         if (l.age < LEGEND_AGE) return `From age ${LEGEND_AGE}`;

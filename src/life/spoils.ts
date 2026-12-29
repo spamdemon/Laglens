@@ -18,6 +18,7 @@
 // - Seal them (since 0.34, sealing.ts): into your grimoire as a page, or into
 //   yourself.
 import { clamp, isAnimal, type Ctx, type Life, type Person, type Spoils } from "./core.ts";
+import { healthCap } from "./body.ts";
 import { abilityDef } from "./skills.ts";
 import { learnMove, moveDef } from "./moves.ts";
 import { mapOf } from "./maps.ts";
@@ -140,7 +141,8 @@ export function takeSpoilsIn(c: Ctx, sp: Spoils, choice: string) {
     const ratio = Math.max(0.3, Math.min(3, sp.power));
     const was = l.flags.feast ?? 1;
     l.flags.feast = Math.round(Math.min(4, was * (1 + 0.04 * ratio)) * 1000) / 1000;
-    l.stats.health = 100;
+    // Fully healed, as far as your wounds let you be (body.ts healthCap).
+    l.stats.health = healthCap(l);
     l.karma = (l.karma ?? 0) - 4;
     const tk: NatureId | "beast" = sp.animal ? "beast" : (nat ?? "calm");
     const taste = TASTES[tk];
@@ -156,7 +158,7 @@ export function takeSpoilsIn(c: Ctx, sp: Spoils, choice: string) {
       who.note = `devoured at ${l.age}`;
     }
     c.log(
-      `You devoured ${sp.foe}. Power ×${was.toFixed(2)} → ×${l.flags.feast.toFixed(2)} from feasting${best ? `, and ${abilityDef(best)?.name ?? best} at level 3` : ""}. ${taste.text} Fully healed. Hunger ${l.flags.hunger}/100. It stains you (karma −4).`,
+      `You devoured ${sp.foe}. Power ×${was.toFixed(2)} → ×${l.flags.feast.toFixed(2)} from feasting${best ? `, and ${abilityDef(best)?.name ?? best} at level 3` : ""}. ${taste.text} ${l.stats.health >= 100 ? "Fully healed." : `Healed as far as your wounds allow (${l.stats.health}).`} Hunger ${l.flags.hunger}/100. It stains you (karma −4).`,
       "death",
     );
   } else if (kind === "bind" && canBind(l, sp)) {

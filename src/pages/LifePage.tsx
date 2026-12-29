@@ -90,6 +90,7 @@ import { Chronicle, EncounterView, PersonHeart } from "./LifeV28";
 import { BloodlineCard, OrderHall, WorldTree } from "./LifeV30";
 import { Broadsheet, DevPanel, GameMenu, ShelfList, SHELF_MAX } from "./LifeV31";
 import { BecomingHall } from "./LifeV34";
+import { GrimoirePanel, RegimenCards, SpellLadder, WallCard } from "./LifeV36";
 import { useAdmin } from "../admin";
 import { ghost, SPIRIT_NAME } from "../life/undying";
 import { jobTitle } from "../life/jobs";
@@ -599,7 +600,9 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
               {shownTab === "train" && (
                 <>
                   <ElementsPanel life={life} onAct={(id) => apply(act(life, id))} />
-                  <ActionList life={life} group="train" filter={(a) => !a.id.startsWith("elem:")} onAct={(id) => apply(act(life, id))} />
+                  <SpellLadder life={life} />
+                  <RegimenCards life={life} all={actions(life)} onAct={(id) => apply(act(life, id))} />
+                  <ActionList life={life} group="train" filter={(a) => !a.id.startsWith("elem:") && !a.id.startsWith("reg:")} onAct={(id) => apply(act(life, id))} />
                 </>
               )}
               {shownTab === "skills" && <SkillsTab life={life} onAct={(id) => apply(act(life, id))} />}
@@ -612,7 +615,7 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
               )}
               {shownTab === "map" && <MapTab life={life} w={w} onAct={(id) => apply(act(life, id))} />}
               {shownTab === "codex" && <CodexTab key={codexOpen ?? "codex"} life={life} open={codexOpen} />}
-              {shownTab === "powers" && <Powers life={life} w={w} onAct={(id) => apply(act(life, id))} />}
+              {shownTab === "powers" && <Powers life={life} w={w} onAct={(id) => apply(act(life, id))} onLife={(l) => apply({ life: l, lines: [], fights: [] })} />}
               {shownTab === "fight" && (
                 <>
                   <p className="sub">
@@ -928,8 +931,10 @@ function ActionList(props: { life: Life; group: ActionView["group"]; onAct: (id:
   );
 }
 
-function Powers(props: { life: Life; w: World; onAct: (id: string) => void }) {
+function Powers(props: { life: Life; w: World; onAct: (id: string) => void; onLife: (l: Life) => void }) {
   const { life, w } = props;
+  const all = actions(life);
+  const t = tier(life, w);
   return (
     <div className="life-powers">
       <p className="sub">
@@ -951,9 +956,11 @@ function Powers(props: { life: Life; w: World; onAct: (id: string) => void }) {
           })}
         </div>
       )}
-      <ActionList life={life} group="powers" onAct={props.onAct} lockedLabel="Not yet" />
+      <WallCard life={life} w={w} tier={t} all={all} onAct={props.onAct} />
+      <GrimoirePanel life={life} tier={t} onLife={props.onLife} />
+      <ActionList life={life} group="powers" filter={(a) => a.id !== "way:seek"} onAct={props.onAct} lockedLabel="Not yet" />
       <BloodlineCard life={life} />
-      <WorldTree life={life} w={w} all={actions(life)} />
+      <WorldTree life={life} w={w} all={all} />
 
       <div className="life-powers-grid">
         <div>

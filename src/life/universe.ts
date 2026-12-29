@@ -3,6 +3,7 @@
 // power is a life's rating times its world's scale, times what its soul has
 // gathered over past lives. Champions of every world wait at the Crossroads as
 // echoes. Every name here is Kakusei's own.
+import type { StyleId } from "./styles.ts";
 import type { Champion, Life, WorldId } from "./core.ts";
 
 /** How far a world's ladder reaches, compared with the others. */
@@ -140,10 +141,47 @@ const CHAMPIONS: Record<WorldId, Omit<Champion, "power">[]> = {
   ],
 };
 
+/**
+ * Since 0.36 every champion fights one way, with its own moves (styles.ts): you can see both before you go in, and
+ * the fight plays it. Moves are drawn from their world's orders, elements and kinds.
+ */
+export const CHAMPION_KIT: Record<string, { style: StyleId; moves: string[] }> = {
+  "valleys-0": { style: "fortress", moves: ["order-ink-house", "el-earth-skin", "el-earth-pillar", "thread-snare"] },
+  "valleys-1": { style: "trickster", moves: ["mirage", "el-shadow-step", "el-shadow-eclipse", "line-mirage-eye-2"] },
+  "valleys-2": { style: "sovereign", moves: ["thread-snare", "el-wood-roots", "el-light-ray", "line-thread-eyes-3"] },
+  "shore-0": { style: "counter", moves: ["order-warden-corps", "el-frost-mirror", "el-water-needle", "soul-weight"] },
+  "shore-1": { style: "onslaught", moves: ["soul-weight", "order-retinue", "el-metal-cleave", "heavy-hand"] },
+  "shore-2": { style: "executioner", moves: ["order-ferrymen", "line-ferry-gaze-3", "el-water-drown", "el-water-flood"] },
+  "sands-0": { style: "trickster", moves: ["order-caravan-league", "spell-bolt", "el-wind-feather", "el-fire-kindling"] },
+  "sands-1": { style: "storm", moves: ["order-glass-scholars", "el-fire-furnace", "el-wind-scythe", "el-earth-shift"] },
+  "sands-2": { style: "sovereign", moves: ["el-star-glance", "el-void-word", "order-sun-guard", "el-void-gap"] },
+  "tenka-0": { style: "counter", moves: ["order-crane-school", "order-mountain-school", "energy-blast", "el-wind-feather"] },
+  "tenka-1": { style: "onslaught", moves: ["order-ring-brotherhood", "energy-blast", "nova-fist", "el-thunder-step"] },
+  "tenka-2": { style: "executioner", moves: ["held-second", "el-thunder-crown", "el-light-noon", "energy-blast"] },
+  "grey-0": { style: "hunter", moves: ["order-bureau", "el-light-glint", "steel-flurry", "el-metal-cleave"] },
+  "grey-1": { style: "trickster", moves: ["order-ring-syndicate", "gnash", "knit-flesh", "taste-take"] },
+  "grey-2": { style: "executioner", moves: ["order-bureau", "steel-flurry", "el-metal-spine", "el-metal-edges"] },
+  "lantern-0": { style: "onslaught", moves: ["order-lantern-order", "order-bellforge", "steel-flurry", "el-fire-kindling"] },
+  "lantern-1": { style: "storm", moves: ["order-lantern-order", "el-fire-spiral", "el-fire-furnace", "el-fire-lance"] },
+  "lantern-2": { style: "sovereign", moves: ["grave-wail", "hellfire", "knit-flesh", "el-shadow-moonless"] },
+  "capital-0": { style: "fortress", moves: ["order-exorcist-college", "thread-snare", "el-earth-skin", "el-light-halo"] },
+  "capital-1": { style: "counter", moves: ["order-alley-duelists", "order-exorcist-college", "grave-wail", "el-void-word"] },
+  "capital-2": { style: "storm", moves: ["spite-curse", "hellfire", "grave-wail", "el-shadow-moonless"] },
+  "wilds-0": { style: "hunter", moves: ["order-hunters-guild", "order-harbour-crews", "maul", "el-wind-breeze"] },
+  "wilds-1": { style: "hunter", moves: ["thread-snare", "venom-bite", "el-wood-roots", "el-shadow-bind"] },
+  "wilds-2": { style: "sovereign", moves: ["order-pit-fighters", "aura-strike", "held-second", "el-star-falling"] },
+  "grimoire-0": { style: "onslaught", moves: ["order-iron-gate", "order-long-road", "tome-lightning-5", "spell-bolt"] },
+  "grimoire-1": { style: "sovereign", moves: ["order-ninth-bell", "tome-light-5", "tome-light-6", "tome-light-7"] },
+  "grimoire-2": { style: "counter", moves: ["tome-null-1", "tome-null-3", "tome-null-5", "tome-null-6"] },
+  "heroes-0": { style: "fortress", moves: ["order-guardian-agencies", "iron-hide", "el-earth-fist", "gift-surge"] },
+  "heroes-1": { style: "onslaught", moves: ["order-night-patrol", "gift-surge", "smite", "el-wind-vacuum"] },
+  "heroes-2": { style: "trickster", moves: ["order-support-workshops", "gift-surge", "mirage", "taste-take"] },
+};
+
 /** A champion's universal power: the gatekeeper, the champion, and whatever sits above. */
 export function champions(w: WorldId): Champion[] {
   const at = [760, 1250, 1750];
-  return CHAMPIONS[w].map((c) => ({ ...c, power: Math.round(universalOf(w, at[c.rank])) }));
+  return CHAMPIONS[w].map((c) => ({ ...c, ...CHAMPION_KIT[c.id], power: Math.round(universalOf(w, at[c.rank])) }));
 }
 let all: Champion[] | undefined;
 export const ALL_CHAMPIONS = (): Champion[] => (all ??= (Object.keys(CHAMPIONS) as WorldId[]).flatMap(champions));

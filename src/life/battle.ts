@@ -16,6 +16,8 @@ import { NATURES, greeting, type NatureId } from "./natures.ts";
 import { godsBeside, teamOf } from "./team.ts";
 import { peopleOf } from "./ascent.ts";
 import { PAGE_EDGE, tomePages } from "./tomeking.ts";
+import { boundPages } from "./tomes.ts";
+import { styleOf, type StyleId } from "./styles.ts";
 import { BASICS, canSee, levelMult, loadout, moveDef, moveLv, MOVE_LEVELS, STATUS, TAG_MOVES, techMove, type Fx, type Move, type School, type StatusId } from "./moves.ts";
 
 export interface BStatus {
@@ -67,6 +69,8 @@ export interface BFighter {
   mirror?: boolean;
   /** What they're like (natures.ts), and whether a zealot's last stand has come. Since 0.28. */
   nature?: NatureId;
+  /** How they fight (styles.ts), since 0.36: Legends and champions. */
+  style?: StyleId;
   rallied?: boolean;
   /** Since 0.29: how many times in a row each move was used: the other side reads a habit (see READ_ODDS). */
   habit?: Record<string, number>;
@@ -215,6 +219,19 @@ function fighterOf(foe: Foe, i: number, w: World, power?: number): BFighter {
   return fx;
 }
 
+/** A playstyle's habits in the body (since 0.36): a little more or less dealt, taken, dodge and crits. */
+function styleBody(id?: string): Partial<BFighter> {
+  const st = styleOf(id);
+  if (!st) return {};
+  return { style: st.id, dealt: st.body.dealt ?? 1, taken: st.body.taken ?? 1, dodge: st.body.dodge ?? 0, crit: 0.04 + (st.body.crit ?? 0) };
+}
+
+/** A style's turn when they're low: onslaught hits harder, a fortress digs in. */
+function styleLow(f: BFighter, side: "dealt" | "taken"): number {
+  const lo = styleOf(f.style)?.low;
+  return lo && f.hp < lo.at ? (lo[side] ?? 1) : 1;
+}
+
 function fighterBase(foe: Foe, i: number, w: World, p: number, big: number): BFighter {
   return {
     id: `f${i}`,
@@ -237,6 +254,7 @@ function fighterBase(foe: Foe, i: number, w: World, p: number, big: number): BFi
     regen: (foe.tags ?? []).includes("regen") ? 3 : 0,
     crit: 0.04,
     tags: foe.tags,
+    ...styleBody(foe.style),
     ...(foe.phases?.length ? { phases: foe.phases.map((x) => ({ ...x })), boss: true } : {}),
     ...(foe.phase2 ? { half: { ...foe.phase2 }, boss: true } : {}),
   };
@@ -256,7 +274,8 @@ export function makeBattle(c: Ctx, foe: Foe, opts: FightOpts, o: Opening, resume
     sta: Math.max(10, Math.round(st.stamina)),
     staMax: Math.max(10, Math.round(st.stamina)),
     spd: o.mySpeed,
-    moves: loadout(l, w).map((m) => m.id),
+    // Since 0.36 a Tome Kingdom tome's bound pages come in on top of your move slots (tomes.ts).
+    moves: [...loadout(l, w).map((m) => m.id), ...boundPages(l, c.tier())],
     cd: {},
     used: [],
     st: [],
@@ -443,7 +462,7 @@ export function speedOf(f: BFighter): number {
 }
 
 const DISABLE: StatusId[] = ["bound", "stunned", "stopped"];
-const FAR_SCHOOLS: School[] = ["spell", "time", "space", "gravity", "erasure", "seams", "ending", "unmaking", "margin", "star", "hunger", "seal", "divine"];
+const FAR_SCHOOLS: School[] = ["spell", "time", "space", "gravity", "erasure", "seams", "ending", "unmaking", "margin", "star", "hunger", "seal", "divine", "tome"];
 
 /** The move as this fighter uses it (yours at your level of it). */
 export function moveOf(c: Ctx, f: BFighter, id: string): Move | undefined {
@@ -556,6 +575,23 @@ export function pick(c: Ctx, b: Battle, f: BFighter): { move: string; target: st
       if ((m.on ?? []).some(([sid]) => sid === "bleed" || sid === "burn" || sid === "poison")) s *= nat.bias.dot ?? 1;
     }
     if (m.ward) s = Math.max(s, f.ward < 10 ? 1.2 + (charging ? 2 : 0) : 0.2);
+    // A playstyle leans on its kind of move (since 0.36, styles.ts).
+    const sty = styleOf(f.style);
+    if (sty && s > 0) {
+      const B = sty.bias;
+      const on = m.on ?? [];
+      if (m.charge || id === "heavy" || (m.power ?? 0) * (m.hits ?? 1) >= 1.8) s *= B.heavy ?? 1;
+      if (m.special === "guard" || m.ward) s *= B.guard ?? 1;
+      if (on.some(([sid]) => sid === "bleed" || sid === "burn" || sid === "poison")) s *= B.dot ?? 1;
+      if (m.target === "foes") s *= B.aoe ?? 1;
+      if (on.some(([sid]) => !STATUS[sid].good && sid !== "bleed" && sid !== "burn" && sid !== "poison")) s *= B.debuff ?? 1;
+      if (m.target === "self" && (m.self?.length ?? 0) > 0) s *= (B.buff ?? 1) * (sty.id === "sovereign" && b.turn <= 1 ? 1.6 : 1);
+      if (m.heal) s *= B.heal ?? 1;
+      if (m.quick) s *= B.quick ?? 1;
+      if (m.sure) s *= B.sure ?? 1;
+      // An executioner saves the biggest blow for when you're low.
+      if (sty.id === "executioner" && (m.power ?? 0) * (m.hits ?? 1) >= 1.6) s *= target.hp <= target.max * 0.35 ? 2.2 : 0.6;
+    }
     for (const [sid] of m.self ?? []) s += has(f, sid) ? -1 : STATUS[sid].good ? 1.2 + (b.turn <= 2 ? 0.6 : 0) : -0.4;
     for (const [sid] of m.on ?? []) s += has(target, sid) ? 0.1 : 1.1;
     s += c.rand() * 0.6;
@@ -906,11 +942,11 @@ function hit(c: Ctx, b: Battle, a: BFighter, d: BFighter, m: Move, hits: number,
     any = true;
     let x = (a.side === "foe" ? c.w.body.dmg * 22 : 24) * Math.pow(a.power / Math.max(1, d.power), 0.9) * (0.8 + c.rand() * 0.4) * (m.power ?? 1);
     x *= a.dealt * (1 + val(a, "roused")) * Math.max(0.3, 1 - val(a, "hexed")) * (has(a, "weightless") ? 0.6 : 1) * (a.sta <= 0 ? 0.75 : 1);
-    x *= d.taken * (1 + val(d, "sundered"));
+    x *= d.taken * (1 + val(d, "sundered")) * styleLow(a, "dealt") * styleLow(d, "taken");
     if (read) x *= Math.max(READ_FLOOR, 1 - READ_SOFT * read);
     if ((a.side === "me" || a.mirror) && !BASICS.includes(m)) x *= levelMult(moveLv(c.l, m.id));
     // Since 0.30 every page your tome wrote is a little more of your element in its arts (tomeking.ts).
-    if (a.side === "me" && m.school === "art" && c.w.id === "grimoire") x *= 1 + PAGE_EDGE * tomePages(c.l);
+    if (a.side === "me" && (m.school === "art" || m.school === "tome") && c.w.id === "grimoire") x *= 1 + PAGE_EDGE * tomePages(c.l);
     if (terrain?.school?.includes(m.school)) x *= terrain.mult ?? 1;
     if (m.special === "seam" && has(d, "seamed")) x *= 2;
     if (has(d, "guard") && !m.pierce) x *= 0.45;

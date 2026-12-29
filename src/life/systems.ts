@@ -88,6 +88,8 @@ import { rivalActions } from "./rivals.ts";
 import { curseFx } from "./curse-defs.ts";
 import { v30Actions } from "./v30.ts";
 import { doTown, townDone, TOWN_ODDS, townGives, townStat, townTestName, townWay } from "./townways.ts";
+import { styleOf } from "./styles.ts";
+import { moveDef } from "./moves.ts";
 import { hasChallenge } from "./challenges.ts";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -1195,11 +1197,12 @@ export function extraActions(c: Ctx): ActionDef[] {
       id: `cross:echo:${ch.id}`,
       group: "crossroads",
       label: `${beat ? "Fight again" : "Challenge"}: ${ch.name}'s echo`,
-      blurb: `${ch.title} of ${WORLDS.find((x) => x.id === ch.id.split("-")[0])?.name}, rank ${rankOf(ch.power).name}. ${ch.blurb}`,
+      blurb: `${ch.title} of ${WORLDS.find((x) => x.id === ch.id.split("-")[0])?.name}, rank ${rankOf(ch.power).name}. ${ch.blurb}${ch.style ? ` Fights ${styleOf(ch.style)?.name.toLowerCase()}: ${styleOf(ch.style)?.how}` : ""}${ch.moves?.length ? ` Moves: ${ch.moves.map((m) => moveDef(m)?.name ?? m).join(", ")}.` : ""}`,
       cost: 1,
       can: crossCan,
       run: (c) => {
-        const foe: Foe = { name: `${ch.name}'s echo`, rating: ch.power, kind: "echo", tags: ch.tags, abilities: ch.abilities };
+        // Since 0.36 an echo fights the way its champion does, with their own moves (universe.ts CHAMPION_KIT).
+        const foe: Foe = { name: `${ch.name}'s echo`, rating: ch.power, kind: "echo", tags: ch.tags, abilities: ch.abilities, ...(ch.style ? { style: ch.style } : {}), ...(ch.moves ? { moves: ch.moves } : {}) };
         c.setFlag("crossroads", c.flag("crossroads") + 1);
         const r = c.fight(foe, { lethal: 0.08, title: `Echo: ${ch.name}`, universal: true, practice: beat });
         if (r.won && l.alive) {
