@@ -111,6 +111,7 @@ import {
 import { threadYear } from "./threads.ts";
 import { WALL_EVENT, wallActions, wallCap } from "./walls.ts";
 import { regimenActions, regimenMult } from "./regimens.ts";
+import { realmMult } from "./realms.ts";
 import { THREAD_EVENTS, THREADS } from "./threads-all.ts";
 
 export const LOG_KEPT = 1500;
@@ -191,7 +192,7 @@ export function rawRating(l: Life, w: World): number {
     const keep = home && home !== l.world ? SCALE[home] / SCALE[l.world] : 1;
     if (d && !(a.id === "calamity-core" && (l.flags.seal ?? 0) > 0)) abil += (rarityIndex(d.rarity) + 1) * a.lv * 0.4 * keep;
   }
-  const mult = l.potential * (w.hooks?.mult?.(l) ?? 1) * woundFactor(l) * undyingMult(l) * sealMult(l) * becomingMult(l) * regimenMult(l);
+  const mult = l.potential * (w.hooks?.mult?.(l) ?? 1) * woundFactor(l) * undyingMult(l) * sealMult(l) * becomingMult(l) * regimenMult(l) * realmMult(l);
   return (base + tech + will + skill + abil) * mult * maturity(l, w) * decline(l, w);
 }
 
@@ -1164,6 +1165,9 @@ export interface BirthPerks {
   /** Since 0.31: Wanderer's Bundle (starter gear) and a Last Ember carried in. */
   bundle?: boolean;
   ember?: boolean;
+  /** Since 0.37: worlds the soul has unmade since its last crown, and how many times it has been the God of All Worlds. */
+  unmadeEver?: WorldId[];
+  crowned?: number;
 }
 
 function blank(o: NewLife, year: number): Life {
@@ -1373,6 +1377,13 @@ function birthPerks(c: Ctx, p: BirthPerks | undefined) {
     gainAb(c, "world-ash", "You were born with ash in your soul, from a world you once unmade.");
     const a = l.abilities.find((x) => x.id === "world-ash");
     if (a) a.lv = clamp(Math.floor(p.ash), 1, 10);
+  }
+  // Since 0.37 (realms.ts): the soul's count of unmade worlds, and its crown.
+  for (const w of p.unmadeEver ?? []) l.flags[`ever:${w}`] = 1;
+  if (p.crowned && p.crowned > 0) {
+    gainAb(c, "god-of-all-worlds", "You were born the God of All Worlds: every world remembers you made it.");
+    const a = l.abilities.find((x) => x.id === "god-of-all-worlds");
+    if (a) a.lv = clamp(Math.floor(p.crowned), 1, 10);
   }
   if (p.boon === "family") {
     for (const x of l.people) if (x.role === "mother" || x.role === "father") x.bond = Math.max(x.bond, 90);

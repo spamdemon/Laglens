@@ -266,16 +266,16 @@ test("forty lives across every world play to sixty with the new systems and noth
   }
 });
 
-test("the Codex and the broadsheet lead with 0.36, every link in it goes somewhere, and Ask knows it as ids and counts", async () => {
+test("the Codex and the broadsheet carry 0.36 right after 0.37, every link in it goes somewhere, and Ask knows it as ids and counts", async () => {
   const { codex, NEWS } = await import("../src/life/codex.ts");
   const { readFileSync } = await import("node:fs");
   const all = codex();
   const ids = new Set(all.map((e) => e.id));
   assert.equal(ids.size, all.length, "every Codex id is its own");
-  assert.equal(NEWS[0].id, "new:0.36");
-  assert.equal(NEWS[0].sub, "Newest");
+  assert.equal(NEWS[1].id, "new:0.36");
+  assert.equal(NEWS[1].sub, undefined);
   assert.equal(all.filter((e) => e.sub === "Newest").length, 1);
-  for (const r of NEWS[0].related) assert.ok(ids.has(r), `new:0.36 links to ${r}`);
+  for (const r of NEWS[1].related) assert.ok(ids.has(r), `new:0.36 links to ${r}`);
   for (const id of ["ways:walls", "growth:elemspells", "ways:tomes", "growth:regimens", "fight:styles"]) {
     const e = all.find((x) => x.id === id);
     assert.ok(e, id);

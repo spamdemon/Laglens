@@ -1289,12 +1289,13 @@ test("v0.31: the broadsheet prints the newest update first and its links go wher
   const paper = page.getByRole("dialog", { name: "The Kakusei Broadsheet" });
   await expect(paper.locator(".life-paper-jp")).toHaveText("覚醒新報");
   await expect(paper.locator(".life-paper-line")).toContainText(/Special edition · Kakusei \d+\.\d+\.\d+ · \d+ updates in print/);
-  // Since 0.36 worlds true to themselves are the front page; 0.35.2 comes next.
-  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.36 · Newest");
-  await expect(paper.locator(".life-paper-lead h3")).toHaveText("Worlds true to themselves");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.35.2");
-  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("Livelier early years, powers with a price, and birth codes");
-  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(1)).toHaveText("No. 0.34");
+  // Since 0.37 below, above and outside is the front page; 0.36 and 0.35.2 come next.
+  await expect(paper.locator(".life-paper-lead .life-paper-kicker")).toHaveText("No. 0.37 · Newest");
+  await expect(paper.locator(".life-paper-lead h3")).toHaveText("Below, above and outside");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").first()).toHaveText("No. 0.36");
+  await expect(paper.locator(".life-paper-item").first().locator("h4")).toHaveText("Worlds true to themselves");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(1)).toHaveText("No. 0.35.2");
+  await expect(paper.locator(".life-paper-item .life-paper-kicker").nth(2)).toHaveText("No. 0.34");
   await expect(paper.locator(".life-paper-item .life-paper-kicker").last()).toHaveText("No. 0.18");
   // A tab link closes the paper and opens the tab.
   await paper.locator(".life-paper-item").filter({ hasText: "No. 0.34" }).getByRole("button", { name: "Path tab (Becomings)" }).click();
@@ -1762,4 +1763,75 @@ test("v0.36: the champions on the Crossroads ladder say how they fight and how t
   await expect(styled.first()).toBeVisible();
   expect(await styled.count()).toBeGreaterThan(2);
   await expect(styled.first()).toContainText("Answer:");
+});
+
+// 0.37 Below, above and outside: your world's underworld and heaven walked alive, the god outside it, and the crown.
+test("v0.37: Below & above shows the world's underworld going down and heaven going up, the god outside and the crown", async ({ page }) => {
+  await open(page, "?life=realm");
+  await page.getByRole("tab", { name: /^Gods/ }).click();
+  await page.getByRole("tab", { name: "Below & above" }).click();
+  const below = page.getByRole("region", { name: "The Ironroot Pits" });
+  await expect(below).toContainText("Underworld · 2 of 3");
+  const floors = below.getByRole("list", { name: "The Ironroot Pits: floors" }).locator("li");
+  await expect(floors).toHaveCount(3);
+  // Read going down: floor 1 at the top, the two taken lit, the third waiting.
+  await expect(floors.first()).toContainText("The Root Gate");
+  await expect(floors.first()).toContainText("Taken from the Root Jailer");
+  await expect(below.locator("li.done")).toHaveCount(2);
+  await expect(below.locator('li[aria-current="step"]')).toContainText("Kept by the Iron Root");
+  const above = page.getByRole("region", { name: "The Cloud Orchards" });
+  await expect(above).toContainText("Heaven · 0 of 3");
+  // Read going up: tier 3 at the top, tier 1 waiting at the bottom.
+  const tiers = above.getByRole("list", { name: "The Cloud Orchards: tiers" }).locator("li");
+  await expect(tiers.first()).toContainText("The Highest Tree");
+  await expect(tiers.last()).toHaveAttribute("aria-current", "step");
+  await expect(above.getByRole("button", { name: /^Climb the Cloud Orchards/ })).toBeEnabled();
+  // The god outside is shut until 25 and the wall, and says why; the crown counts three worlds unmade before.
+  const outer = page.getByRole("region", { name: "The god outside" });
+  await expect(outer.getByRole("heading")).toContainText("The Star That Eats");
+  await expect(outer.getByRole("button", { name: /^Face the Star That Eats/ })).toBeDisabled();
+  const crown = page.getByRole("region", { name: "God of All Worlds" });
+  await expect(crown.getByRole("heading")).toHaveText(/Worlds unmade: 3 of 10/);
+  await expect(crown.locator("li.on")).toHaveCount(3);
+  await expect(crown.getByText("Grey City: unmade")).toHaveCount(1);
+  await expect(page.locator(".life-wrealms")).toContainText("Now: ×1.04.");
+
+  // Go down to the third floor: the fight plays out, and whatever happens, the year's try is spent.
+  await below.getByRole("button", { name: /^Go down into the Ironroot Pits \(floor 3 of 3\)/ }).click();
+  await clearModals(page);
+  await page.getByRole("tab", { name: /^Gods/ }).click();
+  await page.getByRole("tab", { name: "Below & above" }).click();
+  const taken = await below.locator("li.done").count();
+  if (taken === 3) {
+    await expect(below).toContainText("Underworld · you rule it");
+    await expect(below.getByRole("button")).toHaveCount(0);
+    await expect(page.locator(".life-wrealms")).toContainText("Now: ×1.06.");
+  } else {
+    expect(taken).toBe(2);
+    await expect(below.getByRole("button", { name: /^Go down into the Ironroot Pits/ })).toBeDisabled();
+    await expect(below.getByRole("button", { name: /^Go down into the Ironroot Pits/ })).toHaveAttribute("title", "Once a year");
+  }
+});
+
+test("v0.37: the Codex explains below and above, the god outside and the God of All Worlds", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Codex", exact: true }).click();
+  await page.getByLabel("Search the Codex").fill("God of All Worlds");
+  const crown = page.locator(".life-codex-entry", { hasText: "Unmake every world, life by life" }).first();
+  await expect(crown).toContainText("Every world grows back at once");
+  await page.getByLabel("Search the Codex").fill("Star That Eats");
+  const outer = page.locator(".life-codex-entry", { hasText: "Each world's own outer god" }).first();
+  await expect(outer).toContainText("Tenka, Under-Heaven: the Star That Eats");
+  await page.getByLabel("Search the Codex").fill("Iron Root");
+  await expect(page.locator(".life-codex-entry", { hasText: "Every world's underworld and heaven, walked alive" }).first()).toContainText("kept by the Iron Root");
+});
+
+test("v0.37: Copy playtest notes says the floors below and above, the outer god and the count toward the crown", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, "?life=realm");
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Copy playtest notes" }).click();
+  const notes = await page.evaluate(() => navigator.clipboard.readText());
+  expect(notes).toContain("Below & above: underworld 2/3, heaven 0/3, floors in all 2 (×1.04); outer god not beaten; worlds unmade toward the crown 3 of 10 (");
+  expect(notes).toContain("God of All Worlds: no");
 });

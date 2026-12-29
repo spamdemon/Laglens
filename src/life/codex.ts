@@ -33,6 +33,8 @@ import { ELEMENTS, GRADES } from "./elements.ts";
 import { PAGE_AT, SLOTS_MAX, TOME_SHAPES } from "./tomes.ts";
 import { MILESTONES, REGIMEN_EDGE, REGIMENS } from "./regimens.ts";
 import { STYLES } from "./styles.ts";
+import { FLOOR_EDGE, HEAVEN_KARMA, HEAVENS, OUTER_AGE, OUTER_GODS, REALM_AGE, REALM_TIER, UNDERWORLDS } from "./realms.ts";
+import { WALKED_EDGE } from "./legacy.ts";
 import { SCENARIOS, TIME_FLOW, WORLD_JOBS } from "./worldways.ts";
 import { CHAIN_STEPS, LEAD_ODDS, MISSION_RANKS, MISSION_RISE, OFFICES, RANK_NEED, RANK_PERKS, STIPEND } from "./missions.ts";
 import { CURSES, isGodCurse } from "./curse-defs.ts";
@@ -556,6 +558,47 @@ function waysEntries(): CodexEntry[] {
         `The Legends: ${LEGENDS.map((g) => `${g.name}, ${STYLES[g.style].name.toLowerCase()}`).join("; ")}.`,
       ],
       related: ["fight:far", "fight:moves"],
+    },
+    // Since 0.37: every world's own underworld and heaven, its outer god, and the God of All Worlds.
+    {
+      id: "ways:below",
+      cat: "Ways",
+      title: "Below and above",
+      sub: "Every world's underworld and heaven, walked alive · 冥 · since 0.37",
+      body: [
+        `Every world has its own place below and its own place above, the same ones its judge sends the dead to. The living can walk them: from age ${REALM_AGE} and power ${REALM_TIER}, from the Gods tab (Below & above), once a year each. Each has three floors (or tiers), each kept by someone who decides whether you go on.`,
+        `Each floor or tier you take is ×${FLOOR_EDGE} to your power for the rest of this life. Rule an underworld (all three floors) and you know the way out: if you ever fall there when you die, every trial is ${Math.round(WALKED_EDGE * 100)}% easier. Stand at the top of a heaven and its keeper knows you: if you rise there, you rise one level higher. Ruling either opens the road to the god outside your world.`,
+        `The heavens let in only the good: karma ${HEAVEN_KARMA} or more. Losing below can kill you; losing above almost never does. Their keepers come at about your strength, a little more each floor, and the last one fights on when hurt.`,
+        ...UNDERWORLDS.map((r) => `${WORLDS.find((w) => w.id === r.world)!.name}, below: ${r.name} (${r.jp}). ${r.gate} ${r.floors.map((f, i) => `Floor ${i + 1}, ${f.name} (${f.jp}), kept by ${f.keeper}: ${f.blurb}`).join(" ")}`),
+        ...HEAVENS.map((r) => `${WORLDS.find((w) => w.id === r.world)!.name}, above: ${r.name} (${r.jp}). ${r.gate} ${r.floors.map((f, i) => `Tier ${i + 1}, ${f.name} (${f.jp}), kept by ${f.keeper}: ${f.blurb}`).join(" ")}`),
+      ],
+      related: ["ways:outer", "ways:allgod", "ways:walls"],
+    },
+    {
+      id: "ways:outer",
+      cat: "Ways",
+      title: "The god outside",
+      sub: "Each world's own outer god · 外 · since 0.37",
+      body: [
+        `Past every world's wall waits something the world's own gods are afraid of: its outer god. It looks at you only once you're past the wall, from age ${OUTER_AGE}, and have ruled your world's underworld or stood at the top of its heaven. You can face it once a year, from the Gods tab (Below & above).`,
+        "It's the hardest fight in its world: faster than you, about as strong as you, and when it's hurt it stops watching and steps in. Losing rarely kills you; it looks away, and you can try again next year.",
+        "Beat it and the world can't hold you any more: you can unmake it from its top rung, not twice past it, and you're ×1.1 stronger while you live, with the Outer Mark (a mythic trait).",
+        ...OUTER_GODS.map((g) => `${WORLDS.find((w) => w.id === g.world)!.name}: ${g.name} (${g.jp}). ${g.blurb} "${g.words}"`),
+      ],
+      related: ["ways:below", "ways:allgod", "ways:walls"],
+    },
+    {
+      id: "ways:allgod",
+      cat: "Ways",
+      title: "God of All Worlds",
+      sub: "Unmake every world, life by life · 皇 · since 0.37",
+      body: [
+        `Your soul keeps count of every world it has ever unmade, in any life, until it's crowned. Unmake the last of all ${WORLDS.length} and you become the God of All Worlds: there's nothing left outside you, so you make every world again, as it was, with you in all of them. Every world grows back at once, and you stay in the one you were standing in.`,
+        "Unmaking the last world needs no world to step out to. Every other rule of unmaking still holds: the question first, the karma, the people you had there.",
+        "The God of All Worlds is a mythic, soul-bound trait: more presence, power and ward in a fight, faster learning, more luck and a little healing in life, and a little less joy, because nothing surprises you. Every later life is born with it, a level higher for every crown. Then the count starts again.",
+        "The Gods tab (Below & above) shows a seal for every world, lit for each one your soul has unmade.",
+      ],
+      related: ["ways:outer", "ways:below"],
     },
     {
       id: "ways:sense",
@@ -1186,10 +1229,23 @@ function v33Entries(): CodexEntry[] {
 /** What's new in each update, newest first (the Codex's "What's new", and the broadsheet since 0.31). */
 export const NEWS: CodexEntry[] = [
   {
+    id: "new:0.37",
+    cat: "What's new",
+    title: "0.37: below, above and outside",
+    sub: "Newest",
+    body: [
+      `Every world's underworld (冥): ${UNDERWORLDS.map((r) => r.name).join(", ")}. Walk it alive from age ${REALM_AGE}, three floors down, each kept by someone of that world. Rule it and you know the way out if you ever fall there when you die.`,
+      `Every world's heaven (天): ${HEAVENS.map((r) => r.name).join(", ")}. Three tiers up, open only to karma ${HEAVEN_KARMA} or more; stand at the top and you rise one level higher when you die. Every floor or tier is ×${FLOOR_EDGE} to your power for the life.`,
+      `Each world's own outer god (外): ${OUTER_GODS.map((g) => g.name).join(", ")}. It waits past the wall for one who rules below or above. Beat it and you can unmake its world from the top rung.`,
+      `The God of All Worlds (皇): your soul counts every world it has ever unmade, life by life. Unmake the last of ${WORLDS.length} and you make them all again, and every life after is born a god of all of them.`,
+      "The Gods tab's Below & above shows your world's underworld going down and its heaven going up, the god outside, and a seal for every world you've unmade.",
+    ],
+    related: ["ways:below", "ways:outer", "ways:allgod"],
+  },
+  {
     id: "new:0.36",
     cat: "What's new",
     title: "0.36: worlds true to themselves",
-    sub: "Newest",
     body: [
       `Every world's wall (壁): a rung on its ladder its power can't climb past, and the one way past it its own story tells, at a price. ${WALLS.map((x) => `${WORLDS.find((w) => w.id === x.world)!.name} at ${x.at}`).join(", ")}. The Powers tab shows the ladder, the wall and the way; seek it once a year from one rung below.`,
       `Element spells by grade (属): every open element teaches five spells, one at each grade from Awake to Sovereign, ${ELEMENT_MOVES.length} in all. Carry them like any move.`,
@@ -1397,7 +1453,7 @@ export const NEWS: CodexEntry[] = [
       "Rare skills only grow so far alone (rare to level 7, epic to 5, legendary to 4, mythical to 3). Teachers, town trainers and masters you go looking for take them further, and teachers can teach skills you don't have yet.",
       "Breaches: seven powers that each break one of the game's laws. Study the seams of the world once its rules have bent for you, open one Breach a life, and grow it only by rehearsing it, at a price.",
       "Your team: a foe you clearly outclass may kneel and ask to follow you, and with a name, admirers ask too. Followers fight beside you, can be drilled, sent on jobs or let go, and leave if their loyalty fades.",
-      "Unmaking: grow to twice your world's ceiling and you can end it, after a question, for its ash and its best champion's art. It costs most of your karma and everyone you had there, and the world stays closed to your soul for 3 lives.",
+      "Unmaking: grow to twice your world's ceiling and you can end it, after a question, for its ash and its best champion's art. It costs most of your karma and everyone you had there, and the world stays closed to your soul for 3 lives. (Since 0.37, beating the god outside a world lets you unmake it from its top rung, and unmaking every world makes you the God of All Worlds.)",
       "Pace skills give more action or social points, free training sessions or faster learning. Skill cards show the numbers.",
     ],
     related: ["faq:teacher", "faq:breach", "faq:team", "faq:unmake", "faq:pace"],
@@ -1473,7 +1529,7 @@ const FAQ: CodexEntry[] = (
     ["teacher", "Why won't my skill grow?", "Rare skills only grow so far by practice, fights and time alone: rare to level 7, epic to 5, legendary to 4, mythical to 3. The card says \"needs a teacher\" when you get there. A teacher who knows the skill can take you as far as they can go (it says how far on their card); town trainers go to 7. If nobody you know can teach it, the Skills tab lets you look for a master, once a year: bigger places and more renown help. Unique powers can't be taught, so they grow alone all the way. Since 0.33 a win over someone two tiers or more below you teaches the skills you used no more than a loss does.", ["faq:breach"]],
     ["breach", "What is a Breach?", "A Breach is a power that breaks one of the laws every life here follows: the top of your world's ladder, who strikes first, death, the length of a year, energy, needing a teacher, or how much your soul can carry. Nobody is born with one. Once you've seen the world's rules bend (nearly dying, breaking out of a world, a time loop, a crack in your story, or tier 7), you can study the seams of the world on the Skills tab. At 100% you open one Breach, one a life, and it grows only by rehearsing it, at the price it names.", ["faq:teacher"]],
     ["team", "How do I get followers?", "Beat someone you clearly outclass, fairly, and they may kneel and ask to follow you. With renown 15 or more, admirers ask too, once a year. You can lead 2, more with charm and presence. Followers fight beside you in real fights (not spars), can be drilled stronger or sent on jobs for money, and leave if you ignore them for years. One who leaves angry may take money with them.", ["faq:strength"]],
-    ["unmake", "Can I unmake a world?", "Only once you've grown to twice its ceiling. The Crossroads tab offers it, and you're asked before anything happens. It costs most of your karma and everyone you had in that world, and the world stays closed to your soul for 3 lives before it grows back. You keep its ash (a soul-bound trait every later life is born with), its best champion's art and a heavier soul, and you step out into a neighbouring world.", ["faq:worlds"]],
+    ["unmake", "Can I unmake a world?", "Only once you've grown to twice its ceiling, or to its top rung once you've beaten the god outside it (since 0.37). The Crossroads tab offers it, and you're asked before anything happens. It costs most of your karma and everyone you had in that world, and the world stays closed to your soul for 3 lives before it grows back. You keep its ash (a soul-bound trait every later life is born with), its best champion's art and a heavier soul, and you step out into a neighbouring world. Unmake every world, life by life, and you become the God of All Worlds.", ["faq:worlds", "ways:allgod"]],
     ["spin", "How does the spin work?", "Every new life spins nine slots: the year you're born, your family, your people, your family name, a birth gift, your twelve elements, your talent, an inborn art of your world (most get none) and your soul affinity. Each slot can be spun again on its own, three times a birth for free, one more for each Turning Thread bought at the stall (up to three). The Era Compass and the Lineage Thread let you choose the year and the family instead. Spins can't be bought with money, and nothing here ever asks for any.", ["faq:god", "faq:elements"]],
     ["god", "What is god mode?", "With admin mode unlocked (the owner's admin password), the start screen offers god mode: pick the year, family, people, family name, birth gift, talent, inborn art, soul affinity, every element and up to twelve abilities by hand, with no points. Everyone else spins. Admin mode is checked in the app, like the rest of admin mode; a save file edited by hand could always change a life.", ["faq:spin"]],
     ["elements", "What are elements for?", "Fire, Water, Thunder, Wind, Earth, Frost, Wood, Metal, Light, Shadow, Void and Star. Each has a score up to 600 and a grade: Dormant, Faint (25), Awake (60), Keen (120), Radiant (220), Peerless (360) and Sovereign (600). At 60 or more an element is open: train it on the Train tab, and skills of its kind level up to 50% faster at the top. Below 60 it's locked: from age 10 you can try to open one a year (spirit helps). Your leading open element adds up to 20% weight to every blow.", ["faq:spin"]],

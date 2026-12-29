@@ -18,6 +18,7 @@ import { rankOf } from "../life/universe";
 import { Actions } from "./LifeExtras";
 import { CursesView } from "./LifeV29";
 import { ReckonView } from "./LifeV33";
+import { WorldRealmsView } from "./LifeV37";
 
 const FOCUS: { id: Life["focus"]; label: string }[] = [
   { id: "balance", label: "A bit of everything" },
@@ -101,13 +102,14 @@ export function AgeDock(props: {
 
 // ------------------------------------------------------------------ gods
 
-type GodView = "gods" | "ascent" | "spells" | "curses" | "realms" | "reckoning";
+type GodView = "gods" | "ascent" | "spells" | "curses" | "realms" | "below" | "reckoning";
 const VIEWS: { id: GodView; label: string; jp: string }[] = [
   { id: "gods", label: "The gods", jp: "神" },
   { id: "ascent", label: "Ascent", jp: "塔" },
   { id: "spells", label: "Spellbook", jp: "呪" },
   { id: "curses", label: "Curses", jp: "祟" },
   { id: "realms", label: "Realms", jp: "界" },
+  { id: "below", label: "Below & above", jp: "冥" },
   { id: "reckoning", label: "Reckoning", jp: "報" },
 ];
 
@@ -131,6 +133,7 @@ export function GodsTab(props: { life: Life; onAct: (id: string) => void }) {
       {view === "spells" && <Spellbook life={props.life} />}
       {view === "curses" && <CursesView life={props.life} all={all} onAct={props.onAct} />}
       {view === "realms" && <RealmsView life={props.life} all={all} onAct={props.onAct} />}
+      {view === "below" && <WorldRealmsView life={props.life} all={all} onAct={props.onAct} />}
       {view === "reckoning" && <ReckonView life={props.life} onAct={props.onAct} />}
     </div>
   );

@@ -265,6 +265,18 @@ function wallLife(): Life {
   return l;
 }
 
+/** ?life=realm (since 0.37): the climb life grown up and good, two floors into Tenka's underworld, three worlds unmade in lives before. */
+function realmLife(): Life {
+  const l = climbLife();
+  l.age = 24;
+  for (const k of ["body", "spirit", "control", "mind"] as const) l.stats[k] = Math.max(l.stats[k], 80);
+  l.potential = Math.max(l.potential, 9);
+  l.karma = Math.max(l.karma ?? 0, 20);
+  l.flags = { ...l.flags, "realm:tenka:under": 2, "ever:valleys": 1, "ever:sands": 1, "ever:grey": 1 };
+  l.ap = Math.max(l.ap, 6);
+  return l;
+}
+
 function curseLife(): Life {
   const l = climbLife();
   return run(l, (c) => {
@@ -403,7 +415,7 @@ const wanted = () => (typeof location !== "undefined" ? new URLSearchParams(loca
 export async function lifeLoad(): Promise<Life | null> {
   if (saved === undefined) {
     const w = wanted();
-    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "lasthour" ? lastHourLife() : w === "becoming" ? becomingLife() : w === "sealspoils" ? sealSpoilsLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "wall" ? wallLife() : w === "threads" ? threadsLife() : w === "reckon" ? reckonLife() : sampleLife();
+    saved = w === "new" ? null : w === "climb" ? climbLife() : w === "undying" ? undyingLife() : w === "lasthour" ? lastHourLife() : w === "becoming" ? becomingLife() : w === "sealspoils" ? sealSpoilsLife() : w === "spirit" ? spiritLife() : w === "grudge" ? grudgeLife() : w === "battle" ? battleLife() : w === "encounter" ? encounterLife() : w === "rival" ? rivalLife() : w === "spoils" ? spoilsLife() : w === "god" ? godLife() : w === "curse" ? curseLife() : w === "moves" ? movesLife() : w === "order" ? orderLife() : w === "tome" ? tomeLife() : w === "wall" ? wallLife() : w === "realm" ? realmLife() : w === "threads" ? threadsLife() : w === "reckon" ? reckonLife() : sampleLife();
   }
   return saved ? structuredClone(saved) : null;
 }

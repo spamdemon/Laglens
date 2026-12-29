@@ -16,6 +16,8 @@ import { boardOf, CHAIN_STEPS, MISSION_RANKS, OFFICES, RANK_NEED, RANK_PERKS, ST
 import { FAR_REALMS, LEGENDS, powerTable } from "../life/legends";
 import { StyleChip } from "./LifeV36";
 import { pastWall, wallOf } from "../life/walls";
+import { everUnmade, floorsBeaten, floorsOf, outerBeaten, realmMult } from "../life/realms";
+import { WORLDS } from "../life/worlds/index";
 import { milestoneOf, regimensOf, sessions } from "../life/regimens";
 import { tomeAttr, writtenPages } from "../life/tomes";
 import { abilityDef } from "../life/skills";
@@ -738,6 +740,12 @@ function wallLine(l: Life, w: World): string {
   return `Wall: ${wallText}; regimens: ${regs || "none"}${tomeText}; element spells known: ${elementSpellsKnown(l).length}`;
 }
 
+/** Since 0.37: the world's underworld and heaven (floors of 3), its outer god, and the count toward the crown. */
+function realmLine(l: Life): string {
+  const ever = everUnmade(l);
+  return `Below & above: underworld ${floorsOf(l, l.world, "under")}/3, heaven ${floorsOf(l, l.world, "heaven")}/3, floors in all ${floorsBeaten(l)} (×${realmMult(l).toFixed(2)}); outer god ${outerBeaten(l, l.world) ? "beaten" : "not beaten"}; worlds unmade toward the crown ${ever.length} of ${WORLDS.length}${ever.length ? ` (${ever.join(", ")})` : ""}; God of All Worlds: ${l.flags.allGod ? "yes" : "no"}`;
+}
+
 export function playtestNotes(life: Life, graves: { age: number; cause: string; world: string }[], soul?: { shelf: number; embers: number; crest?: string; race?: boolean; threadsEver?: number }): string {
   const w = world(life.world);
   const l = life;
@@ -775,6 +783,8 @@ export function playtestNotes(life: Life, graves: { age: number; cause: string; 
     `Breakthroughs ${l.flags.breaks ?? 0}, surges ${l.flags.surges ?? 0}, best tier ${l.best.tier}`,
     // Since 0.36: the wall, the world's own regimens, the tome and the element spells.
     wallLine(l, w),
+    // Since 0.37: below, above and outside.
+    realmLine(l),
     // Since 0.33: the run report, the rest of what the run did (ids and counts only).
     ...runReport(l),
     `Recent deaths: ${graves

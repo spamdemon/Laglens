@@ -777,6 +777,20 @@ pub fn for_claude() -> serde_json::Value {
         } else {
             serde_json::Value::Null
         };
+        // Since 0.37: the world's own underworld and heaven walked alive (floors of 3), whether its outer god is
+        // beaten, how many worlds the soul has unmade toward the God of All Worlds, and whether this life is that god.
+        let ever: std::collections::BTreeSet<&str> = flags.map_or_else(std::collections::BTreeSet::new, |f| {
+            f.keys().filter_map(|k| k.strip_prefix("ever:").or_else(|| k.strip_prefix("unmade:"))).collect()
+        });
+        let all_god = flag("allGod") > 0.0 || l.get("abilities").and_then(|a| a.as_array()).is_some_and(|a| a.iter().any(|x| x["id"] == "god-of-all-worlds"));
+        v["realms"] = serde_json::json!({
+            "underworldFloors": flag(&format!("realm:{world}:under")).clamp(0.0, 3.0),
+            "heavenTiers": flag(&format!("realm:{world}:heaven")).clamp(0.0, 3.0),
+            "of": 3,
+            "outerGodBeaten": flag(&format!("outer:{world}")) > 0.0,
+            "worldsUnmadeTowardCrown": ever.len(),
+            "godOfAllWorlds": all_god,
+        });
         v
     });
     let legacy = load_legacy().map(|g| {
@@ -789,6 +803,8 @@ pub fn for_claude() -> serde_json::Value {
             "perks": g["bought"],
             "unmadeWorldsLivesToRegrow": g.get("unmade").cloned().unwrap_or_default(),
             "worldsEverUnmade": g.get("ash").cloned().unwrap_or_default(),
+            "worldsUnmadeTowardCrown": g.get("unmadeEver").and_then(|u| u.as_array()).map_or(0, |u| u.len()),
+            "timesCrowned": g.get("crowned").cloned().unwrap_or(serde_json::json!(0)),
             "feats": g.get("feats").and_then(|f| f.as_object()).map(|f| f.keys().cloned().collect::<Vec<_>>()),
             "collectionCount": g.get("found").and_then(|f| f.as_array()).map_or(0, |f| f.len()),
             "threadsEverMet": g.get("threads").and_then(|f| f.as_array()).map_or(0, |f| f.len()),
@@ -1445,6 +1461,29 @@ mod tests {
             assert_eq!(p["wall"]["past"], true);
             assert!(p["tome"].is_null());
             assert_eq!(p["regimens"], serde_json::json!([]));
+        });
+    }
+
+    #[test]
+    fn ask_sees_the_world_below_and_above_and_the_crown_as_counts() {
+        with_temp_data_dir(|| {
+            let mut l = life("tenka", "Aoi");
+            l["flags"] = serde_json::json!({ "realm:tenka:under": 3, "realm:tenka:heaven": 1, "realm:sands:under": 2, "outer:tenka": 990, "ever:grey": 1, "ever:sands": 1, "unmade:valleys": 1 });
+            save(&l).unwrap();
+            let r = &for_claude()["playing"]["realms"];
+            assert_eq!(r["underworldFloors"], 3.0);
+            assert_eq!(r["heavenTiers"], 1.0);
+            assert_eq!(r["outerGodBeaten"], true);
+            assert_eq!(r["worldsUnmadeTowardCrown"], 3);
+            assert_eq!(r["godOfAllWorlds"], false);
+            // Another world's floors don't count for this one, and nothing yet means zeroes.
+            save(&life("sands", "Rin")).unwrap();
+            let r = &for_claude()["playing"]["realms"];
+            assert_eq!((r["underworldFloors"].clone(), r["outerGodBeaten"].clone(), r["worldsUnmadeTowardCrown"].clone()), (serde_json::json!(0.0), serde_json::json!(false), serde_json::json!(0)));
+            let mut g = life("heroes", "Ai");
+            g["flags"] = serde_json::json!({ "allGod": 1040 });
+            save(&g).unwrap();
+            assert_eq!(for_claude()["playing"]["realms"]["godOfAllWorlds"], true);
         });
     }
 

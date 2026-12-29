@@ -66,6 +66,7 @@ import { elemDealt, elemLearn, rollElements, seedOf } from "./elements.ts";
 import { elementActions } from "./elemplay.ts";
 import { ambitionActions, ambitionCheck } from "./ambitions.ts";
 import { unmakeActions } from "./unmake.ts";
+import { realmActions } from "./realms.ts";
 import {
   bodyRuneSlots,
   booksAt,
@@ -716,6 +717,11 @@ export const TITLES: TitleDef[] = [
   { id: "hidden", name: "Keeper of Secrets", blurb: "Found a hidden book.", test: (l) => l.found.some((f) => f.startsWith("b:h:")) },
   { id: "legend", name: "Living Legend", blurb: "Reached rank 9 in your world.", test: (l) => l.best.tier >= 9 },
   { id: "beyond", name: "Beyond the Ladder", blurb: "Reached Worldbreaker on the universal ladder.", test: (l) => rankIndex(l.best.rating * SCALE[l.world] * soulMult(l)) >= 10 },
+  // Since 0.37 (realms.ts).
+  { id: "under-ruler", name: "Ruler Below", blurb: "Ruled a world's underworld alive.", test: (l) => Object.keys(l.flags).some((k) => /^realm:[a-z]+:under$/.test(k) && l.flags[k] >= 3) },
+  { id: "heaven-walker", name: "Walker Above", blurb: "Stood at the top of a world's heaven alive.", test: (l) => Object.keys(l.flags).some((k) => /^realm:[a-z]+:heaven$/.test(k) && l.flags[k] >= 3) },
+  { id: "outside", name: "Outside the Wall", blurb: "Beat the god outside a world.", test: (l) => Object.keys(l.flags).some((k) => k.startsWith("outer:")) },
+  { id: "all-god", name: "God of All Worlds", blurb: "Unmade every world, life by life, and made them all again.", test: (l) => !!l.flags.allGod },
 ];
 
 /** Breakthroughs, milestones and titles: checked after everything. */
@@ -1286,7 +1292,7 @@ export function extraActions(c: Ctx): ActionDef[] {
       c.log(`You met ${p.name}, ${race.id === "human" ? "" : `${race.name.toLowerCase()}, `}from ${from.name}.${role === "partner" ? " Something clicked." : ""}`, "good");
     },
   });
-  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...elementActions(c), ...ambitionActions(c), ...breachActions(c), ...teamActions(c), ...unmakeActions(c, rawRating(c.l, c.w)), ...artActions(c), ...rivalActions(c), ...v30Actions(c));
+  list.push(...deedActions(c), ...divineActions(c), ...teachActions(c), ...elementActions(c), ...ambitionActions(c), ...breachActions(c), ...teamActions(c), ...unmakeActions(c, rawRating(c.l, c.w)), ...realmActions(c), ...artActions(c), ...rivalActions(c), ...v30Actions(c));
   return list;
 }
 

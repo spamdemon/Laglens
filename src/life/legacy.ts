@@ -45,6 +45,10 @@ export interface Legacy {
   crest?: string;
   /** Every thread (a scene of 0.32) the soul has met, by id, in any life. */
   threads?: string[];
+  /** Since 0.37: every world this soul has unmade since it was last crowned (realms.ts); all of them crowns it. */
+  unmadeEver?: WorldId[];
+  /** Since 0.37: how many times this soul has become the God of All Worlds. */
+  crowned?: number;
 }
 
 export const SETTLED_KEPT = 50;
@@ -82,6 +86,8 @@ export function fixLegacy(x: unknown, known: WorldId[]): Legacy {
     ...(Array.isArray(l.threads) ? { threads: [...new Set(l.threads.filter((x): x is string => typeof x === "string" && x.length < 60))].slice(0, 5000) } : {}),
     ...(num(l.embers, 0, EMBERS_MAX) > 0 ? { embers: Math.floor(num(l.embers, 0, EMBERS_MAX)) } : {}),
     ...(typeof l.crest === "string" && CRESTS.some((c) => c.id === l.crest) ? { crest: l.crest } : {}),
+    ...(Array.isArray(l.unmadeEver) && l.unmadeEver.some((w) => known.includes(w as WorldId)) ? { unmadeEver: [...new Set(l.unmadeEver.filter((w): w is WorldId => known.includes(w as WorldId)))] } : {}),
+    ...(num(l.crowned, 0, 1000) > 0 ? { crowned: Math.floor(num(l.crowned, 0, 1000)) } : {}),
   };
 }
 
@@ -243,6 +249,8 @@ export function perksOf(g: Legacy): BirthPerks {
     ...(g.heirloom ? { heirloom: g.heirloom } : {}),
     ...(g.boon ? { boon: g.boon } : {}),
     ...(g.ash ? { ash: g.ash } : {}),
+    ...(g.unmadeEver?.length ? { unmadeEver: g.unmadeEver } : {}),
+    ...(g.crowned ? { crowned: g.crowned } : {}),
   };
 }
 
@@ -322,7 +330,7 @@ export function trialOdds(l: Life, choice: TrialChoice["id"], depth: number): nu
       : choice === "fight"
         ? uniPower * 0.8 + (l.best.tier / 10) * 0.2
         : (s.mind / 100) * 0.4 + (s.charm / 100) * 0.4;
-  return clamp(0.2 + base - (depth - 1) * 0.1, 0.1, 0.9);
+  return clamp(0.2 + base - (depth - 1) * 0.1 + (walkedBelow(l) ? WALKED_EDGE : 0), 0.1, 0.9);
 }
 
 export interface Boon {
@@ -344,16 +352,25 @@ export function lifePoints(l: Life): number {
   return Math.round(3 + rank * 2 + l.age / 15 + l.titles.length + kids + Math.min(10, l.flags.echoes ?? 0) + l.techs.filter((t) => t.founded).length * 2 + (l.flags.ambPts ?? 0) + (l.flags.fullLife ? 6 : 0));
 }
 
+/** Since 0.37 (realms.ts): ruled this world's underworld alive, or stood at the top of its heaven. */
+export const walkedBelow = (l: Life) => (l.flags[`realm:${l.world}:under`] ?? 0) >= 3;
+export const climbedAbove = (l: Life) => (l.flags[`realm:${l.world}:heaven`] ?? 0) >= 3;
+/** Trials in an underworld you ruled alive: this much better odds, every one. */
+export const WALKED_EDGE = 0.15;
+
 /** Starts the afterlife: the judge's verdict, and what follows. */
 export function beginAfter(l: Life, soulKarma: number): Afterlife {
-  const { verdict, depth, score } = judgeOf(l, soulKarma);
+  const judged = judgeOf(l, soulKarma);
+  const { verdict, score } = judged;
+  // Since 0.37 a heaven you climbed alive takes you in one level higher.
+  const depth = verdict === "rise" && climbedAbove(l) ? judged.depth + 1 : judged.depth;
   const a = AFTERLIVES[l.world];
   const notes = [
     `${cap(a.judge)} weighed your life: karma ${fmtKarma(l.karma ?? 0)}, and your soul's old karma ${fmtKarma(soulKarma)} (score ${score}).`,
     verdict === "rise"
-      ? `You rose to ${a.rise}${depth > 1 ? `, higher than most (level ${depth})` : ""}. ${a.riseBlurb}`
+      ? `You rose to ${a.rise}${depth > 1 ? `, higher than most (level ${depth})` : ""}. ${a.riseBlurb}${climbedAbove(l) ? " You'd climbed it alive, and its keeper knew you: one level higher." : ""}`
       : verdict === "fall"
-        ? `You fell to ${a.fall}${depth > 1 ? `, deeper than most (level ${depth})` : ""}. ${a.fallBlurb} Climb out through ${TRIALS_IN_HELL} trials.`
+        ? `You fell to ${a.fall}${depth > 1 ? `, deeper than most (level ${depth})` : ""}. ${a.fallBlurb} Climb out through ${TRIALS_IN_HELL} trials.${walkedBelow(l) ? ` You walked it alive and ruled it: you know the way out (+${Math.round(WALKED_EDGE * 100)}% on every trial).` : ""}`
         : `You were sent back along ${a.back}, neither raised nor punished.`,
   ];
   return { verdict, depth, step: 0, passed: 0, done: verdict === "return", notes };
@@ -413,7 +430,9 @@ export function settleLife(g: Legacy, l: Life): Legacy {
     settled: [...g.settled, l.id].slice(-SETTLED_KEPT),
     verdicts: [...g.verdicts, { name: `${l.name} ${l.family}`.trim(), world: l.world, verdict: l.after.verdict, points: pts }].slice(-VERDICTS_KEPT),
     ...(l.after.verdict === "rise" && l.after.boon && l.after.boon !== "double" ? { boon: l.after.boon } : {}),
-    unmade: settleUnmade(g.unmade, l),
+    // Since 0.37 the God of All Worlds makes every world again: nothing lies unmade, and the count starts over.
+    unmade: l.flags.allGod ? {} : settleUnmade(g.unmade, l),
+    ...everAfter(g, l),
     ...(g.ash || unmadeIn(l) ? { ash: (g.ash ?? 0) + unmadeIn(l) } : {}),
     // A life that burnt its Last Ember used one up (since 0.31).
     ...(l.flags.emberBurnt && g.embers ? { embers: g.embers - 1 } : {}),
@@ -431,6 +450,16 @@ export function settleUnmade(prev: Record<string, number> | undefined, l: Life):
   for (const [w, n] of Object.entries(prev ?? {})) if (n > 1) out[w] = n - 1;
   for (const k of Object.keys(l.flags)) if (k.startsWith("unmade:")) out[k.slice(7)] = REGROW_LIVES;
   return out;
+}
+
+/** Since 0.37: the soul's record of worlds unmade, and its crowns, after this life. */
+export function everAfter(g: Legacy, l: Life): Pick<Legacy, "unmadeEver" | "crowned"> {
+  if (l.flags.allGod) return { unmadeEver: [], crowned: (g.crowned ?? 0) + 1 };
+  const now = Object.keys(l.flags)
+    .filter((k) => k.startsWith("unmade:"))
+    .map((k) => k.slice(7) as WorldId);
+  const ever = [...new Set([...(g.unmadeEver ?? []), ...now])];
+  return { ...(ever.length ? { unmadeEver: ever } : {}), ...(g.crowned ? { crowned: g.crowned } : {}) };
 }
 
 /** How many worlds this life unmade. */

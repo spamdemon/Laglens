@@ -151,16 +151,16 @@ test("fixes the bots found: names filled in, 'an' before a vowel, quieter tithes
   assert.equal(fill(fake, "{P}, for the top place", { name: "Aiko Mori" }), "Aiko Mori, for the top place");
 });
 
-test("the Codex and the broadsheet carry 0.35.2 right after 0.36, and every link in it goes somewhere", async () => {
+test("the Codex and the broadsheet carry 0.35.2 after 0.37 and 0.36, and every link in it goes somewhere", async () => {
   const { codex, NEWS } = await import("../src/life/codex.ts");
   const { PRICE } = await import("../src/life/skills-price.ts");
   const all = codex();
   const ids = new Set(all.map((e) => e.id));
   // Since 0.36 its page leads (life-v36.test.mjs); 0.35.2 comes second.
-  assert.equal(NEWS[1].id, "new:0.35.2");
-  assert.equal(NEWS[1].sub, undefined);
-  for (const r of NEWS[1].related) assert.ok(ids.has(r), `new:0.35.2 links to ${r}`);
-  const body = NEWS[1].body.join(" ");
+  assert.equal(NEWS[2].id, "new:0.35.2");
+  assert.equal(NEWS[2].sub, undefined);
+  for (const r of NEWS[2].related) assert.ok(ids.has(r), `new:0.35.2 links to ${r}`);
+  const body = NEWS[2].body.join(" ");
   assert.ok(body.includes(`${PRICE.length} skills`), "counts the price skills");
   assert.match(body, /Birth code/);
   assert.match(body, /never carries a spin/);

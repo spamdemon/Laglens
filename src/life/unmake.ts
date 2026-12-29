@@ -19,6 +19,8 @@ import { REGROW_LIVES, roadsFrom } from "./legacy.ts";
 
 export { REGROW_LIVES };
 import { gainAb, ownLv } from "./systems.ts";
+import { crownCheck, everUnmade, outerBeaten, outerGodOf } from "./realms.ts";
+import { WORLDS } from "./worlds/index.ts";
 
 /** How far past the ceiling you must be: this many times the top rung. */
 export const OUTGROW = 2;
@@ -26,12 +28,21 @@ export const OUTGROW = 2;
 /** How far past its ceiling this life has grown, as a multiple of the top rung. */
 export const outgrowth = (raw: number) => raw / TIER_AT[10];
 
+/** Since 0.37: beat a world's outer god (realms.ts) and it can't hold you past its top rung. */
+export const outgrowNeed = (l: Life) => (outerBeaten(l, l.world) ? 1 : OUTGROW);
+
+/** Since 0.37: unmaking this world would make the soul's last one (every world unmade, life by life). */
+export const wouldCrown = (l: Life) => !l.flags.allGod && new Set([...everUnmade(l), l.world]).size >= WORLDS.length;
+
 /** Why you can't unmake this world yet, or true. */
 export function canUnmake(l: Life, raw: number): string | true {
   if (l.age < 25) return "From age 25";
   const x = outgrowth(raw);
-  if (x < OUTGROW) return `Your world still holds you: you're at ${Math.round(x * 100)}% of its ceiling (needs ${OUTGROW * 100}%)`;
-  if (!landing(l)) return "There's nowhere left to step out to";
+  const need = outgrowNeed(l);
+  if (x < need)
+    return `Your world still holds you: you're at ${Math.round(x * 100)}% of its ceiling (needs ${need * 100}%${need === OUTGROW ? `, or ${100}% once you've beaten ${outerGodOf(l.world).name}` : ""})`;
+  // The last world has nowhere to step out to, and needs none: you make them all again.
+  if (!landing(l) && !wouldCrown(l)) return "There's nowhere left to step out to";
   return true;
 }
 
@@ -46,7 +57,7 @@ function landing(l: Life): WorldId | undefined {
 /** The Crossroads action that asks the question. */
 export function unmakeActions(c: Ctx, raw: number): ActionDef[] {
   const { l, w } = c;
-  if (outgrowth(raw) < OUTGROW * 0.75) return [];
+  if (outgrowth(raw) < outgrowNeed(l) * 0.75) return [];
   return [
     {
       id: "unmake:world",
@@ -124,6 +135,11 @@ export function unmakeWorld(c: Ctx) {
     `You pulled the thread, and ${from.name} came apart into you: its sky, its gods, its champions${lost ? `, and ${lost === 1 ? "the one person you had left there" : `the ${lost} people you had there`}` : ""}. It will be ${REGROW_LIVES} lives before anything grows where it was.`,
     "death",
   );
-  const to = landing(l);
+  // Since 0.37 the soul keeps count of every world it ever unmade; the last one crowns it (realms.ts).
+  const crowning = wouldCrown(l);
+  crownCheck(c, WORLDS.length);
+  // Crowned, you stay: the last world you unmade grows back around you first.
+  const to = crowning ? undefined : landing(l);
   if (to) crossWorld(c, to);
+  else if (crowning) c.log(`${from.name} grew back around you first, because you wished it. You're standing in it again.`, "power");
 }

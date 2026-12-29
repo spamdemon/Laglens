@@ -3864,3 +3864,38 @@ div[data-page] .page-head ~ .page-head::before, div[data-page] .page-head ~ .pag
 .life-regimen-bar b.hit { background: #e9c46a; }
 .life-style { margin: 4px 0; font-size: 13px; }
 .life-style .chip { font-weight: 600; }
+
+/* Kakusei Life 0.37: your world's underworld and heaven, its outer god, and the crown. */
+.life-wrealms > .sub { margin: 0 0 10px; }
+.life-wrealm-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.life-wrealm { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); }
+.life-wrealm.under { background: linear-gradient(180deg, color-mix(in srgb, #000 10%, transparent), color-mix(in srgb, #3b0d12 45%, transparent)); border-color: color-mix(in srgb, #8c2f39 45%, var(--border)); }
+.life-wrealm.heaven { background: linear-gradient(0deg, color-mix(in srgb, #000 8%, transparent), color-mix(in srgb, #e9d8a6 16%, transparent)); border-color: color-mix(in srgb, #e9c46a 40%, var(--border)); }
+.life-wrealm.ruled { box-shadow: 0 0 14px color-mix(in srgb, var(--shu) 30%, transparent); }
+.life-wrealm h4, .life-outer h4 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
+.life-wrealm h4 small, .life-outer h4 small { display: block; font-weight: 400; font-size: 12px; }
+.life-wrealm-seal, .life-outer-seal { display: grid; place-items: center; flex: 0 0 auto; min-width: 34px; height: 34px; padding: 0 4px; border-radius: 4px; font-weight: 700; font-size: 15px; }
+.life-wrealm.under .life-wrealm-seal { border: 2px solid #8c2f39; color: #f1b7bd; background: color-mix(in srgb, #2a0a0e 75%, transparent); }
+.life-wrealm.heaven .life-wrealm-seal { border: 2px solid #e9c46a; color: #f6e3ad; background: color-mix(in srgb, #4a3d1c 55%, transparent); }
+.life-wrealm > p { margin: 4px 0 8px; }
+.life-wrealm-floors { display: grid; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; }
+.life-wrealm-floors li { display: grid; grid-template-columns: 24px 1fr; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 6px; background: color-mix(in srgb, var(--panel-2) 80%, transparent); border: 1px solid var(--border); font-size: 13px; opacity: 0.6; }
+.life-wrealm-floors li.done { opacity: 1; border-color: color-mix(in srgb, var(--good) 45%, var(--border)); }
+.life-wrealm-floors li.next { opacity: 1; border-color: color-mix(in srgb, var(--shu) 60%, var(--border)); }
+.life-wrealm-floor { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; min-width: 0; }
+.life-wrealm-floor .faint { flex-basis: 100%; font-size: 12px; }
+.life-wrealm-n { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; font-weight: 700; background: var(--surface-2); }
+.life-wrealm-floors li.done .life-wrealm-n { background: var(--good); color: #0b1a10; }
+.life-wrealm-floors li.next .life-wrealm-n { background: var(--shu); color: #fff; }
+.life-outer { margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; border: 1px dashed color-mix(in srgb, #7b5ea7 60%, var(--border)); background: radial-gradient(circle at 12% 30%, color-mix(in srgb, #7b5ea7 22%, transparent), transparent 60%), color-mix(in srgb, #000 16%, transparent); }
+.life-outer.beaten { border-style: solid; border-color: color-mix(in srgb, #e9c46a 50%, var(--border)); }
+.life-outer-seal { border: 2px solid #7b5ea7; color: #d9c8f2; background: color-mix(in srgb, #1d1430 70%, transparent); }
+.life-outer > p { margin: 4px 0 8px; }
+.life-crown { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); }
+.life-crown.crowned { border-color: #e9c46a; box-shadow: 0 0 18px color-mix(in srgb, #e9c46a 30%, transparent); }
+.life-crown h4 { margin: 0 0 4px; }
+.life-crown h4 span[lang="ja"] { color: #e9c46a; }
+.life-crown > p { margin: 2px 0 8px; }
+.life-crown-seals { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.life-crown-seals li { display: grid; place-items: center; min-height: 34px; padding: 2px 4px; border-radius: 4px; font-size: 12px; white-space: nowrap; font-weight: 700; color: var(--muted); background: color-mix(in srgb, var(--muted) 12%, transparent); border: 1px solid var(--border); }
+.life-crown-seals li.on { color: #2a1f05; background: linear-gradient(180deg, #f3dc9c, #c99a2e); border-color: #e9c46a; }
