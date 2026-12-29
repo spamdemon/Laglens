@@ -195,7 +195,7 @@ export function surge(c: Ctx): string | undefined {
   if (n >= SURGE_MAX) return;
   l.flags.surges = n + 1;
   const g = peopleGrowth(l);
-  const line = `Back from the edge, stronger: power ${times(1 + g.surge)} (${times(growthOf(l).total)} in all).`;
+  const line = `${c.pick(["Back from the edge, stronger", "Death came close, and you came back with more", "You crawled back from the brink, and something in you grew", "Nearly gone, then not: stronger for it"])}: power ${times(1 + g.surge)} (${times(growthOf(l).total)} in all).`;
   c.log(line, "power");
   return line;
 }

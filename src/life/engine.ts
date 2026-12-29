@@ -59,6 +59,7 @@ import { challengeBlock, challengeDef, cleanChallenges, CRUEL, hasChallenge } fr
 import { applyBirth } from "./origins.ts";
 import { houseFor, NAME_RARITY_NAME, nameGift, nameRarity } from "./names.ts";
 import { branchText, rollBranch } from "./whatif.ts";
+import { cleanBranch } from "./en.ts";
 import { applyCustom, applyIsekai, type Isekai } from "./starts.ts";
 import { AFTERLIVES, beginAfter, chooseBoon, takeTrial } from "./legacy.ts";
 import { raceExists } from "./races.ts";
@@ -1141,6 +1142,8 @@ export interface NewLife {
   how?: string;
   /** Since 0.33 (challenges.ts): rules that make this life harder. */
   challenges?: string[];
+  /** Since 0.35.2 (en.ts): a friend's birth code's what-if history, instead of rolling one. */
+  branch?: string[];
 }
 
 /** The legacy's gifts to a new life. */
@@ -1310,11 +1313,14 @@ export function newLife(o: NewLife): Result {
     for (const s of ["nose", "ears", "eyes", "touch"] as const) if (l.senses[s]) c.log(`You were born with a keen ${s === "eyes" ? "pair of eyes" : s}.`, "power");
     if (o.start === "isekai" && o.isekai) applyIsekai(c, o.isekai, o.seed);
     else if (o.start === "custom") applyCustom(c, o.picks ?? [], !!o.god);
-    if (!o.mainline) {
-      l.branch = rollBranch(w.id, l.birthYear, () => c.rand());
-      const what = branchText(l);
-      if (what.length) c.log(`This isn't the history everyone knows. In this ${w.name}: ${what.join(" And ")}`, "era");
-    }
+    const shared = cleanBranch(w.id, l.birthYear, o.branch);
+    if (shared) {
+      l.branch = shared;
+      l.flags.coded = 1;
+      c.log(`Born by a birth code: the same ${w.name}, the same year and the same history as the life it came from. The rest is yours.`, "era");
+    } else if (!o.mainline) l.branch = rollBranch(w.id, l.birthYear, () => c.rand());
+    const what = branchText(l);
+    if (what.length) c.log(`This isn't the history everyone knows. In this ${w.name}: ${what.join(" And ")}`, "era");
     l.ap = apFor(l);
     l.sp = spFor(l);
     l.lived = l.age;
@@ -1710,6 +1716,94 @@ function actionDefs(c: Ctx): ActionDef[] {
         const eased = l.conditions.filter((x) => x.id === "bleeding" || x.id === "exhausted" || (x.id === "sick" && c.chance(0.5)));
         l.conditions = l.conditions.filter((x) => !eased.includes(x));
         c.log(`You rested. (+${Math.round(l.stats.health - before)} health)${eased.length ? ` No longer ${eased.map((x) => x.id).join(" or ")}.` : ""}`);
+      },
+    },
+  );
+  // Since 0.35.2: the first years have their own things to do, so a baby's year is more than "rest" (the critic bot found
+  // ages 0 to 4 had two choices and a slow patch at the start of most lives). Small gains, and each a line of its own.
+  const little = (from: number, to: number) => (l.age < from ? `From age ${from}` : l.age > to ? "You've outgrown it" : true);
+  list.push(
+    {
+      id: "play",
+      group: "train",
+      label: "Play",
+      blurb: "Blocks, chases, games with no rules. It's how small people grow.",
+      cost: 1,
+      can: () => little(0, 7),
+      run: (c) => {
+        l.stats.mood = clamp(l.stats.mood + 8);
+        const what = c.pick(["body", "mind", "charm"] as const);
+        c.add(what, 1.5);
+        c.log(
+          c.pick([
+            "You built a tower of cups and knocked it down, laughing.",
+            "You chased the chickens until the chickens chased you.",
+            "You played hide and seek and were found last, asleep.",
+            "You made a kingdom out of sticks and declared yourself its ruler.",
+            "You and the other children played at being heroes. You were the monster, and loved it.",
+          ]) + ` (+1.5 ${what})`,
+        );
+      },
+    },
+    {
+      id: "explore",
+      group: "train",
+      label: "Explore",
+      blurb: "Every corner of home, then the street, then further than you're allowed.",
+      cost: 1,
+      can: () => little(1, 8),
+      run: (c) => {
+        c.add("mind", 1.5);
+        const r = c.rand();
+        if (r < 0.15) {
+          const coins = c.int(1, 6);
+          l.money += coins;
+          c.log(`You found ${c.pick(["a coin wedged between two stones", "a shiny thing in the gutter that turned out to be money", "a lost purse with almost nothing in it"])}. (+${coins})`, "good");
+        } else if (r < 0.22) {
+          l.stats.health = clamp(l.stats.health - 4);
+          c.log(`${c.pick(["You climbed something you shouldn't have, and came down faster.", "You found out what a bee's nest is."])} (−4 health)`, "bad");
+        } else if (r < 0.3 && !l.flags.noEnergy) {
+          c.add("spirit", 1);
+          c.log(`Down a lane you'd never taken, you felt ${w.energy.name} in the air, thick as fog. (+1 ${w.energy.name})`);
+        } else c.log(c.pick(["You found a way onto the roof.", "You followed a cat through three gardens.", "You learned where every path near home goes. (+1.5 mind)", "You found the best hiding place in the whole town."]));
+      },
+    },
+    {
+      id: "stories",
+      group: "people",
+      label: "Listen to stories",
+      blurb: "The old ones know how the world began, and who to be afraid of.",
+      cost: 1,
+      can: () => little(2, 10),
+      run: (c) => {
+        c.add("mind", 2);
+        const era = eraOf(w, yearOf(l));
+        c.log(
+          c.pick([
+            `Someone old told you how ${w.energy.name} first came into the world. You asked for it again the next night.`,
+            `You heard stories of ${era?.name ?? "the old days"}, and who was strong then.`,
+            "A story about a hero who lost everything and won anyway. You acted it out for weeks.",
+            "A story about a monster that eats children who don't sleep. You slept with the lamp on.",
+            `A story about ${w.name}'s strongest, and where they came from. Somewhere like here, it turns out.`,
+          ]) + " (+2 mind)",
+        );
+      },
+    },
+    {
+      id: "mimic",
+      group: "train",
+      label: "Copy the grown-ups",
+      blurb: "The way they stand, breathe and move. Nobody's teaching you yet; you're watching anyway.",
+      cost: 1,
+      can: () => little(3, 5),
+      run: (c) => {
+        const stat = l.flags.noEnergy ? "body" : c.pick(["body", "control"] as const);
+        c.add(stat, 1.5);
+        c.log(
+          stat === "control"
+            ? `You copied the way the grown-ups breathe their ${w.energy.name}. Something in you copied it back. (+1.5 control)`
+            : `You copied the grown-ups' stances until you fell over, then did it again. (+1.5 body)`,
+        );
       },
     },
   );
@@ -2118,6 +2212,18 @@ function actionDefs(c: Ctx): ActionDef[] {
     const why = challengeBlock(l, a.id);
     return why ? { ...a, can: () => why } : a;
   });
+}
+
+/**
+ * Locked for a long while, not just this year: too young, the wrong rank, a style or a power you don't have, the
+ * Crossroads not open. The page folds these away so what you can do stays near the top, and the critic bot only
+ * calls the rest teasers (since 0.35.2; before, only techniques folded). Points, money and health stay in view.
+ */
+export function longLocked(a: ActionView): boolean {
+  if (a.can === true) return false;
+  if (/points left|this year|first$|^Not (enough|this|here|while|for you now)/i.test(a.can)) return false;
+  if (/^Needs \d+ \S+$/.test(a.can)) return false;
+  return /^(Not |Needs:? |Only |From age|From year|From [A-Z]|From the |No .* yet|Reach power|The Crossroads isn't open|Doesn't exist until|Wakes |Tier \d+ needed|Kill a |Learn the basics)/.test(a.can);
 }
 
 export function actions(life: Life): ActionView[] {

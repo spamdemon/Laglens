@@ -23,6 +23,49 @@ export const COMMON_EVENTS: LifeEvent[] = [
     run: (c) => c.add("mind", 2),
   },
   {
+    id: "first-gift",
+    ages: [1, 3],
+    weight: 3,
+    once: true,
+    text: () => "On your birthday they put three things in front of you to see which you'd reach for.",
+    choices: [
+      { id: "sword", label: "The wooden sword", run: (c) => (c.add("body", 2), c.log("You wouldn't let go of it for a year.")) },
+      { id: "book", label: "The picture book", run: (c) => (c.add("mind", 2), c.log("You wore the pages soft.")) },
+      { id: "coin", label: "The coin", run: (c) => ((c.l.money += 2), c.add("charm", 1), c.log("Everyone laughed. Your grandmother said you'd go far.")) },
+    ],
+  },
+  {
+    id: "lost-market",
+    ages: [3, 6],
+    weight: 2.5,
+    once: true,
+    text: () => "You let go of a hand in the market and the crowd closed around you. You're lost.",
+    choices: [
+      { id: "wait", label: "Stay where you are", run: (c) => (c.skill("stillness", 2), c.log("You stood still until they found you. It felt like hours.")) },
+      {
+        id: "search",
+        label: "Find them yourself",
+        run: (c) => {
+          c.add("mind", 2);
+          if (c.chance(0.3)) (c.l.money += 3), c.log("You found your way home on your own, and a coin on the way.", "good");
+          else c.log("You found your way home on your own. Nobody believed you.");
+        },
+      },
+      { id: "cry", label: "Cry until someone comes", run: (c) => (mood(c, -3), c.add("charm", 1), c.log("A kind stranger carried you home on their shoulders.")) },
+    ],
+  },
+  {
+    id: "night-sky",
+    ages: [2, 6],
+    weight: 2,
+    once: true,
+    text: (c) => `You stayed up past dark and saw the sky ${c.pick(["full of falling stars", "lit green at the edges", "with two moons in it, for a moment"])}.`,
+    choices: [
+      { id: "wish", label: "Make a wish", run: (c) => (mood(c, 6), c.log("You never told anyone what you wished for.")) },
+      { id: "wake", label: "Wake everyone up", run: (c) => (c.add("charm", 1), c.log("Nobody believed you, but your father stayed up with you the next night.")) },
+    ],
+  },
+  {
     id: "river",
     ages: [3, 9],
     weight: 2,
@@ -83,7 +126,7 @@ export const COMMON_EVENTS: LifeEvent[] = [
     ages: [1, 12],
     weight: 1.5,
     when: (c) => c.l.people.filter((p) => p.role === "sibling").length < 4 && !!c.person("mother")?.alive,
-    text: () => "You got a new baby sibling.",
+    text: (c) => c.pick(["You got a new baby sibling.", "A new baby came home, red-faced and furious about it.", "You're not the youngest any more."]),
     run: (c) => {
       const s = c.addPerson("sibling", { age: 0, bond: 50 });
       c.log(`Their name is ${s.name}.`);
@@ -102,7 +145,13 @@ export const COMMON_EVENTS: LifeEvent[] = [
     id: "parents-fight",
     ages: [4, 16],
     weight: 1.5,
-    text: () => "Your parents argued all winter.",
+    text: (c) =>
+      c.pick([
+        "Your parents argued all winter.",
+        "Money was tight, and the house was quiet in the wrong way.",
+        "Your parents stopped speaking for a month. Nobody told you why.",
+        "One night you heard your parents shouting about you.",
+      ]),
     run: (c) => mood(c, -10),
   },
   {
@@ -110,10 +159,10 @@ export const COMMON_EVENTS: LifeEvent[] = [
     ages: [6, 15],
     weight: 3,
     when: (c) => c.l.people.filter((p) => p.role === "friend").length < 3,
-    text: () => "You made a friend at school.",
+    text: (c) => c.pick(["You made a friend at school.", "You made a friend the hard way: a fight in the yard, then lunch together.", "Someone shared their lunch with you, and that was that."]),
     run: (c) => {
       const p = c.addPerson("friend", { age: c.l.age, bond: c.int(50, 75), tier: c.tier() });
-      c.log(`${p.name} sat next to you and never left.`, "good");
+      c.log(c.pick([`${p.name} sat next to you and never left.`, `${p.name} is your friend now, whether you like it or not.`, `You and ${p.name} have been inseparable since.`]), "good");
     },
   },
   // ------------------------------------------------------------ growing up
@@ -122,10 +171,16 @@ export const COMMON_EVENTS: LifeEvent[] = [
     ages: [8, 20],
     weight: 3,
     once: true,
-    text: () => "Someone your age beat you, smirked, and told you to try again next year.",
+    text: (c) =>
+      c.pick([
+        "Someone your age beat you, smirked, and told you to try again next year.",
+        "Someone your age beat you in front of everyone, then helped you up, which was worse.",
+        "A kid from the next town beat you without breaking a sweat and asked who was next.",
+        "You lost to someone your age, and they didn't even look back.",
+      ]),
     run: (c) => {
       const p = c.addPerson("rival", { age: c.l.age, bond: 30, tier: Math.min(10, c.tier() + 1) });
-      c.log(`${p.name} is your rival now.`);
+      c.log(c.pick([`${p.name} is your rival now.`, `You'll beat ${p.name} one day. That's settled.`, `${p.name}: you won't forget that name.`]));
     },
   },
   {
@@ -207,7 +262,13 @@ export const COMMON_EVENTS: LifeEvent[] = [
     id: "training-hurt",
     ages: [8, 60],
     weight: 1.5,
-    text: () => "You pushed too hard in training and tore something.",
+    text: (c) =>
+      c.pick([
+        "You pushed too hard in training and tore something.",
+        "One more round, you said. Something gave.",
+        "You trained through the pain until the pain won.",
+        "A bad landing, and you felt something pull.",
+      ]),
     run: (c) => {
       c.wound(2, c.pick(["arms", "legs", "torso"]), "strain");
       c.l.stats.health = clamp(c.l.stats.health - 15);
@@ -217,14 +278,21 @@ export const COMMON_EVENTS: LifeEvent[] = [
     id: "festival",
     ages: [5, 90],
     weight: 2,
-    text: () => "You spent the festival night eating, dancing and watching fireworks.",
+    text: (c) =>
+      c.pick([
+        "You spent the festival night eating, dancing and watching fireworks.",
+        "Lanterns down the whole river for the festival. You stayed out till dawn.",
+        "At the festival you won a game everyone said was rigged.",
+        "Festival night: drums, too much food, and a dance you'll pretend you don't remember.",
+        "You spent the harvest festival carrying things for everyone, and were fed like a hero for it.",
+      ]),
     run: (c) => (mood(c, 10), c.add("charm", 2)),
   },
   {
     id: "exam-nerves",
     ages: [12, 18],
     weight: 1.5,
-    text: () => "Exams. You barely slept for a month.",
+    text: (c) => c.pick(["Exams. You barely slept for a month.", "Exam season: you learned a year's work in three weeks.", "Exams. You did better than you feared and worse than you hoped."]),
     run: (c) => (c.add("mind", 3), mood(c, -5)),
   },
   // ------------------------------------------------------------ grown-up life
@@ -261,7 +329,7 @@ export const COMMON_EVENTS: LifeEvent[] = [
     ages: [14, 90],
     weight: 1,
     when: (c) => c.l.money > 30,
-    text: () => "Thieves broke in while you slept.",
+    text: (c) => c.pick(["Thieves broke in while you slept.", "You came home to a broken lock and an empty drawer.", "Someone picked your pocket in a crowd, and you never felt a thing."]),
     run: (c) => {
       const lost = Math.round(c.l.money * (0.1 + c.rand() * 0.3));
       c.l.money -= lost;

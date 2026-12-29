@@ -2583,6 +2583,13 @@ html[data-font="mincho"] { font-size: 14.5px; }
 /* The start screen's note on whose worlds these are (its own class since 0.33: 0.30's "Only here" plaque took .life-own). */
 .life-own-note { margin: 14px 0 0; }
 .life-start-graves { margin-top: 16px; }
+/* 縁 birth codes (0.35.2): a friend's code, on a thin red thread. */
+.life-code { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 12px; margin: 12px 0 4px; padding: 8px 12px; border-left: 3px solid var(--accent); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%); border-radius: 4px; }
+.life-code label { font-weight: 600; }
+.life-code label span { color: var(--accent); margin-right: 4px; }
+.life-code input { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0.04em; max-width: 280px; }
+.life-code p { grid-column: 1 / -1; margin: 0; }
+.life-code p.bad { color: var(--warning); }
 .life-field input:not([type="radio"]):not([type="checkbox"]):not([type="range"]) {
   font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px; min-width: 0;
 }

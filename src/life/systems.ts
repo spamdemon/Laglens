@@ -591,7 +591,9 @@ export function closeFight(c: Ctx, foe: Foe, opts: FightOpts, st: FightState, ki
   }
   // Since 0.33 beating someone two tiers or more below you teaches your skills no more than a loss does, so a life
   // can't level its skills off bandits it outgrew long ago (the bug hunter's farmed levels; surges follow the same rule).
-  for (const id of kit.used) xpAb(c, id, report.won ? (spar ? 2 : easy ? 1 : 4) : 1);
+  // Since 0.35.2 a rematch you've won before teaches like a spar (the bug hunter found echoes at the Crossroads
+  // giving two or three skill levels a fight, again and again).
+  for (const id of kit.used) xpAb(c, id, report.won ? (spar || opts.practice ? 2 : easy ? 1 : 4) : 1);
   // A turn-based win offers what you could take afterwards instead (battle.ts spoils).
   if (report.won && !spar && !battle && foe.abilities?.length) {
     const take = foe.abilities.find((a) => !l.abilities.some((x) => x.id === a && x.lv >= 10));
@@ -1199,7 +1201,7 @@ export function extraActions(c: Ctx): ActionDef[] {
       run: (c) => {
         const foe: Foe = { name: `${ch.name}'s echo`, rating: ch.power, kind: "echo", tags: ch.tags, abilities: ch.abilities };
         c.setFlag("crossroads", c.flag("crossroads") + 1);
-        const r = c.fight(foe, { lethal: 0.08, title: `Echo: ${ch.name}`, universal: true });
+        const r = c.fight(foe, { lethal: 0.08, title: `Echo: ${ch.name}`, universal: true, practice: beat });
         if (r.won && l.alive) {
           if (!beat) {
             l.flags[`echo:${ch.id}`] = 1;

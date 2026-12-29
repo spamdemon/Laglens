@@ -14,6 +14,7 @@ import { ALL_NAME_GIFTS } from "./names.ts";
 import { BREACHES } from "./skills-breach.ts";
 import { WORLD_ASH } from "./skills-ash.ts";
 import { PACE } from "./skills-pace.ts";
+import { PRICE } from "./skills-price.ts";
 import { CURSE_SKILLS } from "./skills-curse.ts";
 import { curseGain, curseLife } from "./curse-defs.ts";
 import { branchFx, branchGain } from "./whatif.ts";
@@ -89,6 +90,8 @@ export interface AbilityDef {
   life: string;
   /** Its catch. */
   limit: string;
+  /** How a foe who knows it can beat it (since 0.35.2). */
+  counter?: string;
   fx?: Combat;
   lx?: LifeFx;
   /** Paid each fight it's used in: stamina, or years of life. */
@@ -1805,7 +1808,7 @@ const DEFS: AbilityDef[] = [
   },
 ];
 
-DEFS.push(...FOLK_ABILITIES, ...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH, ...PACE, ...CLAN_ARTS, ...WORLD_ARTS, ...CURSE_SKILLS);
+DEFS.push(...FOLK_ABILITIES, ...RACE_SKILLS, ...SOUL_TRAITS, ...GOD_SKILLS, ...ANOMALIES, ...LIGHTS, ...SHADOWS, ...STORY_SETS, ...ADVISOR, ...ALL_NAME_GIFTS, ...BREACHES, WORLD_ASH, ...PACE, ...PRICE, ...CLAN_ARTS, ...WORLD_ARTS, ...CURSE_SKILLS);
 // Race evolutions are race abilities: kept for the life, not carried or passed down.
 DEFS.push(
   ...FORMS.map(

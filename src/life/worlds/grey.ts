@@ -169,7 +169,7 @@ export const grey: World = {
       const fed = c.trait("stall") ? 25 : 0;
       l.flags.hunger = clamp((l.flags.hunger ?? 30) + (l.origin === "half" ? 10 : 18) - fed);
       if ((l.flags.hunger ?? 0) >= 80) {
-        c.log("The hunger is unbearable. You can smell everyone.", "bad");
+        c.log(c.pick(["The hunger is unbearable. You can smell everyone.", "The hunger again: every heartbeat in the room is loud.", "You haven't fed, and the hunger has started talking.", "The hunger keeps you up at night, counting the people next door."]), "bad");
         l.stats.mood = clamp(l.stats.mood - 10);
         l.flags.exposure = clamp((l.flags.exposure ?? 0) + 15);
       }

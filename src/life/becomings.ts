@@ -19,6 +19,9 @@ import { universal } from "./engine.ts";
 import { noteChron } from "./chronicle.ts";
 import { turnDemon } from "./worlds/lantern.ts";
 
+/** "a" or "an" before a rank name (since 0.35.2: "a Ember sent by…"). */
+const an = (w: string) => `${/^[aeiou]/i.test(w) ? "an" : "a"} ${w}`;
+
 export interface Becoming {
   world: WorldId;
   /** The kind, as its world says it: "the Twilight King's demons". */
@@ -445,7 +448,7 @@ export function becomingYear(c: Ctx) {
     // Spurned: for five years after you refuse, the kind tests you.
     const sp = l.flags[`spurned:${b.world}`];
     if (sp !== undefined && c.year - sp <= 5 && c.chance(0.2)) {
-      c.fight(c.foe(Math.min(10, c.tier() + c.pick([0, 0, 1])), b.foeKind, `a ${b.ranks[1]} sent by ${b.lord.name}`), { lethal: 0.4, title: `${b.lord.name} remembers you refused` });
+      c.fight(c.foe(Math.min(10, c.tier() + c.pick([0, 0, 1])), b.foeKind, `${an(b.ranks[1])} sent by ${b.lord.name}`), { lethal: 0.4, title: `${b.lord.name} remembers you refused` });
       return;
     }
     // The call: the head comes in person.
@@ -475,7 +478,7 @@ export function becomingYear(c: Ctx) {
     if (c.chance(0.35)) {
       c.log(`${mine.hunters[0].toUpperCase()}${mine.hunters.slice(1)} came for the head of ${mine.kind}.`, "bad");
       c.fight(c.foe(Math.min(11, c.tier() + 1), "human", mine.hunters), { lethal: 0.4, title: `Hunted: ${mine.hunters}` });
-    } else if (c.chance(0.06)) c.fight(c.foe(Math.min(11, c.tier()), mine.foeKind, `a ${mine.ranks[3]} who wants your seat`), { lethal: 0.4, title: "A challenge for the seat" });
+    } else if (c.chance(0.06)) c.fight(c.foe(Math.min(11, c.tier()), mine.foeKind, `${an(mine.ranks[3])} who wants your seat`), { lethal: 0.4, title: "A challenge for the seat" });
     return;
   }
   // Hunted from the third rank on.
@@ -485,7 +488,7 @@ export function becomingYear(c: Ctx) {
   }
   // Rogue: the head hunts you.
   if (me.rogue) {
-    if (lordOf(l, mine)?.alive && c.chance(0.3)) c.fight(c.foe(Math.min(11, c.tier() + 1), mine.foeKind, `a ${mine.ranks[Math.min(3, me.rank + 1)]} sent by ${mine.lord.name}`), { lethal: 0.5, title: `${mine.lord.name} wants you back` });
+    if (lordOf(l, mine)?.alive && c.chance(0.3)) c.fight(c.foe(Math.min(11, c.tier() + 1), mine.foeKind, `${an(mine.ranks[Math.min(3, me.rank + 1)])} sent by ${mine.lord.name}`), { lethal: 0.5, title: c.pick([`${mine.lord.name} wants you back`, `${mine.lord.name}'s hunters found you`, `Sent by ${mine.lord.name}`, `${mine.lord.name} hasn't forgotten you`]) });
     return;
   }
   // Out of favour: the head sends someone; a bound kind's head can burn you from the inside.
@@ -495,7 +498,7 @@ export function becomingYear(c: Ctx) {
       l.stats.health = clamp(l.stats.health - hurt);
       c.log(`${mine.lord.name}'s blood in you turned on you. (health −${hurt})`, "bad");
       if (l.stats.health <= 0) return c.die(`${mine.lord.name}'s blood turned on you, because ${mine.lord.name === "Sōen" ? "he" : "it"} heard you thinking about leaving.`);
-    } else c.fight(c.foe(Math.min(11, c.tier() + 1), mine.foeKind, `a ${mine.ranks[Math.min(3, me.rank + 1)]} sent by ${mine.lord.name}`), { lethal: 0.4, title: `${mine.lord.name} is displeased` });
+    } else c.fight(c.foe(Math.min(11, c.tier() + 1), mine.foeKind, `${an(mine.ranks[Math.min(3, me.rank + 1)])} sent by ${mine.lord.name}`), { lethal: 0.4, title: `${mine.lord.name} is displeased` });
     return;
   }
   // A scene of the head's story, then the summons.

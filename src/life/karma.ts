@@ -120,7 +120,12 @@ export const MORAL_EVENTS: LifeEvent[] = [
     id: "m-thief",
     ages: [14, 90],
     weight: 2,
-    text: () => "You caught a ragged thief with their hand in your pocket. They beg you to let them go.",
+    text: (c) =>
+      c.pick([
+        "You caught a ragged thief with their hand in your pocket. They beg you to let them go.",
+        "A thin kid tried to run off with your bag. You caught them by the collar, and they burst into tears.",
+        "You caught someone in your house at night, holding the little money you had. They beg you to let them go.",
+      ]),
     choices: [
       { id: "spare", label: "Let them go", run: (c) => (karma(c, 4), mark(c, "mercy"), c.log("They ran, and didn't look back. You hope they eat tonight.", "good")) },
       { id: "guard", label: "Hand them to the guard", run: (c) => (karma(c, 1), (c.l.renown += 1)) },
@@ -135,7 +140,7 @@ export const MORAL_EVENTS: LifeEvent[] = [
     id: "m-lost-child",
     ages: [12, 90],
     weight: 2,
-    text: () => "A small child is crying in the market, lost.",
+    text: (c) => c.pick(["A small child is crying in the market, lost.", "A little one is standing alone at the crossroads, too scared to cry.", "A child grabs your sleeve in the crowd: they can't find their mother."]),
     choices: [
       { id: "help", label: "Find their family", run: (c) => (karma(c, 4), mark(c, "kind"), (c.l.stats.mood = clamp(c.l.stats.mood + 3))) },
       { id: "walk", label: "Someone else will", run: (c) => karma(c, -1) },

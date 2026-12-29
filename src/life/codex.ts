@@ -170,6 +170,7 @@ function build(): CodexEntry[] {
         `In a fight: ${d.combat}`,
         `In life: ${d.life}`,
         `Catch: ${d.limit}`,
+        d.counter ? `Beaten by: ${d.counter}` : "",
         d.cost?.stamina ? `Costs ${d.cost.stamina} stamina a fight.` : "",
         d.cost?.life ? `Costs about ${d.cost.life} years of life each fight.` : "",
         `Comes from: ${d.from.map((f) => SOURCE_NAME[f]).join("; ")}.`,

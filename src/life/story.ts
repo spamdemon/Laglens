@@ -62,8 +62,11 @@ export function storyYear(c: Ctx) {
   for (const m of STORY_MARKS) {
     if (has(l, m.id) || !storyMet(l, m)) continue;
     if (has(l, m.opposite)) {
-      // Only a deed done over and over again can push out its opposite.
+      // Only a deed done over and over again can push out its opposite, and only one done more often than the
+      // opposite's own deed (since 0.35.2: with both done often, the two pushed each other out every year).
       if (!m.marks || marks(l, m) < (m.need ?? 1) * 2) continue;
+      const opp = STORY_MARKS.find((x) => x.id === m.opposite);
+      if (opp?.marks && marks(l, m) <= marks(l, opp)) continue;
       l.abilities = l.abilities.filter((a) => a.id !== m.opposite);
       c.log(`${abilityDef(m.id)!.name} pushed ${abilityDef(m.opposite)!.name} out of you.`, m.side === "light" ? "good" : "bad");
     }

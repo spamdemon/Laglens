@@ -268,6 +268,11 @@ function SkillRow(props: { life: Life; id: string; lv: number; xp: number; open:
           <p className="life-skill-line limit">
             <b>Catch:</b> {d.limit}
           </p>
+          {d.counter && (
+            <p className="life-skill-line limit">
+              <b>Beaten by:</b> {d.counter}
+            </p>
+          )}
           {pace.length > 0 && (
             <p className="life-skill-line pace">
               <b>Pace:</b> {pace.join(" · ")}

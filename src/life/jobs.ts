@@ -98,7 +98,7 @@ function learn(c: Ctx, j: Job, base: number) {
   const gain = Math.round(base * learnRate(l, j) * 10) / 10;
   l.jobs = { ...(l.jobs ?? {}), [j.id]: Math.round((jobXp(l, j.id) + gain) * 10) / 10 };
   const after = jobRank(jobXp(l, j.id));
-  if (after > before) c.log(`You're ${after === JOB_RANKS.length - 1 ? `a Grandmaster ${j.name} now: ${j.title}` : `a ${JOB_RANKS[after].name} ${j.name} now`}.`, "power");
+  if (after > before) c.log(`You're ${after === JOB_RANKS.length - 1 ? `a Grandmaster ${j.name} now: ${j.title}` : `${/^[AEIOU]/.test(JOB_RANKS[after].name) ? "an" : "a"} ${JOB_RANKS[after].name} ${j.name} now`}.`, "power");
 }
 
 /** What a shift brings, by trade. */

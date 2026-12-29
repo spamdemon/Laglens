@@ -602,15 +602,21 @@ export function undyingYear(c: Ctx) {
   if (l.alive && l.pact?.kind === "contract") karma(c, 1);
   // The power and blade terms take a tithe every year (since 0.34).
   if (l.alive && l.pact && termsOf(l) !== "years") {
+    // Paid every year, but said the first year, every fifth year and when it's a lot (since 0.35.2: the same line
+    // every year was the critic bot's most repeated).
+    const paid = (l.flags.tithes ?? 0) + 1;
+    l.flags.tithes = paid;
+    const say = (n: number) => paid === 1 || paid % 5 === 0 || n >= 100;
+    const every = paid > 1 ? " It's taken every year." : "";
     if (l.pact.kind === "pact") {
       const fee = Math.floor(l.money * 0.05);
       l.money -= fee;
       l.stats.health = clamp(l.stats.health - 3);
-      c.log(`The ${pactName(l)} took its tithe: ${fee} money, and a little of your blood (health −3).`, "bad");
+      if (say(fee)) c.log(`The ${pactName(l)} took its tithe: ${fee} money, and a little of your blood (health −3).${every}`, "bad");
     } else {
       const gift = Math.floor(l.money * 0.1);
       l.money -= gift;
-      c.log(`You gave a tenth of what you have to the poor, as the ${pactName(l)}'s contract asks (${gift} money).`);
+      if (say(gift)) c.log(`You gave a tenth of what you have to the poor, as the ${pactName(l)}'s contract asks (${gift} money).${every}`);
     }
   }
   if (l.alive && l.flags["vow:days"]) l.stats.mood = clamp(l.stats.mood + 3);

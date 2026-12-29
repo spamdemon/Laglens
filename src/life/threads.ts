@@ -185,7 +185,9 @@ function runPick(c: Ctx, t: Thread, p: Pick) {
   const o = p.out;
   if (isCheck(o)) apply(c, c.chance(oddsOf(c, o)) ? o.win : o.lose, who, t);
   else if (isBrawl(o)) {
-    const [up, name, lethal] = o.fight;
+    // The foe's name can name who it's about too (since 0.35.2: "the one {p} owes" reached the grave unfilled).
+    const [up, raw, lethal] = o.fight;
+    const name = fill(c, raw, who);
     const won = c.fight(c.foe(clamp(c.tier() + up, 1, 10), c.w.foeKind, name), { lethal, title: name.replace(/^./, (x) => x.toUpperCase()) }).won;
     if (c.l.alive) apply(c, won ? o.win : o.lose, who, t);
   } else apply(c, o, who, t);

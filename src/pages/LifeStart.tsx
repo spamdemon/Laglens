@@ -14,6 +14,7 @@ import { WorldMap } from "./LifeSoul";
 import { GodPanel, SpinPanel } from "./LifeSpin";
 import { BIRTHS, birthDef, birthPlaces } from "../life/origins";
 import { CHALLENGES } from "../life/challenges";
+import { readCode } from "../life/en";
 
 type Mode = "born" | "isekai" | "god";
 const MODES: { id: Mode; label: string; blurb: string }[] = [
@@ -68,7 +69,12 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
   const [how, setHow] = useState("");
   const [vows, setVows] = useState<string[]>([]);
 
-  const usedYear = pickYear && !anyYear ? year : undefined;
+  // Since 0.35.2: a friend's birth code (縁) sets the world, the year, its history and the challenges; the spin stays yours.
+  const [codeText, setCodeText] = useState("");
+  const read = mode === "born" && codeText.trim() ? readCode(codeText, openIds) : undefined;
+  const parsed = typeof read === "object" ? read : undefined;
+  const code = parsed && parsed.world === worldId ? parsed : undefined;
+  const usedYear = code ? code.year : pickYear && !anyYear ? year : undefined;
   const era = eraOf(w, year);
   const baseSpin = spins[worldId] ?? spinAll(worldId, spinSeed);
   const origins = originsFor(w, usedYear ?? baseSpin.year);
@@ -102,6 +108,13 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
     if (where && !places.some((p) => p.id === where)) setWhere("");
   }, [where, places]);
   const vow = (id: string) => setVows((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
+  // A code that reads right takes you to its world and sets its challenges (you can still add more).
+  const codeKey = parsed ? `${parsed.world}|${parsed.vows.join()}` : "";
+  useEffect(() => {
+    if (!parsed) return;
+    setWorldId(parsed.world);
+    setVows(parsed.vows);
+  }, [codeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function born() {
     const s = newSeed();
@@ -112,7 +125,7 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
     } else if (mode === "god" && god) {
       const sp = { ...godSpun, family: godSpun.family.trim() || baseSpin.family };
       props.onBorn(newLife({ ...base, where: where || undefined, year: sp.year, world: worldId, origin: sp.origin, start: "custom", race: sp.race, picks: chosen, god: true, spun: sp }));
-    } else props.onBorn(newLife({ ...base, where: where || undefined, world: worldId, origin: spun.origin, spun }));
+    } else props.onBorn(newLife({ ...base, where: where || undefined, world: worldId, origin: spun.origin, spun, ...(code ? { branch: code.branch } : {}) }));
   }
 
   return (
@@ -244,6 +257,31 @@ export function StartScreen(props: { graveyard: ReactNode; legacy: Legacy; onBor
               </p>
             </div>
           </>
+        )}
+
+        {mode === "born" && (
+          <div className="life-code">
+            <label htmlFor="life-code-in">
+              <span lang="ja">縁</span> A friend's birth code
+            </label>
+            <input
+              id="life-code-in"
+              value={codeText}
+              onChange={(e) => setCodeText(e.target.value.slice(0, 40))}
+              placeholder="tenka-975-0-0-ab"
+              spellCheck={false}
+              autoComplete="off"
+            />
+            <p className={`faint small ${typeof read === "string" ? "bad" : ""}`} role="status">
+              {parsed && !code
+                ? `That code is for ${WORLDS.find((x) => x.id === parsed.world)!.name}: pick it again above to use the code.`
+                : code
+                ? `Born into the same ${WORLDS.find((x) => x.id === code.world)!.name}, in year ${code.year}, ${code.branch.length ? `on its what-if history (${code.branch.length} ${code.branch.length === 1 ? "twist" : "twists"})` : "on the history everyone knows"}${code.vows.length ? `, with ${code.vows.length === 1 ? "its challenge" : `its ${code.vows.length} challenges`}` : ""}. Your spin, your dice and your legacy stay your own.`
+                : typeof read === "string"
+                  ? read
+                  : "A code from a friend's life (its Birth code button) puts you in the same version of their world: same year, same history, same challenges. Nothing goes online."}
+            </p>
+          </div>
         )}
 
         {mode === "born" && (

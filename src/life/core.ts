@@ -828,6 +828,8 @@ export interface FightOpts {
   terrain?: string;
   /** They're wanted alive: subdue them (a mission's capture). */
   alive?: boolean;
+  /** A rematch you've won before (since 0.35.2): your skills learn from it as from a spar. */
+  practice?: boolean;
 }
 
 export interface FightReport {

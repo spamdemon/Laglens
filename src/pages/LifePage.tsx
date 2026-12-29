@@ -3,6 +3,7 @@
 // being played and the graveyard are kept by the Rust core (life.rs).
 import { livedOf, livedText } from "../life/reckoning";
 import { challengeDef } from "../life/challenges";
+import { lifeCode } from "../life/en";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   lifeAbandon,
@@ -33,6 +34,7 @@ import {
   continueAs,
   eraOf,
   grave,
+  longLocked,
   originOf,
   originsFor,
   raceOf,
@@ -343,6 +345,15 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
       const got = next.find((x) => !before.has(x.n));
       notify(`${got ? `${got.name} ${got.family}`.trim() : "The life"} is on the shelf now: take it up to play.`);
     });
+  // Since 0.35.2: the birth code (縁) shares this world, year, history and vows, never the spin.
+  const copyCode = () => {
+    if (!life) return;
+    const code = lifeCode(life);
+    navigator.clipboard
+      .writeText(code)
+      .then(() => notify(`Birth code copied: ${code}. A friend enters it on the start screen to be born into this same ${world(life.world).name}, with their own spin.`))
+      .catch((e) => notify(`Couldn't copy: ${errMsg(e)}`));
+  };
   const copyNotes = () =>
     life &&
     navigator.clipboard
@@ -483,6 +494,9 @@ export function LifePage(props: { notify: (msg: string) => void; active: boolean
         <div className="row-actions">
           <button className="btn" title="Copies this life's numbers (fights, moves, missions, deaths), no story text, to paste into a playtest report" onClick={copyNotes}>
             Copy playtest notes
+          </button>
+          <button className="btn" title="Copies a short code for this world, year, history and challenges. A friend enters it on the start screen to be born into the same world, with their own spin." onClick={copyCode}>
+            <span lang="ja">縁</span> Birth code
           </button>
           <button className="btn" onClick={() => (life.alive ? setConfirm("new") : startOver())}>
             New life
@@ -886,7 +900,7 @@ function ActionButton(props: { a: ActionView; onAct: (id: string) => void }) {
 function ActionList(props: { life: Life; group: ActionView["group"]; onAct: (id: string) => void; filter?: (a: ActionView) => boolean; lockedLabel?: string }) {
   const all = actions(props.life).filter((a) => a.group === props.group && (props.filter ? props.filter(a) : true));
   // Things you could never do yet go in a fold, so what you can do stays near the top.
-  const hidden = (a: ActionView) => a.can !== true && /^(Not |Needs |Only |From year|No .* yet)/.test(a.can) && a.id.startsWith("tech:");
+  const hidden = longLocked;
   const shown = all.filter((a) => !hidden(a));
   const locked = all.filter(hidden);
   if (!all.length) return <p className="faint">Nothing here yet.</p>;

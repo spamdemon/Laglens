@@ -238,10 +238,12 @@ function play(h, l, r, style, where, years) {
       const next = res.life;
       if (JSON.stringify(next) === was) h.note(false, "does-nothing", shape(a.id), `${a.id} was open but did nothing`, { ...where, age: l.age, act: a.id });
       const k = shape(a.id);
-      const u = used.get(k) ?? { n: 0, lv: 0 };
+      // A farm is the same thing done again and again (since 0.35.2 counted by the action itself, so first wins
+      // over three different champions of one world don't read as one champion farmed).
+      const u = used.get(a.id) ?? { n: 0, lv: 0, k };
       u.n++;
       u.lv += levelsGained(before, next);
-      used.set(k, u);
+      used.set(a.id, u);
       if (a.cost === 0 && next.money >= l.money) {
         const n = (free.get(k) ?? 0) + 1;
         free.set(k, n);
@@ -269,7 +271,7 @@ function play(h, l, r, style, where, years) {
     }
   }
   // Fights and training level skills as they're used, about one a go; two or more a go, again and again, is a farm.
-  for (const [k, u] of used) if (u.n >= 8 && u.lv / u.n >= 2) h.note(false, "farmed-levels", k, `${k} gave ${u.lv} skill levels in ${u.n} goes`, where);
+  for (const u of used.values()) if (u.n >= 8 && u.lv / u.n >= 2) h.note(false, "farmed-levels", u.k, `${u.k} gave ${u.lv} skill levels in ${u.n} goes`, where);
   if (!l.alive) h.deaths.set(l.cause ?? "?", (h.deaths.get(l.cause ?? "?") ?? 0) + 1);
   const rk = l.reckon ?? {};
   const add = (k, v) => {
