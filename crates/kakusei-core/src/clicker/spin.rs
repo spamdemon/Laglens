@@ -35,7 +35,15 @@ pub const GUARD_H: i32 = 64;
 pub const LOOK_MS: u64 = 250;
 /// How much of the rarity box must be the colour.
 pub const COLOUR_SHARE: f64 = 0.10;
+/// How near a pixel must be to the rarity colour (straight-line distance, since 0.35.2;
+/// before, 40 each way let gold pass for orange).
 pub const COLOUR_NEAR: i32 = 40;
+/// After the wait, the longest it waits more for the box to hold still before reading (since 0.35.2).
+pub const STEADY_MS: u64 = 3000;
+/// Between two reads of a box that matched: a hit counts once two looks in a row agree (since 0.35.2).
+pub const CONFIRM_MS: u64 = 300;
+/// The longest side Windows reads in one go.
+pub const READ_MAX_SIDE: u32 = 2600;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
@@ -198,13 +206,48 @@ fn wants_rarity(s: &Spin) -> bool {
 
 // ---------------------------------------------------------------- reading
 
-/// Lower case, letters and numbers only, in words.
+/// A letter without its accent: "Ryū" reads as "Ryu" (since 0.35.2).
+fn plain(c: char) -> char {
+    match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
+        'ç' | 'ć' | 'č' => 'c',
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => 'e',
+        'ì' | 'í' | 'î' | 'ï' | 'ī' | 'į' | 'ı' => 'i',
+        'ñ' | 'ń' | 'ň' => 'n',
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => 'o',
+        'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' | 'ų' => 'u',
+        'ý' | 'ÿ' => 'y',
+        'ś' | 'š' => 's',
+        'ź' | 'ż' | 'ž' => 'z',
+        c => c,
+    }
+}
+
+/// A word as it's compared: digits that reading often puts for letters in a
+/// word ("Drag0n", "K1tsune", "Ma5k") and "rn" for "m" are evened out on both sides.
+fn even(w: &str) -> String {
+    let w = if w.chars().any(char::is_alphabetic) && w.chars().any(|c| c.is_ascii_digit()) {
+        w.chars()
+            .map(|c| match c {
+                '0' => 'o',
+                '1' => 'i',
+                '5' => 's',
+                c => c,
+            })
+            .collect()
+    } else {
+        w.to_string()
+    };
+    w.replace("rn", "m").replace("vv", "w")
+}
+
+/// Lower case, letters and numbers only, without accents, in words.
 pub fn words(s: &str) -> Vec<String> {
     s.chars()
-        .map(|c| if c.is_alphanumeric() { c.to_lowercase().next().unwrap_or(c) } else { ' ' })
+        .map(|c| if c.is_alphanumeric() { plain(c.to_lowercase().next().unwrap_or(c)) } else { ' ' })
         .collect::<String>()
         .split_whitespace()
-        .map(str::to_string)
+        .map(even)
         .collect()
 }
 
@@ -282,7 +325,95 @@ pub fn changed(a: &Frame, b: &Frame) -> bool {
 }
 
 fn near(p: (u8, u8, u8), c: Rgb) -> bool {
-    (p.0 as i32 - c[0] as i32).abs() <= COLOUR_NEAR && (p.1 as i32 - c[1] as i32).abs() <= COLOUR_NEAR && (p.2 as i32 - c[2] as i32).abs() <= COLOUR_NEAR
+    let d = |a: u8, b: u8| (a as i32 - b as i32).pow(2);
+    d(p.0, c[0]) + d(p.1, c[1]) + d(p.2, c[2]) <= COLOUR_NEAR * COLOUR_NEAR
+}
+
+/// How many times bigger a box is read: letters 40 to 50 pixels high read best,
+/// and Windows reads at most `max_side` pixels each way.
+pub fn read_scale(f: &Frame, max_side: u32) -> u32 {
+    let k = 48u32.div_ceil(f.h.max(1)).clamp(1, 4);
+    k.min((max_side / f.w.max(f.h).max(1)).max(1))
+}
+
+/// The box `k` times bigger, smoothly (blocky letters read worse).
+pub fn scaled(f: &Frame, k: u32) -> Frame {
+    if k <= 1 || f.w == 0 || f.h == 0 || f.px.len() < (f.w * f.h * 4) as usize {
+        return f.clone();
+    }
+    let (w, h) = (f.w * k, f.h * k);
+    let mut px = Vec::with_capacity((w * h * 4) as usize);
+    let at = |x: u32, y: u32, i: usize| f.px[((y.min(f.h - 1) * f.w + x.min(f.w - 1)) * 4) as usize + i] as f32;
+    for y in 0..h {
+        let fy = ((y as f32 + 0.5) / k as f32 - 0.5).max(0.0);
+        let (y0, ty) = (fy as u32, fy.fract());
+        for x in 0..w {
+            let fx = ((x as f32 + 0.5) / k as f32 - 0.5).max(0.0);
+            let (x0, tx) = (fx as u32, fx.fract());
+            for i in 0..3 {
+                let top = at(x0, y0, i) * (1.0 - tx) + at(x0 + 1, y0, i) * tx;
+                let bottom = at(x0, y0 + 1, i) * (1.0 - tx) + at(x0 + 1, y0 + 1, i) * tx;
+                px.push((top * (1.0 - ty) + bottom * ty).round() as u8);
+            }
+            px.push(255);
+        }
+    }
+    Frame { w, h, px }
+}
+
+/// The box made easy to read (since 0.35.2): grey, dark letters on white
+/// whether the game's are light or dark, coloured or glowing, with a white
+/// margin. Letters are taken to be the smaller part of the box.
+pub fn for_reading(f: &Frame, max_side: u32) -> Frame {
+    const PAD: u32 = 12;
+    if f.w == 0 || f.h == 0 || f.px.len() < (f.w * f.h * 4) as usize {
+        return f.clone();
+    }
+    let big = scaled(f, read_scale(f, max_side.saturating_sub(PAD * 2).max(1)));
+    let grey: Vec<u8> = big.px.chunks_exact(4).map(|p| ((p[2] as u32 * 299 + p[1] as u32 * 587 + p[0] as u32 * 114) / 1000) as u8).collect();
+    // Otsu's split between the two kinds of pixel.
+    let mut hist = [0u64; 256];
+    for &g in &grey {
+        hist[g as usize] += 1;
+    }
+    let total = grey.len() as f64;
+    let sum: f64 = hist.iter().enumerate().map(|(i, &n)| i as f64 * n as f64).sum();
+    let (mut below, mut below_sum, mut best, mut cut) = (0f64, 0f64, -1f64, 128u8);
+    for (i, &n) in hist.iter().enumerate() {
+        below += n as f64;
+        below_sum += i as f64 * n as f64;
+        let above = total - below;
+        if below == 0.0 || above == 0.0 {
+            continue;
+        }
+        let (m0, m1) = (below_sum / below, (sum - below_sum) / above);
+        let between = below * above * (m0 - m1) * (m0 - m1);
+        if between > best {
+            best = between;
+            cut = i as u8;
+        }
+    }
+    let light = grey.iter().filter(|&&g| g > cut).count();
+    let letters_light = light * 2 < grey.len();
+    let (w, h) = (big.w + PAD * 2, big.h + PAD * 2);
+    let mut px = vec![255u8; (w * h * 4) as usize];
+    for y in 0..big.h {
+        for x in 0..big.w {
+            let g = grey[(y * big.w + x) as usize];
+            let letter = if letters_light { g > cut } else { g <= cut };
+            if letter {
+                let i = (((y + PAD) * w + x + PAD) * 4) as usize;
+                px[i..i + 3].fill(0);
+            }
+        }
+    }
+    Frame { w, h, px }
+}
+
+/// Of a few readings of one box, the one that looks most like words.
+pub fn best(readings: &[String]) -> String {
+    let score = |t: &str| t.chars().map(|c| if c.is_alphanumeric() { 2 } else if c.is_whitespace() { 0 } else { -3 }).sum::<i32>();
+    readings.iter().max_by_key(|t| score(t)).cloned().unwrap_or_default()
 }
 
 /// How much of the box is near the colour, 0 to 1.
@@ -343,6 +474,10 @@ pub fn picture(f: &Frame) -> String {
 pub trait Eyes {
     fn grab(&self, r: Rect) -> Result<Frame, String>;
     fn read(&self, f: &Frame) -> Result<String, String>;
+    /// Every way it can read the box (since 0.35.2 on Windows: as it is, and made easy to read).
+    fn readings(&self, f: &Frame) -> Result<Vec<String>, String> {
+        self.read(f).map(|t| vec![t])
+    }
     /// A sound to say it got one.
     fn chime(&self);
 }
@@ -361,6 +496,9 @@ pub struct Seen {
     pub hit: Option<String>,
     /// The box changed after the spin.
     pub changed: bool,
+    /// The box held still before it was read (since 0.35.2); when it never did,
+    /// the result may have been read while it was still moving.
+    pub still: bool,
 }
 
 #[derive(Debug, Default)]
@@ -474,6 +612,9 @@ pub fn guard(eyes: &dyn Eyes, p: Point, screen: Rect) -> Result<(), String> {
     }
 }
 
+/// What one look at the boxes read: the name, the rarity, and what on the list it matched.
+type Look = (Option<String>, Option<String>, Option<String>);
+
 macro_rules! tri {
     ($e:expr) => {
         match $e {
@@ -535,28 +676,72 @@ pub fn run_spin(s: &Spin, m: Option<&Macro>, run: &Run, eyes: &dyn Eyes, log: &M
                 moved = changed(&before, &tri!(eye(eyes.grab(watch))));
             }
         }
-        // Read.
-        let name = match s.name_box {
-            Some(r) => Some(tri!(eye(eyes.grab(r).and_then(|f| eyes.read(&f)))).split_whitespace().collect::<Vec<_>>().join(" ")),
-            None => None,
-        };
-        let (rarity, rarity_hit) = match (s.rarity_box, s.rarity_by) {
-            (Some(r), RarityBy::Text) => {
-                let t = tri!(eye(eyes.grab(r).and_then(|f| eyes.read(&f)))).split_whitespace().collect::<Vec<_>>().join(" ");
-                let hit = found_in(&t, &s.rarities).map(str::to_string);
-                (Some(t), hit)
+        // Then wait for the box to hold still, so a name still flicking past isn't read (since 0.35.2).
+        let mut last = tri!(eye(eyes.grab(watch)));
+        moved = moved || changed(&before, &last);
+        let mut still = false;
+        let mut extra = 0;
+        while extra < STEADY_MS {
+            tri!(run.wait(LOOK_MS));
+            extra += LOOK_MS;
+            let now = tri!(eye(eyes.grab(watch)));
+            moved = moved || changed(&before, &now);
+            if !changed(&last, &now) {
+                still = true;
+                break;
             }
-            (Some(r), RarityBy::Colour) => {
-                let f = tri!(eye(eyes.grab(r)));
-                let yes = s.colour.is_some_and(|c| share(&f, c) >= COLOUR_SHARE);
-                (Some(if yes { "Your colour" } else { "Another colour" }.to_string()), yes.then(|| "your rarity colour".to_string()))
-            }
-            (None, _) => (None, None),
+            last = now;
+        }
+        // Read every way it can; a reading on the list wins, else the one most like words.
+        let look = || -> Result<Look, End> {
+            let tidy = |all: Vec<String>| all.into_iter().map(|t| t.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>();
+            let pick = |all: Vec<String>, list: &[String]| -> (String, Option<String>) {
+                match all.iter().find_map(|t| found_in(t, list).map(|h| (t.clone(), h.to_string()))) {
+                    Some((t, h)) => (t, Some(h)),
+                    None => (best(&all), None),
+                }
+            };
+            let (name, name_hit) = match s.name_box {
+                Some(r) => {
+                    let (t, h) = pick(tidy(eye(eyes.grab(r).and_then(|f| eyes.readings(&f)))?), &s.keep);
+                    (Some(t), h)
+                }
+                None => (None, None),
+            };
+            let (rarity, rarity_hit) = match (s.rarity_box, s.rarity_by) {
+                (Some(r), RarityBy::Text) => {
+                    let (t, h) = pick(tidy(eye(eyes.grab(r).and_then(|f| eyes.readings(&f)))?), &s.rarities);
+                    (Some(t), h)
+                }
+                (Some(r), RarityBy::Colour) => {
+                    let f = eye(eyes.grab(r))?;
+                    let yes = s.colour.is_some_and(|c| share(&f, c) >= COLOUR_SHARE);
+                    (Some(if yes { "Your colour" } else { "Another colour" }.to_string()), yes.then(|| "your rarity colour".to_string()))
+                }
+                (None, _) => (None, None),
+            };
+            Ok((name, rarity, name_hit.or(rarity_hit)))
         };
-        let name_hit = name.as_deref().and_then(|t| found_in(t, &s.keep)).map(str::to_string);
-        let hit = name_hit.or(rarity_hit);
+        let (mut name, mut rarity, mut hit) = tri!(look());
+        // A hit counts once two looks in a row agree, so one misreading never stops it (since 0.35.2).
+        if hit.is_some() {
+            let mut agreed = false;
+            for _ in 0..2 {
+                tri!(run.wait(CONFIRM_MS));
+                let again = tri!(look());
+                let same = again.2.is_some() && again.2 == hit;
+                (name, rarity, hit) = again;
+                if same || hit.is_none() {
+                    agreed = same;
+                    break;
+                }
+            }
+            if !agreed {
+                hit = None;
+            }
+        }
         let words_seen = format!("{} {}", name.as_deref().unwrap_or(""), rarity.as_deref().unwrap_or(""));
-        lock().add(Seen { n, name, rarity, hit: hit.clone(), changed: moved });
+        lock().add(Seen { n, name, rarity, hit: hit.clone(), changed: moved, still });
         told();
         if hit.is_some() {
             eyes.chime_if(s.sound);
@@ -618,6 +803,57 @@ mod tests {
         assert!(matches("Legendery", "Legendary"));
         assert!(matches("1/1000", "1 1000"));
         assert_eq!(found_in("Mythic", &["Legendary".into(), " Mythic ".into()]), Some("Mythic"));
+    }
+
+    #[test]
+    fn accents_and_common_misreadings_are_evened_out() {
+        assert!(matches("Ryu", "Ryū"), "an accent the game shows and reading drops");
+        assert!(matches("RYŪ", "ryu"));
+        assert!(matches("Drag0n", "Dragon"));
+        assert!(matches("K1tsune", "Kitsune"));
+        assert!(matches("Storrn", "Storm"));
+        assert!(matches("1/1000", "1 1000"), "numbers alone stay numbers");
+        assert!(!matches("Moss", "Mass"), "a different short name isn't a slip");
+        assert!(!matches("Amber", "Ember"));
+    }
+
+    #[test]
+    fn near_colours_are_near_and_gold_isnt_orange() {
+        assert_eq!(share(&solid([255, 200, 50], 4), [255, 200, 50]), 1.0);
+        assert_eq!(share(&solid([250, 195, 60], 4), [255, 200, 50]), 1.0);
+        assert_eq!(share(&solid([255, 160, 40], 4), [255, 200, 50]), 0.0, "orange isn't gold");
+    }
+
+    /// Letters as squares: `on` where a letter is, `ink` on `paper`.
+    fn sign(ink: Rgb, paper: Rgb) -> Frame {
+        let (w, h) = (40u32, 12u32);
+        let px = (0..w * h)
+            .flat_map(|i| {
+                let (x, y) = (i % w, i / w);
+                let c = if (3..9).contains(&y) && x % 8 < 3 { ink } else { paper };
+                [c[2], c[1], c[0], 255]
+            })
+            .collect();
+        Frame { w, h, px }
+    }
+
+    #[test]
+    fn boxes_are_made_easy_to_read() {
+        // Light glowing letters on dark, and dark letters on light, both come out dark on white.
+        for f in [sign([255, 220, 120], [30, 10, 40]), sign([20, 20, 20], [240, 240, 230])] {
+            let r = for_reading(&f, READ_MAX_SIDE);
+            assert_eq!(r.w, 40 * 4 + 24, "4 times bigger with a margin");
+            assert_eq!(r.h, 12 * 4 + 24);
+            assert_eq!(&r.px[..3], &[255, 255, 255], "the margin is white");
+            let dark = r.px.chunks_exact(4).filter(|p| p[0] == 0).count();
+            let all = r.px.len() / 4;
+            assert!(dark > 0 && dark * 4 < all, "letters dark, the rest white: {dark} of {all}");
+        }
+        // Never bigger than Windows reads.
+        let wide = Frame { w: 1200, h: 10, px: vec![9; 1200 * 10 * 4] };
+        assert_eq!(read_scale(&wide, READ_MAX_SIDE), 2);
+        assert!(scaled(&wide, read_scale(&wide, READ_MAX_SIDE)).w <= READ_MAX_SIDE);
+        assert_eq!(best(&["K!tsu|\\e".into(), "Kitsune".into()]), "Kitsune");
     }
 
     #[test]
@@ -687,15 +923,15 @@ mod tests {
     #[test]
     fn what_it_says_at_the_end() {
         let mut log = Log::default();
-        log.add(Seen { n: 1, name: Some("Stone".into()), rarity: Some("Common".into()), hit: None, changed: true });
-        log.add(Seen { n: 2, name: Some("stone".into()), rarity: Some("Common".into()), hit: None, changed: true });
+        log.add(Seen { n: 1, name: Some("Stone".into()), rarity: Some("Common".into()), hit: None, changed: true, still: true });
+        log.add(Seen { n: 2, name: Some("stone".into()), rarity: Some("Common".into()), hit: None, changed: true, still: true });
         assert_eq!(ended(&log), "Spun 2 times without getting one on your list.");
         assert_eq!(log.tally, vec![("Stone".to_string(), 2)]);
-        log.add(Seen { n: 3, name: Some("KITSUNE CLAN".into()), rarity: None, hit: Some("Kitsune".into()), changed: true });
+        log.add(Seen { n: 3, name: Some("KITSUNE CLAN".into()), rarity: None, hit: Some("Kitsune".into()), changed: true, still: true });
         assert_eq!(ended(&log), "Got \u{201c}Kitsune\u{201d} on spin 3 (read \u{201c}KITSUNE CLAN\u{201d}).");
         assert_eq!(log.status(100).history[0].n, 3, "newest first");
         let mut exact = Log::default();
-        exact.add(Seen { n: 1, name: Some("Kitsune".into()), rarity: None, hit: Some("Kitsune".into()), changed: true });
+        exact.add(Seen { n: 1, name: Some("Kitsune".into()), rarity: None, hit: Some("Kitsune".into()), changed: true, still: true });
         assert_eq!(ended(&exact), "Got \u{201c}Kitsune\u{201d} on spin 1.");
     }
 }

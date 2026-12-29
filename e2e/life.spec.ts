@@ -5,6 +5,7 @@
 // v0.20: worlds that open one by one, the Soul and Gods tabs, judgment, the
 // stall, the time loop, the Plain World and custom starts.
 import { expect, test, type Page } from "@playwright/test";
+import { codeOf } from "../src/life/en";
 
 let consoleErrors: string[] = [];
 
@@ -1657,4 +1658,47 @@ test("v0.34: becomings: the Twilight King's demons as a string of lanterns, the 
   await expect(out).toContainText("Shūen, the God of Ending (終焉), rules them.");
   await expect(out.getByRole("list", { name: "Ranks of the heirs of Ending" }).locator('li[aria-current="step"]')).toHaveCount(0);
   await expect(out.getByRole("meter")).toHaveCount(0);
+});
+
+// 0.35.2 縁 birth codes: the same world, year, history and challenges as a friend's life, never their spin.
+test("a birth code copies from a life and brings a friend into the same world; typos and closed worlds are refused", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page);
+  await page.getByRole("button", { name: /Birth code/ }).click();
+  const code = await page.evaluate(() => navigator.clipboard.readText());
+  expect(code).toMatch(/^tenka-\d+-[0-9a-z]+-[0-9a-z]+-[0-9a-z]{2}$/);
+  await expect(page.locator(".toast").filter({ hasText: `Birth code copied: ${code}.` })).toBeVisible();
+  const year = Number(code.split("-")[1]);
+
+  await page.getByRole("button", { name: "New life" }).first().click();
+  await page.getByRole("button", { name: "End this life" }).click();
+  const box = page.getByLabel("A friend's birth code");
+  const status = page.locator(".life-code [role=status]");
+  await expect(status).toContainText("Nothing goes online");
+  // A typo in the last letters.
+  await box.fill(code.slice(0, -1) + (code.endsWith("a") ? "b" : "a"));
+  await expect(status).toHaveClass(/bad/);
+  await expect(status).toContainText("typo");
+  // A world this soul hasn't opened.
+  await box.fill(codeOf({ world: "heroes", year: 400, branch: [], vows: [] }));
+  await expect(status).toContainText("haven't opened yet");
+  // The friend's own code: their world is picked, and the year is theirs.
+  await page.getByRole("radio", { name: /The Tome Kingdom/ }).click();
+  await box.fill(code);
+  await expect(page.getByRole("radio", { name: /Tenka, Under-Heaven/ })).toHaveAttribute("aria-checked", "true");
+  await expect(status).toContainText(`Born into the same Tenka, Under-Heaven, in year ${year}`);
+  await expect(status).not.toHaveClass(/bad/);
+  await page.getByRole("button", { name: "Be born", exact: true }).click();
+  await expect(page.locator(".life-story")).toContainText("Born by a birth code");
+  await page.getByRole("button", { name: /Birth code/ }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
+});
+
+// 0.35.2 価 price skills: each says how it's beaten.
+test("a price skill's card says what beats it", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Codex", exact: true }).click();
+  await page.getByLabel("Search the Codex").fill("ember pledge");
+  const entry = page.locator(".life-codex-entry", { hasText: "Ember Pledge" }).first();
+  await expect(entry).toContainText("Beaten by: A foe who baits you to break your pledge.");
 });

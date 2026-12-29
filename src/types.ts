@@ -2156,6 +2156,8 @@ export interface SpinSeen {
   rarity: string | null;
   hit: string | null;
   changed: boolean;
+  /** The box held still before it was read (since 0.35.2); false: it may have been read while still moving. */
+  still: boolean;
 }
 export interface SpinStatus {
   spins: number;

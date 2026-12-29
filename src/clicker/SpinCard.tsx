@@ -374,7 +374,17 @@ function SpinRow(props: { h: SpinSeen }) {
       <span className="spin-n">{h.n}</span>
       <span className="spin-read">{h.name ?? "—"}</span>
       {h.rarity && <span className="spin-rarity">{h.rarity}</span>}
-      {h.hit ? <span className="spin-mark">★ on your list</span> : !h.changed && <span className="spin-mark">no change</span>}
+      {h.hit ? (
+        <span className="spin-mark">★ on your list</span>
+      ) : !h.changed ? (
+        <span className="spin-mark">no change</span>
+      ) : (
+        !h.still && (
+          <span className="spin-mark moving" title="The box was still changing when it was read. Wait longer for the result if this keeps happening.">
+            still moving
+          </span>
+        )
+      )}
     </li>
   );
 }

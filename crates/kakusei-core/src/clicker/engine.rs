@@ -696,7 +696,7 @@ impl Engine {
             let Some(r) = r else { return Ok(None) };
             let f = self.platform.grab(r)?;
             Ok(Some(Seeing {
-                text: if text { Some(self.platform.read(&f)?.split_whitespace().collect::<Vec<_>>().join(" ")) } else { None },
+                text: if text { Some(spin::best(&self.platform.readings(&f)?.into_iter().map(|t| t.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>())) } else { None },
                 colour: spin::main_colour(&f),
                 share: s.colour.map(|c| spin::share(&f, c)),
                 picture: spin::picture(&f),
@@ -924,6 +924,11 @@ mod tests {
         under: &'static str,
         around: &'static str,
         chimes: AtomicU64,
+        /// For this long after each spin the box keeps flicking (a new picture each look) and reads this name.
+        flicker: Option<(u64, &'static str)>,
+        /// The name box's reads so far, and one read that slips: (which read, what it reads).
+        reads: AtomicU64,
+        slip: Option<(u64, &'static str)>,
     }
 
     const NAME_BOX: Rect = Rect { x: 700, y: 300, w: 400, h: 60 };
@@ -931,13 +936,18 @@ mod tests {
 
     impl Fake {
         fn new(clock: Arc<FakeClock>) -> Self {
-            Fake { clock, sent: Mutex::default(), at: Mutex::new(Point { x: 500, y: 500 }), corner_at: None, stop_after: None, raw: vec![], recording: AtomicBool::new(false), wins: vec![], nudges: Mutex::default(), awake: Mutex::default(), rolls: vec![], boxes: (NAME_BOX, RARITY_BOX), under: "SPIN", around: "", chimes: AtomicU64::new(0) }
+            Fake { clock, sent: Mutex::default(), at: Mutex::new(Point { x: 500, y: 500 }), corner_at: None, stop_after: None, raw: vec![], recording: AtomicBool::new(false), wins: vec![], nudges: Mutex::default(), awake: Mutex::default(), rolls: vec![], boxes: (NAME_BOX, RARITY_BOX), under: "SPIN", around: "", chimes: AtomicU64::new(0), flicker: None, reads: AtomicU64::new(0), slip: None }
         }
         fn sent(&self) -> Vec<(u64, Out)> {
             self.sent.lock().unwrap().clone()
         }
         fn presses(&self) -> usize {
             self.sent().iter().filter(|(_, o)| matches!(o, Out::Button { down: true, .. } | Out::Key { down: true, .. })).count()
+        }
+        /// Still flicking after the last spin.
+        fn flicking(&self) -> bool {
+            let last = self.sent().iter().rev().find(|(_, o)| matches!(o, Out::Button { down: true, .. } | Out::Key { down: true, .. })).map(|(t, _)| *t);
+            matches!((self.flicker, last), (Some((ms, _)), Some(t)) if self.clock.now() < t + ms)
         }
         /// The rolls shown so far, those that changed something.
         fn shown(&self) -> Vec<(&'static str, &'static str)> {
@@ -949,11 +959,22 @@ mod tests {
         fn grab(&self, r: Rect) -> Result<spin::Frame, String> {
             let kind = if r == self.boxes.0 { 0 } else if r == self.boxes.1 { 1 } else if r.w == spin::GUARD_W { 2 } else { 3 };
             let v = (self.shown().len() * 40 % 250) as u8;
-            Ok(spin::Frame { w: 2, h: 2, px: [v, kind, 0, 255].repeat(4) })
+            let moving = if kind == 0 && self.flicking() { if (self.clock.now() / spin::LOOK_MS).is_multiple_of(2) { 40 } else { 220 } } else { 0 };
+            Ok(spin::Frame { w: 2, h: 2, px: [v, kind, moving, 255].repeat(4) })
         }
         fn read(&self, f: &spin::Frame) -> Result<String, String> {
             let shown = self.shown();
             let last = shown.last().copied().unwrap_or(("", ""));
+            if f.px[1] == 0 {
+                let n = self.reads.fetch_add(1, Ordering::SeqCst) + 1;
+                if let Some((at, what)) = self.slip.filter(|(at, _)| *at == n) {
+                    let _ = at;
+                    return Ok(what.to_string());
+                }
+                if let (true, Some((_, name))) = (self.flicking(), self.flicker) {
+                    return Ok(name.to_string());
+                }
+            }
             Ok(match f.px[1] {
                 0 => last.0,
                 1 => last.1,
@@ -1348,6 +1369,39 @@ mod tests {
         // Waits for each result to settle before reading it.
         let downs: Vec<u64> = f.sent().iter().filter(|(_, o)| matches!(o, Out::Button { down: true, .. })).map(|(t, _)| *t).collect();
         assert!(downs[1] - downs[0] >= 1000, "{downs:?}");
+    }
+
+    // 0.35.2: it stopped on names that were only flicking past, and on one misreading.
+    #[test]
+    fn auto_spin_waits_for_the_box_to_hold_still_and_checks_a_hit_twice() {
+        // The game flicks through names for 2 s after each spin; the wait is only 0.5 s.
+        let mut f = Fake::new(Arc::default());
+        f.rolls = vec![("Stone", ""), ("Moss", ""), ("Dragon", "")];
+        f.flicker = Some((2000, "Kitsune"));
+        let (end, log) = spinner(&f, &spin::Spin { settle_ms: 500, ..spin_cfg() });
+        assert_eq!(end, End::Done);
+        assert_eq!(f.presses(), 3, "never stopped on a name flicking past");
+        assert_eq!(spin::ended(&log), "Got \u{201c}Dragon\u{201d} on spin 3.");
+        let names: Vec<_> = log.history.iter().rev().map(|s| s.name.clone().unwrap_or_default()).collect();
+        assert_eq!(names, ["Stone", "Moss", "Dragon"]);
+        assert!(log.history.iter().all(|s| s.still));
+
+        // Flicking for longer than it waits: read anyway, and said so.
+        let mut f = Fake::new(Arc::default());
+        f.rolls = vec![("Stone", ""), ("Dragon", "")];
+        f.flicker = Some((60_000, "Moss"));
+        let (_, log) = spinner(&f, &spin::Spin { settle_ms: 500, max_spins: 1, ..spin_cfg() });
+        assert!(!log.history[0].still, "the box never held still");
+
+        // Reading slips once and reads a name on the list: checked again, it isn't.
+        let mut f = Fake::new(Arc::default());
+        f.rolls = vec![("Stone", ""), ("Moss", ""), ("Dragon", "")];
+        f.slip = Some((2, "Kitsune"));
+        let (_, log) = spinner(&f, &spin_cfg());
+        assert_eq!(f.presses(), 3, "one slip doesn't stop it");
+        assert_eq!(log.history[1].name.as_deref(), Some("Moss"));
+        assert!(log.history[1].hit.is_none());
+        assert_eq!(log.found.as_ref().map(|s| s.n), Some(3));
     }
 
     #[test]

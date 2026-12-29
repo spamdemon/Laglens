@@ -376,7 +376,7 @@ export async function clickerSpin(): Promise<ClickerStatus> {
       rarityRead = yes ? "Your colour" : "Another colour";
       rarityHit = yes ? "your rarity colour" : null;
     }
-    const seen: SpinSeen = { n, name: nameRead, rarity: rarityRead, hit: (nameRead && foundIn(nameRead, s.keep)) || rarityHit, changed: true };
+    const seen: SpinSeen = { n, name: nameRead, rarity: rarityRead, hit: (nameRead && foundIn(nameRead, s.keep)) || rarityHit, changed: true, still: true };
     addSeen(status.spin, seen);
     if (seen.hit || n >= s.maxSpins) return end(spinEnded(n, status.spin.found, null));
     tell();

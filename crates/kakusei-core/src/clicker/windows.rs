@@ -623,38 +623,30 @@ fn grab(r: Rect) -> Result<Frame, String> {
     Ok(Frame { w: w as u32, h: h as u32, px })
 }
 
-/// Bigger, for small game text: reading works best on letters 20 to 40 pixels high.
-fn enlarged(f: &Frame) -> (u32, u32, Vec<u8>) {
-    let k = 40u32.div_ceil(f.h.max(1)).clamp(1, 4).min((8000 / f.w.max(1)).max(1));
-    if k == 1 {
-        return (f.w, f.h, f.px.clone());
-    }
-    let (w, h) = (f.w * k, f.h * k);
-    let mut out = Vec::with_capacity((w * h * 4) as usize);
-    for y in 0..h {
-        let row = ((y / k) * f.w * 4) as usize;
-        for x in 0..w {
-            let i = row + ((x / k) * 4) as usize;
-            out.extend_from_slice(&f.px[i..i + 4]);
-        }
-    }
-    (w, h, out)
+/// The longest side Windows reads in one go, on this PC.
+fn read_max_side() -> u32 {
+    OcrEngine::MaxImageDimension().unwrap_or(super::spin::READ_MAX_SIDE).max(64)
 }
 
-/// Windows' own text recognition, on this PC.
-fn ocr(f: &Frame) -> Result<String, String> {
+/// Windows' own text recognition, on this PC, of a box as it's given.
+fn ocr_as_is(f: &Frame) -> Result<String, String> {
     if f.w == 0 || f.h == 0 || f.px.len() < (f.w * f.h * 4) as usize {
         return Ok(String::new());
     }
     let bad = |e: windows::core::Error| format!("Windows couldn't read the box: {}", e.message());
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|_| NO_OCR.to_string())?;
-    let (w, h, px) = enlarged(f);
     let writer = DataWriter::new().map_err(bad)?;
-    writer.WriteBytes(&px).map_err(bad)?;
+    writer.WriteBytes(&f.px).map_err(bad)?;
     let buf = writer.DetachBuffer().map_err(bad)?;
-    let bmp = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(&buf, BitmapPixelFormat::Bgra8, w as i32, h as i32, BitmapAlphaMode::Premultiplied).map_err(bad)?;
+    let bmp = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(&buf, BitmapPixelFormat::Bgra8, f.w as i32, f.h as i32, BitmapAlphaMode::Premultiplied).map_err(bad)?;
     let result = engine.RecognizeAsync(&bmp).map_err(bad)?.get().map_err(bad)?;
     Ok(result.Text().map_err(bad)?.to_string())
+}
+
+/// The box read as it is, smoothly enlarged (and never past what Windows can read).
+fn ocr(f: &Frame) -> Result<String, String> {
+    let max = read_max_side();
+    ocr_as_is(&super::spin::scaled(f, super::spin::read_scale(f, max)))
 }
 
 impl Eyes for Pc {
@@ -663,6 +655,13 @@ impl Eyes for Pc {
     }
     fn read(&self, f: &Frame) -> Result<String, String> {
         ocr(f)
+    }
+    /// As it is, and made easy to read (grey, dark on white): games draw letters
+    /// light or dark, coloured or glowing, and one way reads them where the other slips.
+    fn readings(&self, f: &Frame) -> Result<Vec<String>, String> {
+        let easy = ocr_as_is(&super::spin::for_reading(f, read_max_side()))?;
+        let plain = ocr(f)?;
+        Ok(if easy.split_whitespace().eq(plain.split_whitespace()) { vec![easy] } else { vec![easy, plain] })
     }
     fn chime(&self) {
         // SAFETY: takes a plain flag.
